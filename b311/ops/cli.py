@@ -41,6 +41,7 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
+from b311 import holdout
 from b311.dataset import build_cases
 from b311.ops import pipeline, predictions as prediction_log, quality, scoring
 from b311.ops.publish import publish
@@ -84,6 +85,8 @@ def now_utc() -> pd.Timestamp:
 def load_snapshot(snapshots: SnapshotStore, snapshot_id: Optional[str], sources: Optional[List[str]]) -> pipeline.Snapshot:
     manifest = snapshots.load_manifest(snapshot_id)
     cases, _ = build_cases(snapshots, manifest["snapshot_id"], sources=sources, log=lambda _m: None)
+    # Every command that fits, forecasts or scores gets its data here, so this is where the reserved period is protected.
+    holdout.require_unlocked(data_cutoff(cases), "python -m b311.ops", holdout.UNLOCK_LOG)
     retrieved = max(pd.Timestamp(r["retrieved_at_utc"]) for r in manifest["resources"] if r["family"] == "new_system").tz_localize(None)
     return pipeline.Snapshot(manifest["snapshot_id"], manifest["content_hash"], retrieved, cases)
 

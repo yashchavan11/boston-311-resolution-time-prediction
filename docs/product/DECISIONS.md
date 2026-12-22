@@ -146,3 +146,85 @@ Each of these was a mistake in code or text I had already written. They are list
 - The reliability rule for legacy request types uses all development data to date the moment closure recording broke. Measured fold by fold: one mapped request type (Abandoned Bicycle) in one fold of eight is dated with hindsight, and no service start date is. The effect on the comparison is negligible, and in production the rule can only use the data that exists on the day.
 - The service mapping is still a judgment from names.
 
+## Milestone 3: the service, the monitoring loop and the reserved period (22 December 2026)
+
+Code: `b311/recipes.py`, `b311/training.py`, `b311/bundle.py`, `b311/release.py`, `b311/serving/`, `b311/ops/`, `b311/holdout.py`, `benchmarks/new_system/final_evaluation.py`. Commits `efafcde` (service), `234a75a` (monitoring loop), `a68e8be` (evaluation script). Reports: `reports/simulation/`, `reports/final_evaluation_rehearsal/`.
+
+### Incident I1: a trial run used reserved data
+
+**What happened.** On 22 December 2026 at 15:36 Boston time I tried the operator commands (`python -m b311.ops start`, `daily`, `test-alert`, `status`) on the full latest snapshot, in a scratch folder under `outputs/`. `start` builds a bundle from the whole file. So for a few seconds a bundle existed whose closing counts included cases opened on or after 23 November and what happened to them. The final evaluation had not been run. D10 reserves those cases, and the plan says their outcomes are not used for anything before it.
+
+**What was read.** The commands printed the number of cases registered (113,518), the bundle's identifier and hashes, the age of the data (7.1 hours), zero stored forecasts, no score and no alert. No closing rate, curve, score or comparison for the reserved period was displayed. I did not open the bundle's files.
+
+**What was done.** Both scratch folders were deleted 11 seconds later, before any other command ran. The bundle was for the reference model (one closing curve per service), which has no fitted parts.
+
+**What it could have influenced.** Nothing that decides the evaluation. The selection rule (`b654ea5`) and the release criteria (`f6b6a42`, `a304706`) had been committed about 50 minutes earlier. The strategy comparison that picked the model reads only records from before 23 November, because every fold hides later records first, and its table is produced by a script. One change was made afterwards: the fix to the quantile model (D29), which came from a diagnostic on a development fold. The quantile model was not selected.
+
+**What it does break.** The statement "no outcome of the reserved period is used before the evaluation" is no longer literally true. Aggregates of those outcomes sat on disk for 11 seconds. I am recording it so that the final evaluation is read with that knowledge.
+
+**What changed.** `b311/holdout.py` adds a lock. The commands that fit, forecast or score (`python -m b311.ops` and `python -m b311.release`) refuse data that reaches past 23 November until the final evaluation has written its unlock log, and the evaluation script writes that log before it reads a reserved outcome. With the lock in place the trial command stops with an explanation. Eight tests cover it (`tests/test_holdout_lock.py`). Limit: the lock guards the command line. Someone calling the library functions from a Python prompt is not stopped.
+
+### Corrections to my own earlier work
+
+**C9. A commit message misreads the split by kind of forecast.** Commit `234a75a` says that reporting forecasts made before the outcome was known together with those made after "would flatter the model". That is wrong. The City publishes once a day, so the job first sees a case about 20 hours after it was opened (median 20.5, 90th percentile 26.2 in the replay), and 55% are already closed by then. The cases still open at first sight are the slow ones, and the cases already closed are the quick ones. Scored apart they give 0.222 and 0.072, with one-day calibration gaps of about +0.2 and −0.13. Both are artefacts of splitting on something that depends on the outcome. **Neither is the model's accuracy. The combined figure (0.144 in that replay) is the fair one**, and it is fair only because every forecast is computed from the bundle that was in service when the case was opened, whose hash is stored with the forecast. The split is kept because it measures the selection, which the brief asks for, and because a forecast logged after its outcome was published must never be called a live prediction. Alerts use the combined figure.
+
+**C10. A second rollback returned to the bundle just withdrawn.** Found in the first full replay. After a rollback, the pointer still named the withdrawn bundle as "previous". `rollback` now clears it and records what was withdrawn, and `activate` can return to any stored bundle by its identifier. A test covers it.
+
+**C11. Drift was announced after two days of history.** The stability index compared the last 7 days of forecasts with a reference period that could be 2 days long. The rule now needs at least 14 reference days.
+
+**C12. The form's error message could not be read.** It sat below the issue field, exactly where the suggestion list opens when the field gets focus. Found in the browser at phone width. It now sits above the field, with a test on the order.
+
+**C13. Browsers kept old pages.** Pages and scripts were served without cache instructions, so a browser reused an old script after a change. They are now served as "check before reuse", and API answers as "never store".
+
+### Decisions: the service
+
+**D31. A bundle is text files with a manifest of hashes. Nothing pickled.** The state of the system, the closing curves, the list of issue types and the evidence shown beside an estimate are JSON. Trees are in LightGBM's text format. Loading checks every file's hash, the time bins and the list of inputs, and refuses a bundle on any mismatch (eight kinds of damage are tested). Why: a pickle can run code when it is loaded, and a bundle travels from a job to a public service. The original study's `models/` are pickles, which is fine on one laptop and not here. Cost: about one second to build and load.
+
+**D32. A model is a recipe with two parts: one recounted every day, one trained less often.** The closing curves and the state of the system are recounted from each new City file. The trees are carried forward unchanged until a challenger is approved. Why: the daily service curve was the baseline to beat because it is fresh (D18), and freshness should not need a retraining. Consequence: "trained on" has two dates, and the methodology page shows both.
+
+**D33. The data cutoff is the first whole minute after the newest event in the file** (C7). Rejected: the scheduled 08:30, which could drop most of a day when the file was late.
+
+**D34. A live service uses the one state it holds for every request.** In replay, the publication schedule decides which day's file a request could have seen. The two agree whenever a file is put in service at the scheduled time. Why: a bundle activated before noon went looking for the previous day's state and found none.
+
+**D35. Three answers, never a forced forecast.** An issue type with enough history gets chances by horizon and a range. One with some history gets counts of what has happened so far, labelled as not a forecast. One with too little gets no number. Why: D16 and the evidence behind it.
+
+**D36. The answer is a set of chances, in everyday words, with no single date.** "About 3 in 10 cases like this are closed within 7 days", bars for 1, 3, 7, 14 and 30 days, and a range for 8 in 10 cases. A typical duration appears only when at least half of similar cases close within 30 days. Why: chances at fixed horizons are what the evaluation measures, and a date would promise something the data cannot support.
+
+**D37. Stale data is announced after 48 hours, and no forecast is given after 96.** From the evaluation plan, section 7. The City's file is daily, so 48 hours means two missed updates.
+
+**D38. Nothing a visitor chooses is stored.** Logs hold the route, the status and the time taken. Counters hold how many answers of each kind were given. The rate limit keys on a salted hash of the address, with a salt made at start and kept only in memory. Limit: the hosting company can keep its own access logs, and the request is a GET whose address carries the two choices. Both choices come from fixed public lists. The methodology page says this.
+
+**D39. The service pulls its bundle and checks a signature.** The job writes an archive and a pointer signed with a key both sides hold. The service fetches the pointer over HTTPS, checks the signature, the size and the archive hash, unpacks only expected file names into a fresh folder, and loads it through the checks of D31. Any failure leaves the current bundle serving. Rejected: pushing files to the host, which would put host credentials in the job; and baking the model into the container image, which would turn a daily refresh into a daily deployment. Limit: the key is shared, so whoever holds it can sign.
+
+**D40. Answers are precomputed for every issue type and neighborhood every five minutes.** With 20 requests at once, 95 in 100 answers took 1,159 ms when each was computed alone and 129 ms from the table. The budget is 250 ms. Cost: an answer can use a clock up to five minutes old, which matters only at the edge of a time slot.
+
+**D41. Administrator routes are closed unless a token is configured, and the token is compared in constant time.** The operator page sends the token in a request header and never writes it to the browser's storage.
+
+### Decisions: monitoring and retraining
+
+**D42. Two streams of measurement that never meet.** Real cases from the City's file are forecast and later scored. Visits to the form are counted and timed, never stored, scored or trained on. Why: a person trying the form may never file a case, so a visit has no outcome.
+
+**D43. Every case is forecast once, with the bundle that was in service when it was opened, and the forecast is never edited.** Forecasts are written once per day to a file with a recorded hash, under a keyed hash of the case identifier, never the City's case number. Each carries the bundle that made it and one of three kinds: before the outcome was known, outcome already recorded when first seen, or replay. See C9 for how to read them.
+
+**D44. The first closure seen is the one that counts.** The registry keeps it, and counts later reopenings, rewritten closures and cases that disappear from the feed. Why: a score that changes when the City edits a record cannot be audited. In the 46-day replay none of the three occurred, which says the replay window was quiet, not that they cannot happen.
+
+**D45. A forecast is scored at a horizon only when the case is old enough for it by the calendar.** Younger cases are shown as pending, and a group with nothing old enough shows "insufficient follow-up". Why: C2.
+
+**D46. Fifteen alert rules, each with a limit, a minimum count, a severity and a written action.** `b311/ops/quality.py` holds the table and the operator page prints it. Drift opens a warning to investigate. It never replaces a model.
+
+**D47. A model changes only with approval.** The daily refresh of counts is automatic and checked. A challenger is refitted, replayed on the same recent requests as the model in service, and judged by six checks. Promotion needs an explicit approval, is refused against a "reject" report unless a reason is written, is followed by a check of the promoted bundle, and is undone automatically if that check fails.
+
+**D48. The store is plain files with atomic writes, a lock per job, a run log and a pause switch.** Why: it has to live in whatever cheap durable storage the hosting allows, be readable without tools, and survive a job that dies halfway. Rejected for now: a database, which would add a service to run and pay for.
+
+### What the 46-day replay showed (`reports/simulation/`)
+
+The real new-system file was cut back to what it held on each day from 1 October to 16 November 2026 and passed through snapshot validation, the adapter and the daily job. Every run is labelled "simulation". 27,383 cases were first seen, 6,986 of them were seen open and closed later (836 a week or more later). 27,208 forecasts were stored in 45 files, every file matched its hash, and no case had two forecasts from one model. A truncated file ("row count fell from 65,325 to 39,541") was rejected and the previous bundle kept. A snapshot delivered twice changed nothing. The pause switch stopped the job. A worse challenger (0.199 against 0.139) was rejected and its promotion refused. A promotion whose follow-up check failed was rolled back.
+
+This is a simulation at high speed. It shows that the code path works on real history. It is not evidence that a scheduled job has run, and none has.
+
+### Open issues
+
+- A strictly prospective check that is free of the selection in C9 is possible: for a case still open when first seen, score the chance of closing by each horizon *given* that it was still open at that age. That needs the forecast log to keep one more number per forecast. It should be added before the loop's first real run, because the log is never rewritten.
+- The source's publication time has been observed on one day. The daily job records the delay on every run, and the schedule should be set from a week of those records.
+- Nothing is deployed. No scheduled job is registered. Alerts have been delivered to a local outbox only.
+

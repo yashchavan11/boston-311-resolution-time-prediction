@@ -46,6 +46,7 @@ import pandas as pd
 from b311.asof import as_of
 from b311.config import FINAL_HOLDOUT_START, HEADLINE_HORIZONS, HORIZON_DAYS
 from b311.dataset import build_cases
+from b311.holdout import UNLOCK_LOG
 from b311.evaluate import ece, interval_scores
 from b311.ops.pipeline import Snapshot, replay_forecasts
 from b311.ops.registry import match_keys
@@ -248,7 +249,7 @@ def main(argv=None) -> int:
         result = evaluate(cases, candidate=args.candidate, reserved_start=pd.Timestamp(args.rehearsal_start), data_end=FINAL_HOLDOUT_START, scratch=scratch, salt=b"rehearsal")
         report = write_report(result, ROOT / "reports" / "final_evaluation_rehearsal", ROOT / "outputs" / "final_evaluation_rehearsal", header)
     else:
-        log_path = ROOT / "reports" / "final_evaluation" / "unlock_log.jsonl"
+        log_path = UNLOCK_LOG   # the same file the command-line lock looks for (b311/holdout.py)
         earlier = log_path.read_text(encoding="utf-8").splitlines() if log_path.exists() else []
         if earlier and not args.rerun_reason:
             raise SystemExit("The reserved outcomes have already been read once. A second run needs --rerun-reason, which is recorded.")

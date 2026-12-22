@@ -12,6 +12,19 @@ Three rules keep these numbers honest.
 3. **Kinds stay apart.** Forecasts written before the outcome could be
    known, forecasts for cases already closed when first seen, and replays
    are reported separately as well as together.
+
+How to read the kinds. The City publishes once a day, so a case is first
+seen many hours after it was opened and more than half are closed by then.
+Cases still open at first sight are the slow ones, and cases already closed
+are the quick ones. Scored apart, the first kind looks far too optimistic
+and the second far too cautious. Both are effects of splitting on something
+that depends on the outcome, and neither is the model's accuracy. The
+combined figure is the fair one, because every forecast comes from the
+bundle that was in service when the case was opened, and that bundle's hash
+is stored with the forecast. The split is kept because it measures the
+selection, and because a forecast written after its outcome was published
+must never be presented as a live prediction. Alerts use the combined
+figure.
 """
 
 from __future__ import annotations

@@ -331,7 +331,7 @@
       if (kinds.noted >= 0.005) { parts.push(percent(kinds.noted) + " were marked Noted, which means acknowledged with no work recorded"); }
       if (kinds.transferred >= 0.005) { parts.push(percent(kinds.transferred) + " were passed to another team, which this estimate does not count as closed"); }
       if (kinds.not_stated >= 0.005) { parts.push(percent(kinds.not_stated) + " gave no reason"); }
-      document.getElementById("kinds-text").textContent = "Of " + kinds.closed_cases.toLocaleString("en-US") + " recent cases the City closed: " + parts.join("; ") + ".";
+      document.getElementById("kinds-text").textContent = "Of " + kinds.closed_cases.toLocaleString("en-US") + " recent cases the City marked as closed: " + parts.join("; ") + ".";
       kindsBlock.hidden = false;
     } else { kindsBlock.hidden = true; }
 

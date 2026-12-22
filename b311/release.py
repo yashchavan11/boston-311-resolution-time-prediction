@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
+from b311 import holdout
 from b311.asof import as_of
 from b311.bundle import Bundle, load_bundle, write_bundle
 from b311.closure import NOTED, RESOLVED, TRANSFERRED, UNCLASSIFIED
@@ -263,6 +264,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     manifest = store.load_manifest(args.snapshot)
     needs_legacy = RECIPES[args.recipe].needs_legacy and args.train
     cases, build = build_cases(store, manifest["snapshot_id"], sources=None if needs_legacy else ["new_system"], log=lambda _m: None)
+    holdout.require_unlocked(data_cutoff(cases), "python -m b311.release", holdout.UNLOCK_LOG)
     evaluation = json.loads(args.evaluation.read_text(encoding="utf-8")) if args.evaluation else None
     provenance = {"snapshot_id": manifest["snapshot_id"], "snapshot_content_hash": manifest["content_hash"],
                   "records_hash": build["records_hash"], "build_id": build["build_id"]}
