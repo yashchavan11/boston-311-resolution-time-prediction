@@ -175,15 +175,22 @@ def asof_baseline_hazards(prep: Prepared, factory: ModelFactory, min_cases: int 
     return pd.DataFrame(out, columns=PRIOR_CLOSED + PRIOR_COMPETING)
 
 
-def run_refreshed_daily(prep: Prepared, folds: Sequence[Fold], factory: ModelFactory, name: str,
-                        train_window_days: Optional[int] = None, half_life_days: Optional[float] = None, log=print) -> pd.DataFrame:
+def run_refreshed_daily(prep: Prepared, folds: Sequence[Fold], factory: Optional[ModelFactory], name: str,
+                        train_window_days: Optional[int] = None, half_life_days: Optional[float] = None, log=print,
+                        fit_at: Optional[Callable] = None, features: Optional[pd.DataFrame] = None) -> pd.DataFrame:
     """Refit a (cheap) model at every daily data cutoff instead of once per fold.
 
     This is how a counting baseline would run in service: recomputed each
     time the City's file is refreshed. Each test case is forecast from the
     data published before it was opened.
+
+    ``fit_at(fold, cutoff, train_features, train_outcomes)`` may replace
+    ``factory`` when the model needs to know the date, for example to look
+    up legacy curves as they stood then. ``features`` may replace the
+    prepared feature table when a model reads extra columns.
     """
     from b311.features import information_cutoff
+    table = prep.features if features is None else features
     opened = prep.cases["opened_at"]
     cutoff_of = information_cutoff(opened)
     pieces = []
@@ -195,10 +202,15 @@ def run_refreshed_daily(prep: Prepared, folds: Sequence[Fold], factory: ModelFac
             if train_window_days is not None:
                 train_mask &= opened >= cutoff - pd.Timedelta(days=train_window_days)
             then = as_of(prep.cases[train_mask], cutoff)
-            weights = decay_weights(then["opened_at"], cutoff, half_life_days) if half_life_days else None
-            model = factory().fit(prep.features[train_mask.to_numpy()].reset_index(drop=True), outcome_frame(then, cutoff).reset_index(drop=True), weights)
+            train_x = table[train_mask.to_numpy()].reset_index(drop=True)
+            train_y = outcome_frame(then, cutoff).reset_index(drop=True)
+            if fit_at is not None:
+                model = fit_at(fold, cutoff, train_x, train_y)
+            else:
+                weights = decay_weights(then["opened_at"], cutoff, half_life_days) if half_life_days else None
+                model = factory().fit(train_x, train_y, weights)
             rows = group.index.to_numpy()
-            cif = model.predict_cif(prep.features.iloc[rows].reset_index(drop=True))
+            cif = model.predict_cif(table.iloc[rows].reset_index(drop=True))
             out = pd.DataFrame({"model": name, "fold": fold.name, "row": rows})
             out = pd.concat([out, horizon_columns(cif)], axis=1)
             out["median_days"] = median_days(cif); out["cif"] = list(cif.astype("float32"))

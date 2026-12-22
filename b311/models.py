@@ -28,12 +28,29 @@ DurationRegressor
     The original study's approach with corrected inputs: predict the
     duration of cases that closed. It gives a number of days, not a
     probability, and learns nothing from cases that have not closed.
+
+StratifiedCurve, PriorCurve
+    Counting again, with more structure. StratifiedCurve counts within
+    service and one further split (time of day, neighborhood). PriorCurve
+    lets every service start from a curve of its own, such as its topic's
+    curve or what the legacy system recorded for the same kind of request,
+    instead of the all-services curve.
+
+BoostedFromBaseline, PretrainAdaptGBM
+    Two ways of giving trees a head start: begin from the counting
+    baseline and learn only corrections, or learn from legacy cases first
+    and then keep training on new-system cases.
+
+QuantileGBM
+    Quantiles of the time to closure capped at a fixed number of days,
+    with the range widened or narrowed until it covers what it promises
+    on recent cases (conformalized quantile regression).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -175,12 +192,14 @@ class StratifiedCurve:
     split: str = "time_slot"
     prior_cases: float = 20.0
     split_prior_cases: float = 50.0
-    service_curve: Optional[EmpiricalCurve] = None
+    service_curve: Optional[object] = None
     sub_closed: Dict[tuple, np.ndarray] = field(default_factory=dict)
     sub_competing: Dict[tuple, np.ndarray] = field(default_factory=dict)
+    base: Optional[object] = None      # an unfitted service-level model to use instead of EmpiricalCurve (for example a PriorCurve)
 
     def fit(self, features: pd.DataFrame, outcomes: pd.DataFrame, weights: Optional[np.ndarray] = None) -> "StratifiedCurve":
-        self.service_curve = EmpiricalCurve(group_column="service", prior_cases=self.prior_cases).fit(features, outcomes, weights)
+        service_model = self.base if self.base is not None else EmpiricalCurve(group_column="service", prior_cases=self.prior_cases)
+        self.service_curve = service_model.fit(features, outcomes, weights)
         service = features["service"].astype("object").to_numpy()
         sub = SPLITTERS[self.split](features)
         key = np.array([f"{a}\x1f{b}" for a, b in zip(service, sub)], dtype=object)
@@ -405,6 +424,268 @@ class HorizonGBM:
             booster = self.boosters.get(int(h))
             out[f"closed_within_{int(h)}d"] = booster.predict(encoded) if booster is not None else np.full(len(encoded), self.base_rates.get(int(h), np.nan))
         return pd.DataFrame(out)
+
+
+# ---------------------------------------------------------------------------
+# Counting from a starting point of one's own choosing
+# ---------------------------------------------------------------------------
+
+@dataclass
+class PriorCurve:
+    """Service curve by counting, pulled toward a curve supplied for that service.
+
+    EmpiricalCurve pulls every small service toward the same all-services
+    curve. Here each service can have its own starting point: the curve of
+    its topic, or what the legacy system recorded for the same kind of
+    request. ``prior_cases`` says how many cases of evidence the starting
+    point is worth. With 20, a service with 20 cases of its own is half
+    prior and half data, and one with 2,000 cases is almost all data.
+
+    A service with no case yet is forecast from its starting point alone.
+    A service with no starting point behaves exactly as in EmpiricalCurve.
+    """
+
+    priors_closed: Dict[str, np.ndarray] = field(default_factory=dict)
+    priors_competing: Dict[str, np.ndarray] = field(default_factory=dict)
+    prior_cases: float = 20.0
+    group_column: str = "service"
+    hazards_closed: Dict[str, np.ndarray] = field(default_factory=dict)
+    hazards_competing: Dict[str, np.ndarray] = field(default_factory=dict)
+    overall_closed: Optional[np.ndarray] = None
+    overall_competing: Optional[np.ndarray] = None
+
+    def fit(self, features: pd.DataFrame, outcomes: pd.DataFrame, weights: Optional[np.ndarray] = None) -> "PriorCurve":
+        base = EmpiricalCurve(group_column=None).fit(features, outcomes, weights)
+        self.overall_closed, self.overall_competing = base.overall_closed, base.overall_competing
+        counts = bin_counts(outcomes, features[self.group_column].astype("object").to_numpy(), weights)
+        self.hazards_closed, self.hazards_competing = {}, {}
+        m = self.prior_cases
+        for group, table in counts.groupby(level=0):
+            t = table.droplevel(0).reindex(range(N_BINS)).fillna(0.0)
+            n = t["at_risk"].to_numpy()
+            self.hazards_closed[group] = (t["closed"].to_numpy() + m * self.priors_closed.get(group, self.overall_closed)) / (n + m)
+            self.hazards_competing[group] = (t["competing"].to_numpy() + m * self.priors_competing.get(group, self.overall_competing)) / (n + m)
+        return self
+
+    def predict_hazards(self, features: pd.DataFrame) -> tuple:
+        n = len(features)
+        closed = np.tile(self.overall_closed, (n, 1)); competing = np.tile(self.overall_competing, (n, 1))
+        groups = features[self.group_column].astype("object").to_numpy()
+        for group in pd.unique(groups):
+            mask = groups == group
+            if group in self.hazards_closed:
+                closed[mask] = self.hazards_closed[group]; competing[mask] = self.hazards_competing[group]
+            elif group in self.priors_closed:
+                closed[mask] = self.priors_closed[group]; competing[mask] = self.priors_competing.get(group, self.overall_competing)
+        return closed, competing
+
+    def predict_cif(self, features: pd.DataFrame) -> np.ndarray:
+        closed, competing = self.predict_hazards(features)
+        return cumulative_incidence(closed, competing)
+
+
+def _logit(p: np.ndarray, eps: float = 1e-4) -> np.ndarray:
+    p = np.clip(p, eps, 1.0 - eps)
+    return np.log(p / (1.0 - p))
+
+
+def translate_curves(new_counts: pd.DataFrame, old_closed: Dict[str, np.ndarray], old_competing: Dict[str, np.ndarray],
+                     min_at_risk: float = 50.0, weight_cap: float = 500.0) -> Tuple[Dict[str, np.ndarray], Dict[str, np.ndarray], pd.DataFrame]:
+    """Carry curves measured in one system over to another by the average change seen where both exist.
+
+    The legacy and the new system do not close the same kind of request at
+    the same speed. For each interval, take every service that has at
+    least ``min_at_risk`` cases at risk in the new system and a legacy
+    curve, and average the difference between the two on the log-odds
+    scale (so that a change from 1% to 2% and one from 50% to 67% count the
+    same). That average change is then applied to the legacy curve of a
+    service the new system has barely seen. No service counts for more
+    than ``weight_cap`` cases, so the average is not one big service's
+    story.
+
+    ``new_counts`` is ``bin_counts`` of new-system outcomes by service.
+    Returns the translated curves and the shift per interval.
+    """
+    shift_closed = np.zeros(N_BINS); shift_competing = np.zeros(N_BINS); used = np.zeros(N_BINS)
+    num_c = np.zeros(N_BINS); num_k = np.zeros(N_BINS); den = np.zeros(N_BINS)
+    for group, table in new_counts.groupby(level=0):
+        if group not in old_closed:
+            continue
+        t = table.droplevel(0).reindex(range(N_BINS)).fillna(0.0)
+        n = t["at_risk"].to_numpy()
+        ok = n >= min_at_risk
+        if not ok.any():
+            continue
+        w = np.where(ok, np.minimum(n, weight_cap), 0.0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            new_closed = np.where(ok, t["closed"].to_numpy() / np.maximum(n, 1e-12), 0.5)
+            new_competing = np.where(ok, t["competing"].to_numpy() / np.maximum(n, 1e-12), 0.5)
+        num_c += w * (_logit(new_closed) - _logit(old_closed[group])); num_k += w * (_logit(new_competing) - _logit(old_competing[group]))
+        den += w; used += ok
+    have = den > 0
+    shift_closed[have] = num_c[have] / den[have]; shift_competing[have] = num_k[have] / den[have]
+    closed = {g: 1.0 / (1.0 + np.exp(-(_logit(h) + shift_closed))) for g, h in old_closed.items()}
+    competing = {g: 1.0 / (1.0 + np.exp(-(_logit(h) + shift_competing))) for g, h in old_competing.items()}
+    report = pd.DataFrame({"interval": np.arange(N_BINS), "interval_end_days": BIN_EDGES_DAYS, "services_used": used.astype(int),
+                           "shift_closing_log_odds": shift_closed, "shift_competing_log_odds": shift_competing})
+    return closed, competing, report
+
+
+# ---------------------------------------------------------------------------
+# Learn from legacy cases first, then adapt
+# ---------------------------------------------------------------------------
+
+@dataclass
+class PretrainAdaptGBM:
+    """Boosted trees trained on legacy cases, then trained further on new-system cases only.
+
+    Stage one sees only rows flagged as legacy. Stage two starts from that
+    model and adds trees fitted to new-system rows, so what the two systems
+    share is kept and what differs can be corrected. The flag is used to
+    split the rows and is not an input. With no legacy rows this is an
+    ordinary model trained for the same total number of rounds.
+    """
+
+    pretrain_rounds: int = 300
+    adapt_rounds: int = 200
+    params: Optional[dict] = None
+    adapt_params: Optional[dict] = None
+    seed: int = 42
+    flag_column: str = "from_legacy_system"
+    feature_columns: Optional[List[str]] = None
+    categories: Dict[str, List[str]] = field(default_factory=dict)
+    booster: object = None
+    max_bin_seen: int = N_BINS - 1
+    rows_by_stage: Dict[str, int] = field(default_factory=dict)
+
+    def fit(self, features: pd.DataFrame, outcomes: pd.DataFrame, weights: Optional[np.ndarray] = None) -> "PretrainAdaptGBM":
+        import lightgbm as lgb
+
+        legacy = features[self.flag_column].to_numpy() > 0.5
+        self.feature_columns = [c for c in features.columns if c != self.flag_column]
+        self.categories = _learn_categories(features[self.feature_columns])
+        encoded = _encode(features[self.feature_columns], self.categories)
+        pp = person_periods(outcomes)
+        rows, bins, label = pp["row"].to_numpy(), pp["bin"].to_numpy(), pp["outcome"].to_numpy()
+        self.max_bin_seen = int(bins[~legacy[rows]].max()) if (~legacy[rows]).any() else int(bins.max())
+        self.rows_by_stage = {"legacy": int(legacy.sum()), "new_system": int((~legacy).sum())}
+        base = dict(DEFAULT_GBM, **(self.params or {}), seed=self.seed, bagging_seed=self.seed, feature_fraction_seed=self.seed)
+        w_all = None if weights is None else np.asarray(weights, dtype="float64")[rows]
+
+        def dataset(mask):
+            design = encoded.iloc[rows[mask]].reset_index(drop=True)
+            design["interval"] = bins[mask].astype("float64")
+            return lgb.Dataset(design, label=label[mask], weight=None if w_all is None else w_all[mask],
+                               categorical_feature=list(self.categories), free_raw_data=False)
+
+        is_legacy = legacy[rows]
+        if not is_legacy.any():
+            self.booster = lgb.train(base, dataset(~is_legacy), num_boost_round=self.pretrain_rounds + self.adapt_rounds)
+        elif is_legacy.all():
+            self.booster = lgb.train(base, dataset(is_legacy), num_boost_round=self.pretrain_rounds)
+        else:
+            first = lgb.train(base, dataset(is_legacy), num_boost_round=self.pretrain_rounds)
+            self.booster = lgb.train(dict(base, **(self.adapt_params or {})), dataset(~is_legacy), num_boost_round=self.adapt_rounds, init_model=first)
+        return self
+
+    def predict_hazards(self, features: pd.DataFrame) -> tuple:
+        encoded = _encode(features[self.feature_columns], self.categories)
+        n = len(encoded)
+        design = encoded.iloc[np.repeat(np.arange(n), N_BINS)].reset_index(drop=True)
+        design["interval"] = np.tile(np.arange(N_BINS), n).astype("float64")
+        probabilities = self.booster.predict(design)
+        closed = probabilities[:, CLOSED].reshape(n, N_BINS); competing = probabilities[:, COMPETING].reshape(n, N_BINS)
+        if self.max_bin_seen < N_BINS - 1:
+            closed[:, self.max_bin_seen + 1:] = 0.0; competing[:, self.max_bin_seen + 1:] = 0.0
+        return closed, competing
+
+    def predict_cif(self, features: pd.DataFrame) -> np.ndarray:
+        closed, competing = self.predict_hazards(features)
+        return cumulative_incidence(closed, competing)
+
+
+# ---------------------------------------------------------------------------
+# Quantiles of the capped time to closure, with a coverage correction
+# ---------------------------------------------------------------------------
+
+def capped_days(outcomes: pd.DataFrame, cap_days: float) -> np.ndarray:
+    """Time to closure capped at ``cap_days``; missing where the case has not been watched that long.
+
+    A case closed as the event within the cap has its real time. Every
+    other case that has been watched for the full cap (still open, closed
+    later, or closed as a hand-off) has the cap. A case opened too recently
+    for that is unknown, whatever has happened to it so far.
+    """
+    time = outcomes["time_days"].to_numpy(dtype="float64"); state = outcomes["state"].to_numpy()
+    value = np.where((state == CLOSED) & (time <= cap_days), time, cap_days)
+    return np.where(outcomes["follow_up_days"].to_numpy(dtype="float64") >= cap_days, value, np.nan)
+
+
+@dataclass
+class QuantileGBM:
+    """Low, middle and high estimates of the capped time to closure.
+
+    Each quantile has its own boosted model (pinball loss). The most
+    recent quarter of the usable cases is held back, and the low-to-high
+    range is then widened or narrowed by one number so that it would have
+    covered the promised share of those cases (conformalized quantile
+    regression, Romano et al. 2019). Only cases already watched for the
+    full cap can be used, so the newest ``cap_days`` of history teaches
+    this model nothing.
+    """
+
+    cap_days: float = 30.0
+    low: float = 0.1
+    high: float = 0.9
+    n_rounds: int = 300
+    calibration_share: float = 0.25
+    params: Optional[dict] = None
+    seed: int = 42
+    feature_columns: Optional[List[str]] = None
+    categories: Dict[str, List[str]] = field(default_factory=dict)
+    boosters: Dict[float, object] = field(default_factory=dict)
+    adjustment_log: float = 0.0
+    trained_rows: int = 0
+    calibration_rows: int = 0
+    coverage_before_adjustment: float = np.nan
+
+    def fit(self, features: pd.DataFrame, outcomes: pd.DataFrame, weights: Optional[np.ndarray] = None) -> "QuantileGBM":
+        import lightgbm as lgb
+
+        y = capped_days(outcomes, self.cap_days)
+        usable = np.flatnonzero(~np.isnan(y))
+        self.feature_columns = list(features.columns)
+        self.categories = _learn_categories(features)
+        encoded = _encode(features, self.categories)
+        # Most recent cases = shortest follow-up. They are held back to set the width of the range.
+        order = usable[np.argsort(-outcomes["follow_up_days"].to_numpy()[usable], kind="stable")]
+        n_fit = int(round(len(order) * (1.0 - self.calibration_share)))
+        fit_rows, cal_rows = order[:n_fit], order[n_fit:]
+        self.trained_rows, self.calibration_rows = len(fit_rows), len(cal_rows)
+        target = np.log1p(y)
+        params = dict(DEFAULT_GBM, **(self.params or {}), seed=self.seed, bagging_seed=self.seed, feature_fraction_seed=self.seed)
+        params.update(objective="quantile", metric="quantile"); params.pop("num_class", None)
+        w = None if weights is None else np.asarray(weights, dtype="float64")
+        for q in (self.low, 0.5, self.high):
+            data = lgb.Dataset(encoded.iloc[fit_rows], label=target[fit_rows], weight=None if w is None else w[fit_rows], categorical_feature=list(self.categories))
+            self.boosters[q] = lgb.train(dict(params, alpha=q), data, num_boost_round=self.n_rounds)
+        self.adjustment_log = 0.0
+        if len(cal_rows) >= 50:
+            lo = self.boosters[self.low].predict(encoded.iloc[cal_rows]); hi = self.boosters[self.high].predict(encoded.iloc[cal_rows])
+            lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
+            miss = np.maximum(lo - target[cal_rows], target[cal_rows] - hi)        # how far outside the range each held-back case fell
+            self.coverage_before_adjustment = float((miss <= 1e-9).mean())
+            level = min(1.0, (self.high - self.low) * (1.0 + 1.0 / len(cal_rows)))
+            self.adjustment_log = float(np.quantile(miss, level))
+        return self
+
+    def predict_quantiles(self, features: pd.DataFrame) -> pd.DataFrame:
+        encoded = _encode(features[self.feature_columns], self.categories)
+        lo = self.boosters[self.low].predict(encoded); mid = self.boosters[0.5].predict(encoded); hi = self.boosters[self.high].predict(encoded)
+        lo, hi = np.minimum(lo, hi) - self.adjustment_log, np.maximum(lo, hi) + self.adjustment_log
+        to_days = lambda v: np.clip(np.expm1(v), 0.0, self.cap_days)
+        low_days, high_days = to_days(lo), to_days(hi)
+        return pd.DataFrame({"low_days": low_days, "median_days": np.clip(to_days(mid), low_days, high_days), "high_days": high_days})
 
 
 # ---------------------------------------------------------------------------

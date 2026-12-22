@@ -14,9 +14,12 @@ from b311.experiments import (
     Fold, asof_baseline_hazards, compare, decay_weights, fold_data, make_folds, prepare, primary_metric, run_models, run_refreshed_daily,
 )
 from b311.features import RATE_WINDOW_DAYS, build_state, daily_cutoffs, information_cutoff, support_status, support_table
-from b311.models import PRIOR_CLOSED, PRIOR_COMPETING, BoostedFromBaseline, EmpiricalCurve, StratifiedCurve, time_slot
+from b311.models import (
+    N_BINS, PRIOR_CLOSED, PRIOR_COMPETING, BoostedFromBaseline, EmpiricalCurve, HazardGBM, PretrainAdaptGBM, PriorCurve, QuantileGBM,
+    StratifiedCurve, bin_counts, capped_days, time_slot, translate_curves,
+)
 from b311.pooled import LEGACY_FLAG, LegacyHistory, legacy_training_rows, service_start_dates, unreliable_from
-from b311.target import CLOSED, COMPETING, STILL_OPEN, outcome_frame
+from b311.target import CLOSED, COMPETING, STILL_OPEN, horizon_columns, outcome_frame
 from tests.test_adapters import new_row
 from tests.test_target_and_features import cases_from, history_rows, stamp
 
@@ -340,3 +343,131 @@ class TestLegacyRules:
         # With trust lasting past the cutoff, the cutoff is what limits the view.
         x2, y2 = legacy_training_rows(LegacyHistory(cases, features, pd.Series([T("2026-12-01")] * 4), {}), T("2026-08-15"))
         assert y2["state"].tolist() == [CLOSED, STILL_OPEN, STILL_OPEN] and y2["time_days"].tolist() == pytest.approx([2.0, 9.625, 8.625])
+
+
+# ---------------------------------------------------------------------------
+# Counting from a chosen starting point; carrying legacy curves over
+# ---------------------------------------------------------------------------
+
+def exponential_cases(n, mean_days, service, seed, watched=(5.0, 60.0)):
+    rng = np.random.default_rng(seed)
+    true_time = rng.exponential(mean_days, n); seen = rng.uniform(*watched, n)
+    outcomes = pd.DataFrame({"time_days": np.minimum(true_time, seen), "state": np.where(true_time <= seen, CLOSED, STILL_OPEN).astype("int8"),
+                             "follow_up_days": seen})
+    return pd.DataFrame({"service": [service] * n, "neighborhood": ["A"] * n}), outcomes
+
+
+def stack(*parts):
+    return pd.concat([p[0] for p in parts], ignore_index=True), pd.concat([p[1] for p in parts], ignore_index=True)
+
+
+def day1(model, service):
+    return horizon_columns(model.predict_cif(pd.DataFrame({"service": [service], "neighborhood": ["A"]})))["closed_within_1d"].iloc[0]
+
+
+class TestPriorCurve:
+    def test_without_priors_it_is_the_plain_service_curve(self):
+        features, outcomes = stack(exponential_cases(3000, 0.6, "fast", 0), exponential_cases(40, 9.0, "slow", 1))
+        plain = EmpiricalCurve(prior_cases=20.0).fit(features, outcomes)
+        mine = PriorCurve(prior_cases=20.0).fit(features, outcomes)
+        probe = pd.DataFrame({"service": ["fast", "slow", "never seen"], "neighborhood": ["A"] * 3})
+        np.testing.assert_allclose(mine.predict_cif(probe), plain.predict_cif(probe))
+
+    def test_small_service_starts_from_its_own_prior(self):
+        legacy_f, legacy_o = stack(exponential_cases(4000, 9.0, "slow", 2), exponential_cases(4000, 0.6, "fast", 3))
+        legacy = EmpiricalCurve().fit(legacy_f, legacy_o)
+        # New system: plenty of the fast service, ten cases of the slow one.
+        features, outcomes = stack(exponential_cases(3000, 0.6, "fast", 4), exponential_cases(10, 9.0, "slow", 5))
+        plain = EmpiricalCurve(prior_cases=20.0).fit(features, outcomes)
+        informed = PriorCurve(legacy.hazards_closed, legacy.hazards_competing, prior_cases=20.0).fit(features, outcomes)
+        truth = 1 - np.exp(-1 / 9.0)
+        assert abs(day1(informed, "slow") - truth) < 0.05 < abs(day1(plain, "slow") - truth), "ten cases pulled toward the fast overall curve are far off"
+        assert day1(informed, "fast") == pytest.approx(day1(plain, "fast"), abs=0.01), "a service with 3,000 cases hardly notices its prior"
+
+    def test_service_with_no_case_yet_is_forecast_from_its_prior(self):
+        legacy_f, legacy_o = exponential_cases(4000, 9.0, "arriving soon", 6)
+        legacy = EmpiricalCurve().fit(legacy_f, legacy_o)
+        features, outcomes = exponential_cases(3000, 0.6, "fast", 7)
+        informed = PriorCurve(legacy.hazards_closed, legacy.hazards_competing).fit(features, outcomes)
+        assert day1(informed, "arriving soon") == pytest.approx(1 - np.exp(-1 / 9.0), abs=0.03)
+        assert day1(informed, "unknown to both") == pytest.approx(day1(informed, "fast"), abs=0.02)
+
+    def test_translation_applies_the_average_change_between_systems(self):
+        # Legacy closes every service more slowly; the new system is faster by the same factor in log-odds.
+        legacy_parts = [exponential_cases(6000, m, name, i) for i, (name, m) in enumerate([("a", 2.0), ("b", 6.0), ("c", 12.0), ("d", 4.0)])]
+        legacy = EmpiricalCurve().fit(*stack(*legacy_parts))
+        new_parts = [exponential_cases(6000, m / 2.0, name, 10 + i) for i, (name, m) in enumerate([("a", 2.0), ("b", 6.0), ("c", 12.0)])]
+        new_f, new_o = stack(*new_parts)
+        closed, competing, report = translate_curves(bin_counts(new_o, new_f["service"].to_numpy()), legacy.hazards_closed, legacy.hazards_competing)
+        assert set(closed) == {"a", "b", "c", "d"} and len(report) == N_BINS and report["services_used"].max() == 3
+        assert (report.loc[report["services_used"] > 0, "shift_closing_log_odds"] > 0.3).all(), "the new system closes faster in every interval measured"
+        raw = PriorCurve(legacy.hazards_closed, legacy.hazards_competing).fit(new_f, new_o)
+        moved = PriorCurve(closed, competing).fit(new_f, new_o)
+        truth = 1 - np.exp(-1 / 2.0)                                   # service d has never been seen in the new system: true mean 2 days
+        assert abs(day1(moved, "d") - truth) < 0.04 < abs(day1(raw, "d") - truth)
+
+    def test_translation_needs_enough_cases_in_both(self):
+        legacy = EmpiricalCurve().fit(*exponential_cases(3000, 5.0, "a", 0))
+        new_f, new_o = exponential_cases(20, 1.0, "a", 1)
+        closed, _, report = translate_curves(bin_counts(new_o, new_f["service"].to_numpy()), legacy.hazards_closed, legacy.hazards_competing)
+        assert report["services_used"].sum() == 0
+        np.testing.assert_allclose(closed["a"], np.clip(legacy.hazards_closed["a"], 1e-4, 1 - 1e-4), rtol=1e-9)
+
+
+class TestPretrainAdapt:
+    def data(self):
+        legacy = stack(exponential_cases(4000, 0.5, "fast", 0), exponential_cases(4000, 10.0, "slow", 1), exponential_cases(4000, 10.0, "only in legacy", 2))
+        new = stack(exponential_cases(1500, 0.5, "fast", 3), exponential_cases(60, 10.0, "slow", 4))
+        features = pd.concat([legacy[0].assign(from_legacy_system=1.0), new[0].assign(from_legacy_system=0.0)], ignore_index=True)
+        return features, pd.concat([legacy[1], new[1]], ignore_index=True), new
+
+    def test_two_stages_and_the_flag_is_not_an_input(self):
+        features, outcomes, _ = self.data()
+        model = PretrainAdaptGBM(pretrain_rounds=60, adapt_rounds=40).fit(features, outcomes)
+        assert model.booster.num_trees() == (60 + 40) * 3, "the second stage continues the first: both sets of trees are in the model"
+        assert "from_legacy_system" not in model.feature_columns
+        assert model.rows_by_stage == {"legacy": 12000, "new_system": 1560}
+
+    def test_legacy_knowledge_reaches_a_service_the_new_system_has_barely_seen(self):
+        features, outcomes, new = self.data()
+        adapted = PretrainAdaptGBM(pretrain_rounds=80, adapt_rounds=20).fit(features, outcomes)
+        new_only = HazardGBM(n_rounds=100).fit(*new)
+        truth = 1 - np.exp(-1 / 10.0)
+        assert abs(day1(adapted, "slow") - truth) < 0.06
+        assert abs(day1(adapted, "slow") - truth) < abs(day1(new_only, "slow") - truth)
+        assert day1(adapted, "fast") == pytest.approx(1 - np.exp(-1 / 0.5), abs=0.06)
+
+    def test_without_legacy_rows_it_is_an_ordinary_model(self):
+        _, _, new = self.data()
+        model = PretrainAdaptGBM(pretrain_rounds=30, adapt_rounds=20).fit(new[0].assign(from_legacy_system=0.0), new[1])
+        assert model.booster.num_trees() == 50 * 3 and 0.7 < day1(model, "fast") < 1.0
+
+
+class TestQuantiles:
+    def test_capped_time_uses_the_calendar_not_the_outcome(self):
+        outcomes = pd.DataFrame({"time_days": [2.0, 40.0, 35.0, 1.0, 3.0, 12.0], "state": [CLOSED, CLOSED, STILL_OPEN, COMPETING, CLOSED, STILL_OPEN],
+                                 "follow_up_days": [50.0, 50.0, 35.0, 50.0, 10.0, 12.0]})
+        capped = capped_days(outcomes, 30.0)
+        assert capped[:4].tolist() == [2.0, 30.0, 30.0, 30.0], "closed late, still open and handed off all count as the full 30 days"
+        assert np.isnan(capped[4]) and np.isnan(capped[5]), "opened too recently: unknown even though one of them has already closed"
+
+    def test_range_covers_what_it_promises_on_new_cases(self):
+        rng = np.random.default_rng(0)
+        def make(n):
+            slow = rng.random(n) < 0.4
+            features = pd.DataFrame({"service": np.where(slow, "slow", "fast"), "neighborhood": "A", "hour": rng.integers(0, 24, n).astype(float)})
+            true_time = np.where(slow, rng.exponential(15.0, n), rng.exponential(1.0, n)); seen = rng.uniform(5.0, 120.0, n)
+            return features, pd.DataFrame({"time_days": np.minimum(true_time, seen), "state": np.where(true_time <= seen, CLOSED, STILL_OPEN).astype("int8"),
+                                           "follow_up_days": seen})
+        features, outcomes = make(12000)
+        model = QuantileGBM(cap_days=30.0, n_rounds=120).fit(features, outcomes)
+        matured = int((outcomes["follow_up_days"] >= 30.0).sum())
+        assert model.trained_rows + model.calibration_rows == matured < len(outcomes), "cases opened in the last 30 days teach it nothing"
+        test_f, test_o = make(8000)
+        y = capped_days(test_o, 30.0); known = ~np.isnan(y)
+        q = model.predict_quantiles(test_f)
+        assert (q["low_days"] <= q["median_days"]).all() and (q["median_days"] <= q["high_days"]).all() and (q["high_days"] <= 30.0).all() and (q["low_days"] >= 0).all()
+        covered = ((q["low_days"].to_numpy() - 1e-9 <= y) & (y <= q["high_days"].to_numpy() + 1e-9))[known].mean()
+        assert 0.76 <= covered <= 0.90, f"an 80% range covered {covered:.1%}"
+        slow = (test_f["service"] == "slow").to_numpy()
+        assert q.loc[slow, "median_days"].mean() > 3 * q.loc[~slow, "median_days"].mean()
