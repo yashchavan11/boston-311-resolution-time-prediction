@@ -118,7 +118,7 @@ class EmpiricalCurve:
                 self.support[group] = float(n[0])
         return self
 
-    def predict_cif(self, features: pd.DataFrame) -> np.ndarray:
+    def predict_hazards(self, features: pd.DataFrame) -> tuple:
         n = len(features)
         closed = np.tile(self.overall_closed, (n, 1))
         competing = np.tile(self.overall_competing, (n, 1))
@@ -129,6 +129,87 @@ class EmpiricalCurve:
                     mask = groups == group
                     closed[mask] = self.hazards_closed[group]
                     competing[mask] = self.hazards_competing[group]
+        return closed, competing
+
+    def predict_cif(self, features: pd.DataFrame) -> np.ndarray:
+        closed, competing = self.predict_hazards(features)
+        return cumulative_incidence(closed, competing)
+
+
+# ---------------------------------------------------------------------------
+# Counting with one more split
+# ---------------------------------------------------------------------------
+
+TIME_SLOTS = ("working_hours", "weekday_off_hours", "weekend_or_holiday")
+
+
+def time_slot(features: pd.DataFrame) -> np.ndarray:
+    """When the request arrives, in three plain groups, from the clock alone.
+
+    working_hours        Monday to Friday, 7 am to 5 pm, not a public holiday
+    weekend_or_holiday   Friday from 5 pm, Saturday, Sunday, public holidays
+    weekday_off_hours    everything else
+    """
+    hour = features["hour"].to_numpy(); day = features["day_of_week"].to_numpy(); holiday = features["is_holiday"].to_numpy() > 0
+    weekend = (day >= 5) | ((day == 4) & (hour >= 17)) | holiday
+    working = (~weekend) & (day <= 4) & (hour >= 7) & (hour < 17)
+    return np.where(weekend, TIME_SLOTS[2], np.where(working, TIME_SLOTS[0], TIME_SLOTS[1])).astype(object)
+
+
+SPLITTERS = {
+    "time_slot": time_slot,
+    "neighborhood": lambda f: f["neighborhood"].astype("object").to_numpy(),
+}
+
+
+@dataclass
+class StratifiedCurve:
+    """Closing curve by counting within service and one further split.
+
+    Three layers, each pulled toward the one above when it has few cases:
+    all services -> service -> service and split (for example service and
+    time slot). With ``prior_cases`` = 20, a group behaves as if 20 typical
+    cases of the layer above had been added to it.
+    """
+
+    split: str = "time_slot"
+    prior_cases: float = 20.0
+    split_prior_cases: float = 50.0
+    service_curve: Optional[EmpiricalCurve] = None
+    sub_closed: Dict[tuple, np.ndarray] = field(default_factory=dict)
+    sub_competing: Dict[tuple, np.ndarray] = field(default_factory=dict)
+
+    def fit(self, features: pd.DataFrame, outcomes: pd.DataFrame, weights: Optional[np.ndarray] = None) -> "StratifiedCurve":
+        self.service_curve = EmpiricalCurve(group_column="service", prior_cases=self.prior_cases).fit(features, outcomes, weights)
+        service = features["service"].astype("object").to_numpy()
+        sub = SPLITTERS[self.split](features)
+        key = np.array([f"{a}\x1f{b}" for a, b in zip(service, sub)], dtype=object)
+        counts = bin_counts(outcomes, key, weights)
+        self.sub_closed, self.sub_competing = {}, {}
+        m = self.split_prior_cases
+        for group, table in counts.groupby(level=0):
+            name, part = group.split("\x1f", 1)
+            parent_closed = self.service_curve.hazards_closed.get(name, self.service_curve.overall_closed)
+            parent_competing = self.service_curve.hazards_competing.get(name, self.service_curve.overall_competing)
+            t = table.droplevel(0).reindex(range(N_BINS)).fillna(0.0)
+            n = t["at_risk"].to_numpy()
+            self.sub_closed[(name, part)] = (t["closed"].to_numpy() + m * parent_closed) / (n + m)
+            self.sub_competing[(name, part)] = (t["competing"].to_numpy() + m * parent_competing) / (n + m)
+        return self
+
+    def predict_hazards(self, features: pd.DataFrame) -> tuple:
+        closed, competing = self.service_curve.predict_hazards(features)
+        service = features["service"].astype("object").to_numpy()
+        sub = SPLITTERS[self.split](features)
+        pairs = pd.Series(list(zip(service, sub)))
+        for pair, index in pairs.groupby(pairs).groups.items():
+            if pair in self.sub_closed:
+                rows = np.asarray(index)
+                closed[rows] = self.sub_closed[pair]; competing[rows] = self.sub_competing[pair]
+        return closed, competing
+
+    def predict_cif(self, features: pd.DataFrame) -> np.ndarray:
+        closed, competing = self.predict_hazards(features)
         return cumulative_incidence(closed, competing)
 
 
@@ -197,6 +278,85 @@ class HazardGBM:
     def importance(self) -> pd.Series:
         gain = self.booster.feature_importance(importance_type="gain")
         return pd.Series(gain, index=self.booster.feature_name()).sort_values(ascending=False)
+
+
+PRIOR_CLOSED = [f"prior_closed_{j}" for j in range(N_BINS)]
+PRIOR_COMPETING = [f"prior_competing_{j}" for j in range(N_BINS)]
+
+CAREFUL_GBM = dict(learning_rate=0.03, num_leaves=15, min_child_samples=200, lambda_l2=10.0, feature_fraction=0.8,
+                   bagging_fraction=0.8, bagging_freq=1)
+
+
+@dataclass
+class BoostedFromBaseline:
+    """Trees that start from the counting baseline and learn only corrections.
+
+    For every case and interval, the counting model (refreshed at the
+    case's own information cutoff) already gives three chances: stays
+    open, closes, leaves by a competing event. Boosting starts from the
+    logarithms of those chances instead of from a blank slate. With no
+    useful pattern left to find, the trees add nothing and the forecast
+    equals the baseline. Small trees and strong shrinkage keep the
+    corrections modest.
+
+    The baseline's per-interval chances must be supplied as columns
+    ``prior_closed_j`` and ``prior_competing_j`` of the feature table.
+    """
+
+    n_rounds: int = 200
+    params: Optional[dict] = None
+    seed: int = 42
+    use_columns: Optional[List[str]] = None
+    feature_columns: Optional[List[str]] = None
+    categories: Dict[str, List[str]] = field(default_factory=dict)
+    booster: object = None
+
+    @staticmethod
+    def _init(prior_closed: np.ndarray, prior_competing: np.ndarray) -> np.ndarray:
+        closed = np.clip(prior_closed, 1e-5, 1 - 2e-5); competing = np.clip(prior_competing, 1e-5, 1 - 2e-5)
+        stay = np.clip(1.0 - closed - competing, 1e-5, None)
+        total = stay + closed + competing
+        return np.log(np.column_stack([stay / total, closed / total, competing / total]))
+
+    def _design(self, encoded: pd.DataFrame, features: pd.DataFrame, rows: np.ndarray, bins: np.ndarray):
+        design = encoded.iloc[rows].reset_index(drop=True)
+        design["interval"] = bins.astype("float64")
+        prior_closed = features[PRIOR_CLOSED].to_numpy()[rows, bins]
+        prior_competing = features[PRIOR_COMPETING].to_numpy()[rows, bins]
+        design["baseline_chance_of_closing"] = prior_closed
+        return design, self._init(prior_closed, prior_competing)
+
+    def fit(self, features: pd.DataFrame, outcomes: pd.DataFrame, weights: Optional[np.ndarray] = None) -> "BoostedFromBaseline":
+        import lightgbm as lgb
+
+        columns = self.use_columns or [c for c in features.columns if c not in PRIOR_CLOSED + PRIOR_COMPETING and c != "service"]
+        self.feature_columns = list(columns)
+        self.categories = _learn_categories(features[columns])
+        encoded = _encode(features[columns], self.categories)
+        pp = person_periods(outcomes)
+        design, init = self._design(encoded, features, pp["row"].to_numpy(), pp["bin"].to_numpy())
+        params = dict(DEFAULT_GBM, **CAREFUL_GBM, **(self.params or {}), seed=self.seed, bagging_seed=self.seed, feature_fraction_seed=self.seed)
+        data = lgb.Dataset(design, label=pp["outcome"].to_numpy(), init_score=init.reshape(-1, order="F"),
+                           categorical_feature=list(self.categories), free_raw_data=True)
+        self.booster = lgb.train(params, data, num_boost_round=self.n_rounds)
+        return self
+
+    def predict_hazards(self, features: pd.DataFrame) -> tuple:
+        encoded = _encode(features[self.feature_columns], self.categories)
+        n = len(encoded)
+        rows = np.repeat(np.arange(n), N_BINS); bins = np.tile(np.arange(N_BINS), n)
+        design, init = self._design(encoded, features, rows, bins)
+        raw = self.booster.predict(design, raw_score=True) + init
+        raw -= raw.max(axis=1, keepdims=True)
+        probabilities = np.exp(raw); probabilities /= probabilities.sum(axis=1, keepdims=True)
+        return probabilities[:, CLOSED].reshape(n, N_BINS), probabilities[:, COMPETING].reshape(n, N_BINS)
+
+    def predict_cif(self, features: pd.DataFrame) -> np.ndarray:
+        closed, competing = self.predict_hazards(features)
+        return cumulative_incidence(closed, competing)
+
+    def importance(self) -> pd.Series:
+        return pd.Series(self.booster.feature_importance(importance_type="gain"), index=self.booster.feature_name()).sort_values(ascending=False)
 
 
 # ---------------------------------------------------------------------------

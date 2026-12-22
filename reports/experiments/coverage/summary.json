@@ -1,0 +1,50 @@
+{
+ "snapshot_id": "20261222T165551Z",
+ "recent_intake_cases": 17535,
+ "recent_intake_from": "2026-11-23 00:00:00",
+ "tiers": {
+  "developing": {
+   "all_cases_pct": 10.2,
+   "recent_intake": 1822,
+   "recent_intake_pct": 10.4
+  },
+  "established": {
+   "all_cases_pct": 72.6,
+   "recent_intake": 8047,
+   "recent_intake_pct": 45.9
+  },
+  "new": {
+   "all_cases_pct": 16.4,
+   "recent_intake": 7276,
+   "recent_intake_pct": 41.5
+  },
+  "not seen before the holdout": {
+   "all_cases_pct": 0.0,
+   "recent_intake": 1,
+   "recent_intake_pct": 0.0
+  },
+  "sparse": {
+   "all_cases_pct": 0.8,
+   "recent_intake": 389,
+   "recent_intake_pct": 2.2
+  }
+ },
+ "support_rule": {
+  "full_cases": 100,
+  "minimum_cases": 30,
+  "month_old_cases": 30
+ },
+ "recent_intake_status_pct": {
+  "supported": 90.32,
+  "limited": 8.14,
+  "unsupported": 1.53
+ },
+ "recent_intake_answered_by_horizon_pct": {
+  "1d": 90.3,
+  "3d": 90.3,
+  "7d": 90.3,
+  "14d": 89.8,
+  "30d": 88.2
+ },
+ "uses": "opening times and service names only; no closure or duration was read"
+}

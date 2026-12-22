@@ -1,0 +1,5 @@
+rule,supported,limited,unsupported
+support rule,90.3,8.1,1.5
+support rule without the month-old requirement,93.0,5.5,1.5
+audit tiers: established only,45.9,,
+audit tiers: established + developing,56.3,,

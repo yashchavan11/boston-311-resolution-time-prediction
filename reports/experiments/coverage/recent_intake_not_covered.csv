@@ -1,0 +1,75 @@
+service,status,requests,share_of_recent_intake_pct
+Rat Activity,limited,232,1.32
+Unsatisfactory Living Conditions,limited,154,0.88
+No Building Permit or Violation of Permit,limited,91,0.52
+Insufficient Heat,limited,91,0.52
+Unsanitary Conditions at Establishment,limited,82,0.47
+Building Maintenance Violations,limited,76,0.43
+Building Contractor Complaint,limited,68,0.39
+Crosswalk Maintenance,limited,67,0.38
+Pest Infestation - Residential,limited,54,0.31
+Traffic Signal Knockdown,limited,52,0.3
+Abandoned Bicycles,limited,46,0.26
+Parks General Request,limited,35,0.2
+Unsafe Structure,limited,34,0.19
+Broken Public Waste Receptacle,limited,33,0.19
+ISD Emergency Response,limited,33,0.19
+Park Light Outage,limited,32,0.18
+Street Light Knockdown,limited,29,0.17
+Road Marking Maintenance,limited,28,0.16
+Request New Crosswalk,limited,26,0.15
+Lane Divider,limited,23,0.13
+General Emergency,limited,22,0.13
+Street Light Electrical Safety,limited,22,0.13
+Unauthorized Vending,limited,20,0.11
+Code Enforcement Collection,limited,19,0.11
+"Unsatisfactory Utilities - (Electrical, Plumbing) - Residential",unsupported,18,0.1
+Adjoining Property Construction,unsupported,18,0.1
+Food Alert Unconfirmed,limited,18,0.1
+Request New Markings,limited,17,0.1
+Food Alert Unconfirmed,unsupported,13,0.07
+Illegal Yard Parking,unsupported,12,0.07
+Abandoned Bicycles,unsupported,12,0.07
+Bicycle Racks / Bicycle Parking,unsupported,12,0.07
+"No Utilities (Electrical, Gas, Water)",unsupported,11,0.06
+Illegal Use and Occupancy of Property,unsupported,11,0.06
+Bluebikes,unsupported,11,0.06
+Fences/Guardrails/Bollards,unsupported,10,0.06
+ISD Emergency Response,unsupported,10,0.06
+"Unsatisfactory Utilities - (Electrical, Plumbing) - Residential",limited,10,0.06
+ISD Other,unsupported,10,0.06
+Overgrown Weeds,limited,10,0.06
+Illegal Work at a Legal Auto Body Shop,unsupported,9,0.05
+Planting Request,unsupported,8,0.05
+Sewage/Septic Back-Up,unsupported,8,0.05
+Park Suggestions,unsupported,7,0.04
+unknown,unsupported,7,0.04
+Lost Pet,unsupported,7,0.04
+Displacement Emergency,unsupported,7,0.04
+Cross Metering,unsupported,6,0.03
+Damaged/Faded Sign,unsupported,6,0.03
+Parking Meter Repairs,unsupported,6,0.03
+Exterior Complaint - Residential,unsupported,5,0.03
+PWD General,unsupported,4,0.02
+Smoke / Carbon Monoxide Detector,unsupported,4,0.02
+Illegal Rooming House,unsupported,4,0.02
+Missing Manhole Cover,unsupported,4,0.02
+Municipal Lots,unsupported,4,0.02
+Utility Casting Repair,unsupported,3,0.02
+Short Term Rental,unsupported,3,0.02
+Cemetery Maintenance,unsupported,3,0.02
+Overflowing or Un-kept Dumpster,unsupported,3,0.02
+Illegal Yard Parking,limited,2,0.01
+Park Graffiti,unsupported,2,0.01
+Locked Gates,unsupported,2,0.01
+Park Overflowing Trash Can,unsupported,1,0.01
+Ballfield Issue,unsupported,1,0.01
+Bridge Maintenance,unsupported,1,0.01
+Lost Pet,limited,1,0.01
+OPC Public Inquiry,unsupported,1,0.01
+Dropped Personal Item,unsupported,1,0.01
+Fire or Flood in Food Establishment,unsupported,1,0.01
+Planting Request,limited,1,0.01
+Request New Public Waste Receptacle,unsupported,1,0.01
+Knocked Down Sign,unsupported,1,0.01
+News Boxes,unsupported,1,0.01

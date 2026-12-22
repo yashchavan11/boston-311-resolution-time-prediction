@@ -66,3 +66,50 @@ Pooling is a hypothesis to test against a model trained on new-system data only,
 - The service mapping is a judgment from names and has not been validated.
 - 55,405 older cases were removed by the City between March and December. The cause is not documented.
 - Snow services have no history in the new system.
+
+## Milestone 2: trustworthy benchmark and first experiments (22 December 2026)
+
+Yash reviewed the audit, approved the direction and added seven requirements. This milestone records what each one produced. Results are in [benchmark.md](benchmark.md) and [experiments.md](experiments.md).
+
+### Corrections to my own earlier work
+
+Each of these was a mistake in code or text I had already written. They are listed because a record that only shows successes cannot be trusted.
+
+**C1. Observation cutoff bug (reported by Yash).** `observed_days()` in `b311/asof.py` counted a closure as an observed event whenever it was visible in the overall view, even when it happened after that case's own `observed_until`. A case watched until day 5 that closed on day 9 was returned as "closed after 9 days". I wrote 20 tests first, covering closures before, exactly at and after both the overall cutoff and a per-case cutoff, with publication delay and both clock changes. 13 failed on the old code (`reports/engineering/observation_cutoff_bug_before_fix.txt`). The fix applies one rule everywhere: an event at time t is seen at a cutoff c only if t is strictly earlier than c, on the UTC timeline, after subtracting the publication delay. Fingerprints of every label, outcome and feature table used by the experiments were identical before and after, because the experiments always passed one overall cutoff. The bug would have bitten the legacy pooling work, which uses per-case cutoffs.
+
+**C2. Horizon labels were biased toward quick closures.** My first labelling code kept every case whose answer was already known. Among cases opened three days ago, those that had closed had a known answer to the 7-day question and those still open did not. Whether a case counts for a horizon now depends on the calendar only.
+
+**C3. The coverage claim in the audit was wrong in the way that matters.** I wrote that 23 established services were "ready for an estimate today" and gave their share of all cases (73%). Yash pointed out that they are 45.9% of recent requests. Verified exactly. The audit now says so, and coverage is measured on recent intake with a rule that looks at what is known on the day.
+
+**C4. The first clock guard had a hole.** It checked the share of overnight requests and the busiest hour. A test showed that a file shifted by four hours passed. The guard now estimates the shift directly.
+
+**C5. The as-of view exposed the published status.** Recorded under Milestone 1. Repeated here because it is the same family of error as C1: a field that looks static and is in fact a fact about the future.
+
+### Decisions
+
+**D13. Experiments use rolling folds that imitate deployment.** Eight training dates two weeks apart, each followed by 14 days of forecasts made with only the information published at the time. Rejected: one train/test split, which cannot show how a method behaves while services are still arriving; and random splits, which let a model learn from the future.
+
+**D14. The primary metric is the mean Brier score over the 1-, 3- and 7-day questions.** Fixed before the first comparison was run. Rejected: error in days on closed cases, the original study's metric, because it is undefined for cases that never close and rewards a model for ignoring them. Durations are still reported, capped at 7 and 30 days so that every case counts.
+
+**D15. Differences are judged by a paired bootstrap over calendar weeks.** Cases in the same week share weather, backlog and staffing. Resampling cases one by one would make intervals too narrow and call noise a finding.
+
+**D16. A request is answered only when its service has enough recent history on that day.** At least 100 cases old enough for each of the 1-, 3- and 7-day questions, and at least 30 cases a month old. Evidence: the gap between forecast and outcome is 0.02 with 300 or more cases of support, 0.04 to 0.06 with 100 to 299, 0.06 to 0.11 with 30 to 99, and 0.09 to 0.19 below 30. Rejected: the fixed tiers of the audit, which rewarded services for having migrated early; and answering everything, which is what a model does by default and is wrong by up to 0.6 for a single service. Limitation: the month-old requirement rests on six services and holds back one, Illegal Parking, that was in fact forecast well in its first month.
+
+**D17. Coverage is reported next to accuracy, every time.** Under D16, 90.3% of requests since 23 November would be answered. In development the figure ranged from 56% to 97% by fold, and fell to about 20% for five weeks after the June 2026 migration. A model that looks accurate because it answers only the easy requests is not better.
+
+**D18. A simple counting model refreshed daily is the baseline to beat.** One closing curve per service, recomputed whenever the City publishes. In round 1 it scored 0.1167 against 0.1206 for boosted trees fitted once per fold, and it was better calibrated (slope 0.93 to 1.04 against 0.67 to 0.84). Rejected as a conclusion: "the simple model wins". The boosted model was handicapped by being frozen for two weeks during migrations, and it has the one input, time of filing, that the counting model lacks and that the ablation shows is worth 11%.
+
+**D19. Legacy history is used only through a model that knows which system a row came from.** Pooled by plain counting it makes forecasts worse (+0.0050). As rows with a source flag in the boosted model it improves them by 5.4% (interval −0.0122 to −0.0026), and by 31% for services in their first month in the new system. The restrictions from D11 are enforced in code and tested: mapped types only, no transfers as closures, and no legacy outcome after the service migrated or its closure recording broke.
+
+### Things I expected and did not get
+
+- Correcting the boosted model's overconfidence with an adjustment learned on earlier folds made it slightly worse. An adjustment learned before a migration does not fit the weeks after it.
+- System-state inputs (open cases, recent arrivals and closures) add nothing measurable to the boosted model. I had expected backlog to matter.
+- The boosted model is no worse without the service name, because the state inputs already describe the service. That is a warning about redundancy, not a reason to drop the name.
+
+### Open issues
+
+- Rounds 1 and 2 were run before the harness was committed. The ledger marks them. Finalists are rerun from committed code.
+- The reliability rule for legacy request types uses all development data to date the moment closure recording broke. A fold in August sees a break dated with data through November. The rule needs three months of evidence, so this only matters for breaks after spring 2026. To be made strictly as-of before the strategy comparison is final.
+- The service mapping is still a judgment from names.
+

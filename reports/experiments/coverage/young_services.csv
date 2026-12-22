@@ -1,0 +1,9 @@
+group,service,cases,observed_share,mean_forecast,gap,typical_service_gap
+"support 100+, at least 30 cases a month old",(all),45880,0.7978204010462076,0.8060575383234599,0.008237137277252393,0.016640515599975158
+"support 100+, fewer than 30 cases a month old",(all),6312,0.8830798479087453,0.8772413708490537,-0.005838477059691538,0.03550173030637765
+"support 100+, fewer than 30 cases a month old",Illegal Parking,5026,0.9490648627138878,0.926348539405559,-0.022716323308328845,
+"support 100+, fewer than 30 cases a month old",Needle Pickup,593,0.96964586846543,0.9785908389763306,0.008944970510900596,
+"support 100+, fewer than 30 cases a month old",Missing / Knocked Down Sign,198,0.4595959595959596,0.3772855883855895,-0.0823103712103701,
+"support 100+, fewer than 30 cases a month old",Traffic Signal Request,195,0.5641025641025641,0.6324734480671593,0.06837088396459523,
+"support 100+, fewer than 30 cases a month old",Abandoned Vehicles,185,0.0918918918918919,0.4540921794795421,0.3622002875876502,
+"support 100+, fewer than 30 cases a month old",New / Modified Sign Request,115,0.09565217391304348,0.16498681875448887,0.06933464484144539,

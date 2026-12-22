@@ -260,6 +260,51 @@ def build_state(cases: pd.DataFrame, cutoffs: Iterable[pd.Timestamp], valid_unti
     )
 
 
+def support_table(cases: pd.DataFrame, cutoffs: Iterable[pd.Timestamp], horizons: Sequence[float] = HORIZON_DAYS) -> pd.DataFrame:
+    """Support of each service at each cutoff, from opening times alone.
+
+    For a horizon of h days, support is the number of the service's cases
+    opened in the 56 days ending h days before the cutoff: the cases that
+    have been watched for at least h days. It decides whether the product
+    answers a request. No closure is read here, so the table can be
+    computed for any period, including one whose outcomes are reserved.
+
+    The numbers equal the ``n_{h}d`` columns of ``build_state``.
+    """
+    cutoffs = pd.DatetimeIndex(sorted(pd.to_datetime(list(cutoffs))))
+    cut = cutoffs.to_numpy(dtype="datetime64[ns]")
+    keys = cases["service_raw"].astype("object").where(cases["service_raw"].notna(), UNKNOWN).to_numpy()
+    opened = cases["opened_at"].to_numpy(dtype="datetime64[ns]")
+    frame = pd.DataFrame({"key": keys, "opened": opened})
+    pieces = []
+    for key, group in frame.groupby("key", sort=True):
+        times = np.sort(group["opened"].to_numpy())
+        piece = {"cutoff": cutoffs, "key": key}
+        for h in horizons:
+            end = cut - np.timedelta64(int(round(h * 86400)), "s")
+            piece[f"n_{int(h)}d"] = (_counts_before(times, end) - _counts_before(times, end - RATE_WINDOW_DAYS * DAY)).astype("float64")
+        pieces.append(pd.DataFrame(piece))
+    return pd.concat(pieces, ignore_index=True).set_index(["cutoff", "key"]).sort_index()
+
+
+def support_status(support: pd.DataFrame, full_cases: int, min_cases: int, headline: Sequence[int] = (1, 3, 7),
+                   month_old_cases: int = 30) -> pd.Series:
+    """'supported', 'limited' or 'unsupported' for each row of a support table.
+
+    supported     at least ``full_cases`` for each headline horizon, and at least
+                  ``month_old_cases`` cases that are a month old (so the service has
+                  real history, not just a busy first fortnight)
+    limited       at least ``min_cases`` for the shortest horizon
+    unsupported   anything less
+    """
+    full = np.ones(len(support), dtype=bool)
+    for h in headline:
+        full &= support[f"n_{int(h)}d"].to_numpy() >= full_cases
+    full &= support["n_30d"].to_numpy() >= month_old_cases
+    some = support[f"n_{int(min(headline))}d"].to_numpy() >= min_cases
+    return pd.Series(np.where(full, "supported", np.where(some, "limited", "unsupported")), index=support.index)
+
+
 # ---------------------------------------------------------------------------
 # Request features
 # ---------------------------------------------------------------------------

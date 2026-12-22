@@ -1,0 +1,6 @@
+model,cases,primary_brier
+service_curve,57721,0.12034889683057755
+service_curve_pooled,57721,0.1253582493453699
+hazard_gbm_flag,57721,0.12059134002424024
+hazard_gbm_pooled,57721,0.11409625300630102
+hazard_gbm_pooled_1y,57721,0.11660305664065009

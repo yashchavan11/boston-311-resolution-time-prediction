@@ -36,3 +36,40 @@ TIER_RULES = (
     ("new", 50, 0),
 )
 TIER_SPARSE = "sparse"
+
+# The snapshot all development experiments are run on. Pinned so that a later
+# daily refresh cannot silently change the data behind a recorded result.
+DEVELOPMENT_SNAPSHOT = "20261222T165551Z"
+
+# The snapshot that preserves the files the original 2015-2024 study used.
+ORIGINAL_STUDY_SNAPSHOT = "20260311T000000Z-local-import"
+
+# ---------------------------------------------------------------------------
+# Minimum support: when the product answers, and when it declines
+# ---------------------------------------------------------------------------
+# For a service and a horizon of h days, "support" is the number of its cases
+# opened in the last 56 days that have already been watched for h days. That
+# number is known at prediction time and does not depend on any outcome.
+#
+# Evidence (development folds, counting model refreshed daily, 63,012 test
+# cases; benchmarks/new_system/support_evidence.py writes the tables to
+# reports/experiments/coverage/). "Gap" is the difference between a service's
+# average forecast and the share that really closed, averaged over services:
+#   support 300 or more:  gap 0.02 at every horizon
+#   support 100 to 299:   gap 0.04 to 0.06
+#   support 30 to 99:     gap 0.06 to 0.11
+#   support under 30:     gap 0.09 to 0.19, and up to 0.6 for a single service
+# So 100 is the line for a normal answer and 30 the line below which no
+# number is shown.
+SUPPORT_FULL_CASES = 100
+SUPPORT_MIN_CASES = 30
+# A service also needs some cases that are a month old before it is treated as
+# established. Six services in development had 100+ cases of support for the
+# 7-day question but fewer than 30 cases a month old. Their gap was twice the
+# usual one (0.036 against 0.017), and one of them (Abandoned Vehicles) was
+# forecast at 45% when 9% closed. The evidence is thin, six services, and the
+# rule is deliberately cautious: the largest of the six, Illegal Parking, was
+# forecast well in its first month and is held back by this rule all the same.
+SUPPORT_MONTH_OLD_CASES = 30
+SUPPORT_WINDOW_DAYS = 56   # must equal features.RATE_WINDOW_DAYS
+HEADLINE_HORIZONS = (1, 3, 7)
