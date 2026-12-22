@@ -13,17 +13,33 @@ Wednesday appears in the view as an open case that has waited 17 hours.
 The Wednesday closure is invisible. A request filed Tuesday at 4 pm is not
 in the view at all.
 
+One rule for every cutoff
+-------------------------
+**A cutoff is exclusive.** An event is visible at a cutoff only if it
+happened strictly before it. An event exactly at the cutoff is not yet
+known. The rule is applied in three places, always the same way:
+
+``as_of``           the moment a view of the whole table is taken
+``observed_days``   the moment observation of each case stopped, which may
+                    be earlier than the view (a file that stopped
+                    recording, a training cutoff, a horizon)
+``outcome_frame``   (in ``b311.target``) built on ``observed_days``
+
+``observed_days`` does not trust the ``is_closed`` flag of the table it is
+given. A closure counts as observed only if its own time is strictly
+before that case's ``observed_until``.
+
+All comparisons are made on the UTC timeline. Cutoffs are given as Boston
+wall-clock times and converted with the same rule as the data
+(``b311.clock.local_to_utc``). A publication delay is therefore real
+elapsed time: 24 hours means 24 hours, also across a clock change.
+
 Assumption (cannot be checked from final snapshots): the fields a case had
 at the cutoff are the ones it has now. Comparing the March 2026 and
 December 2026 files for 2.5 million cases found no change of request type,
-about 0.1% genuine department changes and 4 cases reopened, so the
+about 0.03% genuine department changes and 4 cases reopened, so the
 assumption is close for type and weaker for department and team. Those
 two fields are therefore not used as prediction inputs.
-
-Publication delay: the City's file is refreshed once a day. A live
-forecast made at time t can only use events the City had published by
-then. ``publication_lag`` shifts the cutoff for *other* cases' events
-accordingly.
 """
 
 from __future__ import annotations
@@ -32,8 +48,16 @@ from typing import Optional
 
 import pandas as pd
 
-from b311.clock import local_to_utc
+from b311.clock import local_to_utc, utc_to_local
 from b311.closure import NOT_CLOSED
+
+
+def cutoff_to_utc(moment) -> pd.Timestamp:
+    """One Boston wall-clock cutoff as a UTC instant, by the same rule the data use."""
+    stamp = pd.Timestamp(moment)
+    if stamp.tzinfo is not None:
+        return stamp.tz_convert("UTC")
+    return local_to_utc(pd.Series([stamp]).astype("datetime64[ns]")).iloc[0]
 
 
 def as_of(
@@ -44,13 +68,15 @@ def as_of(
     """Return the cases and outcomes that were visible at ``cutoff``.
 
     ``cutoff`` is Boston wall-clock time (naive), like ``opened_at``.
-    With ``publication_lag`` set, events are visible only once they are
-    older than the lag (opened or closed at or before ``cutoff - lag``).
+    With ``publication_lag`` set, an event is visible only once it is
+    strictly older than the lag, measured in real elapsed time.
     """
-    cutoff = pd.Timestamp(cutoff)
-    visible_until = cutoff - publication_lag if publication_lag is not None else cutoff
-    view = cases[cases["opened_at"] < visible_until].copy()
-    hidden = view["is_closed"].astype(bool) & (view["closed_at"] >= visible_until)
+    cutoff_utc = cutoff_to_utc(cutoff)
+    visible_until_utc = cutoff_utc - publication_lag if publication_lag is not None else cutoff_utc
+    visible_until = utc_to_local(visible_until_utc)
+
+    view = cases[cases["opened_at_utc"] < visible_until_utc].copy()
+    hidden = view["is_closed"].astype(bool) & ~(view["closed_at_utc"] < visible_until_utc)
     if hidden.any():
         view.loc[hidden, "is_closed"] = False
         view.loc[hidden, "closed_at"] = pd.NaT
@@ -81,30 +107,39 @@ def as_of(
             view["date_problem"] = "none"
     if "file_last_event_at" in view.columns:
         view["file_last_event_at"] = view["file_last_event_at"].clip(upper=visible_until)
-    view.attrs["as_of"] = str(cutoff)
+    view.attrs["as_of"] = str(pd.Timestamp(cutoff))
     view.attrs["visible_until"] = str(visible_until)
     return view
+
+
+def observation_end_utc(view: pd.DataFrame, observed_until: pd.Series | pd.Timestamp) -> pd.Series:
+    """Per-case end of observation as UTC instants, aligned with ``view``."""
+    if isinstance(observed_until, pd.Series):
+        local = pd.to_datetime(observed_until.reindex(view.index)).astype("datetime64[ns]")
+        return local_to_utc(local)
+    return pd.Series(cutoff_to_utc(observed_until), index=view.index)
 
 
 def observed_days(view: pd.DataFrame, observed_until: pd.Series | pd.Timestamp) -> pd.DataFrame:
     """Duration and event indicator for time-to-closure analysis.
 
-    For a closed case: ``duration_days`` is open to close and ``event`` is 1.
-    For an open case: ``duration_days`` is how long it had been open when
-    observation stopped and ``event`` is 0. That is the meaning of a
-    censored observation: we know the case lasted *at least* that long.
-
     ``observed_until`` is when observation of each case stopped (Boston
-    wall-clock): the cutoff of the view, or earlier for a source file that
-    stopped recording before then.
+    wall-clock): one moment for all cases, or one per case.
+
+    * A closure strictly before that moment was observed: ``event`` is 1
+      and ``duration_days`` is open to close.
+    * Anything else was not: ``event`` is 0 and ``duration_days`` is how
+      long the case had been open when observation stopped. That is the
+      meaning of a censored observation: the case lasted *at least* that
+      long. This includes a closure the table shows but that was recorded
+      at or after ``observed_until``.
+
+    Elapsed time is measured on the UTC timeline, so a case spanning a
+    daylight-saving change is not off by an hour. A case opened after its
+    own ``observed_until`` has a duration of zero.
     """
-    closed = view["is_closed"].astype(bool)
-    if isinstance(observed_until, pd.Series):
-        end = pd.to_datetime(observed_until.reindex(view.index))
-    else:
-        end = pd.Series(pd.Timestamp(observed_until), index=view.index)
-    # Elapsed time is measured on the UTC timeline so that a case spanning a
-    # daylight-saving change is not off by an hour.
-    stop_utc = view["closed_at_utc"].where(closed, local_to_utc(end.astype("datetime64[ns]")))
+    end_utc = observation_end_utc(view, observed_until)
+    seen = view["is_closed"].astype(bool) & (view["closed_at_utc"] < end_utc)
+    stop_utc = view["closed_at_utc"].where(seen, end_utc)
     duration = (stop_utc - view["opened_at_utc"]).dt.total_seconds() / 86400.0
-    return pd.DataFrame({"duration_days": duration.clip(lower=0.0), "event": closed.astype(int)}, index=view.index)
+    return pd.DataFrame({"duration_days": duration.clip(lower=0.0), "event": seen.astype(int)}, index=view.index)

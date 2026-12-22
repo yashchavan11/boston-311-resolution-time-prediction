@@ -1,0 +1,29 @@
+Observation cutoff bug: regression tests run against the code BEFORE the fix
+Code revision: 1729086 (b311/asof.py and b311/target.py as committed there)
+Command: python -m pytest tests/test_observation_cutoffs.py
+Result: 13 failed, 7 passed
+
+Failing tests (each one is a case the old code got wrong):
+  tests/test_observation_cutoffs.py::TestDaylightSaving::test_closure_in_the_skipped_hour
+  tests/test_observation_cutoffs.py::TestDaylightSaving::test_cutoff_inside_the_repeated_hour
+  tests/test_observation_cutoffs.py::TestDaylightSaving::test_delay_is_real_elapsed_time_when_clocks_go_back
+  tests/test_observation_cutoffs.py::TestDaylightSaving::test_delay_is_real_elapsed_time_when_clocks_go_forward
+  tests/test_observation_cutoffs.py::TestGlobalCutoffPassedDirectly::test_a_transfer_after_the_cutoff_is_not_observed_either
+  tests/test_observation_cutoffs.py::TestGlobalCutoffPassedDirectly::test_before_at_and_after[2026-10-05
+  tests/test_observation_cutoffs.py::TestGlobalCutoffPassedDirectly::test_labels_and_intervals_follow
+  tests/test_observation_cutoffs.py::TestGlobalCutoffPassedDirectly::test_outcome_frame_agrees
+  tests/test_observation_cutoffs.py::TestIndividualCutoff::test_closure_after_the_individual_cutoff_is_not_an_event
+  tests/test_observation_cutoffs.py::TestIndividualCutoff::test_closure_exactly_at_the_individual_cutoff_is_not_an_event
+  tests/test_observation_cutoffs.py::TestIndividualCutoff::test_duration_never_exceeds_the_time_the_case_was_watched
+  tests/test_observation_cutoffs.py::TestIndividualCutoff::test_per_case_cutoffs_given_as_a_series
+
+What they show:
+  1. observed_days() and outcome_frame() counted a closure recorded after, or exactly at, a case's
+     observed_until as an observed event with its full duration.
+  2. as_of() with a publication delay subtracted the delay on the wall clock, so across a clock
+     change a 24-hour delay was 23 or 25 real hours.
+  3. Cutoffs inside the repeated or skipped daylight-saving hour were compared on the wall clock,
+     while durations were measured in UTC.
+
+The seven tests that passed cover the ordinary path: cut the table with as_of(), then measure at
+the same moment. Every experiment run before the fix used only that path.

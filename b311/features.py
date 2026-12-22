@@ -43,6 +43,13 @@ For a cutoff c and a key (a service, a neighborhood, or everything):
 All cases count, whatever happened to them later. A day with no events
 gives a count of zero. A day with no *data* is different: see
 ``StateTable.valid_until``.
+
+Cutoffs here are exclusive, as everywhere (see ``b311.asof``): an event
+exactly at a cutoff is not counted until the next one. Counting is done on
+the Boston wall clock so that "the last 7 days" means seven calendar days.
+Because schedule times are never between 01:00 and 03:00, this orders
+events exactly as the UTC timeline does, and a test checks that the counts
+equal those obtained from ``as_of`` on the days the clocks change.
 """
 
 from __future__ import annotations
@@ -72,6 +79,17 @@ class PublicationSchedule:
 
     data_cutoff: time = time(8, 30)     # the export holds events up to about this time
     available_from: time = time(12, 0)  # from this time the same day we use it
+
+    def __post_init__(self) -> None:
+        # Clocks change at 02:00. A wall-clock time between 01:00 and 03:00 can be skipped or
+        # repeated, and then "before the cutoff" would depend on which clock is used. Every
+        # other time of day orders events identically on the wall clock and in UTC, which is
+        # what lets the state table count on the wall clock and still agree with as_of.
+        for moment in (self.data_cutoff, self.available_from):
+            if time(1, 0) <= moment < time(3, 0):
+                raise ValueError("schedule times between 01:00 and 03:00 are not allowed (daylight-saving changes)")
+        if self.available_from < self.data_cutoff:
+            raise ValueError("data cannot be available before its own cutoff")
 
 
 DEFAULT_SCHEDULE = PublicationSchedule()
@@ -295,6 +313,13 @@ def calendar_features(opened_at: pd.Series) -> pd.DataFrame:
     )
 
 
+def effective_cutoff(opened_at: pd.Series, state: StateTable, schedule: PublicationSchedule = DEFAULT_SCHEDULE) -> pd.Series:
+    """The data cutoff each request really uses: the scheduled one, or the latest the data cover if that is earlier."""
+    cutoff = information_cutoff(pd.to_datetime(opened_at), schedule)
+    latest = state.latest_valid_cutoff()
+    return cutoff.where(cutoff <= latest, latest)
+
+
 def build_features(requests: pd.DataFrame, state: StateTable, schedule: PublicationSchedule = DEFAULT_SCHEDULE) -> pd.DataFrame:
     """Features for requests with columns ``service``, ``neighborhood`` and ``opened_at``.
 
@@ -306,11 +331,8 @@ def build_features(requests: pd.DataFrame, state: StateTable, schedule: Publicat
     """
     requests = requests.reset_index(drop=True)
     opened = pd.to_datetime(requests["opened_at"])
-    cutoff = information_cutoff(opened, schedule)
-    latest = state.latest_valid_cutoff()
-    earliest = state.cutoffs.min()
-    cutoff = cutoff.where(cutoff <= latest, latest)
-    before_table = cutoff < earliest
+    cutoff = effective_cutoff(opened, state, schedule)
+    before_table = cutoff < state.cutoffs.min()
     service = requests["service"].astype("object").where(requests["service"].notna(), UNKNOWN)
     neighborhood = requests["neighborhood"].astype("object").where(requests["neighborhood"].notna(), UNKNOWN)
 
@@ -344,5 +366,4 @@ def build_features(requests: pd.DataFrame, state: StateTable, schedule: Publicat
         features.loc[unseen, f"svc_rate_{int(h)}d"] = features.loc[unseen, f"all_rate_{int(h)}d"]
     features.insert(0, "neighborhood", neighborhood.to_numpy())
     features.insert(0, "service", service.to_numpy())
-    features.attrs["information_cutoff"] = cutoff
     return features[feature_names(horizons)]

@@ -54,7 +54,6 @@ from typing import Iterable, Sequence
 import numpy as np
 import pandas as pd
 
-from b311.clock import local_to_utc
 from b311.closure import AUTOMATED, DUPLICATE, INVALID, NOTED, REFERRED, RESOLVED, TRANSFERRED, UNCLASSIFIED
 from b311.config import HORIZON_DAYS
 
@@ -76,27 +75,32 @@ assert all(float(h) in BIN_EDGES_DAYS for h in HORIZON_DAYS)
 
 
 def outcome_frame(view: pd.DataFrame, observed_until: pd.Series | pd.Timestamp) -> pd.DataFrame:
-    """Time watched and what ended it, for each case of an as-of view.
+    """Time watched and what ended it, for each case.
 
-    Returns ``time_days`` (open to closure, or open to the end of
-    observation) and ``state`` (``CLOSED``, ``COMPETING`` or ``STILL_OPEN``).
+    ``observed_until`` is when observation stopped: one Boston wall-clock
+    moment for all cases, or one per case. The cutoff is exclusive: a
+    closure counts only if it was recorded strictly before it, whatever
+    the table's ``is_closed`` flag says (see ``b311.asof``).
+
+    Returns
+    -------
+    time_days        open to closure if the closure was observed, else open
+                     to the end of observation
+    state            ``CLOSED``, ``COMPETING`` or ``STILL_OPEN``, as observed
+    follow_up_days   open to the end of observation, whatever happened: how
+                     long the case *could* be watched. Whether a case counts
+                     for a horizon depends on this alone, never on its outcome.
     """
-    from b311.asof import observed_days
+    from b311.asof import observation_end_utc, observed_days
 
     watched = observed_days(view, observed_until)
+    seen = watched["event"].to_numpy(dtype=bool)
     kind = view["closure_class"].astype(str)
     state = np.full(len(view), STILL_OPEN, dtype="int8")
-    closed = view["is_closed"].to_numpy(dtype=bool)
-    state[closed & kind.isin(EVENT_CLASSES).to_numpy()] = CLOSED
-    state[closed & kind.isin(COMPETING_CLASSES).to_numpy()] = COMPETING
-    # How long the case *could* have been watched: from opening to the end of
-    # observation, whatever happened to it. Whether a case counts for a horizon
-    # depends on this alone, never on its outcome.
-    if isinstance(observed_until, pd.Series):
-        end = pd.to_datetime(observed_until.reindex(view.index))
-    else:
-        end = pd.Series(pd.Timestamp(observed_until), index=view.index)
-    follow_up = (local_to_utc(end.astype("datetime64[ns]")) - view["opened_at_utc"]).dt.total_seconds() / 86400.0
+    state[seen & kind.isin(EVENT_CLASSES).to_numpy()] = CLOSED
+    state[seen & kind.isin(COMPETING_CLASSES).to_numpy()] = COMPETING
+    end_utc = observation_end_utc(view, observed_until)
+    follow_up = (end_utc - view["opened_at_utc"]).dt.total_seconds() / 86400.0
     return pd.DataFrame({"time_days": watched["duration_days"].to_numpy(), "state": state,
                          "follow_up_days": follow_up.clip(lower=0.0).to_numpy()}, index=view.index)
 

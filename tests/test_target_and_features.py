@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from b311.adapters import adapt_new_system
 from b311.asof import as_of
 from b311.features import (
-    SHRINKAGE_CASES, build_features, build_state, daily_cutoffs, feature_names, information_cutoff,
+    SHRINKAGE_CASES, build_features, build_state, daily_cutoffs, effective_cutoff, feature_names, information_cutoff,
 )
 from b311.raw_schema import NEW_SYSTEM_COLUMNS
 from b311.target import (
@@ -266,11 +266,20 @@ def scenario(tmp_path, name, later=None, outcome_of_a=("2026-10-22 15:00:00", "R
     return cases_from(tmp_path, rows, name=f"{name}.csv")
 
 
+def state_of(cases):
+    return build_state(cases, daily_cutoffs(cases["opened_at"].min(), cases["opened_at"].max()), valid_until=T("2026-11-22"))
+
+
+def request_of(cases, case_id):
+    return cases.loc[cases["case_id"] == case_id, ["service_raw", "neighborhood", "opened_at"]].rename(columns={"service_raw": "service"})
+
+
 def features_of(cases, case_id, state=None):
-    request = cases.loc[cases["case_id"] == case_id, ["service_raw", "neighborhood", "opened_at"]].rename(columns={"service_raw": "service"})
-    if state is None:
-        state = build_state(cases, daily_cutoffs(cases["opened_at"].min(), cases["opened_at"].max()), valid_until=T("2026-11-22"))
-    return build_features(request, state)
+    return build_features(request_of(cases, case_id), state if state is not None else state_of(cases))
+
+
+def cutoff_of(cases, case_id):
+    return effective_cutoff(request_of(cases, case_id)["opened_at"], state_of(cases)).iloc[0]
 
 
 class TestNoLookAhead:
@@ -298,7 +307,7 @@ class TestNoLookAhead:
     def test_changing_closures_after_the_cutoff_changes_nothing(self, tmp_path):
         cases = scenario(tmp_path, "base")
         base = features_of(cases, "BCS-00900001")
-        cutoff = base.attrs["information_cutoff"].iloc[0]
+        cutoff = cutoff_of(cases, "BCS-00900001")
         assert cutoff == T("2026-10-19 08:30:00")
         # Rewrite history after the cutoff: every case still open at the cutoff now closes right after it.
         altered = cases.copy()
@@ -313,7 +322,7 @@ class TestNoLookAhead:
         cases = scenario(tmp_path, "base")
         a = features_of(cases, "BCS-00900001")
         b = features_of(cases, "BCS-00900002")
-        assert b.attrs["information_cutoff"].iloc[0] == T(f"{DAY_D} 08:30:00")
+        assert cutoff_of(cases, "BCS-00900002") == T(f"{DAY_D} 08:30:00")
         assert b["state_age_hours"].iloc[0] == pytest.approx(7.5) and a["state_age_hours"].iloc[0] == pytest.approx(24.5)
         # Neither A (9 am) nor B (4 pm) is in the state B sees: both opened after 08:30.
         without_them = cases[~cases["case_id"].isin(["BCS-00900001", "BCS-00900002"])]
@@ -328,7 +337,7 @@ class TestNoLookAhead:
         """History replayed from a later snapshot gives the features the live service would have computed."""
         cases = scenario(tmp_path, "base")
         replay = features_of(cases, "BCS-00900001")
-        cutoff = replay.attrs["information_cutoff"].iloc[0]
+        cutoff = cutoff_of(cases, "BCS-00900001")
         # Live: the service only ever holds the snapshot as it stood at the cutoff, and one cutoff.
         snapshot_then = as_of(cases, cutoff)
         live_state = build_state(snapshot_then, [cutoff], valid_until=cutoff)
