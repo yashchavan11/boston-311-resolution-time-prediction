@@ -1,0 +1,82 @@
+{
+ "snapshot_id": "20261222T165551Z",
+ "snapshot_content_hash": "43de3fae260fbbf4de843dc702b3c3b5748ccb36f3225f46c37091f10f7ec494",
+ "baseline_snapshot_id": "20260311T000000Z-local-import",
+ "build_id": "43de3fae260fbbf4-s1.0.0-mbf66bcef-all",
+ "records_hash": "9cc3726424ab571fb0b8408f5a69a6b8103aae343e782869e65375dc146b612b",
+ "schema_version": "1.0.0",
+ "dataset": {
+  "dataset_id": "8048697b-ad64-4bfc-b090-ee00169f2323",
+  "dataset_name": "311-service-requests",
+  "title": "311 Service Requests",
+  "license_id": "odc-pddl",
+  "license_title": "Open Data Commons Public Domain Dedication and License (PDDL)",
+  "license_url": "http://www.opendefinition.org/licenses/odc-pddl",
+  "is_open": true,
+  "update_frequency": "R/P1D",
+  "metadata_modified": "2026-12-22T14:48:42.272264"
+ },
+ "total_rows": 3608196,
+ "rows_by_system": {
+  "legacy": 3494678,
+  "new_system": 113518
+ },
+ "final_holdout_start": "2026-11-23 00:00:00",
+ "holdout_cases_in_snapshot": 17535,
+ "holdout_cases_by_system": {
+  "new_system": 17535
+ },
+ "development_cases": 3590661,
+ "identity": {
+  "legacy_rows": 3494678,
+  "legacy_unique_case_ids": 3494678,
+  "legacy_ids_in_more_than_one_file": 0,
+  "legacy_open_year_differs_from_file_year": 0,
+  "new_system_rows": 113518,
+  "new_system_unique_case_ids": 113518,
+  "ids_shared_between_systems": 0,
+  "legacy_closure_notes_citing_a_new_case": 1687,
+  "distinct_new_cases_cited": 1586,
+  "cited_new_cases_present_in_new_file": 1332
+ },
+ "source_lag": [
+  {
+   "source_file": "legacy_2025",
+   "retrieved_boston_time": "2026-12-22 11:57:10",
+   "file_last_written_boston_time": "2026-09-17 21:27:22.633344",
+   "latest_case_opened": "2025-12-31 23:58:57.723000",
+   "latest_close_recorded": "2026-09-16 14:49:13.623000",
+   "hours_from_latest_event_to_file_write": 30.6,
+   "days_from_latest_event_to_retrieval": 96.9
+  },
+  {
+   "source_file": "legacy_2026",
+   "retrieved_boston_time": "2026-12-22 11:57:15",
+   "file_last_written_boston_time": "2026-12-22 09:48:07.664104",
+   "latest_case_opened": "2026-11-10 16:20:23.880000",
+   "latest_close_recorded": "2026-11-10 18:17:32.863000",
+   "hours_from_latest_event_to_file_write": 999.5,
+   "days_from_latest_event_to_retrieval": 41.7
+  },
+  {
+   "source_file": "new_system",
+   "retrieved_boston_time": "2026-12-22 11:57:17",
+   "file_last_written_boston_time": "2026-12-22 09:48:42.213351",
+   "latest_case_opened": "2026-12-22 08:30:01.326878",
+   "latest_close_recorded": "2026-12-22 08:24:02",
+   "hours_from_latest_event_to_file_write": 1.3,
+   "days_from_latest_event_to_retrieval": 0.1
+  }
+ ],
+ "new_system_first_case": "2025-08-01 06:35:06.539000",
+ "legacy_last_case": "2026-11-10 16:20:23.880000",
+ "new_system_services": 105,
+ "new_system_service_tiers": {
+  "sparse": 40,
+  "new": 24,
+  "established": 23,
+  "developing": 18
+ },
+ "date_problem_rows": 964,
+ "warnings": []
+}

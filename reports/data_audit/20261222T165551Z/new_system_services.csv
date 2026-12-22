@@ -1,0 +1,106 @@
+service,department_most_common,departments_seen,cases_in_snapshot,development_cases,first_case_opened,steady_intake_since,days_of_steady_history_before_holdout,provisional_tier,dev_closed_pct_at_holdout_start,dev_resolved_pct,dev_noted_pct,dev_transferred_pct,dev_unclassified_pct,legacy_counterpart_confidence,legacy_counterpart_relation
+Litter & Debris,Public Works Department (PWD),4,14167,12396,2026-06-23,2026-06-23,153,established,95.92,77.7,12.9,3.0,2.3,medium,renamed
+Illegal Parking,Boston Transportation Department (BTD),1,13634,8418,2026-09-10,2026-10-12,42,new,94.92,74.8,19.0,1.0,0.1,medium,renamed
+Missed Waste Pick-up,Public Works Department (PWD),2,5953,5056,2026-06-23,2026-06-23,153,established,96.72,90.5,5.6,0.3,0.3,medium,renamed
+Street Light Outage,Public Works Department (PWD),3,5672,5113,2025-10-22,2025-10-22,397,established,74.52,62.4,3.7,2.0,6.4,high,same_name
+Domestic Animal Issue,Animal Care & Control,1,5326,5034,2025-08-01,2025-08-01,479,established,89.87,81.5,8.3,0.1,0.0,low,approximate
+Improper Trash Storage,Public Works Department (PWD),1,4493,4014,2026-06-24,2026-06-24,152,established,97.81,71.1,24.9,1.4,0.4,low,split
+Dead Animal General,Public Works Department (PWD),3,4280,3864,2026-06-18,2026-06-18,158,established,98.19,78.9,15.3,1.4,2.6,high,renamed
+Trash Placed Out Early,Public Works Department (PWD),1,4146,3622,2026-06-24,2026-06-24,152,established,97.57,69.7,25.6,0.3,2.0,none,none
+Illegal Dumping or Disposal,Public Works Department (PWD),4,4128,3650,2026-06-24,2026-06-24,152,established,97.48,64.1,29.8,2.1,1.5,high,renamed
+Sidewalk Repair,Public Works Department (PWD),4,3569,3234,2026-06-24,2026-06-24,152,established,31.88,16.6,5.8,8.3,1.2,high,same_name
+Wild Animal Issue,Animal Care & Control,1,3539,3329,2025-08-01,2025-08-01,479,established,91.23,77.2,14.0,0.0,0.0,none,none
+Fallen Tree or Branches,Parks & Recreation,2,3174,3011,2025-10-27,2025-10-27,392,established,98.17,71.2,25.5,1.4,0.1,medium,renamed
+Pothole,Public Works Department (PWD),4,2910,2643,2026-06-23,2026-06-23,153,established,78.58,51.8,9.9,6.7,10.1,high,renamed
+Pruning Request,Parks & Recreation,3,2830,2746,2025-10-27,2025-10-27,392,established,76.11,45.0,28.8,2.3,0.0,low,split
+Overflowing Trash,Public Works Department (PWD),4,2801,2519,2026-06-23,2026-06-23,153,established,96.31,82.1,10.4,3.1,0.8,medium,renamed
+Needle Pickup,Boston Public Health Commission (BPHC),2,2684,2029,2026-09-08,2026-09-08,76,developing,97.73,97.1,0.1,0.5,0.0,high,same_name
+Illegally Blocked Sidewalk,Public Works Department (PWD),4,2468,2173,2026-06-24,2026-06-24,152,established,88.03,43.6,35.3,8.5,0.6,none,none
+Park Groundskeeping,Parks & Recreation,4,2170,2084,2025-11-21,2026-03-09,259,established,94.29,74.3,11.8,7.4,0.8,medium,renamed
+Other,Boston 311,2,2169,1947,2026-06-25,2026-06-25,151,established,95.02,19.1,48.9,26.9,0.1,none,none
+Illegal Graffiti,City of Boston Property Management,4,1744,1461,2026-05-24,2026-06-22,154,established,64.48,22.2,36.1,4.1,2.1,medium,merged
+Utility Contractor Complaints,Public Works Department (PWD),3,1536,1391,2026-06-24,2026-06-24,152,established,68.37,52.3,3.2,12.7,0.1,medium,renamed
+Tree or Stump Removal,Parks & Recreation,2,1416,1379,2025-10-27,2025-10-27,392,established,83.1,42.3,39.6,1.2,0.0,none,none
+Broken Park Equipment,Parks & Recreation,2,1385,1336,2026-01-09,2026-03-16,252,established,90.34,70.8,14.3,4.6,0.6,medium,renamed
+Overgrown Weeds,Public Works Department (PWD),2,1284,1260,2026-06-20,2026-06-22,154,established,98.33,77.1,18.3,3.0,0.0,low,approximate
+Street Light Other,Public Works Department (PWD),4,1266,1117,2025-10-14,2025-10-20,399,established,76.81,58.6,4.1,8.1,5.9,low,approximate
+Sticker Request,Public Works Department (PWD),1,938,898,2026-06-24,2026-06-24,152,developing,95.77,95.3,0.3,0.1,0.0,high,same_name
+Rat Activity,Inspectional Services,3,926,440,2026-11-05,2026-11-05,18,new,64.09,61.6,1.8,0.7,0.0,high,renamed
+Construction Debris,Public Works Department (PWD),3,925,784,2026-06-23,2026-06-23,153,developing,95.41,41.3,45.5,7.5,1.0,high,same_name
+Abandoned Vehicles,Boston Transportation Department (BTD),1,911,577,2026-10-14,2026-10-14,40,new,55.29,54.9,0.2,0.0,0.2,high,same_name
+Traffic Signal Request,Boston Transportation Department (BTD),1,889,592,2026-09-30,2026-09-30,54,developing,65.54,41.0,9.3,1.9,13.3,medium,renamed
+Missing / Knocked Down Sign,Boston Transportation Department (BTD),2,860,553,2026-09-29,2026-09-29,55,developing,66.55,11.6,19.3,2.9,32.7,medium,merged
+Street Light Knockdown,Public Works Department (PWD),3,771,742,2025-10-22,2025-10-22,397,developing,89.62,65.8,7.5,11.5,4.9,high,same_name
+Unauthorized Signage,Public Works Department (PWD),4,578,528,2026-06-24,2026-06-24,152,developing,94.32,36.2,52.5,5.5,0.2,medium,renamed
+Planting Request,Parks & Recreation,2,570,561,2025-10-28,2025-11-03,385,developing,79.5,42.2,36.2,1.1,0.0,medium,renamed
+New / Modified Sign Request,Boston Transportation Department (BTD),1,553,389,2026-09-30,2026-09-30,54,developing,10.54,1.0,2.3,0.0,7.2,low,split
+Parks General Request,Parks & Recreation,2,461,426,2026-03-12,2026-04-20,217,developing,92.72,69.7,11.7,11.3,0.0,high,same_name
+Lost Pet,Animal Care & Control,1,398,390,2025-08-02,2025-08-18,462,developing,94.36,86.2,8.2,0.0,0.0,none,none
+Park Litter & Debris,Parks & Recreation,2,374,374,2026-03-11,2026-03-11,257,developing,98.13,73.5,8.6,15.8,0.3,none,none
+Unsatisfactory Living Conditions,Inspectional Services,1,357,132,2026-11-05,2026-11-05,18,new,89.39,87.1,1.5,0.8,0.0,high,same_name
+Ballfield Issue,Parks & Recreation,1,297,296,2026-03-12,2026-04-06,231,developing,97.97,74.7,22.0,1.4,0.0,none,none
+Student Move-In (Trash Collection),Public Works Department (PWD),2,280,280,2026-08-24,2026-08-24,91,developing,97.5,80.4,16.8,0.4,0.0,medium,renamed
+Broken Public Waste Receptacle,Public Works Department (PWD),3,262,229,2026-06-24,2026-06-29,147,developing,98.25,70.3,21.4,6.1,0.4,medium,renamed
+Park Overflowing Trash Can,Parks & Recreation,2,257,256,2026-03-10,2026-03-10,258,developing,99.22,92.6,2.0,4.7,0.0,none,none
+Unauthorized Vending,Public Works Department (PWD),4,253,233,2026-06-24,2026-06-24,152,developing,97.85,18.5,75.1,4.3,0.0,high,renamed
+Park Light Outage,Parks & Recreation,2,250,218,2026-03-13,2026-05-25,182,developing,88.99,67.0,13.8,7.8,0.5,medium,renamed
+No Building Permit or Violation of Permit,Inspectional Services,3,242,103,2026-11-05,2026-11-05,18,new,58.25,57.3,1.0,0.0,0.0,medium,merged
+Building Maintenance Violations,Inspectional Services,3,192,76,2026-11-05,2026-11-05,18,new,31.58,26.3,3.9,1.3,0.0,low,approximate
+Code Enforcement Collection,Public Works Department (PWD),3,174,155,2026-06-24,2026-07-20,126,new,74.84,60.0,10.3,4.5,0.0,medium,renamed
+Insufficient Heat,Inspectional Services,1,172,58,2026-11-06,2026-11-09,14,new,89.66,79.3,10.3,0.0,0.0,medium,renamed
+Install New Signal,Boston Transportation Department (BTD),2,170,123,2026-09-30,2026-09-30,54,new,26.02,7.3,4.1,0.0,14.6,low,approximate
+Request New Markings,Boston Transportation Department (BTD),2,156,103,2026-09-30,2026-10-05,49,new,2.91,0.0,0.0,0.0,2.9,none,none
+Unsanitary Conditions at Establishment,Inspectional Services,1,154,55,2026-11-05,2026-11-05,18,new,92.73,81.8,7.3,3.6,0.0,high,same_name
+Traffic Signal Knockdown,Boston Transportation Department (BTD),2,153,93,2026-09-30,2026-09-30,54,new,81.72,53.8,12.9,0.0,15.1,none,none
+Crosswalk Maintenance,Boston Transportation Department (BTD),3,153,86,2026-10-01,2026-10-05,49,new,10.47,1.2,1.2,2.3,5.8,none,none
+Building Contractor Complaint,Inspectional Services,3,152,64,2026-11-05,2026-11-05,18,new,45.31,34.4,1.6,7.8,1.6,medium,renamed
+Pest Infestation - Residential,Inspectional Services,3,147,74,2026-11-05,2026-11-05,18,new,87.84,74.3,13.5,0.0,0.0,high,same_name
+Street Light Electrical Safety,Public Works Department (PWD),3,135,99,2026-10-01,2026-10-05,49,new,61.62,35.4,10.1,5.1,11.1,none,none
+Illegal Yard Parking,Public Works Department (PWD),2,105,91,2026-06-25,,0,new,94.51,37.4,54.9,2.2,0.0,high,renamed
+Lane Divider,Boston Transportation Department (BTD),1,99,76,2025-10-07,2026-11-16,7,new,28.95,0.0,7.9,21.1,0.0,none,none
+Park Dead Animal,Parks & Recreation,2,98,98,2026-03-13,2026-04-20,217,new,96.94,50.0,11.2,35.7,0.0,none,none
+Park Suggestions,Parks & Recreation,2,89,82,2026-03-11,,0,new,90.24,82.9,3.7,3.7,0.0,low,approximate
+Road Marking Maintenance,Boston Transportation Department (BTD),2,85,57,2026-10-01,2026-10-01,53,new,7.02,3.5,0.0,0.0,3.5,low,approximate
+General Emergency,Boston 311,1,83,61,2026-09-30,2026-09-30,54,new,100.0,100.0,0.0,0.0,0.0,none,none
+Park Graffiti,Parks & Recreation,1,81,79,2026-03-15,2026-04-27,210,new,98.73,69.6,13.9,15.2,0.0,none,none
+Abandoned Bicycles,Boston Transportation Department (BTD),1,81,23,2026-11-05,2026-11-16,7,sparse,13.04,0.0,13.0,0.0,0.0,high,same_name
+Request New Public Waste Receptacle,Public Works Department (PWD),2,70,69,2026-06-24,,0,new,95.65,55.1,31.9,7.2,1.4,medium,renamed
+Unsafe Structure,Inspectional Services,1,69,35,2026-11-04,2026-11-09,14,sparse,51.43,42.9,2.9,5.7,0.0,low,approximate
+Request New Crosswalk,Boston Transportation Department (BTD),1,65,39,2026-10-02,2026-11-16,7,sparse,5.13,2.6,0.0,0.0,2.6,none,none
+ISD Emergency Response,Inspectional Services,1,65,22,2026-11-06,2026-11-16,7,sparse,81.82,68.2,0.0,13.6,0.0,none,none
+Food Alert Unconfirmed,Inspectional Services,1,49,18,2026-11-05,2026-11-16,7,sparse,83.33,83.3,0.0,0.0,0.0,high,same_name
+Locked Gates,Parks & Recreation,1,45,43,2026-03-25,,0,sparse,93.02,88.4,4.7,0.0,0.0,none,none
+"Unsatisfactory Utilities - (Electrical, Plumbing) - Residential",Inspectional Services,1,43,15,2026-11-06,2026-12-07,0,sparse,66.67,66.7,0.0,0.0,0.0,high,same_name
+Fences/Guardrails/Bollards,Public Works Department (PWD),1,33,23,2026-06-27,,0,sparse,47.83,8.7,30.4,8.7,0.0,none,none
+Cemetery Maintenance,Parks & Recreation,2,32,29,2026-03-16,,0,sparse,82.76,72.4,0.0,10.3,0.0,high,same_name
+Utility Casting Repair,Public Works Department (PWD),1,32,29,2026-06-24,,0,sparse,68.97,44.8,10.3,13.8,0.0,high,same_name
+Missing Manhole Cover,Public Works Department (PWD),1,29,25,2026-07-15,,0,sparse,88.0,56.0,28.0,4.0,0.0,low,approximate
+Parking Meter Repairs,Boston Transportation Department (BTD),1,28,22,2026-10-14,2026-10-14,40,sparse,90.91,13.6,0.0,4.5,72.7,high,same_name
+Dropped Personal Item,Public Works Department (PWD),2,28,27,2026-06-23,,0,sparse,96.3,55.6,22.2,18.5,0.0,none,none
+Adjoining Property Construction,Inspectional Services,2,27,9,2026-11-05,,0,sparse,55.56,44.4,11.1,0.0,0.0,medium,renamed
+Bicycle Racks / Bicycle Parking,Boston Transportation Department (BTD),1,26,14,2026-11-05,,0,sparse,0.0,0.0,0.0,0.0,0.0,low,approximate
+Damaged/Faded Sign,Boston Transportation Department (BTD),1,19,13,2026-10-09,,0,sparse,76.92,0.0,7.7,0.0,69.2,none,none
+"No Utilities (Electrical, Gas, Water)",Inspectional Services,1,18,7,2026-11-05,,0,sparse,57.14,42.9,14.3,0.0,0.0,medium,merged
+ISD Other,Inspectional Services,1,18,8,2026-11-06,,0,sparse,62.5,12.5,50.0,0.0,0.0,none,none
+Municipal Lots,Public Works Department (PWD),2,18,14,2026-06-23,,0,sparse,71.43,28.6,7.1,28.6,7.1,medium,renamed
+Bluebikes,Boston Transportation Department (BTD),1,18,7,2026-11-07,,0,sparse,85.71,71.4,14.3,0.0,0.0,none,none
+Illegal Use and Occupancy of Property,Inspectional Services,2,17,6,2026-11-05,,0,sparse,16.67,16.7,0.0,0.0,0.0,medium,renamed
+Illegal Work at a Legal Auto Body Shop,Inspectional Services,2,16,7,2026-11-10,,0,sparse,100.0,71.4,28.6,0.0,0.0,low,approximate
+Displacement Emergency,Neighborhood Services,1,14,7,2026-10-02,,0,sparse,100.0,100.0,0.0,0.0,0.0,none,none
+Exterior Complaint - Residential,Inspectional Services,1,11,6,2026-11-07,,0,sparse,100.0,100.0,0.0,0.0,0.0,none,none
+Sewage/Septic Back-Up,Inspectional Services,1,11,3,2026-11-06,,0,sparse,33.33,33.3,0.0,0.0,0.0,high,same_name
+Illegal Rooming House,Inspectional Services,1,9,5,2026-11-05,,0,sparse,20.0,20.0,0.0,0.0,0.0,high,same_name
+Cross Metering,Inspectional Services,1,8,2,2026-11-05,,0,sparse,100.0,100.0,0.0,0.0,0.0,high,same_name
+Knocked Down Sign,Boston Transportation Department (BTD),2,8,7,2026-10-08,,0,sparse,42.86,14.3,28.6,0.0,0.0,none,none
+Short Term Rental,Inspectional Services,1,8,5,2026-11-05,,0,sparse,0.0,0.0,0.0,0.0,0.0,high,same_name
+PWD General,Public Works Department (PWD),1,7,3,2026-06-23,,0,sparse,66.67,0.0,66.7,0.0,0.0,medium,renamed
+Overflowing or Un-kept Dumpster,Inspectional Services,2,7,4,2026-11-07,,0,sparse,75.0,75.0,0.0,0.0,0.0,high,same_name
+OPC Public Inquiry,Boston Transportation Department (BTD),1,6,5,2026-10-14,,0,sparse,80.0,40.0,0.0,40.0,0.0,none,none
+Smoke / Carbon Monoxide Detector,Inspectional Services,1,5,1,2026-11-12,,0,sparse,100.0,0.0,100.0,0.0,0.0,low,approximate
+Bridge Maintenance,Public Works Department (PWD),1,4,3,2026-06-23,,0,sparse,100.0,100.0,0.0,0.0,0.0,high,same_name
+Moving Permits,Boston Transportation Department (BTD),1,3,3,2026-10-17,,0,sparse,33.33,0.0,0.0,33.3,0.0,none,none
+News Boxes,Public Works Department (PWD),1,2,1,2026-06-23,,0,sparse,100.0,100.0,0.0,0.0,0.0,high,same_name
+Overcrowding,Inspectional Services,1,2,2,2026-11-05,,0,sparse,100.0,50.0,50.0,0.0,0.0,high,same_name
+Snow Plowing,Public Works Department (PWD),1,1,1,2026-06-23,,0,sparse,100.0,100.0,0.0,0.0,0.0,high,renamed
+Emergency Responder Snow Plowing,Public Works Department (PWD),1,1,1,2026-06-23,,0,sparse,100.0,100.0,0.0,0.0,0.0,high,renamed
+Fire or Flood in Food Establishment,Inspectional Services,1,1,0,2026-11-23,,0,sparse,,0.0,0.0,0.0,0.0,medium,merged

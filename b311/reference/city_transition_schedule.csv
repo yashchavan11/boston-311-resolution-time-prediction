@@ -1,0 +1,17 @@
+service_family,stated_transition_date,match_kind,match_values,note
+Animal Control,2025-06-25,department,Animal Care & Control,
+Street Lighting,2025-10-21,service_prefix,Street Light,
+Urban Forestry,2025-10-28,services,Fallen Tree or Branches|Pruning Request|Tree or Stump Removal|Planting Request,
+Parks Maintenance,2026-03-11,services,Park Groundskeeping|Broken Park Equipment|Parks General Request|Park Litter & Debris|Ballfield Issue|Park Overflowing Trash Can|Park Light Outage,
+Cemeteries,2026-03-11,services,Cemetery Maintenance,
+Highways,2026-06-24,services,Pothole|Sidewalk Repair|Litter & Debris|Dead Animal General|Overflowing Trash,
+Waste Reduction,2026-06-24,services,Missed Waste Pick-up|Sticker Request,
+Public Works Code Enforcement,2026-06-24,services,Improper Trash Storage|Trash Placed Out Early|Illegal Dumping or Disposal|Illegally Blocked Sidewalk,
+Bridges,2026-06-29,services,Bridge Maintenance,
+Sharps,2026-09-09,services,Needle Pickup,
+"Signs, Signals, Pavement Markings",2026-09-30,services,Traffic Signal Request|Missing / Knocked Down Sign|New / Modified Sign Request|Request New Markings|Install New Signal,
+Design and Construction,2026-10-14,none,,No new-system service could be matched to this family by name.
+Parking,2026-10-14,services,Illegal Parking|Abandoned Vehicles,
+Property Inspection,2026-11-05,department,City of Boston Property Management,Match is uncertain: the only services under this department are graffiti-related.
+Inspectional Services,2026-11-05,department,Inspectional Services,
+[Remaining Services],2026-11-05,none,,

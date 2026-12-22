@@ -1,0 +1,81 @@
+source_file,request_type,cases
+legacy_2015,Highway Maintenance,23
+legacy_2015,Power Outage,6
+legacy_2015,Requests for Street Cleaning,3
+legacy_2015,Parking Enforcement,3
+legacy_2015,Sidewalk Repair (Make Safe),2
+legacy_2015,Street Light Outages,1
+legacy_2015,Traffic Signal Repair,1
+legacy_2015,Missed Trash/Recycling/Yard Waste/Bulk Item,1
+legacy_2016,Traffic Signal Inspection,14
+legacy_2016,New Sign  Crosswalk or Pavement Marking,14
+legacy_2016,Requests for Traffic Signal Studies or Reviews,14
+legacy_2016,Transportation General Request,14
+legacy_2016,Parking Enforcement,11
+legacy_2016,Highway Maintenance,11
+legacy_2016,General Comments For a Program or Policy,11
+legacy_2016,Street Light Outages,7
+legacy_2017,PWD Graffiti,63
+legacy_2017,Traffic Signal Inspection,56
+legacy_2017,Requests for Traffic Signal Studies or Reviews,34
+legacy_2017,Street Light Outages,31
+legacy_2017,New Sign  Crosswalk or Pavement Marking,17
+legacy_2017,General Traffic Engineering Request,11
+legacy_2017,Sign Repair,9
+legacy_2017,Transportation General Request,8
+legacy_2018,Traffic Signal Inspection,94
+legacy_2018,PWD Graffiti,66
+legacy_2018,Street Light Outages,63
+legacy_2018,Requests for Traffic Signal Studies or Reviews,50
+legacy_2018,General Comments For a Program or Policy,23
+legacy_2018,New Sign  Crosswalk or Pavement Marking,19
+legacy_2018,Transportation General Request,10
+legacy_2018,General Traffic Engineering Request,10
+legacy_2019,Street Light Outages,163
+legacy_2019,PWD Graffiti,72
+legacy_2019,Traffic Signal Inspection,64
+legacy_2019,Requests for Traffic Signal Studies or Reviews,42
+legacy_2019,Transportation General Request,38
+legacy_2019,New Sign  Crosswalk or Pavement Marking,37
+legacy_2019,General Comments For a Program or Policy,23
+legacy_2019,Parking Enforcement,13
+legacy_2020,PWD Graffiti,67
+legacy_2020,New Sign  Crosswalk or Pavement Marking,50
+legacy_2020,Street Light Outages,46
+legacy_2020,Requests for Traffic Signal Studies or Reviews,42
+legacy_2020,Transportation General Request,33
+legacy_2020,Traffic Signal Inspection,20
+legacy_2020,General Traffic Engineering Request,18
+legacy_2020,Parking Enforcement,12
+legacy_2021,New Sign  Crosswalk or Pavement Marking,143
+legacy_2021,PWD Graffiti,142
+legacy_2021,Requests for Traffic Signal Studies or Reviews,77
+legacy_2021,General Traffic Engineering Request,56
+legacy_2021,Traffic Signal Inspection,33
+legacy_2021,Street Light Outages,31
+legacy_2021,General Comments For a Program or Policy,19
+legacy_2021,Transportation General Request,16
+legacy_2022,PWD Graffiti,95
+legacy_2022,Traffic Signal Inspection,61
+legacy_2022,General Traffic Engineering Request,50
+legacy_2022,Transportation General Request,43
+legacy_2022,Requests for Traffic Signal Studies or Reviews,37
+legacy_2022,Street Light Outages,36
+legacy_2022,New Sign  Crosswalk or Pavement Marking,35
+legacy_2022,General Comments For a Program or Policy,17
+legacy_2023,Mattress_Pickup,28013
+legacy_2023,Schedule a Bulk Item Pickup,13284
+legacy_2023,Schedule a Bulk Item Pickup SS,5346
+legacy_2023,Pavement Marking Maintenance,63
+legacy_2023,New Sign  Crosswalk or Pavement Marking,46
+legacy_2023,Requests for Street Cleaning,18
+legacy_2023,Sidewalk Repair (Make Safe),14
+legacy_2023,Parking Enforcement,11
+legacy_2024,Schedule a Bulk Item Pickup,11829
+legacy_2024,Mattress_Pickup,8533
+legacy_2024,Schedule a Bulk Item Pickup SS,7409
+legacy_2024,CE Collection,249
+legacy_2024,Improper Storage of Trash (Barrels),34
+legacy_2024,Requests for Street Cleaning,18
+legacy_2024,Traffic Signal Inspection,17
+legacy_2024,Parking Enforcement,10

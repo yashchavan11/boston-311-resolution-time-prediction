@@ -1,0 +1,12 @@
+snapshot,version,source_file,peak_open_hour_as_written,opened_00_to_05h_pct,opened_07_to_17h_pct,offset_label,closures_with_time_in_note,close_field_equals_note_time_pct,close_field_4h_or_5h_before_note_pct
+20260311T000000Z-local-import,baseline,legacy_2015,5,28.5,58.8,none,112821.0,0.0,100.0
+20260311T000000Z-local-import,baseline,legacy_2019,5,30.4,57.1,none,227431.0,0.0,100.0
+20260311T000000Z-local-import,baseline,legacy_2023,5,29.7,57.6,none,233284.0,0.0,100.0
+20260311T000000Z-local-import,baseline,legacy_2024,4,29.8,55.9,none,230268.0,0.0,100.0
+20261222T165551Z,current,legacy_2015,9,2.3,82.9,none,110456.0,100.0,0.0
+20261222T165551Z,current,legacy_2019,9,2.4,79.6,none,227270.0,100.0,0.0
+20261222T165551Z,current,legacy_2023,9,2.8,78.1,none,276100.0,100.0,0.0
+20261222T165551Z,current,legacy_2024,9,4.4,76.3,none,246147.0,100.0,0.0
+20261222T165551Z,current,legacy_2025,8,5.1,74.5,none,195877.0,100.0,0.0
+20261222T165551Z,current,legacy_2026,8,4.0,74.7,none,125503.0,100.0,0.0
+20261222T165551Z,current,new_system,8,3.1,74.6,+00,,,

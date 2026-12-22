@@ -1,0 +1,7 @@
+what,source_file,case_id_last3,opened_baseline,opened_current,closed_baseline,closed_current
+"same case, March 2026 file vs December 2026 file",legacy_2019,…874,2019-01-01 00:03:00,2019-01-01 05:03:00,2019-01-01 02:59:43,2019-01-01 07:59:43.403
+"same case, March 2026 file vs December 2026 file",legacy_2019,…875,2019-01-01 00:17:00,2019-01-01 05:17:00,2019-11-24 08:48:34,2019-11-24 13:48:34.95
+"same case, March 2026 file vs December 2026 file",legacy_2019,…877,2019-01-01 00:31:51,2019-01-01 05:31:51.86,2019-01-01 21:27:40,2019-01-02 02:27:40.427
+"same case, March 2026 file vs December 2026 file",legacy_2024,…183,2024-05-14 13:33:28,2024-05-14 17:33:28.317,2024-05-15 02:58:54,2024-05-15 06:58:54.42
+"same case, March 2026 file vs December 2026 file",legacy_2024,…184,2024-05-14 13:33:53,2024-05-14 17:33:53.54,2024-05-24 12:34:37,2024-05-24 16:34:37.947
+"same case, March 2026 file vs December 2026 file",legacy_2024,…387,2024-12-31 02:11:57,2024-12-31 07:11:57.257,,
