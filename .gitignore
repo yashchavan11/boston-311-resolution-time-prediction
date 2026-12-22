@@ -81,3 +81,9 @@ docs/.paper_tmp/
 !figures/.gitkeep
 !results/.gitkeep
 !docs/.gitkeep
+
+# Raw data snapshots (immutable, kept outside Git)
+data/snapshots/
+
+# Normalised tables built from snapshots (reproducible, kept outside Git)
+data/normalized/
