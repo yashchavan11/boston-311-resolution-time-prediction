@@ -9,7 +9,7 @@ from typing import Dict, Tuple
 import numpy as np
 import pandas as pd
 
-from b311.clock import local_to_utc, parse_wall_clock
+from b311.clock import TRUE_UTC, WALL_CLOCK, local_to_utc, parse_wall_clock, utc_digits_to_local
 
 MAPPINGS_DIR = Path(__file__).resolve().parent.parent / "mappings"
 
@@ -81,11 +81,24 @@ def normalise_code(values: pd.Series) -> pd.Series:
     return text.str.replace(r"^0+(?=\w)", "", regex=True)
 
 
-def parse_times(frame: pd.DataFrame, open_col: str, close_col: str, target_col: str) -> Tuple[pd.DataFrame, Dict[str, int]]:
-    """Parse the three timestamp columns and report anything unparseable."""
-    opened, bad_open = parse_wall_clock(frame[open_col])
-    closed, bad_close = parse_wall_clock(frame[close_col])
-    target, bad_target = parse_wall_clock(frame[target_col])
+def parse_times(frame: pd.DataFrame, open_col: str, close_col: str, target_col: str,
+                clock_reading: str = WALL_CLOCK) -> Tuple[pd.DataFrame, Dict[str, int]]:
+    """Parse the three timestamp columns and report anything unparseable.
+
+    ``clock_reading`` is ``boston_wall_clock`` (the verified reading: digits
+    are Boston time) or ``utc`` (the alternative used only for the
+    sensitivity analysis: digits are UTC and are converted to Boston time).
+    """
+    if clock_reading == TRUE_UTC:
+        opened, _, bad_open = utc_digits_to_local(frame[open_col])
+        closed, _, bad_close = utc_digits_to_local(frame[close_col])
+        target, _, bad_target = utc_digits_to_local(frame[target_col])
+    elif clock_reading == WALL_CLOCK:
+        opened, bad_open = parse_wall_clock(frame[open_col])
+        closed, bad_close = parse_wall_clock(frame[close_col])
+        target, bad_target = parse_wall_clock(frame[target_col])
+    else:
+        raise ValueError(f"unknown clock reading {clock_reading!r}")
     times = pd.DataFrame({"opened_at": opened, "closed_at": closed, "target_at": target}, index=frame.index)
     report = {
         "unparseable_open": bad_open,

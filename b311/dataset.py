@@ -18,6 +18,7 @@ import pandas as pd
 
 from b311.adapters import adapt_legacy, adapt_new_system
 from b311.adapters.common import MAPPINGS_DIR
+from b311.clock import WALL_CLOCK
 from b311.schema import COLUMNS, SCHEMA_VERSION, validate
 from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT, SnapshotStore
 
@@ -48,9 +49,10 @@ def records_hash(cases: pd.DataFrame) -> str:
     return hashlib.sha256(row_hashes.sort_values().to_numpy().tobytes()).hexdigest()
 
 
-def build_id(manifest: Dict[str, Any], sources: Optional[List[str]] = None) -> str:
+def build_id(manifest: Dict[str, Any], sources: Optional[List[str]] = None, new_system_clock: str = WALL_CLOCK) -> str:
     scope = "all" if not sources else hashlib.sha256(",".join(sorted(sources)).encode()).hexdigest()[:6]
-    return f"{manifest['content_hash'][:16]}-s{SCHEMA_VERSION}-m{mappings_hash()[:8]}-{scope}"
+    suffix = "" if new_system_clock == WALL_CLOCK else f"-clock_{new_system_clock}"
+    return f"{manifest['content_hash'][:16]}-s{SCHEMA_VERSION}-m{mappings_hash()[:8]}-{scope}{suffix}"
 
 
 def build_cases(
@@ -60,11 +62,20 @@ def build_cases(
     out_root: Path = DEFAULT_OUT,
     force: bool = False,
     log=print,
+    new_system_clock: str = WALL_CLOCK,
+    enforce_clock_checks: bool = True,
 ) -> Tuple[pd.DataFrame, Dict[str, Any]]:
-    """Normalise every requested source of a snapshot. Returns (cases, report)."""
+    """Normalise every requested source of a snapshot. Returns (cases, report).
+
+    ``new_system_clock`` and ``enforce_clock_checks`` exist for the
+    sensitivity analysis of the clock reading. Everything else uses the
+    defaults: the verified reading, with the checks on.
+    """
+    if new_system_clock != WALL_CLOCK and enforce_clock_checks:
+        raise ValueError("the alternative clock reading fails the clock checks by design; pass enforce_clock_checks=False")
     store = store or SnapshotStore(DEFAULT_STORE)
     manifest = store.load_manifest(snapshot_id)
-    out_dir = Path(out_root) / build_id(manifest, sources)
+    out_dir = Path(out_root) / build_id(manifest, sources, new_system_clock)
     table_path = out_dir / "cases.parquet"
     report_path = out_dir / "build_report.json"
     if table_path.exists() and report_path.exists() and not force:
@@ -78,9 +89,9 @@ def build_cases(
             continue
         path = store.blob_path(entry["sha256"])
         if entry["family"] == "legacy":
-            cases, report = adapt_legacy(path, key)
+            cases, report = adapt_legacy(path, key, enforce_clock_checks=enforce_clock_checks)
         elif entry["family"] == "new_system":
-            cases, report = adapt_new_system(path, key)
+            cases, report = adapt_new_system(path, key, clock_reading=new_system_clock, enforce_clock_checks=enforce_clock_checks)
         else:
             continue
         if report["rows_out"] != entry["row_count"]:
@@ -103,6 +114,8 @@ def build_cases(
         "snapshot_id": manifest["snapshot_id"],
         "snapshot_content_hash": manifest["content_hash"],
         "schema_version": SCHEMA_VERSION,
+        "new_system_clock": new_system_clock,
+        "clock_checks_enforced": enforce_clock_checks,
         "mappings_hash": mappings_hash(),
         "records_hash": records_hash(table),
         "summary": summary,

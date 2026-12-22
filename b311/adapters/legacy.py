@@ -42,6 +42,7 @@ from b311.adapters.common import (
     parse_times,
     read_raw,
 )
+from b311.clock import check_clock_profile, check_note_agreement, check_offset_labels, clock_profile, note_agreement
 from b311.closure import legacy_closure_classes
 from b311.raw_schema import LEGACY_COLUMNS
 from b311.schema import LEGACY, column_names
@@ -49,13 +50,26 @@ from b311.schema import LEGACY, column_names
 _STATUS_VALUES = {"Open", "Closed"}
 
 
-def adapt_legacy(path: Path, source_file: str) -> Tuple[pd.DataFrame, Dict[str, Any]]:
-    """Normalise one legacy yearly file. Returns (cases, report)."""
+def adapt_legacy(path: Path, source_file: str, enforce_clock_checks: bool = True) -> Tuple[pd.DataFrame, Dict[str, Any]]:
+    """Normalise one legacy yearly file. Returns (cases, report).
+
+    With ``enforce_clock_checks`` (the default) the build stops if the
+    file's timestamps no longer look like the verified clock: an offset
+    label appears, the opening hours stop looking like local time, or the
+    close time stops matching the time printed in the closure note.
+    """
     raw = read_raw(path, LEGACY_COLUMNS)
     report: Dict[str, Any] = {"source_file": source_file, "rows_read": int(len(raw))}
 
     times, time_report = parse_times(raw, "open_dt", "closed_dt", "sla_target_dt")
     report.update(time_report)
+    if enforce_clock_checks:
+        report["offset_labels"] = {c: check_offset_labels(raw[c], "legacy", c) for c in ("open_dt", "closed_dt", "sla_target_dt")}
+        report["clock_profile"] = check_clock_profile(times["opened_at"], source_file)
+        report["closure_note_agreement"] = check_note_agreement(times["closed_at"], raw["closure_reason"], source_file)
+    else:
+        report["clock_profile"] = clock_profile(times["opened_at"])
+        report["closure_note_agreement"] = note_agreement(times["closed_at"], raw["closure_reason"])
 
     status = clean_text(raw["case_status"])
     report["unknown_status_values"] = {

@@ -1,0 +1,26 @@
+{
+ "closed": {
+  "both_values_present": 2311837,
+  "identical": 8402,
+  "sub_second": 2303345,
+  "dst_hour": 55,
+  "other": 35,
+  "explained_pct": 99.9985
+ },
+ "opened": {
+  "both_values_present": 2495131,
+  "identical": 1213638,
+  "sub_second": 1280984,
+  "dst_hour": 54,
+  "other": 455,
+  "explained_pct": 99.9818
+ },
+ "target": {
+  "both_values_present": 2192244,
+  "identical": 2140834,
+  "sub_second": 51339,
+  "dst_hour": 10,
+  "other": 61,
+  "explained_pct": 99.9972
+ }
+}

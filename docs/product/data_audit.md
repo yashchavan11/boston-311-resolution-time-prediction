@@ -32,9 +32,9 @@ The tables are in [`reports/data_audit/20261222T165551Z/`](../../reports/data_au
 
 Three results contradicted what the documentation, the file labels or my first reading suggested. Each one would have produced wrong features if taken at face value.
 
-**1. The new system labels its timestamps as UTC, and the label is wrong.** Every value ends in `+00`. If that were true, converting to Boston time would put the busiest hour for new requests at 4 am, with 26% of all requests arriving before 6 am. Read exactly as written, the busiest hour is 8 am and 3% arrive overnight, which is the same pattern as the legacy system. Phone calls peak at 10 am as written. So the digits are already Boston time. The adapter drops the label and does not convert.
+**1. The new system labels its timestamps as UTC, and the label is wrong.** Every value ends in `+00`. If that were true, converting to Boston time would put the busiest hour for new requests at 4 am, with 25% of all requests arriving before 6 am. Read exactly as written, the busiest hour is 8 am and 3% arrive overnight, which is the same pattern as the legacy system. So the digits are already Boston time. The adapter drops the label and does not convert. The City does not document this, so it is an inference. Section 9 gives two further checks that do not depend on hour-of-day patterns, the cost of being wrong, and the guards that stop the pipeline if the City ever changes the format.
 
-**2. The files the original study used had every timestamp 4 or 5 hours early.** The 2015 to 2024 files downloaded in March 2026 and the same files re-issued by the City in September 2026 disagree on the opening time of every single case: by exactly 4 hours for about 70% of cases and 5 hours for about 30%, which is the summer and winter gap between Boston time and UTC. Two independent tests say the March files were the wrong ones. In the March files the busiest hour was 4 to 5 am and the recorded close time was 4 or 5 hours before the time written inside the closure note in 100% of cases. In today's files the busiest hour is 9 am and the two agree in 100% of cases. Durations are almost unaffected, because both ends moved together. Time-of-day features were not: a request filed at 9 am was treated as filed at 4 or 5 am.
+**2. The files the original study used had every timestamp 4 or 5 hours early.** The 2015 to 2024 files downloaded in March 2026 and the same files re-issued by the City in September 2026 disagree on the opening time of every case. Compared without any rounding, the gap is exactly 4 hours on summer dates and exactly 5 hours on winter dates, plus a fraction of a second that the March files had cut off, for 99.98% of the 2,495,131 opening times present in both versions. That is the gap between Boston time and UTC. Two independent tests say the March files were the wrong ones. In the March files the busiest hour was 4 to 5 am and the recorded close time was 4 or 5 hours before the time written inside the closure note in 100% of cases. In today's files the busiest hour is 9 am and the two agree in 99.93% to 100% of cases in every yearly file. Durations are almost unaffected, because both ends moved together. Time-of-day features were not: a request filed at 9 am was treated as filed at 4 or 5 am.
 
 **3. A legacy case shown as "Open" often means the City stopped recording, not that the case is still waiting.** 33% of legacy cases opened in 2026, 25% from 2025 and 16% from 2024 are still open in the files, against 3% to 8% in earlier years. The transportation department (mostly parking enforcement, which used to close within hours) is the clearest case: about 1% of its cases stayed open through May 2024, then 32% of June 2024's cases, and more than half of every month's cases from March 2025 onwards, reaching 86% for October 2026. Legacy files also stop at different dates: nothing in the 2011 to 2025 files was closed after 16 September 2026, and nothing in the 2026 file after 10 November 2026.
 
@@ -123,11 +123,14 @@ History is counted from the first week with at least 10 cases, up to the start o
 | New | 50+ cases | 24 | 16% | Illegal parking (8,418 cases but only 42 days), rat activity and all other Inspectional Services (18 days) |
 | Sparse | under 50 cases | 40 | 1% | Snow plowing (1 case: no winter yet in the new system) |
 
-These tiers describe the data. The rule for which requests the product answers is set later from development results.
+These tiers describe the data. They are not a statement of what the product can answer, for a reason found on review: **the tiers count every case in the file, but residents file today's mix, not last year's.** The 23 established services hold 72.6% of all new-system cases and only 45.9% of the 17,535 requests opened since 23 November (8,047). Adding the developing services gives 56.3%. Illegal parking alone is 5,216 of those requests, 29.7%, and it has been in the new system for six weeks. These figures use opening times and service names only (`reports/experiments/coverage/`).
+
+So coverage is measured on recent intake, with a rule that asks what is known on the day of the request instead of how much has accumulated in total. See [experiments.md](experiments.md), section 2.
 
 ### 7. Source cadence and lag
 
 - The new-system file was written at 09:48 Boston time and holds cases opened up to 08:30 the same morning. So the City exports once a day, about an hour and a quarter behind real time, and a prediction made later in the day works from data up to about a day old.
+- A second snapshot taken an hour after the first (`20261222T175606Z`) was byte-for-byte identical in all 17 files, which fits one export per day.
 - One day's observation cannot establish the cadence. Daily snapshots from here on will measure it before the refresh schedule is fixed.
 
 ### 8. Integrity
@@ -144,6 +147,51 @@ These tiers describe the data. The rule for which requests the product answers i
 | Submitted photo | no usable field in either recent source |
 | Schema | all 17 headers match the expected layouts; unknown CSV resources in the catalog: none |
 
+### 9. Clock verification
+
+Everything time-related in the product depends on reading the City's timestamps correctly, so this was checked three ways and then guarded.
+
+**Legacy files: exact comparison of the two versions** (`reports/original_study/clock_shift_exact.csv`, script `benchmarks/original_study/verify_clock_shift.py`). For every case present in both the March and the re-issued files, the March value was converted back the way a wrong "this is UTC" conversion would have produced it, and compared to the re-issued value with no rounding.
+
+| Field | Values compared | Identical to the microsecond | Differ by under one second | In a clock-change hour | Anything else |
+|---|---|---|---|---|---|
+| Opened | 2,495,131 | 1,213,638 | 1,280,984 | 54 | 455 |
+| Closed | 2,311,837 | 8,402 | 2,303,345 | 55 | 35 |
+| Target date | 2,192,244 | 2,140,834 | 51,339 | 10 | 61 |
+
+- "Under one second" is not noise. The March files dropped the fraction of a second and the re-issued files keep it (largest fraction seen: 0.997 s). Not one March value has a fraction.
+- "Clock-change hour" is the one hour a year that happens twice when clocks go back, where a wall-clock time cannot be converted back unambiguously.
+- The 455 other opening times are all within one minute. The 35 other close times are cases the City closed again, hundreds of days later. So nothing contradicts the explanation, and 99.98% of opening times, 99.9985% of close times and 99.997% of target dates are accounted for exactly.
+- Independently, in each re-issued yearly file the close time equals the time printed inside the closure note for 99.93% to 100% of the notes that carry one. From 2015 on that is 110,000 to 276,000 notes per file (`files.csv`).
+
+**New system: three checks, two of which do not use hour-of-day patterns.**
+
+| Check | Reading the digits as Boston time | Reading them as UTC |
+|---|---|---|
+| Hour-of-day profile of 113,518 cases | Busiest hour 8 am, 3.1% before 6 am | Busiest hour 4 am, 25% before 6 am |
+| 1,332 legacy cases closed with a note citing the new-system case that replaced them. Legacy times are verified above. | The new case was opened within 10 minutes of the legacy closing in 92.1% of pairs and within an hour in 97.5%. Median: 2.6 minutes before. In 99.0% it was opened after the legacy case existed. | Never within an hour. Median: 4 hours before. In 37% of pairs the replacement would have been opened before the case it replaced existed. |
+| Street light outages reported online, which people file when it gets dark | Busiest hour 5 pm in November to January (51.5% of reports between 4 and 8 pm) and 9 pm in May to July (53.0% between 8 pm and midnight). Sunset in Boston is about 4:15 pm in December and 8:25 pm in June. | The winter surge would fall at noon and the summer one at 5 pm, in daylight. |
+
+The City's data dictionary for the new system shows `+00` in its examples and names no time zone. So the reading is supported by three independent kinds of evidence and documented by none. It stays listed as an assumption.
+
+**What it would cost to be wrong** (`reports/experiments/clock_sensitivity/`, script `benchmarks/new_system/clock_sensitivity.py`). The whole development pipeline was rebuilt under the UTC reading and scored on the same 57,714 cases. Lower is better; the metric is defined in experiments.md.
+
+| Model | Verified reading | UTC reading | Difference (95% interval) | 7-day forecasts that move by more than 5 points |
+|---|---|---|---|---|
+| Counting curve per service | 0.11673 | 0.11679 | +0.00006 (−0.00004 to +0.00019) | 0.8% |
+| Counting curve per service and time of day | 0.11562 | 0.11595 | +0.00033 (+0.00014 to +0.00056) | 4.5% |
+| Gradient-boosted model with hour and weekday inputs | 0.12060 | 0.12176 | +0.00116 (−0.00053 to +0.00318) | 23.7% |
+
+Durations barely change, because both ends of a case move together, and the yes/no labels agree for more than 99.98% of cases at every horizon. The more a model relies on the hour, the more it moves: a wrong clock would change one in four of the boosted model's 7-day forecasts by more than five points while leaving its average score almost unchanged. An error like this does not show up in an accuracy number, which is the reason for the guards.
+
+**Guards** (`b311/clock.py`, 38 tests in `tests/test_clock_guards.py`). A build stops, instead of producing shifted data, when:
+
+1. a timestamp carries an offset label other than the one this code was verified against (none for legacy, `+00` for the new system);
+2. a file's hour-of-day profile fits a verified reference profile best at a shift of more than two hours, or more than 12% of its requests fall before 6 am;
+3. in a legacy file, the close time equals the time printed in the closure note for fewer than 99% of notes.
+
+All 17 current files are estimated at a shift of 0 hours and pass. All ten March 2026 copies are estimated at −4 hours and are refused, as is the new-system file when read as UTC. My first version of rule 2 looked only at the overnight share and the busiest hour, and a test showed it let a four-hour shift through; it now estimates the shift directly.
+
 ## Decision
 
 **Combine the two systems in one schema. Do not combine their outcomes in one model by default.**
@@ -152,7 +200,7 @@ These tiers describe the data. The rule for which requests the product answers i
 2. **The product is built on new-system data.** It is the only source that is current, it is the system residents now file into, and its closure recording is consistent.
 3. **Legacy outcomes are a hypothesis to test, not a default.** Pooling legacy history could help services with little new-system data. It could also import a different closure process, unstable labels and non-matching categories. Whether it helps will be measured on identical new-system test cases against a model trained on new-system data only. If it is used, three restrictions apply: transfers are never counted as resolutions, legacy cases are censored when their file or department stopped recording, and department-periods with broken closure recording (transportation from June 2024) are excluded.
 4. **Fields that are not prediction inputs.** Department and team (set by routing, can change after creation), legacy reporting channel (unstable), anything derived from the closure.
-5. **Services ready for an estimate today:** the 23 established services. **Ready with caveats:** the 18 developing services. **Not ready for a model of their own:** the 24 new services, including illegal parking and all of Inspectional Services, where a simple, clearly labelled estimate or a declined answer is the honest option until more history exists. **Unsupported:** the 40 sparse services and anything seasonal with no new-system season yet, such as snow.
+5. **Which requests get an estimate** is decided per service and per day from what is known that day, not from the tiers in section 6: a service needs at least 100 recent cases old enough to answer the question, and some that are a month old. Measured on recent intake, 90.3% of requests meet that rule, 8.1% get a limited answer and 1.5% get none. The rule, its evidence and its weak spots (coverage fell to 20% to 29% for five weeks after the June 2026 migration) are in [experiments.md](experiments.md).
 
 ## Holdout
 
@@ -188,6 +236,7 @@ These are established by the audit. Their effect on the published 2.669-day resu
 
 ## Open questions
 
+- The new-system clock reading is an inference from three independent checks, not something the City documents. The guards in section 9 exist because of that.
 - Whether a daily refresh is the right cadence: needs several consecutive daily snapshots.
 - Why 55,405 older cases were removed. The removals are concentrated in open cases and in services that migrated first, which suggests the City purged cases it moved, but nothing published confirms it.
 - Which version of the legacy reporting channel label is correct.

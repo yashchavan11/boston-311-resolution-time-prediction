@@ -1,0 +1,24 @@
+{
+ "snapshot_id": "20261222T165551Z",
+ "same_cases_in_both_readings": true,
+ "closures_visible": {
+  "verified": 81123,
+  "utc": 81122
+ },
+ "share_of_cases_whose_calendar_day_changes": 0.0201,
+ "share_opened_before_6am": {
+  "verified": 0.03,
+  "utc": 0.2535
+ },
+ "busiest_hour": {
+  "verified": 8,
+  "utc": 4
+ },
+ "label_agreement": {
+  "closed_within_1d": 0.9999583259535543,
+  "closed_within_3d": 0.9999687444651657,
+  "closed_within_7d": 0.9999791629767771,
+  "closed_within_14d": 0.9999895814883886,
+  "closed_within_30d": 0.9998645593490514
+ }
+}

@@ -1,0 +1,3 @@
+reading,linked_pairs,new_case_opened_within_10_min_of_legacy_closing_pct,within_1_hour_pct,median_minutes_from_new_opening_to_legacy_closing,new_case_opened_after_legacy_case_was_opened_pct,new_case_opened_before_legacy_case_was_closed_pct
+digits are Boston time (as written),1332,92.1,97.5,2.6,99.0,100.0
+digits are UTC (converted to Boston time),1332,0.0,0.0,242.9,63.3,100.0

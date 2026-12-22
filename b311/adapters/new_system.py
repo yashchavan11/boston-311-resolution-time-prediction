@@ -44,7 +44,7 @@ from b311.adapters.common import (
     parse_times,
     read_raw,
 )
-from b311.clock import offset_labels
+from b311.clock import WALL_CLOCK, check_clock_profile, check_offset_labels, clock_profile, offset_labels
 from b311.closure import new_system_closure_classes, unknown_new_system_reasons
 from b311.raw_schema import NEW_SYSTEM_COLUMNS
 from b311.schema import NEW_SYSTEM, column_names
@@ -52,17 +52,30 @@ from b311.schema import NEW_SYSTEM, column_names
 KNOWN_STATUSES = {"Closed", "In progress", "Needs Reallocation", "Create", "Submit", "Error"}
 
 
-def adapt_new_system(path: Path, source_file: str = "new_system") -> Tuple[pd.DataFrame, Dict[str, Any]]:
-    """Normalise the new-system file. Returns (cases, report)."""
-    raw = read_raw(path, NEW_SYSTEM_COLUMNS)
-    report: Dict[str, Any] = {"source_file": source_file, "rows_read": int(len(raw))}
+def adapt_new_system(path: Path, source_file: str = "new_system", clock_reading: str = WALL_CLOCK,
+                     enforce_clock_checks: bool = True) -> Tuple[pd.DataFrame, Dict[str, Any]]:
+    """Normalise the new-system file. Returns (cases, report).
 
-    report["offset_labels"] = {
-        column: {str(k): int(v) for k, v in offset_labels(raw[column]).value_counts(dropna=True).items()}
-        for column in ("open_date", "close_date", "target_close_date")
-    }
-    times, time_report = parse_times(raw, "open_date", "close_date", "target_close_date")
+    ``clock_reading`` selects how the timestamp digits are understood.
+    The default, ``boston_wall_clock``, is the verified reading. ``utc`` is
+    kept only so the effect of the other reading can be measured.
+
+    With ``enforce_clock_checks`` (the default) the build stops if any
+    timestamp column carries an offset label other than ``+00``, or if the
+    opening hours stop looking like Boston local time. Either would mean
+    the City changed its export and the clock must be verified again.
+    """
+    raw = read_raw(path, NEW_SYSTEM_COLUMNS)
+    report: Dict[str, Any] = {"source_file": source_file, "rows_read": int(len(raw)), "clock_reading": clock_reading}
+
+    columns = ("open_date", "close_date", "target_close_date")
+    if enforce_clock_checks:
+        report["offset_labels"] = {c: check_offset_labels(raw[c], "new_system", c) for c in columns}
+    else:
+        report["offset_labels"] = {c: {str(k): int(v) for k, v in offset_labels(raw[c]).value_counts(dropna=True).items()} for c in columns}
+    times, time_report = parse_times(raw, "open_date", "close_date", "target_close_date", clock_reading)
     report.update(time_report)
+    report["clock_profile"] = check_clock_profile(times["opened_at"], source_file) if enforce_clock_checks else clock_profile(times["opened_at"])
 
     status = clean_text(raw["case_status"])
     report["unknown_status_values"] = {

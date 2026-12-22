@@ -88,6 +88,11 @@ def table_files(cases: pd.DataFrame, manifest: Dict[str, Any], build_report: Dic
                 "open_with_close_time": rep["date_problems"].get("open_with_close_time", 0),
                 "unmapped_neighborhood_rows": int(sum(rep["unmapped_neighborhood"].values())),
                 "unmapped_channel_rows": int(sum(rep["unmapped_channel"].values())),
+                "offset_label_on_open_time": "|".join(sorted((rep.get("offset_labels", {}).get("open_dt") or rep.get("offset_labels", {}).get("open_date") or {}).keys())) or "none",
+                "estimated_clock_shift_hours": rep.get("clock_profile", {}).get("estimated_shift_hours"),
+                "opened_before_6am_pct": None if rep.get("clock_profile", {}).get("overnight_share") is None else round(100 * rep["clock_profile"]["overnight_share"], 1),
+                "closure_notes_with_time": rep.get("closure_note_agreement", {}).get("notes_with_time"),
+                "close_time_equals_note_time_pct": None if rep.get("closure_note_agreement", {}).get("agreement") is None else round(100 * rep["closure_note_agreement"]["agreement"], 4),
             }
         )
     out = pd.DataFrame(rows)
@@ -393,6 +398,61 @@ def table_clock_tests(store: SnapshotStore, manifest: Dict[str, Any], baseline: 
     return pd.DataFrame(rows)
 
 
+def table_clock_linked_cases(dev: pd.DataFrame) -> pd.DataFrame:
+    """Independent check of the new system's clock: legacy cases closed with a note citing the new case that replaced them.
+
+    Legacy times are Boston wall-clock time (their closure notes print the
+    same time with EST or EDT). A call taker re-enters the request in the
+    new system and then closes the legacy case, so the new case should be
+    opened shortly before the legacy case is closed, and after the legacy
+    case was opened. The table shows how well each reading of the new
+    system's digits fits that sequence.
+    """
+    legacy = dev[(dev["source_system"] == "legacy") & dev["linked_new_case_id"].notna()][["opened_at", "closed_at", "linked_new_case_id"]]
+    new = dev.loc[dev["source_system"] == "new_system", ["case_id", "opened_at"]].rename(columns={"case_id": "linked_new_case_id", "opened_at": "new_opened"})
+    pairs = legacy.assign(linked_new_case_id=legacy["linked_new_case_id"].astype(str)).merge(new.assign(linked_new_case_id=new["linked_new_case_id"].astype(str)), on="linked_new_case_id")
+    if len(pairs) == 0:
+        return pd.DataFrame()
+    rows = []
+    summer = pairs["closed_at"].dt.tz_localize("America/New_York", ambiguous=np.ones(len(pairs), dtype=bool), nonexistent="shift_forward")
+    offset_minutes = ((summer.dt.tz_localize(None) - summer.dt.tz_convert("UTC").dt.tz_localize(None)).dt.total_seconds() / 60).to_numpy()
+    for reading, shift in (("digits are Boston time (as written)", 0.0), ("digits are UTC (converted to Boston time)", offset_minutes)):
+        to_close = (pairs["new_opened"] - pairs["closed_at"]).dt.total_seconds().to_numpy() / 60 + shift
+        to_open = (pairs["new_opened"] - pairs["opened_at"]).dt.total_seconds().to_numpy() / 60 + shift
+        near = np.abs(to_close) < 24 * 60
+        rows.append({
+            "reading": reading, "linked_pairs": int(len(pairs)),
+            "new_case_opened_within_10_min_of_legacy_closing_pct": round(100 * float((np.abs(to_close) <= 10).mean()), 1),
+            "within_1_hour_pct": round(100 * float((np.abs(to_close) <= 60).mean()), 1),
+            "median_minutes_from_new_opening_to_legacy_closing": round(float(-np.median(to_close[near])), 1),
+            "new_case_opened_after_legacy_case_was_opened_pct": round(100 * float((to_open[near] >= 0).mean()), 1),
+            "new_case_opened_before_legacy_case_was_closed_pct": round(100 * float((to_close[near] <= 0).mean()), 1),
+        })
+    return pd.DataFrame(rows)
+
+
+def table_clock_streetlights(dev: pd.DataFrame) -> pd.DataFrame:
+    """Second independent check: street light outages are reported when it is dark.
+
+    Share of online reports by hour as written, in the darkest and the
+    lightest months. Sunset in Boston is about 16:15-16:45 from November
+    to January and about 20:00-20:25 from May to July.
+    """
+    reports = dev[(dev["source_system"] == "new_system") & (dev["service_raw"].astype(str) == "Street Light Outage") & (dev["channel"].astype(str) == "online")]
+    rows = []
+    for season, months in (("November to January", [11, 12, 1]), ("May to July", [5, 6, 7])):
+        part = reports[reports["opened_at"].dt.month.isin(months)]
+        if len(part) == 0:
+            continue
+        share = part["opened_at"].dt.hour.value_counts(normalize=True).reindex(range(24), fill_value=0.0) * 100
+        evening = part.loc[part["opened_at"].dt.hour >= 15, "opened_at"].dt.hour
+        row = {"season": season, "online_reports": int(len(part)), "share_16_to_19h_pct": round(float(share.loc[16:19].sum()), 1),
+               "share_20_to_23h_pct": round(float(share.loc[20:23].sum()), 1), "hour_with_most_evening_reports": int(evening.mode().iloc[0])}
+        row.update({f"h{h:02d}_pct": round(float(share.loc[h]), 1) for h in range(24)})
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 # ---------------------------------------------------------------------------
 # 9. Revisions between two snapshots
 # ---------------------------------------------------------------------------
@@ -546,6 +606,8 @@ def run_audit(
         "closure_classes_development": table_closure_classes(dev),
         "value_sets": table_value_sets(cases),
         "clock_tests": table_clock_tests(store, manifest, baseline),
+        "clock_linked_cases": table_clock_linked_cases(dev),
+        "clock_street_light_reports": table_clock_streetlights(dev),
     }
     tables.update(tables_category_coverage(cases))
     if baseline is not None:
