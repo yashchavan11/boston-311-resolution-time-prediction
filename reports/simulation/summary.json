@@ -1,0 +1,428 @@
+{
+ "what_this_is": "A simulation: real history replayed through the production code at high speed. It is not evidence that any scheduled job has run.",
+ "replayed": {
+  "from": "2026-10-01 08:30:00",
+  "to": "2026-11-16 08:30:00",
+  "days": 46,
+  "recipe": "service_curve_daily",
+  "source_snapshot": "20261222T165551Z"
+ },
+ "events": [
+  {
+   "day": 0,
+   "date": "2026-10-01",
+   "event": "monitoring started",
+   "cases_registered_without_forecast": 63407,
+   "bundle": "service_curve_daily-sim-1+20261001T0830+17e68623"
+  },
+  {
+   "day": 1,
+   "date": "2026-10-02",
+   "event": "daily refresh",
+   "new_cases": 3130,
+   "forecasts_stored": 455,
+   "open_alerts": [],
+   "cleared": []
+  },
+  {
+   "day": 3,
+   "date": "2026-10-04",
+   "event": "same snapshot delivered twice",
+   "forecasts_bundle_registry_before": [
+    1345,
+    "service_curve_daily-sim-1+20261004T0830+54e5055c",
+    64927
+   ],
+   "after": [
+    1345,
+    "service_curve_daily-sim-1+20261004T0830+54e5055c",
+    64927
+   ],
+   "unchanged": true
+  },
+  {
+   "day": 5,
+   "date": "2026-10-06",
+   "event": "refresh rejected: file arrived truncated",
+   "error": "new_system: row count fell from 65,325 to 39,541 (39.5%). The source may be incomplete. Re-run with --allow-shrink to ac",
+   "still_serving": "service_curve_daily-sim-1+20261005T0830+b8f2ecf4",
+   "unchanged": true,
+   "alert": [
+    "refresh_rejected"
+   ]
+  },
+  {
+   "day": 6,
+   "date": "2026-10-07",
+   "event": "daily refresh",
+   "new_cases": 3582,
+   "forecasts_stored": 2849,
+   "open_alerts": [
+    "job_failed"
+   ],
+   "cleared": [
+    "refresh_rejected"
+   ]
+  },
+  {
+   "day": 8,
+   "date": "2026-10-09",
+   "event": "pause switch on: the job did not run"
+  },
+  {
+   "day": 10,
+   "date": "2026-10-11",
+   "event": "daily refresh",
+   "new_cases": 3221,
+   "forecasts_stored": 4566,
+   "open_alerts": [
+    "calibration_drifting"
+   ],
+   "cleared": []
+  },
+  {
+   "day": 20,
+   "date": "2026-10-21",
+   "event": "daily refresh",
+   "new_cases": 4246,
+   "forecasts_stored": 9988,
+   "open_alerts": [
+    "calibration_drifting",
+    "service_off",
+    "coverage_drop"
+   ],
+   "cleared": []
+  },
+  {
+   "day": 30,
+   "date": "2026-10-31",
+   "event": "daily refresh",
+   "new_cases": 4622,
+   "forecasts_stored": 16810,
+   "open_alerts": [
+    "service_off",
+    "coverage_drop"
+   ],
+   "cleared": []
+  },
+  {
+   "day": 40,
+   "date": "2026-11-10",
+   "event": "daily refresh",
+   "new_cases": 4614,
+   "forecasts_stored": 23359,
+   "open_alerts": [
+    "calibration_drifting",
+    "service_off",
+    "coverage_drop"
+   ],
+   "cleared": []
+  },
+  {
+   "day": 46,
+   "date": "2026-11-16",
+   "event": "challenger compared: one curve for every request",
+   "recommendation": "reject",
+   "challenger": 0.1989520313292469,
+   "champion": 0.13913136445796623,
+   "failed_checks": [
+    "P3_not_worse_than_champion_by_more_than_1pct",
+    "P3_not_worse_than_simple_baseline",
+    "P5_no_new_service_over_0.10"
+   ]
+  },
+  {
+   "day": 46,
+   "date": "2026-11-16",
+   "event": "promotion of the worse challenger refused",
+   "reason": "the report recommends 'reject'. Promotion against the report needs a written reason."
+  },
+  {
+   "day": 46,
+   "date": "2026-11-16",
+   "event": "challenger compared: same recipe refitted",
+   "recommendation": "promote",
+   "requests": 10347,
+   "challenger": 0.13913135717200276,
+   "champion": 0.13913136445796623,
+   "baseline": 0.13913135717200276
+  },
+  {
+   "day": 46,
+   "date": "2026-11-16",
+   "event": "approved and promoted in the staging store",
+   "activated": "service_curve_daily-sim-2+20261116T0830+e44032a1",
+   "previous_kept": "service_curve_daily-sim-1+20261116T0830+ed337563"
+  },
+  {
+   "day": 46,
+   "date": "2026-11-16",
+   "event": "operator rollback",
+   "serving": "service_curve_daily-sim-1+20261116T0830+ed337563",
+   "equals_bundle_before_promotion": true,
+   "withdrawn": "service_curve_daily-sim-2+20261116T0830+e44032a1"
+  },
+  {
+   "day": 46,
+   "date": "2026-11-16",
+   "event": "promotion whose check afterwards failed: previous bundle restored automatically",
+   "rolled_back": true,
+   "serving": "service_curve_daily-sim-1+20261116T0830+ed337563",
+   "equals_bundle_before_promotion": true
+  }
+ ],
+ "arrivals": {
+  "cases_first_seen_during_replay": 27383,
+  "already_closed_when_first_seen": 15132,
+  "share_already_closed_when_first_seen": 0.5526
+ },
+ "delayed_closures": {
+  "cases_seen_open_then_closed_later": 6986,
+  "median_days_until_closure_was_seen": 1.0,
+  "seen_closing_a_week_or_more_later": 836
+ },
+ "corrections_seen": {
+  "reopened": 0,
+  "closure_rewritten": 0,
+  "details_changed": 0,
+  "missing_from_feed_at_end": 0
+ },
+ "forecasts": {
+  "stored": 27208,
+  "files": 45,
+  "every_file_matches_its_hash": true,
+  "one_per_case_and_model": true,
+  "by_kind": {
+   "outcome_already_recorded": 15008,
+   "before_outcome_known": 12200
+  },
+  "by_status": {
+   "supported": 17076,
+   "limited": 8653,
+   "unsupported": 1479
+  }
+ },
+ "primary_metric_by_kind": {
+  "before_outcome_known": {
+   "cases": 6913,
+   "pending": 1282,
+   "primary_brier": 0.22186105740759726
+  },
+  "outcome_already_recorded": {
+   "cases": 7426,
+   "pending": 1455,
+   "primary_brier": 0.07227623081593035
+  }
+ },
+ "primary_metric_all_answered": {
+  "cases": 14339,
+  "pending": 2737,
+  "primary_brier": 0.14439282933941128
+ },
+ "by_opening_week": [
+  {
+   "opened_week": "2026-09-28",
+   "horizon_days": 1,
+   "forecasts": 1375,
+   "scored": 1375,
+   "pending": 0,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.6211,
+   "mean_forecast": 0.687,
+   "gap": 0.0659,
+   "brier": 0.1541
+  },
+  {
+   "opened_week": "2026-09-28",
+   "horizon_days": 7,
+   "forecasts": 1375,
+   "scored": 1375,
+   "pending": 0,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.7644,
+   "mean_forecast": 0.7944,
+   "gap": 0.0301,
+   "brier": 0.1195
+  },
+  {
+   "opened_week": "2026-10-05",
+   "horizon_days": 1,
+   "forecasts": 2582,
+   "scored": 2582,
+   "pending": 0,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.6204,
+   "mean_forecast": 0.688,
+   "gap": 0.0675,
+   "brier": 0.1753
+  },
+  {
+   "opened_week": "2026-10-05",
+   "horizon_days": 7,
+   "forecasts": 2582,
+   "scored": 2582,
+   "pending": 0,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.7076,
+   "mean_forecast": 0.7926,
+   "gap": 0.085,
+   "brier": 0.1708
+  },
+  {
+   "opened_week": "2026-10-12",
+   "horizon_days": 1,
+   "forecasts": 2499,
+   "scored": 2499,
+   "pending": 0,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.6831,
+   "mean_forecast": 0.6903,
+   "gap": 0.0072,
+   "brier": 0.1523
+  },
+  {
+   "opened_week": "2026-10-12",
+   "horizon_days": 7,
+   "forecasts": 2499,
+   "scored": 2499,
+   "pending": 0,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.7855,
+   "mean_forecast": 0.7929,
+   "gap": 0.0074,
+   "brier": 0.1282
+  },
+  {
+   "opened_week": "2026-10-19",
+   "horizon_days": 1,
+   "forecasts": 2488,
+   "scored": 2488,
+   "pending": 0,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.6511,
+   "mean_forecast": 0.6995,
+   "gap": 0.0484,
+   "brier": 0.1491
+  },
+  {
+   "opened_week": "2026-10-19",
+   "horizon_days": 7,
+   "forecasts": 2488,
+   "scored": 2488,
+   "pending": 0,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.7456,
+   "mean_forecast": 0.7997,
+   "gap": 0.0541,
+   "brier": 0.1326
+  },
+  {
+   "opened_week": "2026-10-26",
+   "horizon_days": 1,
+   "forecasts": 2576,
+   "scored": 2576,
+   "pending": 0,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.6627,
+   "mean_forecast": 0.7063,
+   "gap": 0.0437,
+   "brier": 0.1594
+  },
+  {
+   "opened_week": "2026-10-26",
+   "horizon_days": 7,
+   "forecasts": 2576,
+   "scored": 2576,
+   "pending": 0,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.7465,
+   "mean_forecast": 0.8034,
+   "gap": 0.0569,
+   "brier": 0.1447
+  },
+  {
+   "opened_week": "2026-11-02",
+   "horizon_days": 1,
+   "forecasts": 2757,
+   "scored": 2757,
+   "pending": 0,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.6757,
+   "mean_forecast": 0.6748,
+   "gap": -0.001,
+   "brier": 0.1491
+  },
+  {
+   "opened_week": "2026-11-02",
+   "horizon_days": 7,
+   "forecasts": 2757,
+   "scored": 2757,
+   "pending": 0,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.774,
+   "mean_forecast": 0.7749,
+   "gap": 0.0008,
+   "brier": 0.1233
+  },
+  {
+   "opened_week": "2026-11-09",
+   "horizon_days": 1,
+   "forecasts": 2717,
+   "scored": 2372,
+   "pending": 345,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.6556,
+   "mean_forecast": 0.685,
+   "gap": 0.0294,
+   "brier": 0.1425
+  },
+  {
+   "opened_week": "2026-11-09",
+   "horizon_days": 7,
+   "forecasts": 2717,
+   "scored": 62,
+   "pending": 2655,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": 0.7742,
+   "mean_forecast": 0.8004,
+   "gap": 0.0262,
+   "brier": 0.0867
+  },
+  {
+   "opened_week": "2026-11-16",
+   "horizon_days": 1,
+   "forecasts": 82,
+   "scored": 0,
+   "pending": 82,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": NaN,
+   "mean_forecast": NaN,
+   "gap": NaN,
+   "brier": NaN
+  },
+  {
+   "opened_week": "2026-11-16",
+   "horizon_days": 7,
+   "forecasts": 82,
+   "scored": 0,
+   "pending": 82,
+   "not_offered_at_this_horizon": 0,
+   "observed_share": NaN,
+   "mean_forecast": NaN,
+   "gap": NaN,
+   "brier": NaN
+  }
+ ],
+ "job_runs": {
+  "failed": 2,
+  "paused": 1,
+  "succeeded": 52
+ },
+ "all_runs_labelled_simulation": true,
+ "bundles_put_in_service": 50,
+ "final_alerts_open": [
+  "service_off",
+  "coverage_drop"
+ ],
+ "seconds": 302.7
+}

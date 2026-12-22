@@ -1,0 +1,17 @@
+day,date,event,cases_registered_without_forecast,bundle,new_cases,forecasts_stored,open_alerts,cleared,forecasts_bundle_registry_before,after,unchanged,error,still_serving,alert,recommendation,challenger,champion,failed_checks,reason,requests,baseline,activated,previous_kept,serving,equals_bundle_before_promotion,withdrawn,rolled_back
+0,2026-10-01,monitoring started,63407.0,service_curve_daily-sim-1+20261001T0830+17e68623,,,,,,,,,,,,,,,,,,,,,,,
+1,2026-10-02,daily refresh,,,3130.0,455.0,[],[],,,,,,,,,,,,,,,,,,,
+3,2026-10-04,same snapshot delivered twice,,,,,,,"(1345, 'service_curve_daily-sim-1+20261004T0830+54e5055c', 64927)","(1345, 'service_curve_daily-sim-1+20261004T0830+54e5055c', 64927)",True,,,,,,,,,,,,,,,,
+5,2026-10-06,refresh rejected: file arrived truncated,,,,,,,,,True,"new_system: row count fell from 65,325 to 39,541 (39.5%). The source may be incomplete. Re-run with --allow-shrink to ac",service_curve_daily-sim-1+20261005T0830+b8f2ecf4,['refresh_rejected'],,,,,,,,,,,,,
+6,2026-10-07,daily refresh,,,3582.0,2849.0,['job_failed'],['refresh_rejected'],,,,,,,,,,,,,,,,,,,
+8,2026-10-09,pause switch on: the job did not run,,,,,,,,,,,,,,,,,,,,,,,,,
+10,2026-10-11,daily refresh,,,3221.0,4566.0,['calibration_drifting'],[],,,,,,,,,,,,,,,,,,,
+20,2026-10-21,daily refresh,,,4246.0,9988.0,"['calibration_drifting', 'service_off', 'coverage_drop']",[],,,,,,,,,,,,,,,,,,,
+30,2026-10-31,daily refresh,,,4622.0,16810.0,"['service_off', 'coverage_drop']",[],,,,,,,,,,,,,,,,,,,
+40,2026-11-10,daily refresh,,,4614.0,23359.0,"['calibration_drifting', 'service_off', 'coverage_drop']",[],,,,,,,,,,,,,,,,,,,
+46,2026-11-16,challenger compared: one curve for every request,,,,,,,,,,,,,reject,0.1989520313292469,0.13913136445796623,"['P3_not_worse_than_champion_by_more_than_1pct', 'P3_not_worse_than_simple_baseline', 'P5_no_new_service_over_0.10']",,,,,,,,,
+46,2026-11-16,promotion of the worse challenger refused,,,,,,,,,,,,,,,,,the report recommends 'reject'. Promotion against the report needs a written reason.,,,,,,,,
+46,2026-11-16,challenger compared: same recipe refitted,,,,,,,,,,,,,promote,0.13913135717200276,0.13913136445796623,,,10347.0,0.13913135717200276,,,,,,
+46,2026-11-16,approved and promoted in the staging store,,,,,,,,,,,,,,,,,,,,service_curve_daily-sim-2+20261116T0830+e44032a1,service_curve_daily-sim-1+20261116T0830+ed337563,,,,
+46,2026-11-16,operator rollback,,,,,,,,,,,,,,,,,,,,,,service_curve_daily-sim-1+20261116T0830+ed337563,True,service_curve_daily-sim-2+20261116T0830+e44032a1,
+46,2026-11-16,promotion whose check afterwards failed: previous bundle restored automatically,,,,,,,,,,,,,,,,,,,,,,service_curve_daily-sim-1+20261116T0830+ed337563,True,,True
