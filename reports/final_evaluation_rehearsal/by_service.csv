@@ -1,0 +1,65 @@
+model,service,answered_requests,share_closed,average_forecast,gap
+curve_daily_time_slot,Litter & Debris,1418,0.8914,0.92933,0.03793
+curve_daily_time_slot,Missed Waste Pick-up,712,0.94382,0.96475,0.02093
+curve_daily_time_slot,Needle Pickup,497,0.96982,0.97006,0.00024
+curve_daily_time_slot,Street Light Outage,428,0.23832,0.29558,0.05726
+curve_daily_time_slot,Dead Animal General,416,0.95192,0.96599,0.01407
+curve_daily_time_slot,Illegal Dumping or Disposal,382,0.94241,0.95262,0.01021
+curve_daily_time_slot,Sidewalk Repair,376,0.2367,0.19553,-0.04117
+curve_daily_time_slot,Trash Placed Out Early,374,0.95989,0.97291,0.01302
+curve_daily_time_slot,Improper Trash Storage,366,0.93716,0.96341,0.02626
+curve_daily_time_slot,Overflowing Trash,334,0.88024,0.92803,0.04779
+curve_daily_time_slot,Illegal Parking,257,0.83268,0.89021,0.05753
+curve_daily_time_slot,Pothole,221,0.53846,0.60406,0.0656
+curve_daily_time_slot,Illegally Blocked Sidewalk,216,0.74537,0.79684,0.05147
+curve_daily_time_slot,Domestic Animal Issue,211,0.79147,0.83907,0.0476
+curve_daily_time_slot,Utility Contractor Complaints,196,0.43878,0.42749,-0.01128
+curve_daily_time_slot,Illegal Graffiti,186,0.50538,0.4242,-0.08117
+curve_daily_time_slot,Other,174,0.74138,0.67063,-0.07075
+curve_daily_time_slot,Wild Animal Issue,165,0.87879,0.91161,0.03282
+curve_daily_time_slot,Sticker Request,147,0.91837,0.95568,0.03731
+curve_daily_time_slot,Traffic Signal Request,124,0.66129,0.60092,-0.06037
+curve_daily_time_slot,Missing / Knocked Down Sign,119,0.57983,0.39333,-0.18651
+curve_daily_time_slot,Construction Debris,115,0.82609,0.87336,0.04727
+curve_daily_time_slot,Park Groundskeeping,114,0.79825,0.68563,-0.11262
+curve_daily_time_slot,Pruning Request,98,0.5102,0.42746,-0.08275
+curve_daily_time_slot,Fallen Tree or Branches,62,0.87097,0.94444,0.07347
+curve_daily_time_slot,New / Modified Sign Request,59,0.0339,0.09668,0.06279
+curve_daily_time_slot,Unauthorized Signage,57,0.84211,0.86516,0.02306
+curve_daily_time_slot,Broken Park Equipment,54,0.46296,0.44382,-0.01914
+curve_daily_time_slot,Street Light Other,52,0.46154,0.33201,-0.12953
+curve_daily_time_slot,Overgrown Weeds,48,0.91667,0.95329,0.03662
+curve_daily_time_slot,Tree or Stump Removal,42,0.45238,0.48914,0.03676
+curve_daily_time_slot,Parks General Request,30,0.83333,0.63011,-0.20323
+service_curve_daily,Litter & Debris,1418,0.8914,0.92831,0.03691
+service_curve_daily,Missed Waste Pick-up,712,0.94382,0.96359,0.01977
+service_curve_daily,Needle Pickup,497,0.96982,0.96839,-0.00143
+service_curve_daily,Street Light Outage,428,0.23832,0.29603,0.05771
+service_curve_daily,Dead Animal General,416,0.95192,0.96422,0.0123
+service_curve_daily,Illegal Dumping or Disposal,382,0.94241,0.95092,0.00851
+service_curve_daily,Sidewalk Repair,376,0.2367,0.20207,-0.03464
+service_curve_daily,Trash Placed Out Early,374,0.95989,0.9706,0.01071
+service_curve_daily,Improper Trash Storage,366,0.93716,0.9619,0.02474
+service_curve_daily,Overflowing Trash,334,0.88024,0.92688,0.04664
+service_curve_daily,Illegal Parking,257,0.83268,0.9364,0.10372
+service_curve_daily,Pothole,221,0.53846,0.60625,0.06779
+service_curve_daily,Illegally Blocked Sidewalk,216,0.74537,0.7986,0.05323
+service_curve_daily,Domestic Animal Issue,211,0.79147,0.8395,0.04803
+service_curve_daily,Utility Contractor Complaints,196,0.43878,0.43824,-0.00053
+service_curve_daily,Illegal Graffiti,186,0.50538,0.4356,-0.06977
+service_curve_daily,Other,174,0.74138,0.67154,-0.06984
+service_curve_daily,Wild Animal Issue,165,0.87879,0.90892,0.03013
+service_curve_daily,Sticker Request,147,0.91837,0.94993,0.03156
+service_curve_daily,Traffic Signal Request,124,0.66129,0.61418,-0.04711
+service_curve_daily,Missing / Knocked Down Sign,119,0.57983,0.40888,-0.17096
+service_curve_daily,Construction Debris,115,0.82609,0.86966,0.04358
+service_curve_daily,Park Groundskeeping,114,0.79825,0.68329,-0.11495
+service_curve_daily,Pruning Request,98,0.5102,0.43441,-0.0758
+service_curve_daily,Fallen Tree or Branches,62,0.87097,0.94204,0.07107
+service_curve_daily,New / Modified Sign Request,59,0.0339,0.14525,0.11135
+service_curve_daily,Unauthorized Signage,57,0.84211,0.86367,0.02156
+service_curve_daily,Broken Park Equipment,54,0.46296,0.44944,-0.01352
+service_curve_daily,Street Light Other,52,0.46154,0.34007,-0.12147
+service_curve_daily,Overgrown Weeds,48,0.91667,0.94594,0.02927
+service_curve_daily,Tree or Stump Removal,42,0.45238,0.49325,0.04087
+service_curve_daily,Parks General Request,30,0.83333,0.64441,-0.18892

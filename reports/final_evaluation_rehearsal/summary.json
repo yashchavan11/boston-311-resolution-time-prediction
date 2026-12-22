@@ -1,0 +1,211 @@
+{
+ "candidate": "curve_daily_time_slot",
+ "reference": "service_curve_daily",
+ "no_skill_baseline": "overall_curve",
+ "snapshot_id": "20261222T165551Z",
+ "snapshot_content_hash": "43de3fae260fbbf4de843dc702b3c3b5748ccb36f3225f46c37091f10f7ec494",
+ "records_hash": "9cc3726424ab571fb0b8408f5a69a6b8103aae343e782869e65375dc146b612b",
+ "code": {
+  "commit": "8cd4b840aeb72f0a2a15cf479c9b87944733abb8",
+  "uncommitted_changes_to_tracked_files": true
+ },
+ "run_at_utc": "2026-12-22T20:28:42Z",
+ "mode": "rehearsal on development data",
+ "reserved_start": "2026-10-26",
+ "data_end": "2026-11-23 00:00:00",
+ "cohorts": {
+  "1": {
+   "requests": 18806,
+   "answered": 12204,
+   "opening_days": 27
+  },
+  "3": {
+   "requests": 17346,
+   "answered": 10931,
+   "opening_days": 25
+  },
+  "7": {
+   "requests": 14005,
+   "answered": 8050,
+   "opening_days": 21
+  },
+  "14": {
+   "requests": 9484,
+   "answered": 5333,
+   "opening_days": 14
+  },
+  "30": {
+   "requests": 0,
+   "answered": 0,
+   "opening_days": 0
+  }
+ },
+ "requests_by_status": {
+  "supported": 12637,
+  "limited": 5992,
+  "unsupported": 667
+ },
+ "summary": {
+  "curve_daily_time_slot": {
+   "primary_all_requests": 0.11308614996911245,
+   "primary_answered": 0.12976821098157887,
+   "requests_scored": 14005,
+   "answered_scored": 8050,
+   "range_coverage": 0.8467080745341615,
+   "range_claimed": 0.8397639751552797,
+   "range_mean_width_days": 3.42855989570818
+  },
+  "service_curve_daily": {
+   "primary_all_requests": 0.11407264515555514,
+   "primary_answered": 0.13018910185193325,
+   "requests_scored": 14005,
+   "answered_scored": 8050,
+   "range_coverage": 0.8490683229813665,
+   "range_claimed": 0.8356770186335406,
+   "range_mean_width_days": 3.340764856398172
+  },
+  "overall_curve": {
+   "primary_all_requests": 0.18598188305181093,
+   "primary_answered": 0.19572974392832873,
+   "requests_scored": 14005,
+   "answered_scored": 8050,
+   "range_coverage": 0.922608695652174,
+   "range_claimed": 0.9000000000000002,
+   "range_mean_width_days": 6.967604365552726
+  }
+ },
+ "criteria": {
+  "curve_daily_time_slot": {
+   "R1": {
+    "value": 0.337,
+    "limit": ">= 0.2",
+    "passed": true
+   },
+   "R3": {
+    "value": {
+     "largest_average_gap": 0.0129,
+     "largest_calibration_gap": 0.031
+    },
+    "limit": "<= 0.05 and <= 0.06",
+    "passed": true
+   },
+   "R4": {
+    "value": 0.0069,
+    "limit": "within 0.06",
+    "passed": true
+   },
+   "R5": {
+    "value": {
+     "services_checked": 14,
+     "largest_gap": 0.0656,
+     "services_over_limit": [],
+     "share_of_answered_requests_in_them": 0.0
+    },
+    "limit": "<= 0.1 per service",
+    "passed": true,
+    "blocks_release": false
+   },
+   "R6": {
+    "value": 0.6549,
+    "limit": ">= 0.85",
+    "passed": false
+   },
+   "fourteen_day_check": {
+    "value": 0.0345,
+    "limit": "within 0.05",
+    "scored": 5333,
+    "passed": true
+   },
+   "R2": {
+    "value": {
+     "relative_difference": -0.0032,
+     "interval": [
+      -0.00168,
+      0.00058
+     ]
+    },
+    "limit": "not worse by more than 0.02 and interval not entirely above zero",
+    "passed": true
+   }
+  },
+  "service_curve_daily": {
+   "R1": {
+    "value": 0.3349,
+    "limit": ">= 0.2",
+    "passed": true
+   },
+   "R3": {
+    "value": {
+     "largest_average_gap": 0.0153,
+     "largest_calibration_gap": 0.0322
+    },
+    "limit": "<= 0.05 and <= 0.06",
+    "passed": true
+   },
+   "R4": {
+    "value": 0.0134,
+    "limit": "within 0.06",
+    "passed": true
+   },
+   "R5": {
+    "value": {
+     "services_checked": 14,
+     "largest_gap": 0.1037,
+     "services_over_limit": [
+      "Illegal Parking"
+     ],
+     "share_of_answered_requests_in_them": 0.0319
+    },
+    "limit": "<= 0.1 per service",
+    "passed": false,
+    "blocks_release": false
+   },
+   "R6": {
+    "value": 0.6549,
+    "limit": ">= 0.85",
+    "passed": false
+   },
+   "fourteen_day_check": {
+    "value": 0.0355,
+    "limit": "within 0.05",
+    "scored": 5333,
+    "passed": true
+   }
+  }
+ },
+ "candidate_against_reference": {
+  "difference": -0.000420890870354379,
+  "ci_low": -0.0016832514589327425,
+  "ci_high": 0.0005830038750134453,
+  "relative": -0.003232919379327671,
+  "opening_days": 21,
+  "note": "resampled over opening days, which are not fully independent, so the interval is somewhat too narrow"
+ },
+ "decision": {
+  "release": null,
+  "why": "neither model meets the criteria: recorded history is shown without a forecast"
+ },
+ "limits": {
+  "R1_gain_over_no_skill": 0.2,
+  "R2_tolerance_vs_reference": 0.02,
+  "R3_average_gap": 0.05,
+  "R3_calibration_gap": 0.06,
+  "R4_range": 0.06,
+  "R5_service_gap": 0.1,
+  "R5_service_min_requests": 200,
+  "R5_share_in_failing_services": 0.25,
+  "R6_supported_share": 0.85,
+  "fourteen_day_gap": 0.05
+ },
+ "training": {
+  "curve_daily_time_slot": null,
+  "service_curve_daily": null
+ },
+ "stored_forecasts": {
+  "file": "stored_forecasts.parquet",
+  "sha256": "a41950f863f6a14475474c00c7d85c5a030f0a81a9fce152a95fd470e1954b2d",
+  "rows": 19296,
+  "note": "kept outside Git; cases are identified by a keyed hash, not by case number"
+ },
+ "seconds": 85.8
+}
