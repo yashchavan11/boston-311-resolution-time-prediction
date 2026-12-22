@@ -1,0 +1,66 @@
+{
+ "device": "GPU",
+ "seeds": [
+  42,
+  43,
+  44
+ ],
+ "features": 99,
+ "common_test_cases": 403795,
+ "test_cases_by_input": {
+  "march": 409130,
+  "march_clockfix": 409136,
+  "december": 457965
+ },
+ "seed_range_days": {
+  "A": 0.0037,
+  "C1o": 0.0062,
+  "C1t": 0.0573,
+  "C1tf": 0.0074,
+  "C2o": 0.0072,
+  "C2t": 0.0309,
+  "C2tf": 0.0252,
+  "C3": 0.0131,
+  "C4": 0.0434,
+  "C4w": 0.0022,
+  "C5": 0.0083,
+  "C6": 0.007,
+  "C34": 0.0031,
+  "C": 0.0054,
+  "Cw": 0.0089,
+  "Ct": 0.0237,
+  "Ctf": 0.0169,
+  "B": 0.0087,
+  "D": 0.0029,
+  "Dt": 0.0187,
+  "E0": 0.0038,
+  "E0x": 0.0085,
+  "E": 0.0052,
+  "Et": 0.0039
+ },
+ "published_setup_mae_on_common_cases": 2.6553,
+ "inputs_the_study_code_would_add": {
+  "march": [],
+  "march_clockfix": [],
+  "december": [
+   "fire_district",
+   "city_council_district",
+   "neighborhood_services_district"
+  ]
+ },
+ "reimplementation_max_abs_difference": {
+  "march": {
+   "target_enc": 4.440892098500626e-16,
+   "history": 5.5067062021407764e-14
+  },
+  "march_clockfix": {
+   "target_enc": 0.0,
+   "history": 7.815970093361102e-14
+  },
+  "december": {
+   "target_enc": 5.551115123125783e-16,
+   "history": 1.9539925233402755e-13
+  }
+ },
+ "seconds": 1093.2
+}

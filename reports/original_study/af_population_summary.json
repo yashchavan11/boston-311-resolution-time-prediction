@@ -1,0 +1,28 @@
+{
+ "device": "GPU",
+ "seeds": [
+  42,
+  43,
+  44
+ ],
+ "features": 99,
+ "test_years": [
+  2023,
+  2024
+ ],
+ "test_cases_kept_by_all_four_rules": 287463,
+ "test_cases_by_rule": {
+  "original": 457965,
+  "no_noted": 364167,
+  "all_closed": 523007,
+  "event": 446296
+ },
+ "all_cases_scored": 614547,
+ "cases_with_close_before_open_excluded": 962,
+ "all_case_training_rows": {
+  "regressor": 1623471,
+  "validation": 215024
+ },
+ "cap_days": 90,
+ "seconds": 608.4
+}

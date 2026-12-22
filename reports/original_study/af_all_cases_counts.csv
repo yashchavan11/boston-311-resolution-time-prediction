@@ -1,0 +1,15 @@
+group,cases,share_pct,of_which_transportation_from_june_2024
+all cases opened in 2023 and 2024,614547,100.0,48145
+"kept by the study's rule (closed, 0 to 90 days, no 'Administratively Closed' or 'Case Noted' in the note)",457965,74.52,19671
+  of those: closure recorded as Noted,93798,15.26,27
+"  of those: closed as duplicate, invalid, transferred, referred or automated",76704,12.48,3283
+not kept: never closed,68605,11.16,15956
+not kept: closed after more than 90 days,22935,3.73,1329
+not kept: closed within 90 days but dropped by the note filter,65042,10.58,11189
+"event within 90 days (resolved, noted or no reason stated)",446296,72.62,27577
+no event within 90 days,168251,27.38,20568
+event within 1 days,300883,48.96,13950
+event within 3 days,348554,56.72,15440
+event within 7 days,386533,62.9,21724
+event within 14 days,409644,66.66,23829
+event within 30 days,428606,69.74,25619

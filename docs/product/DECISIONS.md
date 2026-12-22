@@ -83,6 +83,12 @@ Each of these was a mistake in code or text I had already written. They are list
 
 **C4. The first clock guard had a hole.** It checked the share of overnight requests and the busiest hour. A test showed that a file shifted by four hours passed. The guard now estimates the shift directly.
 
+**C6. My all-case benchmark table leaked the outcome.** In experiment F, training cases the population rule kept got out-of-fold category statistics and the others got the plain training-set statistic. The two differ in the last digits, so a model could tell which cases had been kept, and being kept means having closed. The all-case classifiers stopped at their first tree and forecast 44% where 63% closed. The cue was a best round of zero and forecasts that fell as the horizon grew. Every training case now gets out-of-fold statistics, and a test fails if the two groups can be told apart by value.
+
+**C7. The bundle builder could drop a day of events.** It set the data cutoff to the most recent 08:30 not later than the newest event in the file. When the newest event fell before 08:30, the cutoff slid back a whole day and everything since then was left out of the state. A check that forecasts logged in service equal a replay of the same days failed by 0.000003 and led to it. The cutoff is now the first whole minute after the newest event.
+
+**C8. One commit message describes a change the commit does not contain.** Commit `8200dc8` says it amends the evaluation plan. The step that edited the plan had failed, and the commit went ahead with only the evidence script. The next commit, `a304706`, holds the amendment and says so. History was not rewritten.
+
 **C5. The as-of view exposed the published status.** Recorded under Milestone 1. Repeated here because it is the same family of error as C1: a field that looks static and is in fact a fact about the future.
 
 ### Decisions
@@ -107,8 +113,18 @@ Each of these was a mistake in code or text I had already written. They are list
 
 **D22. The legacy timestamp error is explained exactly, not approximately.** Compared with no rounding, 99.98% of 2,495,131 opening times in the March files equal the re-issued value shifted by exactly the Boston-to-UTC offset for that date, to the microsecond or with a sub-second remainder that the March files had cut off. The 455 exceptions are all within one minute.
 
+**D23. The benchmark ablations compare like with like.** Runs A to E are scored on the 403,795 test cases present under all three inputs, with three seeds each and a paired bootstrap over 106 weeks. The GPU is not bit-reproducible (the same configuration gave 2.669 and 2.673), so differences under about 0.01 days are treated as none. Rejected: comparing each run on its own test set, which mixes a change of cases with a change of method.
+
+**D24. "Corrected" means the smallest change that removes the leak.** For category statistics that is an out-of-fold value for training rows, with the study's design otherwise untouched. Rebuilding the statistics in strict time order is reported as a separate variant, because it also changes the design and costs 0.05 to 0.08 days for a reason unrelated to leakage (thin history in the first training years). Rejected: calling the time-ordered version "the corrected implementation", which would have reported a 2% loss as the price of fixing a leak that in fact cost 0.2%.
+
+**D25. A benchmark that cannot score an unclosed case is scored on capped time instead.** Time to closure capped at 30 or 90 days is defined for every case, as is "closed within h days". On all 614,547 cases opened in 2023 and 2024, the corrected closed-only model is off by 15.8 days capped at 90, against 3.2 on the cases its own rule keeps. Learning from every case cuts the capped error by 45% and the 7-day Brier score by 58%. This is the evidence for the product's target, measured on the study's own data and inputs.
+
+**D26. The original implementation is preserved unchanged.** `src/` and `scripts/` are untouched. The ablations run the study's code as it is and compute corrected inputs beside its outputs. A re-implementation of its category statistics matches its saved values to 1e-13, which is what licenses the comparison.
+
 ### Things I expected and did not get
 
+- I expected the leak corrections to raise the benchmark error and show that 2.669 was flattered. They lowered it slightly (2.635). The leak that could have inflated the score, department velocity, had been cancelled by an alignment bug in the same function.
+- I expected statistics rebuilt in strict time order to do at least as well as the published ones. They are 2% worse on the common test cases, and better only where the test population itself changed.
 - Correcting the boosted model's overconfidence with an adjustment learned on earlier folds made it slightly worse. An adjustment learned before a migration does not fit the weeks after it.
 - System-state inputs (open cases, recent arrivals and closures) add nothing measurable to the boosted model. I had expected backlog to matter.
 - The boosted model is no worse without the service name, because the state inputs already describe the service. That is a warning about redundancy, not a reason to drop the name.
@@ -116,6 +132,6 @@ Each of these was a mistake in code or text I had already written. They are list
 ### Open issues
 
 - Rounds 1 and 2 were run before the harness was committed. The ledger marks them. Finalists are rerun from committed code.
-- The reliability rule for legacy request types uses all development data to date the moment closure recording broke. A fold in August sees a break dated with data through November. The rule needs three months of evidence, so this only matters for breaks after spring 2026. To be made strictly as-of before the strategy comparison is final.
+- The reliability rule for legacy request types uses all development data to date the moment closure recording broke. Measured fold by fold: one mapped request type (Abandoned Bicycle) in one fold of eight is dated with hindsight, and no service start date is. The effect on the comparison is negligible, and in production the rule can only use the data that exists on the day.
 - The service mapping is still a judgment from names.
 
