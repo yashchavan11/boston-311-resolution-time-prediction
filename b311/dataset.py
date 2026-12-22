@@ -1,0 +1,133 @@
+"""Build the normalised case table from a snapshot.
+
+One snapshot in, one table out. The output folder is named after the
+snapshot's content hash, the schema version and a hash of the mapping
+tables, so the same inputs always land in the same place and a change to
+any of the three produces a new, separate build.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import pandas as pd
+
+from b311.adapters import adapt_legacy, adapt_new_system
+from b311.adapters.common import MAPPINGS_DIR
+from b311.schema import COLUMNS, SCHEMA_VERSION, validate
+from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT, SnapshotStore
+
+DEFAULT_OUT = PROJECT_ROOT / "data" / "normalized"
+
+_CATEGORY_COLUMNS = [name for name, (kind, _) in COLUMNS.items() if kind == "category"]
+_COMPACT_STRINGS = [
+    "service_raw", "service_group_raw", "subject_raw", "department_raw", "team_raw",
+    "channel_raw", "neighborhood_raw", "neighborhood", "neighborhood_group", "zip_code",
+    "ward", "police_district", "public_works_district", "city_council_district", "fire_district",
+]
+
+
+def mappings_hash() -> str:
+    digest = hashlib.sha256()
+    for path in sorted(MAPPINGS_DIR.glob("*.csv")):
+        digest.update(path.name.encode("utf-8"))
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()
+
+
+def records_hash(cases: pd.DataFrame) -> str:
+    """Order-independent fingerprint of the records in a normalised table."""
+    view = cases[["case_key", "opened_at", "closed_at", "closure_class", "service_raw", "neighborhood_raw"]].copy()
+    for column in ("closure_class", "service_raw", "neighborhood_raw", "case_key"):
+        view[column] = view[column].astype("object")
+    row_hashes = pd.util.hash_pandas_object(view, index=False)
+    return hashlib.sha256(row_hashes.sort_values().to_numpy().tobytes()).hexdigest()
+
+
+def build_id(manifest: Dict[str, Any], sources: Optional[List[str]] = None) -> str:
+    scope = "all" if not sources else hashlib.sha256(",".join(sorted(sources)).encode()).hexdigest()[:6]
+    return f"{manifest['content_hash'][:16]}-s{SCHEMA_VERSION}-m{mappings_hash()[:8]}-{scope}"
+
+
+def build_cases(
+    store: Optional[SnapshotStore] = None,
+    snapshot_id: Optional[str] = None,
+    sources: Optional[List[str]] = None,
+    out_root: Path = DEFAULT_OUT,
+    force: bool = False,
+    log=print,
+) -> Tuple[pd.DataFrame, Dict[str, Any]]:
+    """Normalise every requested source of a snapshot. Returns (cases, report)."""
+    store = store or SnapshotStore(DEFAULT_STORE)
+    manifest = store.load_manifest(snapshot_id)
+    out_dir = Path(out_root) / build_id(manifest, sources)
+    table_path = out_dir / "cases.parquet"
+    report_path = out_dir / "build_report.json"
+    if table_path.exists() and report_path.exists() and not force:
+        return pd.read_parquet(table_path), json.loads(report_path.read_text(encoding="utf-8"))
+
+    frames: List[pd.DataFrame] = []
+    per_source: List[Dict[str, Any]] = []
+    for entry in manifest["resources"]:
+        key = entry["source_key"]
+        if sources and key not in sources:
+            continue
+        path = store.blob_path(entry["sha256"])
+        if entry["family"] == "legacy":
+            cases, report = adapt_legacy(path, key)
+        elif entry["family"] == "new_system":
+            cases, report = adapt_new_system(path, key)
+        else:
+            continue
+        if report["rows_out"] != entry["row_count"]:
+            raise ValueError(f"{key}: adapter produced {report['rows_out']} rows, snapshot holds {entry['row_count']}")
+        report["sha256"] = entry["sha256"]
+        log(f"  normalised {key}: {report['rows_out']:,} rows, {report['closed']:,} closed")
+        frames.append(cases)
+        per_source.append(report)
+
+    if not frames:
+        raise ValueError("no sources selected")
+    table = pd.concat(frames, ignore_index=True)
+    table = table.sort_values(["source_system", "opened_at", "case_id"], kind="mergesort").reset_index(drop=True)
+    for column in _CATEGORY_COLUMNS + _COMPACT_STRINGS:
+        table[column] = table[column].astype("category")
+    summary = validate(table)
+
+    build_report = {
+        "build_id": out_dir.name,
+        "snapshot_id": manifest["snapshot_id"],
+        "snapshot_content_hash": manifest["content_hash"],
+        "schema_version": SCHEMA_VERSION,
+        "mappings_hash": mappings_hash(),
+        "records_hash": records_hash(table),
+        "summary": summary,
+        "sources": per_source,
+    }
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tmp = table_path.with_suffix(".parquet.tmp")
+    table.to_parquet(tmp, index=False)
+    tmp.replace(table_path)
+    report_path.write_text(json.dumps(build_report, indent=1, default=str), encoding="utf-8")
+    return table, build_report
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Normalise a snapshot into the shared case schema.")
+    parser.add_argument("--store", type=Path, default=DEFAULT_STORE)
+    parser.add_argument("--snapshot", help="snapshot id (default: LATEST)")
+    parser.add_argument("--sources", nargs="*", help="limit to these source keys")
+    parser.add_argument("--force", action="store_true", help="rebuild even if cached")
+    args = parser.parse_args(argv)
+    table, report = build_cases(SnapshotStore(args.store), args.snapshot, args.sources, force=args.force)
+    print(f"build {report['build_id']}: {report['summary']['rows']:,} rows, "
+          f"{report['summary']['closed']:,} closed, records {report['records_hash'][:12]}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
