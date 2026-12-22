@@ -90,3 +90,10 @@ data/normalized/
 
 # Regenerated intermediate outputs (reproducible, kept outside Git)
 outputs/
+
+# Built service bundles (reproducible from a snapshot, kept outside Git)
+bundles/
+
+# The monitoring store: case registry, forecast log, run records and the key for case identifiers.
+# It holds case-level records and a secret, so it never enters Git. Its durable copy is the job's artifact storage.
+data/ops/

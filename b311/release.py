@@ -1,0 +1,282 @@
+"""Build the bundle the service runs from.
+
+A bundle has two parts with different lifetimes.
+
+* The **daily state**: what the City published most recently. Open cases,
+  recent arrivals and closures, which requests can be answered, the
+  evidence shown beside an estimate, and the closing counts of the
+  counting part of the model. It is rebuilt from every new snapshot by
+  this module, the same way every day.
+* The **trained parts**: boosted trees and legacy curves. They are fitted
+  by the training job (``b311.training``) and change only when a new model
+  is promoted. A daily build copies them unchanged from the bundle in
+  service.
+
+Building as of a past moment (``as_of_time``) gives the bundle the service
+would have had then. The historical simulation and the tests use that.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import pandas as pd
+
+from b311.asof import as_of
+from b311.bundle import Bundle, load_bundle, write_bundle
+from b311.closure import NOTED, RESOLVED, TRANSFERRED, UNCLASSIFIED
+from b311.config import (
+    HEADLINE_HORIZONS, HORIZON_DAYS, SUPPORT_FULL_CASES, SUPPORT_MIN_CASES, SUPPORT_MONTH_OLD_CASES, SUPPORT_WINDOW_DAYS,
+)
+from b311.dataset import build_cases
+from b311.features import StateTable, build_state
+from b311.models import EmpiricalCurve
+from b311.recipes import RECIPES, FittedModel, fit_counting, load_model
+from b311.schema import NEW_SYSTEM
+from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT, SnapshotStore
+from b311.target import outcome_frame
+from b311.training import counting_inputs, fit_recipe
+
+DEFAULT_BUNDLES = PROJECT_ROOT / "bundles"
+UNSPECIFIED_NEIGHBORHOOD = "Boston (unspecified)"
+KINDS_WINDOW_DAYS = 180
+SUPPORTED, LIMITED, UNSUPPORTED = "supported", "limited", "unsupported"
+
+
+def data_cutoff(cases: pd.DataFrame, not_after: Optional[pd.Timestamp] = None) -> pd.Timestamp:
+    """The moment the data in hand describe: the first whole minute after the newest event in the file.
+
+    Everything in the file happened before it, so nothing published is
+    left out. An earlier version took the most recent 08:30 instead. When
+    the newest event in a file fell before 08:30, that silently dropped a
+    whole day of events from the state. ``not_after`` (the retrieval time)
+    guards against a mistyped future date in the City's file.
+    """
+    new = cases[cases["source_system"] == NEW_SYSTEM]
+    newest = max(new["opened_at"].max(), new["closed_at"].max())
+    if not_after is not None:
+        newest = min(newest, pd.Timestamp(not_after))
+    return newest.floor("min") + pd.Timedelta(minutes=1)
+
+
+def service_options(state: StateTable, cutoff: pd.Timestamp) -> List[Dict[str, Any]]:
+    """Which services get a forecast today, which get a plain count, and which get no number.
+
+    The rule is the one evaluated in development (config.SUPPORT_*): a
+    forecast needs at least 100 recent cases old enough for each of the 1-,
+    3- and 7-day questions, and at least 30 cases a month old.
+    """
+    rows = state.service.xs(cutoff, level="cutoff")
+    services = []
+    for name, row in rows.iterrows():
+        if name == "unknown":
+            continue
+        support = {int(h): int(row[f"n_{int(h)}d"]) for h in HORIZON_DAYS}
+        closed = {int(h): int(row[f"k_{int(h)}d"]) for h in HORIZON_DAYS}
+        enough = all(support[h] >= SUPPORT_FULL_CASES for h in HEADLINE_HORIZONS)
+        month_old = support[30] >= SUPPORT_MONTH_OLD_CASES
+        if enough and month_old:
+            status, reason = SUPPORTED, None
+            horizons = [h for h in support if support[h] >= SUPPORT_FULL_CASES]
+        elif support[min(HEADLINE_HORIZONS)] >= SUPPORT_MIN_CASES:
+            status, horizons = LIMITED, []
+            reason = ("This issue type is too new in the City's current system for a forecast."
+                      if enough else "This issue type has too few recent cases in the City's current system for a forecast.")
+        else:
+            status, horizons = UNSUPPORTED, []
+            reason = "There are too few recent cases of this issue type in the City's current system to say anything reliable."
+        # What has actually happened to recent cases, for the horizons with enough of them. Shown instead of a forecast
+        # when the status is "limited". These are counts, not predictions.
+        seen = [{"days": h, "closed": closed[h], "of": support[h]} for h in sorted(support) if support[h] >= SUPPORT_MIN_CASES] if status == LIMITED else []
+        services.append({
+            "name": str(name), "status": status, "horizons": horizons, "reason": reason, "what_happened_so_far": seen,
+            "recent_cases_old_enough": {str(h): n for h, n in support.items()},
+            "days_of_history": None if pd.isna(row["history_days"]) else int(row["history_days"]),
+        })
+    order = {SUPPORTED: 0, LIMITED: 1, UNSUPPORTED: 2}
+    return sorted(services, key=lambda s: (order[s["status"]], s["name"]))
+
+
+def closure_kinds(view: pd.DataFrame, cutoff: pd.Timestamp) -> Dict[str, Dict[str, Any]]:
+    """Among cases closed in the last 180 days, how each service's closures were recorded."""
+    recent = view[view["is_closed"].astype(bool) & (view["closed_at"] >= cutoff - pd.Timedelta(days=KINDS_WINDOW_DAYS))]
+    table = pd.crosstab(recent["service_raw"].astype("object"), recent["closure_class"].astype(str))
+    out = {}
+    for service, row in table.iterrows():
+        total = int(row.sum())
+        if total < SUPPORT_MIN_CASES:
+            continue
+        out[str(service)] = {
+            "closed_cases": total,
+            "resolved": round(float(row.get(RESOLVED, 0)) / total, 4),
+            "noted": round(float(row.get(NOTED, 0)) / total, 4),
+            "transferred": round(float(row.get(TRANSFERRED, 0)) / total, 4),
+            "not_stated": round(float(row.get(UNCLASSIFIED, 0)) / total, 4),
+            "window_days": KINDS_WINDOW_DAYS,
+        }
+    return out
+
+
+def service_evidence(view: pd.DataFrame, state: StateTable, cutoff: pd.Timestamp) -> Dict[str, Dict[str, Any]]:
+    rows = state.service.xs(cutoff, level="cutoff")
+    grouped = view.groupby(view["service_raw"].astype("object"))["opened_at"].agg(["size", "min"])
+    out = {}
+    for service, row in rows.iterrows():
+        if service not in grouped.index:
+            continue
+        out[str(service)] = {
+            "cases_on_record": int(grouped.at[service, "size"]),
+            "on_record_since": grouped.at[service, "min"].strftime("%d %b %Y").lstrip("0"),
+            "opened_last_28_days": int(row["opened_28d"]),
+            "open_now": int(row["open_now"]),
+        }
+    return out
+
+
+def legacy_payload(curve: EmpiricalCurve) -> Dict[str, Any]:
+    return {"overall": {"closed": [float(v) for v in curve.overall_closed], "competing": [float(v) for v in curve.overall_competing]},
+            "services": {str(k): {"closed": [float(v) for v in curve.hazards_closed[k]], "competing": [float(v) for v in curve.hazards_competing[k]]}
+                         for k in sorted(curve.hazards_closed)}}
+
+
+def legacy_from_payload(payload: Dict[str, Any]) -> EmpiricalCurve:
+    import numpy as np
+    curve = EmpiricalCurve(group_column="service")
+    curve.overall_closed = np.asarray(payload["overall"]["closed"], dtype="float64"); curve.overall_competing = np.asarray(payload["overall"]["competing"], dtype="float64")
+    for name, entry in payload["services"].items():
+        curve.hazards_closed[name] = np.asarray(entry["closed"], dtype="float64"); curve.hazards_competing[name] = np.asarray(entry["competing"], dtype="float64")
+    return curve
+
+
+def build_bundle(
+    cases: pd.DataFrame,
+    out_dir: Path,
+    *,
+    model_version: str,
+    recipe: Optional[str] = None,
+    trained: Optional[FittedModel] = None,
+    carry_from: Optional[Bundle] = None,
+    as_of_time: Optional[pd.Timestamp] = None,
+    retrieved_at: Optional[pd.Timestamp] = None,
+    evaluation: Optional[Dict[str, Any]] = None,
+    provenance: Optional[Dict[str, Any]] = None,
+    created_at_utc: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Build a bundle from a normalised case table (new-system rows are used).
+
+    Without ``as_of_time`` the bundle describes the data in hand, up to
+    just after its newest event (never later than ``retrieved_at``, Boston
+    local time, when given). With it, the bundle is what the service would
+    have held at that moment.
+
+    The trained parts come from ``trained`` (a model just fitted by the
+    training job) or are copied from ``carry_from`` (the bundle in
+    service). A recipe with a counting part only needs neither.
+    """
+    if trained is not None:
+        recipe = trained.recipe.name
+    elif carry_from is not None:
+        recipe = recipe or carry_from.recipe
+        if recipe != carry_from.recipe:
+            raise ValueError("a daily build cannot change the recipe of the bundle it continues")
+    if recipe not in RECIPES:
+        raise ValueError(f"unknown recipe {recipe!r}")
+    spec = RECIPES[recipe]
+    new = cases[cases["source_system"] == NEW_SYSTEM]
+    if len(new) == 0:
+        raise ValueError("no new-system cases to build from")
+    cutoff = pd.Timestamp(as_of_time) if as_of_time is not None else data_cutoff(cases, retrieved_at)
+    valid_until = cutoff
+    view = as_of(new, cutoff).reset_index(drop=True)
+    if len(view) == 0:
+        raise ValueError("no cases before the data cutoff")
+    state = build_state(view, [cutoff], valid_until=valid_until)
+
+    # Trained parts: taken as they are.
+    trees_text = trees_meta = legacy = None
+    legacy_curve = None
+    if spec.trees is not None:
+        if trained is not None and trained.trees is not None:
+            trees_text, trees_meta = trained.trees_payload()
+        elif carry_from is not None and carry_from.trees_text is not None:
+            trees_text, trees_meta = carry_from.trees_text, carry_from.manifest.get("trees")
+        else:
+            raise ValueError(f"recipe {recipe} needs trained trees: pass a fitted model or the bundle to continue")
+    if spec.counting == "slot_translated":
+        if trained is not None and getattr(trained, "legacy_curve", None) is not None:
+            legacy_curve = trained.legacy_curve
+        elif carry_from is not None and carry_from.legacy is not None:
+            legacy_curve = legacy_from_payload(carry_from.legacy)
+        else:
+            raise ValueError(f"recipe {recipe} needs legacy curves: pass a fitted model or the bundle to continue")
+        legacy = legacy_payload(legacy_curve)
+
+    # Counting part: recounted from this snapshot.
+    curves = None
+    if spec.counting is not None:
+        counting = fit_counting(spec.counting, counting_inputs(view), outcome_frame(view, cutoff).reset_index(drop=True), legacy_curve)
+        curves = FittedModel(spec, counting, None).counting_payload()
+
+    neighborhoods = sorted(n for n in view["neighborhood"].dropna().astype(str).unique() if n != UNSPECIFIED_NEIGHBORHOOD)
+    services = service_options(state, cutoff)
+    kinds = closure_kinds(view, cutoff)
+    for entry in services:
+        entry["closure_kinds"] = kinds.get(entry["name"])
+    options = {"services": services, "neighborhoods": neighborhoods, "horizons_days": [int(h) for h in HORIZON_DAYS],
+               "support_rule": {"cases_for_a_forecast": SUPPORT_FULL_CASES, "cases_for_a_count": SUPPORT_MIN_CASES,
+                                "month_old_cases": SUPPORT_MONTH_OLD_CASES, "window_days": SUPPORT_WINDOW_DAYS}}
+    provenance = dict(provenance or {})
+    if carry_from is not None and trained is None:
+        for key in ("trained_as_of", "training", "legacy_cases"):
+            if key in carry_from.manifest.get("provenance", {}):
+                provenance.setdefault(key, carry_from.manifest["provenance"][key])
+    provenance.setdefault("counted_from", f"{view['opened_at'].min():%d %b %Y} to {cutoff:%d %b %Y}")
+    provenance.setdefault("cases_counted", int(len(view)))
+    if evaluation is None:
+        evaluation = carry_from.evaluation if carry_from is not None else {}
+    manifest = write_bundle(
+        Path(out_dir), model_version=model_version, recipe=recipe, state=state, options=options,
+        evidence=service_evidence(view, state, cutoff), evaluation=evaluation, provenance=provenance,
+        curves=curves, trees_text=trees_text, trees_meta=trees_meta, legacy=legacy, created_at_utc=created_at_utc,
+    )
+    # A bundle that cannot be loaded and used must never be handed on.
+    loaded = load_bundle(Path(out_dir))
+    load_model(loaded.recipe, loaded.curves, loaded.trees_text, loaded.manifest.get("trees"))
+    return manifest
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Build a service bundle from a snapshot.")
+    parser.add_argument("--store", type=Path, default=DEFAULT_STORE)
+    parser.add_argument("--snapshot", help="snapshot id (default: LATEST)")
+    parser.add_argument("--out", type=Path, default=DEFAULT_BUNDLES / "current")
+    parser.add_argument("--recipe", default="service_curve_daily", choices=sorted(RECIPES))
+    parser.add_argument("--model-version", help="default: <recipe>-<snapshot id>")
+    parser.add_argument("--carry-from", type=Path, help="bundle whose trained parts are copied unchanged (a daily build)")
+    parser.add_argument("--train", action="store_true", help="fit the trained parts now instead of copying them")
+    parser.add_argument("--evaluation", type=Path, help="JSON file with the evaluation summary to embed")
+    args = parser.parse_args(argv)
+    store = SnapshotStore(args.store)
+    manifest = store.load_manifest(args.snapshot)
+    needs_legacy = RECIPES[args.recipe].needs_legacy and args.train
+    cases, build = build_cases(store, manifest["snapshot_id"], sources=None if needs_legacy else ["new_system"], log=lambda _m: None)
+    evaluation = json.loads(args.evaluation.read_text(encoding="utf-8")) if args.evaluation else None
+    provenance = {"snapshot_id": manifest["snapshot_id"], "snapshot_content_hash": manifest["content_hash"],
+                  "records_hash": build["records_hash"], "build_id": build["build_id"]}
+    trained = None
+    if args.train:
+        trained, info = fit_recipe(args.recipe, cases, data_cutoff(cases))
+        provenance.update(trained_as_of=info["trained_as_of"], training=info)
+    written = build_bundle(
+        cases, args.out, model_version=args.model_version or f"{args.recipe}-{manifest['snapshot_id']}", recipe=args.recipe, trained=trained,
+        carry_from=load_bundle(args.carry_from) if args.carry_from else None, evaluation=evaluation, provenance=provenance,
+    )
+    print(f"bundle {written['model_version']} ({written['recipe']}) written to {args.out}; data cutoff {written['data_cutoff']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

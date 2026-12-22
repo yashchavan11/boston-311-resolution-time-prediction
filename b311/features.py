@@ -365,7 +365,7 @@ def effective_cutoff(opened_at: pd.Series, state: StateTable, schedule: Publicat
     return cutoff.where(cutoff <= latest, latest)
 
 
-def build_features(requests: pd.DataFrame, state: StateTable, schedule: PublicationSchedule = DEFAULT_SCHEDULE) -> pd.DataFrame:
+def build_features(requests: pd.DataFrame, state: StateTable, schedule: PublicationSchedule = DEFAULT_SCHEDULE, live: bool = False) -> pd.DataFrame:
     """Features for requests with columns ``service``, ``neighborhood`` and ``opened_at``.
 
     The same function serves training (requests are historical cases) and
@@ -373,10 +373,16 @@ def build_features(requests: pd.DataFrame, state: StateTable, schedule: Publicat
     after the data end uses the latest cutoff the data do cover, and
     ``state_age_hours`` grows accordingly, so stale data are visible to the
     model and to the caller instead of being read as "nothing happened".
+
+    ``live`` is for a service holding one state, the one it was last given.
+    Every request then uses that state, whatever the clock says. In replay
+    the schedule decides which day's export a request could have seen; in
+    service the answer is simply "the one that is loaded". The two agree
+    whenever a day's export is put in service at the scheduled time.
     """
     requests = requests.reset_index(drop=True)
     opened = pd.to_datetime(requests["opened_at"])
-    cutoff = effective_cutoff(opened, state, schedule)
+    cutoff = pd.Series(state.latest_valid_cutoff(), index=opened.index) if live else effective_cutoff(opened, state, schedule)
     before_table = cutoff < state.cutoffs.min()
     service = requests["service"].astype("object").where(requests["service"].notna(), UNKNOWN)
     neighborhood = requests["neighborhood"].astype("object").where(requests["neighborhood"].notna(), UNKNOWN)

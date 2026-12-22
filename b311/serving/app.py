@@ -1,0 +1,493 @@
+"""The web service: a small versioned API and the pages that use it.
+
+Run locally::
+
+    python -m b311.serving.app --bundle bundles/current
+
+Design rules
+------------
+* A prediction never triggers a download from the City. Everything comes
+  from a bundle that was verified when it was loaded.
+* Training and scheduled jobs run elsewhere, never in this process.
+* Nothing a visitor types is logged. Access lines hold the route, the
+  status and the time taken. Unknown inputs are counted, not recorded.
+* Using this estimator never files a 311 request.
+
+Configuration (environment variables; secrets belong in the host's secret store)
+--------------------------------------------------------------------------------
+B311_BUNDLE_DIR          folder holding a bundle to start from (optional when a download address is set)
+B311_BUNDLE_URL          https address of the folder the scheduled job publishes to
+B311_BUNDLE_KEY          the key the job signs bundles with (secret)
+B311_BUNDLE_CACHE        where downloaded bundles are unpacked (default: a temporary folder)
+B311_REFRESH_SECONDS     how often to look for a new bundle (default 600)
+B311_ADMIN_TOKEN         token for /admin and the operator page (secret)
+B311_TRUSTED_PROXY_HOPS  number of proxies in front of the service, for rate limiting by client address
+B311_RATE_LIMIT          predictions per minute per client (default 60)
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import hmac
+import logging
+import os
+import json
+import secrets
+import tempfile
+import threading
+import time
+from collections import defaultdict, deque
+from pathlib import Path
+from typing import Any, Deque, Dict, Optional
+
+import pandas as pd
+from fastapi import FastAPI, Header, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from b311 import __version__
+from b311.bundle import BundleError, load_bundle
+from b311.serving.fetch import Refresher, http_reader
+from b311.serving.predictor import (
+    EXPIRED_AFTER_HOURS, OFFICIAL_311_URL, STALE_AFTER_HOURS, Predictor, UnknownOption, boston_now, release_check,
+)
+
+STATIC = Path(__file__).resolve().parent / "static"
+API = "/api/v1"
+MAX_TIME_SHIFT_HOURS = 36.0
+LATENCY_BUCKETS_MS = (5, 10, 25, 50, 100, 250, 500, 1000, 2500)
+
+log = logging.getLogger("b311.serving")
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, code: str, message: str, field: Optional[str] = None, headers: Optional[Dict[str, str]] = None):
+        self.status, self.code, self.message, self.field, self.headers = status, code, message, field, headers or {}
+
+
+ERRORS = {
+    "unknown_service": (422, "The issue type is not in the list returned by /api/v1/options."),
+    "unknown_neighborhood": (422, "The neighborhood is not in the list returned by /api/v1/options."),
+    "invalid_time": (422, f"'at' must be a Boston local time within {int(MAX_TIME_SHIFT_HOURS)} hours of now, such as 2026-12-22T09:30:00."),
+    "missing_service": (422, "The 'service' parameter is required."),
+    "input_too_long": (422, "A parameter is longer than allowed."),
+    "rate_limited": (429, "Too many requests. Try again shortly."),
+    "not_ready": (503, "No verified model bundle is loaded."),
+    "forbidden": (403, "This operation needs a valid administrator token."),
+    "reload_failed": (409, "The new bundle failed its checks. The previous bundle is still serving."),
+    "not_found": (404, "No such resource."),
+}
+
+
+class RateLimiter:
+    """Sliding-window limit per client. Keys are salted hashes kept in memory only."""
+
+    def __init__(self, limit: int, window_seconds: float = 60.0, clock=time.monotonic):
+        self.limit, self.window, self.clock = limit, window_seconds, clock
+        self.salt = secrets.token_bytes(16)
+        self.hits: Dict[str, Deque[float]] = defaultdict(deque)
+        self.lock = threading.Lock()
+
+    def key(self, client: str) -> str:
+        return hashlib.sha256(self.salt + client.encode("utf-8", "replace")).hexdigest()[:24]
+
+    def allow(self, client: str) -> Optional[float]:
+        """Return None when allowed, or the number of seconds to wait."""
+        now = self.clock(); key = self.key(client)
+        with self.lock:
+            window = self.hits[key]
+            while window and now - window[0] >= self.window:
+                window.popleft()
+            if len(window) >= self.limit:
+                return max(0.0, self.window - (now - window[0]))
+            window.append(now)
+            if len(self.hits) > 50_000:      # bound memory under a flood of distinct clients
+                for stale in [k for k, v in self.hits.items() if not v or now - v[-1] >= self.window][:10_000]:
+                    self.hits.pop(stale, None)
+            return None
+
+
+class Metrics:
+    """Counts only. Nothing identifying a visitor or a request's content is kept."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.started = time.time()
+        self.requests: Dict[str, int] = defaultdict(int)
+        self.latency: Dict[str, list] = defaultdict(lambda: [0] * (len(LATENCY_BUCKETS_MS) + 1))
+        self.counters: Dict[str, int] = defaultdict(int)
+
+    def observe(self, route: str, status: int, millis: float) -> None:
+        with self.lock:
+            self.requests[f"{route} {status}"] += 1
+            bucket = next((i for i, edge in enumerate(LATENCY_BUCKETS_MS) if millis <= edge), len(LATENCY_BUCKETS_MS))
+            self.latency[route][bucket] += 1
+
+    def count(self, name: str) -> None:
+        with self.lock:
+            self.counters[name] += 1
+
+    def quantile_ms(self, route: str, q: float) -> Optional[float]:
+        counts = self.latency.get(route)
+        if not counts or sum(counts) == 0:
+            return None
+        target, running = q * sum(counts), 0
+        for i, c in enumerate(counts):
+            running += c
+            if running >= target:
+                return float(LATENCY_BUCKETS_MS[i]) if i < len(LATENCY_BUCKETS_MS) else float("inf")
+        return None
+
+    def snapshot(self) -> Dict[str, Any]:
+        with self.lock:
+            route = f"{API}/predictions"
+            return {
+                "uptime_seconds": round(time.time() - self.started, 1),
+                "requests": dict(self.requests),
+                "counters": dict(self.counters),
+                "latency_buckets_ms": list(LATENCY_BUCKETS_MS) + ["more"],
+                "latency_counts": {k: list(v) for k, v in self.latency.items()},
+                "prediction_latency_ms_upper_bound": {"p50": self.quantile_ms(route, 0.5), "p95": self.quantile_ms(route, 0.95)},
+            }
+
+
+class Service:
+    """Holds the current predictor and swaps it only for a bundle that passes its checks."""
+
+    def __init__(self, bundle_dir: Optional[Path], pinned_manifest_sha256: Optional[str] = None):
+        self.bundle_dir = Path(bundle_dir) if bundle_dir else None
+        self.pinned = pinned_manifest_sha256
+        self.predictor: Optional[Predictor] = None
+        self.previous: Optional[Predictor] = None
+        self.loaded_at: Optional[float] = None
+        self.last_error: Optional[str] = None
+        self.lock = threading.Lock()
+
+    def load(self) -> Dict[str, Any]:
+        """Load, verify and check the bundle on disk, then swap. On any failure keep serving the old one."""
+        if self.bundle_dir is None:
+            raise BundleError("no bundle folder configured")
+        try:
+            candidate = Predictor(load_bundle(self.bundle_dir, self.pinned))
+            release_check(candidate)
+        except BundleError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - whatever is wrong with a bundle, it is a bad bundle
+            raise BundleError(f"the bundle failed its release check: {type(exc).__name__}: {exc}") from exc
+        with self.lock:
+            if self.predictor is not None and self.predictor.bundle.manifest_sha256 == candidate.bundle.manifest_sha256:
+                return {"model_version": candidate.bundle.model_version, "bundle_id": candidate.bundle.bundle_id, "unchanged": True}
+            self.previous, self.predictor = self.predictor, candidate
+            self.loaded_at, self.last_error = time.time(), None
+        return {"model_version": candidate.bundle.model_version, "bundle_id": candidate.bundle.bundle_id,
+                "data_cutoff": str(candidate.bundle.data_cutoff), "manifest_sha256": candidate.bundle.manifest_sha256, "unchanged": False}
+
+    def load_from(self, folder: Path) -> Dict[str, Any]:
+        """Load a bundle that the fetcher has already verified against its signed pointer."""
+        previous_dir, previous_pin = self.bundle_dir, self.pinned
+        self.bundle_dir, self.pinned = Path(folder), None
+        try:
+            return self.load()
+        except Exception:
+            self.bundle_dir, self.pinned = previous_dir, previous_pin
+            raise
+
+    def try_load(self) -> bool:
+        try:
+            self.load(); return True
+        except Exception as exc:  # noqa: BLE001 - startup must not crash on a bad bundle
+            self.last_error = f"{type(exc).__name__}: {exc}"
+            log.error("bundle load failed: %s", self.last_error)
+            return False
+
+    def rollback(self) -> bool:
+        with self.lock:
+            if self.previous is None:
+                return False
+            self.predictor, self.previous = self.previous, self.predictor
+            self.loaded_at = time.time()
+            return True
+
+
+def client_of(request: Request, trusted_proxy_hops: int = 0) -> str:
+    """The address used for rate limiting.
+
+    ``X-Forwarded-For`` can be written by anyone, so it is ignored unless
+    the deployment says how many proxies it sits behind. With N trusted
+    proxies the client is the N-th address from the right: everything to
+    the left of it was supplied by the client itself.
+    """
+    peer = request.client.host if request.client else "unknown"
+    if trusted_proxy_hops <= 0:
+        return peer
+    forwarded = [part.strip() for part in request.headers.get("x-forwarded-for", "").split(",") if part.strip()]
+    if len(forwarded) >= trusted_proxy_hops:
+        return forwarded[-trusted_proxy_hops][:64]
+    return peer
+
+
+def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = None, rate_limit_per_minute: int = 60,
+               pinned_manifest_sha256: Optional[str] = None, now=boston_now, trusted_proxy_hops: Optional[int] = None,
+               bundle_source=None, bundle_key: Optional[bytes] = None, start_refresher: bool = True, monitoring_file: Optional[Path] = None) -> FastAPI:
+    bundle_dir = bundle_dir or (Path(os.environ["B311_BUNDLE_DIR"]) if os.environ.get("B311_BUNDLE_DIR") else None)
+    admin_token = admin_token if admin_token is not None else os.environ.get("B311_ADMIN_TOKEN")
+    pinned = pinned_manifest_sha256 or os.environ.get("B311_BUNDLE_SHA256") or None
+    hops = trusted_proxy_hops if trusted_proxy_hops is not None else int(os.environ.get("B311_TRUSTED_PROXY_HOPS", "0") or 0)
+
+    app = FastAPI(
+        title="Boston 311 closure estimate",
+        version=__version__,
+        description="An independent estimate of when the City of Boston is likely to close a new 311 case. "
+                    "Not affiliated with the City of Boston. Using this API never files a 311 request.",
+        docs_url=f"{API}/docs", openapi_url=f"{API}/openapi.json", redoc_url=None,
+    )
+    service = Service(bundle_dir, pinned)
+    metrics = Metrics()
+    limiter = RateLimiter(int(os.environ.get("B311_RATE_LIMIT", rate_limit_per_minute)))
+    app.state.service, app.state.metrics, app.state.limiter = service, metrics, limiter
+    if bundle_dir is not None:
+        service.try_load()
+
+    # Optional: follow the bundles the scheduled job publishes.
+    refresher = None
+    source = bundle_source or (http_reader(os.environ["B311_BUNDLE_URL"]) if os.environ.get("B311_BUNDLE_URL") else None)
+    key = bundle_key if bundle_key is not None else os.environ.get("B311_BUNDLE_KEY", "").encode("utf-8")
+    monitoring_cache: Dict[str, Any] = {"summary": None}
+    if source is not None and key:
+        cache = Path(os.environ.get("B311_BUNDLE_CACHE") or tempfile.mkdtemp(prefix="b311-bundles-"))
+
+        def after_load(folder: Path) -> Dict[str, Any]:
+            loaded = service.load_from(folder)
+            try:
+                monitoring_cache["summary"] = json.loads(source("monitoring.json", 5 * 1024 * 1024).decode("utf-8"))
+            except Exception:  # noqa: BLE001 - the operator summary is optional
+                pass
+            return loaded
+
+        def note_error(message: str) -> None:
+            service.last_error = message
+            metrics.count("bundle_refresh_failed")
+            log.error("bundle refresh failed: %s", message)
+
+        refresher = Refresher(source, key, cache, after_load, lambda: service.predictor.bundle.bundle_id if service.predictor else None,
+                              interval_seconds=float(os.environ.get("B311_REFRESH_SECONDS", "600")), on_error=note_error)
+        refresher.check()
+        if start_refresher:
+            refresher.start()
+    app.state.refresher = refresher
+
+    def error(code: str, field: Optional[str] = None, headers: Optional[Dict[str, str]] = None) -> ApiError:
+        status, message = ERRORS[code]
+        return ApiError(status, code, message, field, headers)
+
+    @app.exception_handler(ApiError)
+    async def api_error(_: Request, exc: ApiError) -> JSONResponse:
+        body = {"error": {"code": exc.code, "message": exc.message}}
+        if exc.field:
+            body["error"]["field"] = exc.field
+        return JSONResponse(body, status_code=exc.status, headers=exc.headers)
+
+    @app.middleware("http")
+    async def observe(request: Request, call_next):
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:  # noqa: BLE001
+            metrics.observe("unhandled", 500, (time.perf_counter() - started) * 1000)
+            log.exception("unhandled error")
+            return JSONResponse({"error": {"code": "internal_error", "message": "Something went wrong on our side."}}, status_code=500)
+        route = request.scope.get("route")
+        template = getattr(route, "path", "static" if request.url.path.startswith("/static") else "other")
+        millis = (time.perf_counter() - started) * 1000
+        metrics.observe(template, response.status_code, millis)
+        log.info("route=%s status=%s ms=%.1f", template, response.status_code, millis)   # no query string, no address
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        if request.url.path.startswith(API) or request.url.path.startswith("/admin"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        else:
+            # Pages and scripts are not versioned by name. "no-cache" lets a browser keep a copy but makes it ask
+            # whether the copy is current, so a new release never runs an old script against a new API.
+            response.headers.setdefault("Cache-Control", "no-cache")
+        return response
+
+    def require_ready() -> Predictor:
+        if service.predictor is None:
+            raise error("not_ready")
+        return service.predictor
+
+    def require_admin(token: Optional[str]) -> None:
+        if not admin_token or not token or not hmac.compare_digest(token.encode(), admin_token.encode()):
+            raise error("forbidden")
+
+    # -- health ---------------------------------------------------------------
+    # Uptime checkers commonly send HEAD, so the health routes and the home page answer it.
+    @app.api_route("/healthz", methods=["GET", "HEAD"], tags=["health"], summary="Is the process alive?")
+    async def healthz() -> Dict[str, str]:
+        return {"status": "alive"}
+
+    @app.api_route("/readyz", methods=["GET", "HEAD"], tags=["health"], summary="Is a verified bundle loaded, and how old is its data?")
+    async def readyz() -> JSONResponse:
+        predictor = service.predictor
+        if predictor is None:
+            return JSONResponse({"status": "not_ready", "reason": "no verified bundle is loaded"}, status_code=503)
+        age_hours = (now() - predictor.bundle.data_cutoff).total_seconds() / 3600
+        return JSONResponse({
+            "status": "ready", "model_version": predictor.bundle.model_version,
+            "data_cutoff_boston_time": predictor.bundle.data_cutoff.strftime("%Y-%m-%dT%H:%M:%S"),
+            "bundle_id": predictor.bundle.bundle_id, "data_age_hours": round(age_hours, 1),
+            "data_is_stale": bool(age_hours > STALE_AFTER_HOURS), "forecasts_withheld": bool(age_hours > EXPIRED_AFTER_HOURS),
+        })
+
+    # -- public API -------------------------------------------------------------
+    @app.get(f"{API}/options", tags=["estimates"], summary="Issue types and neighborhoods that can be asked about")
+    async def options() -> Dict[str, Any]:
+        predictor = require_ready()
+        return {"model_version": predictor.bundle.model_version,
+                "data_cutoff_boston_time": predictor.bundle.data_cutoff.strftime("%Y-%m-%dT%H:%M:%S"), **predictor.options()}
+
+    @app.get(f"{API}/predictions", tags=["estimates"], summary="Estimate when a new case is likely to be closed",
+             responses={422: {"description": "Invalid input"}, 429: {"description": "Rate limit reached"}, 503: {"description": "Not ready"}})
+    async def predictions(
+        request: Request,
+        service_name: Optional[str] = Query(None, alias="service", description="Issue type, exactly as listed by /options"),
+        neighborhood: Optional[str] = Query(None, description="Neighborhood, exactly as listed by /options. Leave out for a citywide estimate."),
+        at: Optional[str] = Query(None, description="Boston local time of the request. Defaults to now."),
+    ) -> Dict[str, Any]:
+        wait = limiter.allow(client_of(request, hops))
+        if wait is not None:
+            metrics.count("rate_limited")
+            raise error("rate_limited", headers={"Retry-After": str(int(wait) + 1)})
+        predictor = require_ready()
+        if not service_name:
+            raise error("missing_service", "service")
+        if len(service_name) > 120 or (neighborhood and len(neighborhood) > 80) or (at and len(at) > 40):
+            metrics.count("input_too_long")
+            raise error("input_too_long")
+        current = now()
+        moment = current
+        if at:
+            try:
+                moment = pd.Timestamp(at)
+                if moment.tzinfo is not None:
+                    raise ValueError("offset not allowed")
+            except Exception:  # noqa: BLE001
+                metrics.count("invalid_time")
+                raise error("invalid_time", "at")
+            if abs((moment - current).total_seconds()) > MAX_TIME_SHIFT_HOURS * 3600:
+                metrics.count("invalid_time")
+                raise error("invalid_time", "at")
+        try:
+            result = predictor.predict(service_name, neighborhood or None, moment)
+        except UnknownOption as exc:
+            metrics.count(f"unknown_{exc.field}")            # counted, never recorded
+            raise error(f"unknown_{exc.field}", exc.field)
+        metrics.count(f"answer_{result['status']}")
+        result["answered_at_boston_time"] = current.strftime("%Y-%m-%dT%H:%M:%S")
+        result["disclaimer"] = ("Independent project, not affiliated with the City of Boston. This is an estimate of when the "
+                                "City records a case as closed. It is not a promise that a problem will be fixed by any date.")
+        return result
+
+    @app.get(f"{API}/model", tags=["estimates"], summary="Model version, data dates and measured quality")
+    async def model() -> Dict[str, Any]:
+        predictor = require_ready()
+        manifest = predictor.bundle.manifest
+        return {
+            "model_version": manifest["model_version"], "recipe": manifest["recipe"], "description": predictor.description,
+            "bundle_id": predictor.bundle.bundle_id,
+            "created_at_utc": manifest["created_at_utc"], "data_cutoff_boston_time": manifest["data_cutoff"],
+            "provenance": manifest.get("provenance", {}), "evaluation": predictor.bundle.evaluation,
+            "horizons_days": manifest["horizons_days"], "support_rule": predictor.bundle.options.get("support_rule"),
+            "official_311_url": OFFICIAL_311_URL,
+        }
+
+    # -- administration ---------------------------------------------------------
+    @app.post("/admin/reload", tags=["administration"], summary="Load the bundle on disk if it passes its checks")
+    async def reload(x_admin_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+        require_admin(x_admin_token)
+        try:
+            loaded = service.load()
+        except Exception as exc:  # noqa: BLE001
+            service.last_error = f"{type(exc).__name__}: {exc}"
+            metrics.count("reload_failed")
+            status, message = ERRORS["reload_failed"]
+            raise ApiError(status, "reload_failed", f"{message} Reason: {service.last_error}")
+        metrics.count("reload_ok")
+        return {"status": "loaded", **loaded}
+
+    @app.post("/admin/rollback", tags=["administration"], summary="Return to the bundle that was serving before the last reload")
+    async def rollback(x_admin_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+        require_admin(x_admin_token)
+        if not service.rollback():
+            raise ApiError(409, "nothing_to_roll_back", "No earlier bundle is held in memory.")
+        metrics.count("rollback")
+        return {"status": "rolled_back", "model_version": service.predictor.bundle.model_version, "bundle_id": service.predictor.bundle.bundle_id}
+
+    @app.get("/admin/metrics", tags=["administration"], summary="Operational counters")
+    async def admin_metrics(x_admin_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+        require_admin(x_admin_token)
+        out = metrics.snapshot()
+        out["bundle"] = None if service.predictor is None else {
+            "model_version": service.predictor.bundle.model_version, "bundle_id": service.predictor.bundle.bundle_id,
+            "data_cutoff": str(service.predictor.bundle.data_cutoff),
+            "manifest_sha256": service.predictor.bundle.manifest_sha256, "loaded_at_unix": service.loaded_at}
+        out["last_bundle_error"] = service.last_error
+        out["bundle_refresh"] = refresher.last_result if refresher is not None else None
+        return out
+
+    @app.get("/admin/dashboard", tags=["administration"], summary="Everything the operator page shows")
+    async def dashboard(x_admin_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+        require_admin(x_admin_token)
+        from b311.ops.quality import RULES
+        summary = monitoring_cache["summary"]
+        path = monitoring_file or (Path(os.environ["B311_MONITORING_FILE"]) if os.environ.get("B311_MONITORING_FILE") else None)
+        if summary is None and path is not None and Path(path).exists():
+            summary = json.loads(Path(path).read_text(encoding="utf-8"))
+        predictor = service.predictor
+        age = None if predictor is None else round((now() - predictor.bundle.data_cutoff).total_seconds() / 3600, 1)
+        return {
+            "service": {**metrics.snapshot(), "ready": predictor is not None, "last_bundle_error": service.last_error,
+                        "bundle_refresh": refresher.last_result if refresher is not None else None},
+            "bundle": None if predictor is None else {"bundle_id": predictor.bundle.bundle_id, "model_version": predictor.bundle.model_version,
+                                                      "recipe": predictor.bundle.recipe, "data_cutoff_boston_time": str(predictor.bundle.data_cutoff),
+                                                      "data_age_hours": age, "loaded_at_unix": service.loaded_at},
+            "monitoring": summary, "alert_rules": RULES,
+        }
+
+    # -- pages --------------------------------------------------------------------
+    if STATIC.exists():
+        app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+        @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+        async def index() -> FileResponse:
+            return FileResponse(STATIC / "index.html")
+
+        @app.get("/methodology", include_in_schema=False)
+        async def methodology() -> FileResponse:
+            return FileResponse(STATIC / "methodology.html")
+
+        @app.get("/ops", include_in_schema=False)
+        async def ops() -> FileResponse:
+            return FileResponse(STATIC / "ops.html")
+
+    return app
+
+
+def main() -> int:
+    import uvicorn
+
+    parser = argparse.ArgumentParser(description="Run the Boston 311 closure estimate service.")
+    parser.add_argument("--bundle", type=Path, default=os.environ.get("B311_BUNDLE_DIR", "bundles/current"))
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    uvicorn.run(create_app(args.bundle), host=args.host, port=args.port, access_log=False)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

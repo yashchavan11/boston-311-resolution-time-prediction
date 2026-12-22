@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Operator page: Boston 311 closure estimate</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <p class="notice" role="note"><strong>Operator page.</strong> For the person running this service. Residents: <a href="/">go to the estimate form</a>.</p>
+    <h1>Service and model health</h1>
+  </header>
+
+  <main id="main" class="ops">
+    <form id="token-form">
+      <div class="field">
+        <label for="token">Administrator token</label>
+        <p class="hint" id="token-hint">Sent only to this site, in a request header. It is not stored in the browser.</p>
+        <input id="token" type="password" autocomplete="off" aria-describedby="token-hint" required>
+      </div>
+      <div class="actions"><button type="submit">Show</button></div>
+    </form>
+    <section id="status" class="status" aria-live="polite"></section>
+
+    <div id="board" hidden>
+      <section aria-labelledby="h-alerts"><h2 id="h-alerts">Open alerts</h2><div id="alerts"></div></section>
+      <section aria-labelledby="h-service"><h2 id="h-service">Web service (people using the form)</h2>
+        <p class="hint">Traffic and timing only. A visit to the form is not a 311 case and is never scored.</p><dl id="service"></dl></section>
+      <section aria-labelledby="h-bundle"><h2 id="h-bundle">Model and data in service</h2><dl id="bundle"></dl></section>
+      <section aria-labelledby="h-source"><h2 id="h-source">City data feed</h2><dl id="source"></dl></section>
+      <section aria-labelledby="h-quality"><h2 id="h-quality">Forecasts against outcomes (real cases)</h2>
+        <p class="hint" id="quality-note"></p><div id="quality"></div><div id="kinds"></div></section>
+      <section aria-labelledby="h-cohorts"><h2 id="h-cohorts">By opening week</h2>
+        <p class="hint">A row is scored only for cases old enough for that horizon. The rest are pending.</p><div id="cohorts"></div></section>
+      <section aria-labelledby="h-drift"><h2 id="h-drift">Drift and coverage</h2><dl id="drift"></dl></section>
+      <section aria-labelledby="h-jobs"><h2 id="h-jobs">Recent job runs</h2><div id="jobs"></div></section>
+      <section aria-labelledby="h-rules"><h2 id="h-rules">Alert rules</h2><div id="rules"></div></section>
+    </div>
+  </main>
+  <footer class="site-footer"><p>Independent student project. Not affiliated with the City of Boston.</p></footer>
+  <script src="/static/ops.js" defer></script>
+</body>
+</html>
