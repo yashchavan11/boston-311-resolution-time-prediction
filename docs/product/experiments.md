@@ -4,7 +4,9 @@ This is the record of every model comparison run for the product. All of it uses
 
 ```bash
 python benchmarks/new_system/run_experiments.py     # round 1: model families and what each input is worth
-python benchmarks/new_system/run_pooled.py          # does legacy history help?
+python benchmarks/new_system/run_pooled.py          # round 2: does legacy history help?
+python benchmarks/new_system/run_strategies.py      # round 3: every way of learning, on the same requests
+python benchmarks/new_system/threshold_evidence.py  # the release criteria applied to each development fold
 python benchmarks/new_system/coverage.py            # which requests can be answered (opening times only)
 python benchmarks/new_system/support_evidence.py    # evidence behind the support rule
 python benchmarks/new_system/clock_sensitivity.py   # cost of a wrong clock reading
@@ -180,3 +182,113 @@ That leaves 568,271 legacy cases from January 2023 on. Results on the same 57,72
 For a service in its first month, legacy history cuts the error by 31%. That is exactly the group the support rule declines to answer, so this result bears directly on coverage: a pooled model might justify answering some "limited" requests. Whether its forecasts for those requests are calibrated well enough has not been tested yet and is part of the strategy comparison.
 
 This table does not yet say which model to ship. The pooled boosted model (0.1141) and the daily service curve (0.1167) have not been compared on paired cases, and neither has been combined with the other's advantage. Section 5 does that.
+
+## 5. Round 3: every way of learning, on the same requests
+
+Seventeen models, the reference and sixteen challengers, forecast the same 57,721 requests, each using only what the City had published before the request arrived (`e4_strategies/`). Counting models are refitted at every daily publication, as in service. Tree models are fitted once per fold and held for two weeks.
+
+**The rule that picks the model was committed before the script produced a result** (commit `b654ea5`). The reference is the daily service curve. A challenger is eligible only if it
+
+1. beats the reference by at least 2% with a week-block interval entirely below zero;
+2. is better in at least 6 of the 8 folds;
+3. keeps its calibration gap at or under 0.02 and its slope between 0.85 and 1.15 at 1, 3 and 7 days;
+4. is not worse at 30 days;
+5. is not worse on the requests the product answers.
+
+Ties within 0.5% go to the simpler model.
+
+### Results
+
+| Model | Legacy history | Primary metric | Against the reference | Folds better | Eligible |
+|---|---|---|---|---|---|
+| **Average of the time-slot curve and the joint trees** | joint, with source input | **0.1134** | −2.9% (−0.0046 to −0.0022) | 8 | **yes** |
+| Joint trees, refitted weekly | joint, with source input | 0.1137 | −2.6% (−0.0045 to −0.0014) | 7 | no: calibration |
+| Joint trees | joint, with source input | 0.1141 | −2.3% (−0.0043 to −0.0009) | 7 | no: calibration |
+| Pooled trees | pooled, no source input | 0.1143 | −2.0% (−0.0040 to −0.0008) | 8 | no: calibration |
+| Time-slot curve on translated legacy priors | prior, translated | 0.1153 | −1.2% (−0.0022 to −0.0006) | 6 | no: under 2% |
+| Time-slot curve | none | 0.1156 | −1.0% (−0.0016 to −0.0006) | 7 | no: under 2% |
+| One model per horizon, joint | joint, with source input | 0.1158 | −0.8% (−0.0030 to +0.0013) | 5 | no: no curve |
+| Service and neighborhood curve | none | 0.1159 | −0.7% (−0.0012 to −0.0005) | 8 | no: under 2% |
+| Service curve on legacy priors as recorded | prior, as recorded | 0.1163 | −0.4% (−0.0011 to +0.0002) | 6 | no |
+| Service curve on translated legacy priors | prior, translated | 0.1164 | −0.3% (−0.0011 to +0.0003) | 5 | no |
+| Trees pretrained on legacy, then adapted | pretrain, then adapt | 0.1164 | −0.3% (−0.0026 to +0.0023) | 5 | no |
+| **Service curve, refreshed daily (reference)** | none | 0.1167 | | | |
+| Service curve pulled toward its department's curve | none | 0.1169 | +0.1% (−0.0018 to +0.0029) | 5 | no |
+| Service curve, recent cases weighted more | none | 0.1173 | +0.5% (+0.0002 to +0.0010) | 2 | no |
+| Trees starting from the daily curve | none | 0.1174 | +0.6% (−0.0013 to +0.0028) | 4 | no |
+| Trees, new system only | none | 0.1206 | +3.3% (−0.0006 to +0.0103) | 3 | no |
+| One model per horizon, new system only | none | 0.1283 | +9.9% (+0.0016 to +0.0257) | 2 | no |
+
+**The rule picks the average of the time-slot curve and the joint trees.** It is the only eligible model: 2.9% better, better in every fold, calibration gap 0.010, 0.008 and 0.014 at 1, 3 and 7 days with slopes of 1.02, 0.96 and 0.91, and better at 30 days as well (−0.0012, interval −0.0022 to −0.0003).
+
+What each part contributes, in plain terms. The counting curve is refreshed daily and is well calibrated, and it knows nothing but the service and the time of filing. The trees know the neighborhood, the calendar, the state of the system and what legacy history says about services the new system has barely seen, and they are overconfident on their own (slope 0.83 at 7 days). Averaging the two closing curves keeps most of the trees' accuracy and pulls their forecasts back toward the middle, which is exactly what an overconfident model needs.
+
+### The five ways of using legacy history
+
+Yash asked for these five to be compared on identical cases.
+
+| Approach | Best version | Primary metric | Verdict |
+|---|---|---|---|
+| New-system data only | Time-slot curve | 0.1156 | The strong simple baseline. Trees on new-system data alone are worse than counting |
+| Legacy and new pooled as if one system | Pooled trees | 0.1143 | Helps by 2.0%, slightly less than with a source input |
+| Pretrain on legacy, then adapt on new | | 0.1164 | No reliable gain, overconfident (slope 0.73 at 7 days), and worse at 30 days |
+| Joint training with a source-system input | Joint trees | 0.1141 | Best single model: −2.3%. −2.6% when refitted weekly |
+| New-system model with priors from legacy | Time-slot curve on translated priors | 0.1153 | Helps new services, small overall: −1.2% |
+
+- **Joint training beats pretraining.** Pretraining fits 300 rounds to legacy data and then 200 to new data. The second stage has to undo what does not carry over, and it overfits the small new-system set while doing so.
+- **The source input is worth little on average** (0.1141 against 0.1143) but it is the honest design: without it the model must assume the two systems close cases at the same speed, which the audit and the next table contradict.
+- **How different are the two systems?** Averaged over the services with enough history in both, the odds that a still-open case is closed within its first hour are half as high in the new system as in the legacy one (log-odds −0.70), and about a fifth lower through the rest of the first half day (`legacy_to_new_shift_by_interval.csv`). After that the two are close. The data cannot say why. The new system also records far fewer hand-offs and administrative closures, which matches the audit.
+- **Legacy priors as recorded and translated priors do equally well.** The translation is correct on average and a service's own first cases quickly outweigh either prior.
+
+### Where the gain is: new services
+
+Difference from the reference by how the request would have been treated on the day (`by_status_and_service_history.csv`). The reference's own score is in the last row.
+
+| Model | Answered (45,827) | Limited (10,038) | Unsupported (1,856) | Service under 30 days old (3,779) |
+|---|---|---|---|---|
+| Average of time-slot curve and joint trees | −0.0015 | −0.0077 | −0.0265 | −0.0160 |
+| Joint trees | −0.0005 | −0.0065 | −0.0335 | −0.0172 |
+| Time-slot curve on translated priors | −0.0005 | −0.0029 | −0.0155 | −0.0116 |
+| Time-slot curve | −0.0005 | −0.0030 | −0.0055 | −0.0051 |
+| Trees, new system only | +0.0021 | +0.0061 | +0.0350 | +0.0429 |
+| Reference: score | 0.1165 | 0.0992 | 0.2180 | 0.1514 |
+
+Three readings.
+
+- On the requests the product answers, the chosen model is 1.3% better than the reference and the other legacy-based models under 1%. Most of the 2.9% comes from requests the product declines.
+- For unsupported requests legacy history takes the error from 0.218 to between 0.18 and 0.19. That is better and still far worse than the 0.117 of an answered request. **It does not justify answering them**, and the support rule stays as it is.
+- Trees without legacy history are at their worst exactly where data is thin (+0.043 for services under 30 days old). A flexible model with nothing to learn from invents patterns.
+
+One number in this table questions my own rule. Limited requests score 0.099 under the reference, better than answered ones. Most of them are illegal parking in its first month, which closes fast and predictably. The month-old requirement holds back a service that was in fact easy. I have left the rule alone because it was fixed before this was known and the evidence for it (section 2) was about other services, but it is the first thing to revisit with more migrations behind us.
+
+### Retraining cadence
+
+The joint trees refitted every week score 0.1137 against 0.1141 when refitted every two weeks: 0.3% better, and most of that in the fold of 28 September (0.1438 against 0.1480), when traffic services had just arrived. Weekly refitting is cheap, about a minute. The plan in production is a weekly challenger compared with the model in service, promoted with approval.
+
+### Ranges and calibrated quantiles
+
+A model that predicts quantiles of the time to closure directly, with its range adjusted on recent cases to cover what it promises (conformalized quantile regression), was compared with ranges read off the closing curves. Time is capped at 30 days, on the 42,751 requests old enough (`ranges_capped_at_30_days.csv`).
+
+| | Share of outcomes inside an 80% range | Average width | Error of the middle estimate | Loss, upper end |
+|---|---|---|---|---|
+| Quantile model, adjusted | 75.1% | 13.1 days | 5.15 days | 2.06 |
+| Read off the daily service curve | 85.1% | 12.7 days | 4.61 days | 1.57 |
+| Read off the time-slot curve | 85.4% | 12.4 days | 4.59 days | 1.54 |
+| Read off the joint trees | 85.2% | 11.5 days | 4.64 days | 1.56 |
+| Read off the chosen average | 86.5% | 12.0 days | 4.54 days | 1.54 |
+
+The quantile model loses on every measure and covers 75% where it promises 80%. (The curve ranges claim about 84% on average, because a curve moves in steps, and cover 85% to 87%.) Two reasons. It can only learn from cases that are at least 30 days old, so the most recent month teaches it nothing, while a closing curve learns from a case's first day. And its adjustment is fitted on cases from before a fold begins, which is where the migrations make the past a poor guide. Ranges in the product are read off the closing curve.
+
+The first version of the quantile model reported "30 days" as the upper estimate for every request. More than a tenth of all cases are still open at 30 days, so the overall 90% point is the cap itself. Starting there, every case pulls the estimate the same way with the same force and no split can tell cases apart. It now starts from the median, and a test covers the case (`test_high_estimate_moves_when_many_cases_sit_at_the_cap`).
+
+### Long cases, missing outcomes, and what closure means
+
+- **Long cases.** At 30 days the chosen model's Brier score is 0.1019 against 0.1031, its calibration gap is 0.018, and its 80% range covers 86.5%. Durations beyond 30 days are not forecast. For services where fewer than half of cases close within 30 days (sidewalk repair, where about three in four are still open after 30 days), the product shows no typical duration and says so.
+- **Missing outcomes.** No case is dropped for being open. A case open for four days counts as "not closed" for every interval it has been watched through and says nothing about later ones. Section 5 of the benchmark shows what happens otherwise: a model trained on closed cases says 95% close within 30 days when 70% do.
+- **Closure is not resolution.** 17% of new-system cases end as "Noted": acknowledged, no work recorded. The product reports closure, shows each service's share of Noted closures next to the estimate, and never says a problem will be fixed. Whether a closed case was resolved cannot be measured from this data. Reopenings are rare in the published file, and following a problem across cases would need matching by address, which is ruled out.
+
+### Limits of this round
+
+- One seed per tree model. Round 1 found seed-to-seed differences of 0.0004 for this model family, small against the 0.0034 gain of the chosen model.
+- The reliability rule that dates when a legacy request type stopped recording closures uses all development data. Checked fold by fold, one request type in one fold is dated with hindsight.
+- The ledger marks these runs as having uncommitted changes in the checkout. The experiment code itself was committed in `b654ea5` before the first result. The uncommitted files were the web service, which the experiments do not import.

@@ -632,6 +632,13 @@ class QuantileGBM:
     regression, Romano et al. 2019). Only cases already watched for the
     full cap can be used, so the newest ``cap_days`` of history teaches
     this model nothing.
+
+    Every quantile starts from the overall median, not from its own overall
+    quantile. When more than a tenth of all cases sit exactly at the cap,
+    the overall 90% quantile *is* the cap. Starting there, every case pulls
+    the estimate in the same direction with the same force, no split can
+    separate them, and the high estimate never moves: the first version of
+    this class returned "30 days" for every request.
     """
 
     cap_days: float = 30.0
@@ -648,6 +655,10 @@ class QuantileGBM:
     trained_rows: int = 0
     calibration_rows: int = 0
     coverage_before_adjustment: float = np.nan
+    start: float = 0.0
+
+    def _raw(self, q: float, encoded: pd.DataFrame) -> np.ndarray:
+        return self.boosters[q].predict(encoded, raw_score=True) + self.start
 
     def fit(self, features: pd.DataFrame, outcomes: pd.DataFrame, weights: Optional[np.ndarray] = None) -> "QuantileGBM":
         import lightgbm as lgb
@@ -664,14 +675,16 @@ class QuantileGBM:
         self.trained_rows, self.calibration_rows = len(fit_rows), len(cal_rows)
         target = np.log1p(y)
         params = dict(DEFAULT_GBM, **(self.params or {}), seed=self.seed, bagging_seed=self.seed, feature_fraction_seed=self.seed)
-        params.update(objective="quantile", metric="quantile"); params.pop("num_class", None)
+        params.update(objective="quantile", metric="quantile", boost_from_average=False); params.pop("num_class", None)
         w = None if weights is None else np.asarray(weights, dtype="float64")
+        self.start = float(np.median(target[fit_rows])) if len(fit_rows) else 0.0
         for q in (self.low, 0.5, self.high):
-            data = lgb.Dataset(encoded.iloc[fit_rows], label=target[fit_rows], weight=None if w is None else w[fit_rows], categorical_feature=list(self.categories))
+            data = lgb.Dataset(encoded.iloc[fit_rows], label=target[fit_rows], weight=None if w is None else w[fit_rows], categorical_feature=list(self.categories),
+                               init_score=np.full(len(fit_rows), self.start))
             self.boosters[q] = lgb.train(dict(params, alpha=q), data, num_boost_round=self.n_rounds)
         self.adjustment_log = 0.0
         if len(cal_rows) >= 50:
-            lo = self.boosters[self.low].predict(encoded.iloc[cal_rows]); hi = self.boosters[self.high].predict(encoded.iloc[cal_rows])
+            lo = self._raw(self.low, encoded.iloc[cal_rows]); hi = self._raw(self.high, encoded.iloc[cal_rows])
             lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
             miss = np.maximum(lo - target[cal_rows], target[cal_rows] - hi)        # how far outside the range each held-back case fell
             self.coverage_before_adjustment = float((miss <= 1e-9).mean())
@@ -681,7 +694,7 @@ class QuantileGBM:
 
     def predict_quantiles(self, features: pd.DataFrame) -> pd.DataFrame:
         encoded = _encode(features[self.feature_columns], self.categories)
-        lo = self.boosters[self.low].predict(encoded); mid = self.boosters[0.5].predict(encoded); hi = self.boosters[self.high].predict(encoded)
+        lo = self._raw(self.low, encoded); mid = self._raw(0.5, encoded); hi = self._raw(self.high, encoded)
         lo, hi = np.minimum(lo, hi) - self.adjustment_log, np.maximum(lo, hi) + self.adjustment_log
         to_days = lambda v: np.clip(np.expm1(v), 0.0, self.cap_days)
         low_days, high_days = to_days(lo), to_days(hi)

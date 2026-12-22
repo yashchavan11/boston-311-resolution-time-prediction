@@ -1,0 +1,17 @@
+model,kind,legacy_history,primary_brier,change_vs_reference_pct,ci_low,ci_high,folds_better,1_better_with_interval_below_zero_and_2pct,2_better_in_6_of_8_folds,3_calibration_within_limits,4_not_worse_at_30_days,5_not_worse_on_supported,gives_a_full_curve,eligible
+blend_slot_curve_joint_gbm,combination,"joint, source input",0.11336451099154868,-2.88239686522297,-0.0045681836317527594,-0.0021729584614257566,8,True,True,True,True,True,True,True
+gbm_joint_flag_weekly,trees,"joint, source input",0.11373618423306243,-2.5639902135342414,-0.004470843614826311,-0.001431061879740141,7,True,True,False,True,True,True,False
+gbm_joint_flag,trees,"joint, source input",0.11409625300630102,-2.25552492828092,-0.0043074779348542215,-0.0008721755052436918,7,True,True,False,True,True,True,False
+gbm_harmonized,trees,"pooled, no source input",0.11433827231634944,-2.048190771421313,-0.003946785856177598,-0.000786003130826224,8,True,True,False,True,True,True,False
+curve_daily_slot_translated,counting,"prior, translated",0.11531387544430563,-1.2124068336688705,-0.0021877514885805787,-0.0006224266682211761,6,False,True,True,True,True,True,False
+curve_daily_time_slot,counting,not used,0.11561317517436369,-0.9560014370603023,-0.0015736840351484277,-0.0006161540451495896,7,False,True,True,True,True,True,False
+horizon_gbm_joint_flag,per horizon (no curve),"joint, source input",0.11582505842529538,-0.7744843706088436,-0.003004806662414109,0.0012704806393946794,5,False,False,False,True,True,False,False
+curve_daily_neighborhood,counting,not used,0.11590731831459411,-0.7040136102893233,-0.0011506164340729502,-0.00044656052267057233,8,False,True,True,True,True,True,False
+curve_daily_legacy_prior,counting,"prior, as recorded",0.1162990827772085,-0.3683951237831685,-0.0010698749282747812,0.00017833153121647822,6,False,True,True,True,True,True,False
+curve_daily_translated,counting,"prior, translated",0.11634914795477497,-0.3255050693627475,-0.0010462326053825674,0.00025986555461846706,5,False,False,True,True,True,True,False
+gbm_pretrain_adapt,trees,"pretrain, then adapt",0.11638837855418416,-0.2918968285576054,-0.0025806447988346525,0.0022496245159392236,5,False,False,False,False,True,True,False
+curve_daily_family,counting,not used,0.11690051775596036,0.1468448138914199,-0.0018168772343130687,0.0028707160102136604,5,False,False,True,True,True,True,False
+curve_daily_decay60,counting,not used,0.11730312984894359,0.49175629563831447,0.0001921242564220702,0.001003652954169193,2,False,False,True,True,True,True,False
+gbm_on_baseline,trees,not used,0.11737422339187559,0.5526610217075678,-0.001300330961645045,0.002803228317938666,4,False,False,False,False,True,True,False
+gbm_new_only,trees,not used,0.12059134002424024,3.3087145132943045,-0.0005568044230851242,0.010309605201668664,3,False,False,False,False,False,True,False
+horizon_gbm_new_only,per horizon (no curve),not used,0.12830907107742637,9.920373973283086,0.0015478949211433627,0.025691282872975264,2,False,False,False,False,False,False,False

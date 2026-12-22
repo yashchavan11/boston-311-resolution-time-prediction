@@ -121,10 +121,21 @@ Each of these was a mistake in code or text I had already written. They are list
 
 **D26. The original implementation is preserved unchanged.** `src/` and `scripts/` are untouched. The ablations run the study's code as it is and compute corrected inputs beside its outputs. A re-implementation of its category statistics matches its saved values to 1e-13, which is what licenses the comparison.
 
+**D27. The model taken to the final evaluation is the average of the time-slot counting curve and trees trained jointly on both systems.** Chosen by a rule committed before the comparison produced a result (`b654ea5`): at least 2% better than the daily service curve with a week-block interval below zero, better in 6 of 8 folds, calibrated at 1, 3 and 7 days, no worse at 30 days or on answered requests. It is the only one of sixteen challengers that passes: 0.1134 against 0.1167 (−2.9%, interval −0.0046 to −0.0022), better in all eight folds. Rejected: the joint trees alone (2.3% better and overconfident, slope 0.83 at 7 days), and the time-slot curve alone (1.0% better, under the bar).
+
+**D28. Of five ways to use legacy history, joint training with a source input is used.** Pooled without the input it helps almost as much (2.0% against 2.3%) but has to assume both systems close cases at the same speed, which they do not in the first half day. Pretraining then adapting gives no reliable gain and is overconfident. Legacy curves as priors help new services and little overall. Rejected as a use of the result: answering unsupported requests. Legacy history takes their error from 0.218 to about 0.19, still far from the 0.117 of an answered request.
+
+**D29. Ranges are read off the closing curve, not from a separate quantile model.** A conformalized quantile model covered 75% where it promised 80% and lost on every measure. It cannot learn from the most recent month, and its adjustment is fitted before the period it is used in.
+
+**D30. A weekly challenger, promoted only with approval.** Refitting the trees weekly instead of every two weeks is worth 0.3%, most of it right after a migration, and costs about a minute.
+
 ### Things I expected and did not get
 
 - I expected the leak corrections to raise the benchmark error and show that 2.669 was flattered. They lowered it slightly (2.635). The leak that could have inflated the score, department velocity, had been cancelled by an alignment bug in the same function.
 - I expected statistics rebuilt in strict time order to do at least as well as the published ones. They are 2% worse on the common test cases, and better only where the test population itself changed.
+- I expected trees that start from the counting baseline to combine the strengths of both. They are slightly worse than the baseline (0.1174). A plain average of two separately fitted models does better than the clever construction.
+- I expected a quantile model to give the best ranges. Its first version said "30 days" as the upper estimate for everyone, because it started at a cap that more than a tenth of cases reach. After the fix it is still the worst option.
+- The month-old requirement in the support rule holds back requests that turned out to be easy: limited requests score 0.099 under the reference against 0.117 for answered ones, mostly illegal parking in its first month. The rule was fixed before this was known and is left alone for the release.
 - Correcting the boosted model's overconfidence with an adjustment learned on earlier folds made it slightly worse. An adjustment learned before a migration does not fit the weeks after it.
 - System-state inputs (open cases, recent arrivals and closures) add nothing measurable to the boosted model. I had expected backlog to matter.
 - The boosted model is no worse without the service name, because the state inputs already describe the service. That is a warning about redundancy, not a reason to drop the name.

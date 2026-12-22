@@ -116,6 +116,7 @@ def curve_frame(name, fold_name, rows, cif, fit_seconds=0.0, train_rows=0):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--no-ledger", action="store_true", help="do not append to the ledger (for a partial rerun)")
     parser.add_argument("--only", nargs="*", default=None, help="run only these stages: counting, counting2, trees, weekly, horizons, quantiles; 'score' rescoring only")
     args = parser.parse_args(argv)
     stages = set(args.only or ["counting", "counting2", "trees", "weekly", "horizons", "quantiles"])
@@ -420,7 +421,8 @@ def main(argv=None) -> int:
             entry["vs_reference"] = {k: float(r.iloc[0][k]) for k in ("change_vs_reference_pct", "ci_low", "ci_high")}
             entry["eligible_by_rule"] = bool(r.iloc[0]["eligible"])
         entry["chosen_by_rule"] = bool(row.model == chosen)
-        record(entry)
+        if not args.no_ledger:
+            record(entry)
     print(f"\ntotal {time.time() - started:.0f}s", flush=True)
     return 0
 

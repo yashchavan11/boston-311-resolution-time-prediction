@@ -471,3 +471,20 @@ class TestQuantiles:
         assert 0.76 <= covered <= 0.90, f"an 80% range covered {covered:.1%}"
         slow = (test_f["service"] == "slow").to_numpy()
         assert q.loc[slow, "median_days"].mean() > 3 * q.loc[~slow, "median_days"].mean()
+
+    def test_high_estimate_moves_when_many_cases_sit_at_the_cap(self):
+        # More than a tenth of all cases never close within the cap, so the overall 90% point is the cap itself.
+        # A model that starts there gets the same push from every case and cannot split them apart.
+        rng = np.random.default_rng(2)
+        n = 12000
+        stuck = rng.random(n) < 0.5
+        features = pd.DataFrame({"service": np.where(stuck, "often never closes", "quick"), "neighborhood": "A", "hour": rng.integers(0, 24, n).astype(float)})
+        true_time = np.where(stuck, np.where(rng.random(n) < 0.4, 1e6, rng.exponential(5.0, n)), rng.exponential(0.5, n))
+        outcomes = pd.DataFrame({"time_days": np.minimum(true_time, 200.0), "state": np.where(true_time <= 200.0, CLOSED, STILL_OPEN).astype("int8"), "follow_up_days": 200.0})
+        assert (capped_days(outcomes, 30.0) >= 30.0).mean() > 0.15
+        model = QuantileGBM(cap_days=30.0, n_rounds=150).fit(features, outcomes)
+        probe = pd.DataFrame({"service": ["quick", "often never closes"], "neighborhood": ["A", "A"], "hour": [10.0, 10.0]})
+        q = model.predict_quantiles(probe)
+        assert q.loc[0, "high_days"] < 3.0, "nine in ten quick cases close within about a day"
+        assert q.loc[1, "high_days"] == pytest.approx(30.0, abs=0.5), "for the other service the cap really is the 90% point"
+        assert q.loc[0, "median_days"] < q.loc[1, "median_days"]
