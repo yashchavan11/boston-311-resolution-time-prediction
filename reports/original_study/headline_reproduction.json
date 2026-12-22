@@ -1,0 +1,43 @@
+{
+ "what": "CatBoost, MAE loss, settings of scripts/09_improvement_experiments.py Experiment 1",
+ "inputs": "data/processed/*_features.parquet as saved by the study (built from the March 2026 raw files)",
+ "published": {
+  "mae_days": 2.669102405541417,
+  "median_ae_days": 0.2041557924481508,
+  "rmse_days": 8.665295102263784,
+  "r2_days": 0.3419853881085906
+ },
+ "mean_baseline_mae_days": 4.00184256613506,
+ "test_rows": 409130,
+ "runs": [
+  {
+   "device": "CPU",
+   "train_seconds": 76.6,
+   "best_iteration": 999,
+   "mae_days": 2.689334051429663,
+   "median_ae_days": 0.20980730728164745,
+   "rmse_days": 8.71654066237985,
+   "r2_days": 0.33417952898352554,
+   "gap_vs_published_mae_days": 0.020231645888245886,
+   "improvement_over_mean_pct": 32.7976049285968
+  },
+  {
+   "device": "GPU",
+   "train_seconds": 12.6,
+   "best_iteration": 999,
+   "mae_days": 2.672742843554881,
+   "median_ae_days": 0.20709934637873942,
+   "rmse_days": 8.6807110511806,
+   "r2_days": 0.33964203043460794,
+   "gap_vs_published_mae_days": 0.0036404380134640313,
+   "improvement_over_mean_pct": 33.21219414845223
+  }
+ ],
+ "environment": {
+  "python": "3.11.9",
+  "catboost": "1.2.10",
+  "pandas": "3.0.2",
+  "numpy": "1.26.4",
+  "platform": "Windows-10-10.0.26300-SP0"
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "device": "GPU",
+ "test_cases_scored": 409115,
+ "published_mae_three_seeds": [
+  2.6726,
+  2.6695,
+  2.6689
+ ],
+ "seed_to_seed_range_days": 0.0037,
+ "note": "Negative difference means lower error than the published feature set with seed 42."
+}

@@ -1,0 +1,35 @@
+{
+ "clock_fix_check": {
+  "2019": {
+   "cases_compared": 253291,
+   "within_1_second_pct": 99.995,
+   "max_gap_seconds": 3600.9
+  },
+  "2024": {
+   "cases_compared": 278619,
+   "within_1_second_pct": 99.884,
+   "max_gap_seconds": 3601.0
+  }
+ },
+ "filter_counts": {
+  "initial": 2550536,
+  "after_closed_only": 2348040,
+  "after_drop_missing_dates": 2348038,
+  "after_remove_negative": 2347246,
+  "after_cap_max": 2217359,
+  "after_remove_admin": 1823847,
+  "kept_closures_starting_with_bare_Noted": 178520,
+  "kept_bare_Noted_in_test_years": 93766,
+  "removed_as_admin": 393512,
+  "literal_Administratively_Closed_matches": 14612
+ },
+ "split": {
+  "train": 1190332,
+  "val": 224365,
+  "test": 409136
+ },
+ "test_peak_hour": 8,
+ "test_share_hour_0_to_5_pct": 4.0,
+ "test_business_hours_pct": 51.6,
+ "seconds": 72.4
+}

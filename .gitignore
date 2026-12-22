@@ -87,3 +87,6 @@ data/snapshots/
 
 # Normalised tables built from snapshots (reproducible, kept outside Git)
 data/normalized/
+
+# Regenerated intermediate outputs (reproducible, kept outside Git)
+outputs/
