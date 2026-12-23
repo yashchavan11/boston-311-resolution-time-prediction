@@ -87,7 +87,7 @@ def main() -> int:
     table["interval_excludes_zero"] = (table["ci_low_pct"] > 0) | (table["ci_high_pct"] < 0)
     common.write(table, R, "paired_experiments")
     print(f"{len(table)} comparisons from {table['study'].nunique()} studies; {int(table['interval_excludes_zero'].sum())} have an interval that excludes zero")
-    print(table.groupby("study").size().to_string())
+    common.show(table.groupby("study").size(), index=True)
     return 0
 
 

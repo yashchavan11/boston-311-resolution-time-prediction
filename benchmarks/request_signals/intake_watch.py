@@ -239,20 +239,54 @@ def summarise(obs: pd.DataFrame, polls: pd.DataFrame, at_filing_seconds: float =
     return out
 
 
+def publishable_summary(summary: Dict[str, Any], minimum: int = common.SMALL_GROUP) -> Dict[str, Any]:
+    """The summary with nothing that describes fewer than ``minimum`` requests.
+
+    A share whose numerator is from 1 to ``minimum`` - 1 requests is replaced by a note. A share of exactly zero stays.
+    The largest first-sight delay is dropped, because a maximum is one request's own number, and a percentile is kept
+    only with ``minimum`` requests on each side of it, in whole seconds.
+    """
+    out = {k: v for k, v in summary.items() if not isinstance(v, dict)}
+    n = int(summary.get("requests_opened_during_the_watch", 0))
+    if n < minimum:
+        out["note"] = f"fewer than {minimum} requests were opened during the watch: nothing about them is reported"
+        for key in ("requests_seen", "requests_opened_during_the_watch", "unexpected_id_format"):
+            if key in out and 1 <= int(out[key]) < minimum:
+                out[key] = f"under {minimum}"
+        return out
+
+    def share(value: float):
+        numerator = round(float(value) * n)
+        return float(round(value, 4)) if numerator == 0 or (numerator >= minimum and n - numerator >= 0) else f"under {minimum} requests"
+
+    if "first_sight_seconds_after_request" in summary:
+        levels = {"p10": 0.1, "p50": 0.5, "p90": 0.9}
+        delays = summary["first_sight_seconds_after_request"]
+        out["first_sight_seconds_after_request"] = {k: float(common.round_seconds([delays[k]])[0]) for k, q in levels.items()
+                                                    if k in delays and common.quantile_is_safe(n, q, minimum)}
+    for block in ("at_first_sight", "changes_after_first_sight"):
+        if block in summary:
+            out[block] = {k: (share(v) if k not in ("requests", "median_hours_followed") else v) for k, v in summary[block].items()}
+    for key in ("unexpected_id_format",):
+        if key in out and 1 <= int(out[key]) < minimum:
+            out[key] = f"under {minimum}"
+    return out
+
+
 def report(log=print) -> None:
     obs = load_observations()
     with open(FOLDER / "polls.jsonl", encoding="utf-8") as handle:
         polls = pd.DataFrame([json.loads(t) for t in handle])
     polls["polled_at"] = pd.to_datetime(polls["polled_at_utc"], utc=True).dt.tz_localize(None)
     polls["window_start"] = pd.to_datetime(polls["window_start_utc"], utc=True).dt.tz_localize(None)
-    summary = summarise(obs, polls)
+    summary = publishable_summary(summarise(obs, polls))
     first = obs.sort_values(["case_id", "observed_at_utc"]).groupby("case_id", sort=False).head(1).set_index("case_id")
     last = obs.sort_values(["case_id", "observed_at_utc"]).groupby("case_id", sort=False).tail(1).set_index("case_id")
     fresh = first[first["requested_utc"] >= polls["window_start"].min()]
     moved = pd.DataFrame({"first_seen_as": fresh["service_name"], "last_seen_as": last.loc[fresh.index, "service_name"]})
     moved = moved[moved["first_seen_as"] != moved["last_seen_as"]].groupby(["first_seen_as", "last_seen_as"]).size().reset_index(name="requests")
     REPORT.mkdir(parents=True, exist_ok=True)
-    common.write(common.suppress_small(moved.sort_values("requests", ascending=False), "requests", []), REPORT, "issue_type_changes")
+    common.write(common.suppress_small(moved.sort_values("requests", ascending=False), "requests", []), REPORT, "issue_type_changes", counts=["requests"])
     by_type = fresh.groupby("service_name").agg(requests=("status", "size"), described=("has_description", "mean"),
                                                  photo_at_first_sight=("photo_offsets_seconds", lambda s: float(np.mean([len(o) > 0 for o in s])))).reset_index()
     by_type[["described", "photo_at_first_sight"]] = by_type[["described", "photo_at_first_sight"]].round(4)

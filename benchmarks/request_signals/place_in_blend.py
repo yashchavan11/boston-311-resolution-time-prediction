@@ -63,7 +63,7 @@ def main() -> int:
     table = pd.DataFrame(out)
     common.write(table, FOLDER, "scores")
     pd.set_option("display.width", 220)
-    print(table.round(4).to_string(index=False))
+    common.show(table.round(4))
     head = table[(table["question"] == "primary") & (table["counting_half"].str.startswith("place"))].set_index("population")["difference_pct"].to_dict()
     common.record_run("place_in_blend", prep.snapshot, {"variants": list(variants)}, {"primary_pct_against_released_blend": head}, time.time() - started)
     return 0

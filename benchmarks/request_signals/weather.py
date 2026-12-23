@@ -162,7 +162,7 @@ def main() -> int:
                              "requests": int((code[rows] == value).sum())})
     days_table = pd.DataFrame(day_rows)
     common.write(days_table, FOLDER, "days")
-    print(days_table.to_string(index=False), flush=True)
+    common.show(days_table)
 
     replay = Replay(prep, rows)
     kind, part = replay.day_kind_level(), replay.part_of_day_level()
@@ -202,12 +202,12 @@ def main() -> int:
     split_table, service_table = pd.DataFrame(split_rows), pd.DataFrame(service_rows)
     common.write(split_table, FOLDER, "splits")
     common.write(service_table, FOLDER, "splits_by_service")
-    print(split_table.round(3).to_string(index=False), flush=True)
+    common.show(split_table.round(3))
     for name in with_split:
         view = service_table[service_table["split"] == name].pivot(index="service", columns="question", values="difference_pct")
         low = service_table[(service_table["split"] == name) & (service_table["question"] == "primary")].set_index("service")[["requests", "ci_low_pct", "ci_high_pct"]]
         print(f"\n{name}: % against the same curve without the split, by service")
-        print(view[["8 hours", "1 day", "7 days", "primary"]].join(low).sort_values("primary").round(2).to_string(), flush=True)
+        common.show(view[["8 hours", "1 day", "7 days", "primary"]].join(low).sort_values("primary").round(2), index=True)
 
     best = split_table[(split_table["question"] == "primary") & (split_table["population"] == "current mix")].set_index("split")["difference_pct"].to_dict()
     common.record_run("weather", prep.snapshot, {"splits": list(with_split), "station": STATION, "wet_inches": WET_INCHES,

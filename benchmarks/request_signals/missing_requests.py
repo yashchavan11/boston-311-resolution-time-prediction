@@ -188,20 +188,6 @@ def in_neither_if_independent(only_first: int, only_second: int, in_both: int) -
     return float(only_first) * float(only_second) / float(in_both) if in_both > 0 else float("nan")
 
 
-def mask_small_counts(table: pd.DataFrame, pairs: dict, minimum: int = common.SMALL_GROUP) -> pd.DataFrame:
-    """Write "under 11" for a count from 1 to 10 and blank the share that was computed from it. Zero stays zero: it describes nobody.
-
-    ``pairs`` maps each count column to the share columns that depend on it.
-    """
-    out = table.copy()
-    for count_column, share_columns in pairs.items():
-        small = (table[count_column] > 0) & (table[count_column] < minimum)
-        out[count_column] = table[count_column].astype("object").where(~small, f"under {minimum}")
-        for column in share_columns:
-            out[column] = table[column].where(~small, np.nan)
-    return out
-
-
 def number_usage(file_numbers: np.ndarray, open311_numbers: np.ndarray) -> dict:
     """How the case numbers between a day's lowest and highest are used. Numbers are counted, never listed."""
     in_file, in_open311 = set(int(x) for x in file_numbers), set(int(x) for x in open311_numbers)
@@ -255,9 +241,11 @@ def main() -> int:
     o_in_whole = sample["case_id"].isin(in_whole_file).to_numpy()
     c_in_open311 = city_ids.isin(set(sample["case_id"])).to_numpy()
     missing = sample[~o_in_file & ~o_in_whole].reset_index(drop=True)            # in Open311, in no version of the file read so far
-    print(f"sampled days {len(days)}; file {len(city):,}; Open311 {len(sample):,}; both {int(o_in_file.sum()):,}; "
-          f"Open311 only {len(missing):,} (in the development view but not the whole file: {int((~o_in_file & o_in_whole).sum())}); "
-          f"file only {int((~c_in_open311).sum()):,}", flush=True)
+    totals = pd.DataFrame([{"sampled_days": len(days), "in_file": len(city), "in_open311": len(sample), "in_both": int(o_in_file.sum()),
+                            "open311_only": len(missing), "file_only": int((~c_in_open311).sum()),
+                            "in_the_whole_file_but_not_the_development_view": int((~o_in_file & o_in_whole).sum())}])
+    counted = ["in_file", "in_open311", "in_both", "open311_only", "file_only", "in_the_whole_file_but_not_the_development_view"]
+    common.show(common.mask_small_counts(totals, {c: [] for c in counted}), counts=counted)
     FOLDER.mkdir(parents=True, exist_ok=True)
     small = common.SMALL_GROUP
 
@@ -273,8 +261,9 @@ def main() -> int:
         rows.append({"service": name, "focus": name in FOCUS, "in_both": both, "file_only": only_f, "open311_only": only_o,
                      "share_of_file_not_in_open311": only_f / max(both + only_f, 1), "share_of_open311_not_in_file": only_o / max(both + only_o, 1)})
     overlap = pd.DataFrame(rows)
-    common.write(mask_small_counts(overlap.round(4), {"file_only": ["share_of_file_not_in_open311"], "open311_only": ["share_of_open311_not_in_file"]}), FOLDER, "overlap")
-    print(overlap.round(3).to_string(index=False), flush=True)
+    overlap = common.mask_small_counts(overlap.round(4), {"file_only": ["share_of_file_not_in_open311"], "open311_only": ["share_of_open311_not_in_file"]})
+    common.write(overlap, FOLDER, "overlap", counts=["in_both", "file_only", "open311_only"])
+    common.show(overlap, counts=["in_both", "file_only", "open311_only"])
 
     # ------------------------------------------------------------------ 2. are open requests missing more often?
     absent = (~o_in_file & ~o_in_whole)
@@ -303,8 +292,9 @@ def main() -> int:
         row["share_open_today_among_present"] = weighted_share(open_today[m & ~absent], w_o[m & ~absent]) if (m & ~absent).sum() >= small else np.nan
         rows.append(row)
     open_closed = pd.DataFrame(rows)
-    common.write(open_closed.round(4), FOLDER, "open_or_closed")
-    print(open_closed.round(3).to_string(index=False), flush=True)
+    open_closed = open_closed.round(4)
+    common.write(open_closed, FOLDER, "open_or_closed", counts=["open311_requests", "open_today", "closed_today"])
+    common.show(open_closed, counts=["open311_requests", "open_today", "closed_today"])
 
     # ------------------------------------------------------------------ 3. what distinguishes the requests the file leaves out
     local = pd.to_datetime(sample["requested_utc"]).dt.tz_localize("UTC").dt.tz_convert(BOSTON).dt.tz_localize(None)
@@ -328,8 +318,11 @@ def main() -> int:
                      "open311_only_with_trait": int((flag & absent).sum()), "missing_from_file_if_trait": weighted_share(absent[flag], w_o[flag]),
                      "missing_from_file_if_not": weighted_share(absent[~flag], w_o[~flag])})
     trait_table = pd.DataFrame(rows)
-    common.write(common.suppress_small(trait_table.round(4), "open311_only_with_trait", ["share_among_open311_only", "missing_from_file_if_trait"]), FOLDER, "open311_only_traits")
-    print(trait_table.round(3).to_string(index=False), flush=True)
+    # A trait that fewer than 11 missing requests have: its rate is blank, and so is the rate without the trait, which together with the
+    # overall rate would give it back.
+    trait_table = common.mask_small_counts(trait_table.round(4), {"open311_only_with_trait": ["share_among_open311_only", "missing_from_file_if_trait", "missing_from_file_if_not"]})
+    common.write(trait_table, FOLDER, "open311_only_traits", counts=["open311_only_with_trait"])
+    common.show(trait_table, counts=["open311_only_with_trait"])
     rows = []
     for name in FOCUS:
         m = (service_o == name).to_numpy()
@@ -344,8 +337,11 @@ def main() -> int:
             row[f"{short}_in_both"] = weighted_share(flag[m & ~absent], w_o[m & ~absent]) if (m & ~absent).sum() >= small else np.nan
         rows.append(row)
     focus_traits = pd.DataFrame(rows)
-    common.write(focus_traits.round(4), FOLDER, "open311_only_traits_by_service")
-    print(focus_traits.round(3).to_string(index=False), flush=True)
+    shares_missing = [c for c in focus_traits.columns if c.endswith("_open311_only")]
+    shares_present = [c for c in focus_traits.columns if c.endswith("_in_both") and c != "in_both"]
+    focus_traits = common.mask_small_counts(focus_traits.round(4), {"open311_only": shares_missing, "in_both": shares_present})
+    common.write(focus_traits, FOLDER, "open311_only_traits_by_service", counts=["open311_only", "in_both"])
+    common.show(focus_traits, counts=["open311_only", "in_both"])
 
     # ------------------------------------------------------------------ 4. the requests Open311 leaves out
     channel = city["channel_raw"].astype(str).to_numpy()
@@ -364,9 +360,11 @@ def main() -> int:
             row[f"closed_{h:g}d_in_open311"] = weighted_share(closed[b], w_c[b]) if b.sum() >= small else np.nan
         rows.append(row)
     file_only = pd.DataFrame(rows)
-    common.write(common.suppress_small(file_only.round(4), "not_in_open311", [c for c in file_only.columns if c.startswith(("share", "closed"))]), FOLDER, "file_only")
-    print(file_only.round(3).to_string(index=False), flush=True)
-    print(f"file-only requests by channel: {pd.Series(channel[~c_in_open311]).value_counts().to_dict()}", flush=True)
+    file_only = common.suppress_small(file_only.round(4), "not_in_open311", [c for c in file_only.columns if c.startswith(("share", "closed"))])
+    common.write(file_only, FOLDER, "file_only", counts=["phone_requests_in_file", "not_in_open311"])
+    common.show(file_only, counts=["phone_requests_in_file", "not_in_open311"])
+    by_channel = pd.Series(channel[~c_in_open311]).value_counts().rename_axis("channel").reset_index(name="file_only_requests")
+    common.show(common.mask_small_counts(by_channel, {"file_only_requests": []}), counts=["file_only_requests"])
 
     # ------------------------------------------------------------------ 5. is the point reading right, where the file knows the answer?
     joined = city.assign(state=state, time_days=t, follow_up=follow).merge(
@@ -393,8 +391,9 @@ def main() -> int:
                          "file_closed_if_open_today": rates[(name, h)][0], "file_closed_if_closed_and_updated_in_time": rates[(name, h)][1],
                          "file_closed_if_closed_and_updated_later": rates[(name, h)][2]})
     check = pd.DataFrame(rows)
-    common.write(check.round(4), FOLDER, "reading_check")
-    print(check.round(3).to_string(index=False), flush=True)
+    check = check.round(4)
+    common.write(check, FOLDER, "reading_check", counts=["requests_in_both"])
+    common.show(check, counts=["requests_in_both"])
 
     # ------------------------------------------------------------------ 6. closing shares from the file, and from both sources
     follow_m = open311_follow_up_days(missing["requested_utc"])
@@ -416,12 +415,15 @@ def main() -> int:
             row.update(bounds_row(day_c[fk], w_c[fk], closed_f, day_m_all[mk], w_m_all[mk], readings, np.array(days)))
             rows.append(row)
     bounds = pd.DataFrame(rows)
-    hide = [c for c in bounds.columns if c.startswith(("closed_share_both", "closed_share_missing", "gap"))]
-    common.write(common.suppress_small(bounds.round(4), "requests_missing_from_file", hide), FOLDER, "closing_share_bounds")
-    view = bounds[["service", "horizon_days", "requests_in_file", "requests_missing_from_file", "share_missing", "closed_share_file", "closed_share_missing_calibrated",
-                   "closed_share_both_calibrated", "gap_points_pessimistic", "gap_points_point", "gap_points_calibrated", "gap_low_calibrated", "gap_high_calibrated",
-                   "gap_points_optimistic"]]
-    print(view.round(3).to_string(index=False), flush=True)
+    # With fewer than 11 missing requests nothing about them is written: not their closing share, not the gap, and not the share
+    # of requests that are missing, from which their number would follow.
+    hide = [c for c in bounds.columns if c.startswith(("closed_share_both", "closed_share_missing", "gap", "share_missing"))]
+    published_bounds = common.mask_small_counts(bounds.round(4), {"requests_missing_from_file": hide})
+    common.write(published_bounds, FOLDER, "closing_share_bounds", counts=["requests_in_file", "requests_missing_from_file"])
+    common.show(published_bounds[["service", "horizon_days", "requests_in_file", "requests_missing_from_file", "share_missing", "closed_share_file",
+                                   "closed_share_missing_calibrated", "closed_share_both_calibrated", "gap_points_pessimistic", "gap_points_point",
+                                   "gap_points_calibrated", "gap_low_calibrated", "gap_high_calibrated", "gap_points_optimistic"]],
+                counts=["requests_in_file", "requests_missing_from_file"])
 
     # ------------------------------------------------------------------ 7. what if more requests exist in neither source?
     rows = []
@@ -437,40 +439,45 @@ def main() -> int:
                          "if_unseen_never_close": what_if_neither(base["closed_share_both_calibrated"], unseen, 0.0)})
     what_if = pd.DataFrame(rows)
     common.write(what_if.round(4), FOLDER, "what_if_neither")
-    print(what_if.round(3).to_string(index=False), flush=True)
+    common.show(what_if.round(3))
 
     # ------------------------------------------------------------------ 7b. a floor for the requests in neither source
     app_like_o = sample["has_description"].to_numpy(dtype=bool) | (sample["n_photos_at_filing"].to_numpy() > 0)
-    rows = []
+    rows, floors = [], []
     for label, in_file, only_o in (("filed in the app", channel == "BOS311", absent & app_like_o), ("phoned in", channel == "Call", absent & ~app_like_o)):
         both, only_f = int((in_file & c_in_open311).sum()), int((in_file & ~c_in_open311).sum())
         floor = in_neither_if_independent(only_f, int(only_o.sum()), both)
+        floors.append(floor)
         rows.append({"requests": label, "in_both": both, "file_only": only_f, "open311_only": int(only_o.sum()), "in_neither_if_independent": floor,
                      "as_share_of_all": floor / max(both + only_f + int(only_o.sum()) + floor, 1e-12)})
     neither = pd.DataFrame(rows)
-    common.write(neither.round(4), FOLDER, "neither_floor")
-    print(neither.round(4).to_string(index=False), flush=True)
+    neither = common.mask_small_counts(neither.round(4), {"in_both": [], "file_only": ["in_neither_if_independent", "as_share_of_all"],
+                                                           "open311_only": ["in_neither_if_independent", "as_share_of_all"]})
+    common.write(neither, FOLDER, "neither_floor", counts=["in_both", "file_only", "open311_only"])
+    common.show(neither, counts=["in_both", "file_only", "open311_only"])
 
     # ------------------------------------------------------------------ 8. case numbers: is a gap a missing request?
     number_c = city_ids.str.slice(4).astype("int64").to_numpy(); number_o = sample["case_id"].str.slice(4).astype("int64").to_numpy()
     rows = []
     for d in days:
-        row = {"day": d, "weekday": pd.Timestamp(d).day_name()}
-        row.update(number_usage(number_c[day_c == d], number_o[day_o == d]))
-        rows.append(row)
-    numbers = pd.DataFrame(rows)
-    common.write(mask_small_counts(numbers.round(4), {"in_open311_only": []}), FOLDER, "case_numbers")
-    print(numbers.round(3).to_string(index=False), flush=True)
+        usage = number_usage(number_c[day_c == d], number_o[day_o == d])
+        # Only the numbers used by either source and the numbers used by neither are written. The requests that Open311 alone
+        # holds on one day can be fewer than 11, and with the file's count beside them they would follow by subtraction.
+        rows.append({"day": d, "weekday": pd.Timestamp(d).day_name(), "numbers_spanned": usage["numbers_spanned"],
+                     "in_either_source": usage["in_file"] + usage["in_open311_only"], "in_neither": usage["in_neither"], "share_in_neither": usage["share_in_neither"]})
+    numbers = common.mask_small_counts(pd.DataFrame(rows).round(4), {"in_either_source": ["share_in_neither"], "in_neither": ["share_in_neither"]})
+    common.write(numbers, FOLDER, "case_numbers", counts=["in_either_source", "in_neither"])
+    common.show(numbers, counts=["in_either_source", "in_neither"])
 
-    seven = bounds[(bounds["horizon_days"] == 7.0)].set_index("service")
+    seven = published_bounds[(published_bounds["horizon_days"] == 7.0)].set_index("service")          # the masked table: a small group has no figure here either
     summary = {"sampled_days": len(days), "file_requests": int(len(city)), "open311_requests": int(len(sample)), "in_both": int(o_in_file.sum()),
                "open311_only": int(len(missing)), "file_only": int((~c_in_open311).sum()),
                "gap_points_7_days_point": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in seven["gap_points_point"].items()},
                "gap_points_7_days_calibrated": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in seven["gap_points_calibrated"].items()},
                "gap_points_7_days_optimistic": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in seven["gap_points_optimistic"].items()},
                "gap_points_7_days_pessimistic": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in seven["gap_points_pessimistic"].items()},
-               "share_of_case_numbers_in_neither_source": round(float(numbers["in_neither"].sum() / numbers["numbers_spanned"].sum()), 3),
-               "requests_in_neither_source_if_independent": round(float(neither["in_neither_if_independent"].sum()), 1)}
+               "share_of_case_numbers_in_neither_source": round(float(sum(r["in_neither"] for r in rows) / sum(r["numbers_spanned"] for r in rows)), 3),
+               "requests_in_neither_source_if_independent": round(float(sum(floors)), 1)}
     (FOLDER / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
     common.record_run("missing_requests", snapshot, {"sample_days": days, "horizons_days": list(HORIZONS), "focus": list(FOCUS), "resamples": N_RESAMPLES},
                       {"gap_points_7_days_calibrated": summary["gap_points_7_days_calibrated"]}, time.time() - started)

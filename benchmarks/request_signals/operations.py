@@ -164,12 +164,12 @@ def main() -> int:
     split_table = pd.DataFrame(split_rows); service_table = pd.DataFrame(service_rows)
     common.write(split_table, FOLDER, "splits")
     common.write(service_table, FOLDER, "splits_by_service")
-    print(split_table.round(3).to_string(index=False), flush=True)
+    common.show(split_table.round(3))
     for name in ("place", "collection", "channel", "repeat (needs a live feed)", "team (oracle, not known at filing)"):
         view = service_table[service_table["split"] == name].pivot(index="service", columns="question", values="difference_pct")
         low = service_table[(service_table["split"] == name) & (service_table["question"] == "primary")].set_index("service")[["requests", "ci_low_pct", "ci_high_pct"]]
         print(f"\n{name}: % against the same curve without the split, by service")
-        print(view[["8 hours", "1 day", "7 days", "primary"]].join(low).sort_values("primary").round(2).to_string(), flush=True)
+        common.show(view[["8 hours", "1 day", "7 days", "primary"]].join(low).sort_values("primary").round(2), index=True)
 
     # ------------------------------------------------------------------ does "inside an open space" match the team the City assigned?
     team = cases["team_raw"].astype(str)
@@ -191,7 +191,7 @@ def main() -> int:
     place_team = pd.DataFrame(rows_pt).sort_values("cases", ascending=False)
     common.write(common.suppress_small(place_team.round(4), "cases_inside", [c for c in place_team.columns if c.endswith("inside")], minimum=30), FOLDER, "place_and_team")
     print("\ninside an open space, against the team assigned and the closing share")
-    print(place_team.round(3).to_string(index=False), flush=True)
+    common.show(place_team.round(3))
 
     # ------------------------------------------------------------------ graffiti: the City says its removal team is inactive from mid-November to 1 April
     out_frame = pd.concat([cases.reset_index(drop=True), prep.outcomes.reset_index(drop=True)], axis=1)
@@ -221,7 +221,7 @@ def main() -> int:
                         "inside_open_space": float(in_space[frame.index.to_numpy()].mean())})
     by_team = pd.DataFrame(by_team).sort_values("requests", ascending=False)
     common.write(by_team.round(4), FOLDER, "graffiti_by_team")
-    print("\nIllegal Graffiti by the team assigned"); print(by_team.round(3).to_string(index=False), flush=True)
+    print("\nIllegal Graffiti by the team assigned"); common.show(by_team.round(3))
 
     dev = common.load_development(log=lambda _m: None)
     legacy = dev[(dev["source_system"] == "legacy") & dev["service_raw"].astype(str).isin(["Graffiti Removal", "PWD Graffiti"])
@@ -233,7 +233,7 @@ def main() -> int:
         "closed_within_30_days": float(((f["state"] == CLOSED) & (f["time_days"] <= 30)).mean()),
         "closed_within_90_days": float(((f["state"] == CLOSED) & (f["time_days"] <= 90)).mean())})).reset_index().rename(columns={"opened_at": "month_opened"})
     common.write(monthly.round(4), FOLDER, "graffiti_legacy")
-    print("\nlegacy graffiti, 2016 to 2023, by month opened"); print(monthly.round(3).to_string(index=False), flush=True)
+    print("\nlegacy graffiti, 2016 to 2023, by month opened"); common.show(monthly.round(3))
 
     best = split_table[(split_table["question"] == "primary") & (split_table["population"] == "current mix")].set_index("split")["difference_pct"].to_dict()
     common.record_run("operations", prep.snapshot, {"splits": list(with_split), "base_primary": "service_recent", "base_short": "day_kind_part_neighborhood"},

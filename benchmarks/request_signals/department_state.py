@@ -168,7 +168,7 @@ def main() -> int:
     units["share_of_cases_handled_by_the_usual_team"] = [float(agree[(service.map(team_of["unit"]) == t).to_numpy()].mean()) for t in units["team"]]
     units = units.sort_values("requests", ascending=False)
     common.write(units.round(4), FOLDER, "units")
-    print(units.round(3).to_string(index=False), flush=True)
+    common.show(units.round(3))
     print(f"requests whose service has a usual team: {float(service.isin(team_of.index).mean()):.1%}; "
           f"handled by that team in the end: {float(agree[service.isin(team_of.index).to_numpy()].mean()):.1%}", flush=True)
 
@@ -199,7 +199,7 @@ def main() -> int:
         red.append(row)
     redundancy = pd.DataFrame(red).sort_values("explained_by_all_51_inputs")
     common.write(redundancy.round(4), FOLDER, "redundancy")
-    print(redundancy.round(3).to_string(index=False), flush=True)
+    common.show(redundancy.round(3))
 
     # ------------------------------------------------------------------ a simple split by the usual team's load
     supportable = supportable_status(prep)[rows] == "supported"
@@ -226,7 +226,7 @@ def main() -> int:
                              "without": r["reference"], "difference_pct": r["difference_pct"], "ci_low_pct": r["ci_low_pct"], "ci_high_pct": r["ci_high_pct"]})
     load_table = pd.DataFrame(out_rows)
     common.write(load_table, FOLDER, "load_split")
-    print(load_table.round(3).to_string(index=False), flush=True)
+    common.show(load_table.round(3))
     counts = pd.Series(load.code[rows]).map({0: "low", 1: "usual", 2: "high", 3: "not known"}).value_counts()
     print("scored requests by the usual team's load:", counts.to_dict(), flush=True)
 

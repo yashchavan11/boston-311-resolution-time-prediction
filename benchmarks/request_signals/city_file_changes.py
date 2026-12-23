@@ -146,32 +146,49 @@ def changes(earlier: pd.DataFrame, later: pd.DataFrame) -> Dict[str, pd.DataFram
             "late_summary": late_summary}
 
 
+def publishable(tables: Dict[str, pd.DataFrame]) -> Dict[str, pd.DataFrame]:
+    """The comparison's tables with every count from 1 to 10 written as "under 11", once, for the files and for the terminal alike.
+
+    A field that changed for a handful of cases is exactly what this comparison looks for, so the masked count is the
+    finding: "under 11 of 9,000" says the field is stable. The share is blanked with it, because a share of a known
+    total is the count again.
+    """
+    out = dict(tables)
+    out["fields"] = common.mask_small_counts(tables["fields"], {"n": ["share_changed"], "changed": ["share_changed"], "of_which_was_empty_before": []})
+    out["presence"] = common.mask_small_counts(tables["presence"], {"cases": []})
+    for name in ("service_moves", "team_moves", "late_by_service"):
+        out[name] = common.mask_small_counts(tables[name], {"cases": []})
+    late = tables["late_summary"]
+    out["late_summary"] = common.mask_small_counts(late, {column: [] for column in late.columns})
+    return out
+
+
 def compare(log=print) -> None:
     copies = manifest()
     if not copies:
         raise SystemExit("no later copy yet: run `city_file_changes.py fetch` first")
     earlier, _ = adapt_new_system(development_file())
     later, _ = adapt_new_system(FOLDER / copies[-1]["file"])
-    tables = changes(earlier, later)
+    tables = publishable(changes(earlier, later))
     REPORT.mkdir(parents=True, exist_ok=True)
     common.write(tables["fields"], REPORT, "fields_changed")
     common.write(tables["presence"], REPORT, "presence")
-    common.write(common.suppress_small(tables["service_moves"], "cases", []), REPORT, "service_changes")
-    common.write(common.suppress_small(tables["team_moves"], "cases", []), REPORT, "team_changes_of_open_cases")
-    common.write(common.suppress_small(tables["late_by_service"], "cases", []), REPORT, "late_arrivals_by_service")
-    common.write(tables["late_summary"], REPORT, "late_arrivals")
+    common.write(tables["service_moves"], REPORT, "service_changes")
+    common.write(tables["team_moves"], REPORT, "team_changes_of_open_cases")
+    common.write(tables["late_by_service"], REPORT, "late_arrivals_by_service")
+    common.write(tables["late_summary"], REPORT, "late_arrivals", counts=list(tables["late_summary"].columns))
     summary = {"earlier_copy": f"development snapshot {DEVELOPMENT_SNAPSHOT}", "earlier_copy_ends": str(earlier["file_last_event_at"].iloc[0])[:16],
                "later_copy_retrieved_utc": copies[-1]["retrieved_at_utc"], "later_copy_ends": str(later["file_last_event_at"].iloc[0])[:16],
                "later_copy_sha256": copies[-1]["sha256"]}
     (REPORT / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
     pd.set_option("display.width", 220); pd.set_option("display.max_rows", 200)
     log(json.dumps(summary, indent=1))
-    log(tables["presence"].to_string(index=False))
-    log(tables["fields"][tables["fields"]["cases"].isin(["all cases", "open on the earlier day", "open, under 1 day", "open, 1 to 3 days"])].to_string(index=False))
-    log(tables["late_summary"].to_string(index=False))
-    log(tables["late_by_service"].head(12).to_string(index=False))
-    log(tables["service_moves"].head(12).to_string(index=False))
-    log(tables["team_moves"].head(15).to_string(index=False))
+    common.show(tables["presence"], log=log)
+    common.show(tables["fields"][tables["fields"]["cases"].isin(["all cases", "open on the earlier day", "open, under 1 day", "open, 1 to 3 days"])], log=log)
+    common.show(tables["late_summary"], log=log)
+    common.show(tables["late_by_service"].head(12), log=log)
+    common.show(tables["service_moves"].head(12), log=log)
+    common.show(tables["team_moves"].head(15), log=log)
 
 
 def main(argv: Optional[List[str]] = None) -> int:

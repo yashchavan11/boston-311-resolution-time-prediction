@@ -138,7 +138,7 @@ def main() -> int:
         ladder.append(row)
     ladder = pd.DataFrame(ladder)
     common.write(ladder, FOLDER, "ladder")
-    print(ladder.to_string(index=False), flush=True)
+    common.show(ladder)
 
     # ------------------------------------------------------------------ blend against the stronger counting curve
     by_horizon = []
@@ -161,7 +161,7 @@ def main() -> int:
                                "weeks": out["n_blocks"]})
     by_horizon = pd.DataFrame(by_horizon)
     common.write(by_horizon, FOLDER, "paired_by_horizon")
-    print(by_horizon.to_string(index=False), flush=True)
+    common.show(by_horizon)
 
     by_fold = []
     for f in folds:

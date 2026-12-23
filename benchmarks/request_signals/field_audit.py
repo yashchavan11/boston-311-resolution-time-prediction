@@ -335,7 +335,14 @@ def report(log=print) -> None:
         "calls_used": int(sum(collection["days"][d]["calls"] for d in collected_days)),
     }
 
-    def by(group_columns: Sequence[str], name: str) -> pd.DataFrame:
+    OVER_FOUND = ["with_description", "with_photo_at_filing", "with_description_or_photo", "with_any_photo_now"]
+
+    def by(group_columns: Sequence[str], name: str, totals_published: Optional[Sequence] = None) -> pd.DataFrame:
+        """One row per group. Each value is blanked by the number of requests IT was computed from, which is not always the row's count.
+
+        The shares "with a description" and "with a photo" are over the requests found in Open311. The median length and the
+        English share are over the described ones. A cell of 12 cases can hold 3 described requests.
+        """
         out = []
         for key, part in joined.groupby(list(group_columns), dropna=False, observed=True):
             key = key if isinstance(key, tuple) else (key,)
@@ -345,6 +352,7 @@ def report(log=print) -> None:
             row = dict(zip(group_columns, key))
             row.update({
                 "city_file_cases": int(len(part)),
+                "_found": int(len(found)), "_described": int(found["has_description"].astype(bool).sum()),
                 "found_in_open311": _share(part["found"], w),
                 "with_description": _share(found["has_description"].astype(bool), wf) if len(found) else np.nan,
                 "median_words": float(found.loc[found["has_description"].astype(bool), "n_words"].median()) if found["has_description"].any() else np.nan,
@@ -356,16 +364,23 @@ def report(log=print) -> None:
             })
             out.append(row)
         table = pd.DataFrame(out).sort_values("city_file_cases", ascending=False)
-        values = [c for c in table.columns if c not in group_columns and c != "city_file_cases"]
+        values = [c for c in table.columns if c not in group_columns and c not in ("city_file_cases", "_found", "_described")]
         table[values] = table[values].astype("float64").round(4)
-        common.write(common.suppress_small(table, "city_file_cases", values), REPORT, name)
+        table = common.blank_where_fewer(table, {"_found": OVER_FOUND, "_described": ["likely_english_of_described"]})
+        table = common.blank_unsafe_quantiles(table, "_described", {"median_words": 0.5})
+        table = common.suppress_small(table.drop(columns=["_found", "_described"]), "city_file_cases", values)
+        if totals_published is not None:
+            table = common.suppress_complement(table, group_columns[0], "city_file_cases", values, totals_published)
+        common.write(table, REPORT, name, counts=["city_file_cases"])
         return table
 
     joined["channel_raw"] = joined["channel_raw"].astype("object").fillna("unknown")
     joined["service_raw"] = joined["service_raw"].astype("object").fillna("unknown")
-    by(["service_raw"], "by_service")
+    services = by(["service_raw"], "by_service")
     by(["channel_raw"], "by_channel")
-    by(["service_raw", "channel_raw"], "by_service_and_channel")
+    # A service's total beside its split by channel: where one channel is masked, the other is held back too.
+    shown = services.loc[~services["city_file_cases"].astype(str).str.startswith("under "), "service_raw"]
+    by(["service_raw", "channel_raw"], "by_service_and_channel", totals_published=list(shown))
     by(["period", "channel_raw"], "by_period_and_channel")
     joined["month"] = joined["opened_at"].dt.strftime("%Y-%m")
     by(["month"], "by_month")
@@ -378,7 +393,7 @@ def report(log=print) -> None:
     summary["service_label_agreement"] = float(same_service.mean()) if len(both) else float("nan")
     changed = both.loc[~same_service].groupby(["service_raw", "service_name"], observed=True).size().reset_index(name="requests")
     changed = changed.rename(columns={"service_raw": "city_file_service_22_december", "service_name": "open311_service_when_read"})
-    common.write(common.suppress_small(changed.sort_values("requests", ascending=False), "requests", []), REPORT, "service_label_differences")
+    common.write(common.suppress_small(changed.sort_values("requests", ascending=False), "requests", []), REPORT, "service_label_differences", counts=["requests"])
 
     # The clock: Open311 gives a true UTC instant. The City's file gives digits this project reads as Boston wall-clock time.
     gap_seconds = (_naive_utc(both["opened_at_utc"]) - both["requested_utc"]).dt.total_seconds()
@@ -389,8 +404,7 @@ def report(log=print) -> None:
         "within_1_second": [float((gap_seconds.abs() <= 1).mean()), float((raw_as_utc_gap.abs() <= 1).mean())],
         "within_1_minute": [float((gap_seconds.abs() <= 60).mean()), float((raw_as_utc_gap.abs() <= 60).mean())],
         "median_gap_seconds": [float(gap_seconds.median()), float(raw_as_utc_gap.median())],
-        "largest_gap_seconds": [float(gap_seconds.abs().max()), float(raw_as_utc_gap.abs().max())],
-    })
+    })                                           # no largest gap: a maximum is one request's own number
     clock[["within_1_second", "within_1_minute"]] = clock[["within_1_second", "within_1_minute"]].round(5)
     common.write(clock, REPORT, "clock_check")
     summary["clock_wall_reading_within_1s"] = float((gap_seconds.abs() <= 1).mean()) if len(both) else float("nan")
@@ -412,12 +426,16 @@ def report(log=print) -> None:
         photos["bucket"] = pd.cut(photos["offset"], edges, labels=labels, right=False)
         timing = photos.groupby(["channel", "bucket"], observed=False).size().reset_index(name="photos")
         timing["share_of_channel"] = (timing["photos"] / timing.groupby("channel")["photos"].transform("sum")).round(4)
-        common.write(common.suppress_small(timing, "photos", ["share_of_channel"]), REPORT, "photo_timing")
+        timing = common.suppress_partition(common.suppress_small(timing, "photos", ["share_of_channel"]), "photos", ["share_of_channel"], within=["channel"])
+        common.write(timing, REPORT, "photo_timing", counts=["photos"])
         first = photos[photos["rank"] == 0]
         quant = first.groupby("channel")["offset"].quantile([0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99]).unstack().round(1).reset_index()
         quant.insert(1, "requests_with_a_photo", first.groupby("channel").size().reindex(quant["channel"]).to_numpy())
-        common.write(common.suppress_small(quant, "requests_with_a_photo", [c for c in quant.columns if c not in ("channel", "requests_with_a_photo")]),
-                     REPORT, "first_photo_seconds_after_request")
+        levels = [c for c in quant.columns if c not in ("channel", "requests_with_a_photo")]
+        for level in levels:
+            quant[level] = common.round_seconds(quant[level])
+        quant = common.blank_unsafe_quantiles(quant, "requests_with_a_photo", {c: float(c) for c in levels})      # no percentile that sits among a handful of requests
+        common.write(common.suppress_small(quant, "requests_with_a_photo", levels), REPORT, "first_photo_seconds_after_request", counts=["requests_with_a_photo"])
         late = photos[photos["offset"] > AT_FILING_SECONDS]
         near_close = late["seconds_from_closure"].abs() <= 300
         summary["photos_after_filing"] = int(len(late))
@@ -433,17 +451,19 @@ def report(log=print) -> None:
         kinds = sorted({k for d in red for k in d})
         table = pd.DataFrame([{"identifier": k, "descriptions_with_one": int(sum(1 for d in red if d.get(k))),
                                "share_of_descriptions": round(float(np.mean([bool(d.get(k)) for d in red])), 4)} for k in kinds])
-        common.write(common.suppress_small(table, "descriptions_with_one", ["share_of_descriptions"]), REPORT, "identifiers_redacted")
+        common.write(common.suppress_small(table, "descriptions_with_one", ["share_of_descriptions"]), REPORT, "identifiers_redacted", counts=["descriptions_with_one"])
         lang = described.groupby("language", observed=True).size().reset_index(name="descriptions").sort_values("descriptions", ascending=False)
         lang["share"] = (lang["descriptions"] / lang["descriptions"].sum()).round(4)
-        common.write(common.suppress_small(lang, "descriptions", ["share"]), REPORT, "language")
+        lang = common.suppress_partition(common.suppress_small(lang, "descriptions", ["share"]), "descriptions", ["share"])
+        common.write(lang, REPORT, "language", counts=["descriptions"])
         text = described["description_redacted"].str.lower().str.replace(r"\s+", " ", regex=True).str.strip()
         repeats = text.map(text.value_counts())
         summary["descriptions_shared_by_5_or_more_requests"] = float((repeats >= 5).mean())
         summary["descriptions_unique"] = float((repeats == 1).mean())
         words = described.groupby("service_raw", observed=True)["n_words"].describe(percentiles=[0.1, 0.5, 0.9]).reset_index()
         words = words.rename(columns={"count": "descriptions"})[["service_raw", "descriptions", "10%", "50%", "90%"]].sort_values("descriptions", ascending=False)
-        common.write(common.suppress_small(words, "descriptions", ["10%", "50%", "90%"]), REPORT, "description_words_by_service")
+        words = common.blank_unsafe_quantiles(words, "descriptions", {"10%": 0.1, "50%": 0.5, "90%": 0.9})
+        common.write(common.suppress_small(words, "descriptions", ["10%", "50%", "90%"]), REPORT, "description_words_by_service", counts=["descriptions"])
     summary["responses_with_structured_answers"] = int(sample["post_has_attributes"].sum())
     summary["responses_with_a_status_note"] = float(sample["post_has_status_notes"].mean())
     summary["unexpected_response_keys"] = sorted({k for keys in sample["post_other_keys"] for k in list(keys)})
@@ -463,7 +483,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "plan":
         days = sample_days()
-        print(days.to_string(index=False))
+        common.show(days)
         print(f"call budget: {CALL_BUDGET}; spacing between calls: 7.5 s")
     elif args.command == "collect":
         started = time.time()

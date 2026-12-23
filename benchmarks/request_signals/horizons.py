@@ -131,8 +131,8 @@ def main() -> int:
     first_hours = pd.DataFrame(hour_rows)
     common.write(first_hours, FOLDER, "first_hours"); common.write(pd.DataFrame(service_hours), FOLDER, "first_hours_service")
     view = first_hours.pivot_table(index=["population", "model"], columns="hours", values="vs_reference_pct").round(1)
-    print("first hours: % against the reference (negative is better)"); print(view.to_string(), flush=True)
-    print(pd.DataFrame(service_hours).round(3).to_string(index=False), flush=True)
+    print("first hours: % against the reference (negative is better)"); common.show(view, index=True)
+    common.show(pd.DataFrame(service_hours).round(3))
 
     # When does the City's daily file first show a request, and what has happened to it by then?
     day = opened.dt.normalize()
@@ -148,7 +148,7 @@ def main() -> int:
                            "already_closed_or_handed_off_at_first_sight": float(ended_before[mask].mean())})
     sight = pd.DataFrame(sight_rows)
     common.write(sight.round(4), FOLDER, "daily_file_first_sight")
-    print(sight.round(3).to_string(index=False), flush=True)
+    common.show(sight.round(3))
 
     end_of_day = day + pd.Timedelta(days=1)
     hours_left = (end_of_day - opened).dt.total_seconds().to_numpy() / 3600.0
@@ -163,7 +163,7 @@ def main() -> int:
                          "the_two_answers_differ": float((closed8[mask] != closed_today[mask]).mean())})
     eod = pd.DataFrame(eod_rows)
     common.write(eod.round(4), FOLDER, "eight_hours_or_end_of_day")
-    print(eod.round(3).to_string(index=False), flush=True)
+    common.show(eod.round(3))
 
     # ------------------------------------------------------------------ 2. how much to pool
     share_1d = pd.Series(labels_at(prep, rows, 1.0)).groupby(service).mean()
@@ -197,7 +197,7 @@ def main() -> int:
         pool_rows.append(row)
     pooling = pd.DataFrame(pool_rows)
     common.write(pooling, FOLDER, "pooling")
-    print(pooling.round(4).to_string(index=False), flush=True)
+    common.show(pooling.round(4))
 
     # ------------------------------------------------------------------ 3. still open after a while
     labels = place.load_labels(cases["case_id"])
@@ -258,10 +258,11 @@ def main() -> int:
                                      "new_case_forecast_for_day_7": float(forecasts["new-case forecast, used as if the request had just been filed"][m].mean()),
                                      "given_still_open_forecast": float(asked_p[m].mean()), "score_given_still_open": float(((asked_p[m] - y[m]) ** 2).mean()),
                                      "score_with_team": float(((np.where(np.isnan(team_p[m]), asked_p[m], team_p[m]) - y[m]) ** 2).mean())})
-    still_open_table = pd.DataFrame(open_rows)
+    # How often the ratio fell back is a count of requests like any other: from 1 to 10 it is not written.
+    still_open_table = common.mask_small_counts(pd.DataFrame(open_rows), {"fell_back_for_a_tiny_denominator": []})
     common.write(still_open_table, FOLDER, "still_open"); common.write(pd.DataFrame(open_service), FOLDER, "still_open_by_service")
-    print(still_open_table.round(4).to_string(index=False), flush=True)
-    print(pd.DataFrame(open_service).round(3).to_string(index=False), flush=True)
+    common.show(still_open_table.round(4))
+    common.show(pd.DataFrame(open_service).round(3))
 
     eight = first_hours[(first_hours["hours"] == 8) & (first_hours["population"] == "current mix")].set_index("model")["vs_reference_pct"].to_dict()
     common.record_run("horizons", prep.snapshot, {"first_hours": list(FIRST_HOURS), "ages": [list(a) for a in AGES], "pulls": pulls},

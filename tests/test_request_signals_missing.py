@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from b311.config import FINAL_HOLDOUT_START
+from benchmarks.request_signals import common
 from benchmarks.request_signals import missing_requests as mr
 
 
@@ -156,7 +157,7 @@ def test_the_floor_for_requests_in_neither_source():
 
 def test_a_count_from_one_to_ten_is_not_written_and_zero_is():
     table = pd.DataFrame({"service": ["a", "b", "c"], "open311_only": [0, 3, 45], "share": [0.0, 0.02, 0.04]})
-    masked = mr.mask_small_counts(table, {"open311_only": ["share"]})
+    masked = common.mask_small_counts(table, {"open311_only": ["share"]})
     assert masked["open311_only"].tolist() == [0, "under 11", 45]
     assert masked["share"].iloc[0] == 0.0 and np.isnan(masked["share"].iloc[1]) and masked["share"].iloc[2] == 0.04
     assert table["open311_only"].tolist() == [0, 3, 45]                      # the table it was given is left as it was

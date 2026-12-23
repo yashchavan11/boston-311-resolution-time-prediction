@@ -190,6 +190,65 @@ def day_block_interval(diff: np.ndarray, day: np.ndarray, n: int = 2000, seed: i
     return tuple(np.percentile(means, [2.5, 97.5]))
 
 
+# ---------------------------------------------------------------------------
+# What may leave this script
+# ---------------------------------------------------------------------------
+#
+# The first version wrote the gains table as it was computed. Five of its rows came from groups of 3 to 7
+# requests, and two more pairs of rows let an 8-request group be recovered by subtraction. It also printed
+# the unsuppressed keyword and team tables to the terminal. Every table now passes through one of the
+# functions below before it is written or printed, and ``common.write`` and ``common.show`` refuse a table
+# that still holds a small count.
+
+GAIN_KEYS = ["requests_group", "horizon", "split", "content"]
+APP_ONLY = ", app requests only"
+
+
+def publishable_gains(gains: pd.DataFrame, minimum: int = common.SMALL_GROUP) -> pd.DataFrame:
+    """The gains table with nothing computed from fewer than ``minimum`` requests, and nothing that lets such a group be recovered.
+
+    A row scored on fewer than ``minimum`` requests keeps its labels and loses every number. Zero scored requests is
+    written as zero. Then the pairs "a service" and "that service, app requests only": if the requests of the
+    service that are NOT app requests number from 1 to ``minimum`` - 1, their closing share follows from the two
+    rows by subtraction, so the app-only row is held back as well.
+    """
+    numbers = [c for c in gains.columns if c not in GAIN_KEYS + ["requests", "test_days"]]
+    scored = pd.to_numeric(gains["requests"], errors="coerce").fillna(0).to_numpy()
+    out = gains.copy()
+    out["requests"] = out["requests"].astype("object")
+    for column in numbers + ["test_days"]:
+        out[column] = out[column].astype("object")
+    small = (scored >= 1) & (scored < minimum)
+    out.loc[small, "requests"] = f"under {minimum}"
+    out.loc[scored < minimum, numbers] = np.nan
+    out.loc[small, "test_days"] = np.nan                      # a handful of requests on a known number of days narrows down which days
+    lookup = {tuple(row[k] for k in GAIN_KEYS): i for i, row in gains.iterrows()}
+    for keys, child in lookup.items():
+        group = keys[0]
+        if not str(group).endswith(APP_ONLY):
+            continue
+        parent = lookup.get((str(group)[: -len(APP_ONLY)],) + keys[1:])
+        if parent is None:
+            continue
+        rest = scored[gains.index.get_loc(parent)] - scored[gains.index.get_loc(child)]
+        if 1 <= rest < minimum and scored[gains.index.get_loc(child)] >= minimum:
+            out.loc[child, "requests"] = common.WITHHELD
+            out.loc[child, numbers + ["test_days"]] = np.nan
+    return out
+
+
+def publishable_keywords(keywords: pd.DataFrame, minimum: int = common.SMALL_GROUP) -> pd.DataFrame:
+    """The keyword table with rules that fire on fewer than ``minimum`` descriptions masked. Shares for each side are already blank when that side is small."""
+    values = [c for c in keywords.columns if c.startswith(("closed", "closures", "beyond", "share"))]
+    return common.suppress_small(keywords, "fires", values, minimum)
+
+
+def publishable_routed(routed: pd.DataFrame, minimum: int = common.SMALL_GROUP) -> pd.DataFrame:
+    """The description-against-team table with every row under ``minimum`` requests masked."""
+    values = [c for c in routed.columns if c.startswith(("assigned", "closed"))]
+    return common.suppress_small(routed, "requests", values, minimum)
+
+
 def main() -> int:
     pause.require_not_paused("Fitting on what residents wrote")
     pd.set_option("display.width", 250); pd.set_option("display.max_columns", 40); pd.set_option("display.max_rows", 500)
@@ -237,8 +296,8 @@ def main() -> int:
                       "share_unique": float((part["norm"].map(shared) == 1).mean()), "share_repeat_of_a_request_nearby_within_a_day": float(part["repeat"].mean())})
     stock = pd.DataFrame(stock).sort_values("descriptions", ascending=False)
     FOLDER.mkdir(parents=True, exist_ok=True)
-    common.write(stock.round(4), FOLDER, "templates")
-    print(stock.round(3).to_string(index=False), flush=True)
+    common.write(stock.round(4), FOLDER, "templates", counts=["descriptions"])
+    common.show(stock.round(3), counts=["descriptions"])
 
     # ------------------------------------------------------------------ what each rule separates
     flags = {svc: keyword_flags(frame.loc[frame["service"] == svc, "text"], rules) for svc, rules in RULES.items()}
@@ -259,8 +318,9 @@ def main() -> int:
                 row[f"beyond the forecast {label}"] = float((y[a] - p[a]).mean() - (y[b] - p[b]).mean()) if min(a.sum(), b.sum()) >= field_audit.common.SMALL_GROUP else np.nan
             key_rows.append(row)
     keywords = pd.DataFrame(key_rows)
-    common.write(common.suppress_small(keywords.round(4), "fires", [c for c in keywords.columns if c.startswith(("closed", "beyond", "share"))]), FOLDER, "keywords")
-    print(keywords.round(3).to_string(index=False), flush=True)
+    keywords = publishable_keywords(keywords.round(4))
+    common.write(keywords, FOLDER, "keywords", counts=["fires"])
+    common.show(keywords, counts=["fires"])
 
     # ------------------------------------------------------------------ steps of information
     days = sorted(frame["day"].unique())
@@ -355,9 +415,10 @@ def main() -> int:
     gains = pd.DataFrame(gain_rows)
     lead = ["requests_group", "horizon", "split", "content", "requests", "test_days", "share_closed", "raw_forecast", "forecast"]
     gains = gains[lead + [c for c in gains.columns if c not in lead]]
-    common.write(gains.round(5), FOLDER, "gains")
-    show = ["requests_group", "horizon", "split", "content", "requests", "forecast"] + [c for c in gains.columns if c.endswith("_pct") and "low" not in c and "high" not in c]
-    print(gains[show].round(3).to_string(index=False), flush=True)
+    gains = publishable_gains(gains.round(5))
+    common.write(gains, FOLDER, "gains", counts=["requests"])
+    shown = ["requests_group", "horizon", "split", "content", "requests", "forecast"] + [c for c in gains.columns if c.endswith("_pct") and "low" not in c and "high" not in c]
+    common.show(gains[shown], counts=["requests"])
 
     # ------------------------------------------------------------------ what the description says, against the team the City assigned
     routed_rows = []
@@ -379,8 +440,9 @@ def main() -> int:
         everyone["closed within 7 days"] = float(np.nanmean(g["y 7 days"].to_numpy()))
         routed_rows.append(everyone)
     routed = pd.DataFrame(routed_rows)
-    common.write(common.suppress_small(routed.round(4), "requests", [c for c in routed.columns if c.startswith(("assigned", "closed"))]), FOLDER, "description_against_team")
-    print(routed.round(3).to_string(index=False), flush=True)
+    routed = publishable_routed(routed.round(4))
+    common.write(routed, FOLDER, "description_against_team", counts=["requests"])
+    common.show(routed, counts=["requests"])
 
     snapshot = prep.snapshot
     common.record_run("text_pilot", snapshot, {"sample_days": days, "template_min": TEMPLATE_MIN, "tfidf": {"ngrams": [1, 2], "min_df": 5, "max_features": 3000}},

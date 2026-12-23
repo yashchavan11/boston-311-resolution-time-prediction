@@ -177,7 +177,7 @@ def main() -> int:
         view = scores[scores["horizon"] == label].pivot(index="model", columns="population", values="vs_reference_pct").reindex(list(curves))
         base = scores[(scores["horizon"] == label)].pivot(index="model", columns="population", values="score").reindex(list(curves))
         print(f"\n{label}: score, then % against the reference (negative is better)")
-        print(base.round(5).join(view.round(2), rsuffix=" %").to_string(), flush=True)
+        common.show(base.round(5).join(view.round(2), rsuffix=" %"), index=True)
 
     # ------------------------------------------------------------------ by service
     known = ~np.isnan(loss_of("service", None))
@@ -200,10 +200,10 @@ def main() -> int:
     common.write(by_service, FOLDER, "by_service")
     show = ["service", "requests", "primary_reference"] + [f"primary_{m}_pct" for m in ("slot", "slot_neighborhood", "day_kind_part", "slot_recent", "day_kind_part_recent", "trees", "blend")]
     print("\nby service, primary metric: % against the reference")
-    print(by_service[show].round(3).to_string(index=False), flush=True)
+    common.show(by_service[show].round(3))
     show8 = ["service", "requests", "8h_reference"] + [f"8h_{m}_pct" for m in ("slot", "slot_neighborhood", "day_kind_part", "slot_part", "day_kind_part_recent", "trees", "blend")]
     print("\nby service, 8 hours: % against the reference")
-    print(by_service[show8].round(3).to_string(index=False), flush=True)
+    common.show(by_service[show8].round(3))
 
     # ------------------------------------------------------------------ the rule
     def lock(label: str) -> dict:

@@ -207,14 +207,14 @@ def main(argv=None) -> int:
     scores = pd.DataFrame(score_rows); by_service = pd.DataFrame(service_rows); grid = pd.DataFrame(grid)
     folder = FOLDER.with_name(FOLDER.name + "_trial") if trial else FOLDER
     common.write(scores, folder, "scores"); common.write(by_service, folder, "by_service"); common.write(grid, folder, "two_by_two")
-    print(scores.round(3).to_string(index=False), flush=True)
-    print(grid.round(3).to_string(index=False), flush=True)
+    common.show(scores.round(3))
+    common.show(grid.round(3))
     if len(by_service):
         for name in sorted(by_service["model"].unique()):
             if not name.startswith("trees"):
                 continue
             view = by_service[by_service["model"] == name].pivot(index="service", columns="question", values="difference_pct")
-            print(f"\n{name}: % against the stored trees, by service"); print(view.sort_values("primary").round(2).to_string(), flush=True)
+            print(f"\n{name}: % against the stored trees, by service"); common.show(view.sort_values("primary").round(2), index=True)
     if not trial:
         gain = {name: float(table["share_of_gain_from_new_inputs"].mean()) for name, table in fitted.items()}
         best = scores[(scores["question"] == "primary") & (scores["population"] == "current mix")].set_index("model")["difference_pct"].to_dict()
