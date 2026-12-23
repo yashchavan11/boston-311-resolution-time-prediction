@@ -13,9 +13,11 @@ drift apart.
 
 from __future__ import annotations
 
+import json
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import numpy as np
@@ -181,6 +183,8 @@ class Predictor:
             result["notes"].append(info.get("reason") or "There are too few recent cases of this issue type to say anything reliable.")
             return result
         if status == LIMITED:
+            # Two different reasons lead here, and a resident should be told which: too little history, or a missed accuracy check.
+            result["held_back_after_accuracy_check"] = bool(info.get("held_back_by_policy"))
             result["what_happened_so_far"] = info.get("what_happened_so_far") or []
             result["notes"].append((info.get("reason") or "This issue type does not have enough history for a forecast.")
                                    + " The counts given are what has happened to recent cases so far. They are not a forecast.")
@@ -189,8 +193,11 @@ class Predictor:
         horizons = sorted(int(h) for h in info["horizons"])
         longest = int(row["longest_horizon_days"])
         typical, low, high = float(row["typical_days"]), float(row["range_low_days"]), float(row["range_high_days"])
+        horizon_notes = (self.bundle.options.get("release_policy") or {}).get("horizon_notes") or {}
         result["estimate"] = {
-            "closed_within": [{"days": h, "probability": round(float(row[f"closed_within_{h}d"]), 3)} for h in horizons],
+            # A horizon that has not been checked on reserved cases says so on the figure itself, not only in the notes.
+            "closed_within": [{"days": h, "probability": round(float(row[f"closed_within_{h}d"]), 3),
+                               **({"validation": horizon_notes[str(h)]} if horizon_notes.get(str(h)) else {})} for h in horizons],
             "typical_days": None if np.isnan(typical) else round(typical, 2),
             "range_days": {
                 "low": None if np.isnan(low) else round(low, 2),
@@ -202,7 +209,6 @@ class Predictor:
         }
         if np.isnan(typical):
             result["notes"].append(f"Fewer than half of similar cases were closed within {longest} days, so no typical duration is shown.")
-        horizon_notes = (self.bundle.options.get("release_policy") or {}).get("horizon_notes") or {}
         for h in horizons:
             if horizon_notes.get(str(h)):
                 result["notes"].append(horizon_notes[str(h)])
@@ -213,6 +219,44 @@ class Predictor:
         return result
 
 
+# What the final evaluation decided, in a file that ships with this code. None switches the check off, which only
+# tests and the historical replay do: they build bundles of other recipes that serve nobody.
+FLOOR_FILE: Optional[Path] = Path(__file__).resolve().parents[1] / "release_floor.json"
+
+
+def load_floor() -> Optional[Dict[str, Any]]:
+    if FLOOR_FILE is None or not Path(FLOOR_FILE).is_file():
+        return None
+    return json.loads(Path(FLOOR_FILE).read_text(encoding="utf-8"))
+
+
+def check_floor(bundle: Bundle, floor: Optional[Dict[str, Any]]) -> None:
+    """Refuse a bundle that would show more than the final evaluation released.
+
+    This does not rely on the bundle's own policy or on the support rule.
+    It looks at what the bundle would actually show.
+    """
+    if not floor:
+        return
+    services = {s["name"]: s for s in bundle.options["services"]}
+    shown = [name for name, s in services.items() if s.get("status") == SUPPORTED]
+    if floor.get("released_recipe") and bundle.recipe != floor["released_recipe"]:
+        raise BundleError(f"the bundle holds the recipe {bundle.recipe!r}, and the final evaluation released {floor['released_recipe']!r}")
+    if not floor.get("forecasts_released", True) and shown:
+        raise BundleError(f"the final evaluation released no forecast, and this bundle would show one for {len(shown)} issue types")
+    for name in floor.get("limited_services") or []:
+        if name in shown:
+            raise BundleError(f"{name} must show counts only (final evaluation), and this bundle would show a forecast for it")
+    longest = int(floor.get("longest_horizon_days") or max(int(h) for h in HORIZON_DAYS))
+    too_long = sorted({int(h) for name in shown for h in services[name].get("horizons", []) if int(h) > longest})
+    if too_long:
+        raise BundleError(f"the final evaluation allows horizons up to {longest} days, and this bundle would show {too_long}")
+    notes = (bundle.options.get("release_policy") or {}).get("horizon_notes") or {}
+    for h in floor.get("labelled_horizons") or []:
+        if any(int(h) in [int(x) for x in services[name].get("horizons", [])] for name in shown) and not notes.get(str(int(h))):
+            raise BundleError(f"the {int(h)}-day figure must carry its label (not yet checked on reserved cases), and this bundle has none")
+
+
 def release_check(predictor: Predictor) -> Dict[str, Any]:
     """What a bundle must pass before it serves anyone: every supported service returns a complete, valid forecast.
 
@@ -220,6 +264,7 @@ def release_check(predictor: Predictor) -> Dict[str, Any]:
     (inside ``forecast``). Used by the web service before it swaps bundles
     and by the daily job before it publishes one.
     """
+    check_floor(predictor.bundle, load_floor())
     supported = [s["name"] for s in predictor.bundle.options["services"] if s.get("status") == SUPPORTED]
     policy = predictor.bundle.options.get("release_policy") or {}
     if not supported and policy.get("forecasts_released") is False:

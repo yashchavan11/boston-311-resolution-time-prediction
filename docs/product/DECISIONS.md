@@ -276,3 +276,17 @@ Full write-up: `docs/product/final_evaluation.md`. Results: `reports/final_evalu
 
 **What I would not claim from this result.** Illegal Parking, a third of answered requests, passed its check by half a point (0.095 against 0.10) and the chosen model is slightly worse there than the reference. Six smaller services with 35 to 163 requests were more than 10 points off and are not judged by any criterion. The period is one month around Thanksgiving. The write-up lists these in full.
 
+## Milestone 6: enforcing the evaluation's decision (22 December 2026, late evening)
+
+Requested by Yash after the evaluation. Details and numbers: `docs/product/final_evaluation_addenda.md`.
+
+**D56. The service enforces the decision itself, with a floor that ships in its code.** The job already applied the decision when building a bundle. That is one line of defence, and a job with a defect could build and sign a bundle without it. `b311/release_floor.json` is derived from the verified evaluation record, pinned to it by a test, and checked by the service and by every job before any bundle goes into service: no forecast for a held-back issue type, no unlabelled 30-day figure, no horizon beyond what was released, no other recipe. The check reads what the bundle would show, not what the bundle says about itself. Rejected: trusting the bundle's own policy field, which is what a defective job would get wrong.
+
+**D57. An operator can add a hold and can lift only their own.** What the evaluation held back returns only through a new evaluation recorded in Git. The first version of the `restore` command could lift the evaluation's hold with a typed reason. That put a pre-registered consequence one form field away from being undone.
+
+**D58. The 30-day label sits on the figure.** In the API the 30-day point carries a `validation` text, and on the page it is printed under the 30-day bar. A note at the bottom of the answer is easy to miss. After the check of 20 January the label goes or the figure goes, driven by the check's own result file.
+
+**C18. The page told residents a held-back issue type was "too new".** It reused the wording for issue types with little history. Illegal Graffiti has 541 recent cases. The page now says its forecasts missed the last accuracy check. Found by looking at the actual bundle in a browser.
+
+**Coverage after the decision.** 88.7% of reserved requests get a forecast, against 90.3% before Illegal Graffiti was held back. On the four weeks before 22 December, against the bundle that would be released today, 93.6%.
+

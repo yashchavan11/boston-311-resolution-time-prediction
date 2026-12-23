@@ -323,6 +323,13 @@ def cmd_limit(args) -> int:
 
 
 def cmd_restore(args) -> int:
+    try:
+        held_by_evaluation = args.service in holdout.release_policy()["limited_services"]
+    except holdout.HoldoutLocked:
+        held_by_evaluation = False
+    if held_by_evaluation:
+        raise SystemExit(f"{args.service} was held back by the final evaluation, not by an operator. It gets its forecast back only through a new evaluation, "
+                         "recorded in the repository.")
     record = pipeline.restore_service(ops_store(), args.service, reason=args.reason, by=args.by, now_utc=now_utc())
     print(json.dumps(record, indent=1))
     print("From the next daily run this issue type gets a forecast again, if it has enough history.")

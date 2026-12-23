@@ -1,0 +1,87 @@
+{
+ "what_this_is": "Counts by opening time, issue type and status. No outcome is read. The final evaluation's own results are unchanged.",
+ "decision": {
+  "held_back": [
+   "Illegal Graffiti"
+  ],
+  "basis": "final evaluation, run 1, completed 2026-12-23T02:39:34Z"
+ },
+ "final_evaluation_run": 1,
+ "reserved_period": {
+  "requests": 17535,
+  "before_the_decision": {
+   "supported": {
+    "requests": 15838,
+    "share": 0.9032
+   },
+   "limited": {
+    "requests": 1428,
+    "share": 0.0814
+   },
+   "unsupported": {
+    "requests": 269,
+    "share": 0.0153
+   },
+   "total": 17535
+  },
+  "held_back_by_the_decision": {
+   "Illegal Graffiti": 283
+  },
+  "after_the_decision": {
+   "supported": {
+    "requests": 15555,
+    "share": 0.8871
+   },
+   "limited": {
+    "requests": 1711,
+    "share": 0.0976
+   },
+   "unsupported": {
+    "requests": 269,
+    "share": 0.0153
+   },
+   "total": 17535
+  }
+ },
+ "today": {
+  "data_end": "2026-12-22 08:31:00",
+  "requests_in_the_last_28_days": 16620,
+  "issue_types": {
+   "unsupported": 44,
+   "supported": 40,
+   "limited": 20,
+   "limited (held back by the decision)": 1
+  },
+  "by_status": {
+   "supported": {
+    "requests": 15549,
+    "share": 0.9356
+   },
+   "limited": {
+    "requests": 612,
+    "share": 0.0368
+   },
+   "limited (held back by the decision)": {
+    "requests": 269,
+    "share": 0.0162
+   },
+   "unsupported": {
+    "requests": 190,
+    "share": 0.0114
+   },
+   "total": 16620
+  },
+  "share_with_a_forecast_before_the_decision": 0.9517,
+  "share_with_a_forecast_after_the_decision": 0.9356,
+  "largest_issue_types_without_a_forecast": {
+   "Illegal Graffiti": 269,
+   "Crosswalk Maintenance": 66,
+   "Abandoned Bicycles": 55,
+   "ISD Emergency Response": 41,
+   "Tree or Stump Removal": 36,
+   "Parks General Request": 35,
+   "Street Light Electrical Safety": 34,
+   "Unsafe Structure": 33
+  }
+ }
+}

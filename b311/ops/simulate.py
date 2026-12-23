@@ -111,6 +111,9 @@ def boston_to_utc(moment: pd.Timestamp) -> pd.Timestamp:
 def run(days: int = 46, start: str = "2026-10-01", work: Optional[Path] = None, report_dir: Optional[Path] = None, recipe: str = "service_curve_daily",
         source_store: Path = DEFAULT_STORE, source_snapshot: str = DEVELOPMENT_SNAPSHOT, log=print) -> Dict[str, Any]:
     started = time.time()
+    # The replay rebuilds history with the reference recipe and serves nobody, so the release floor does not apply to it.
+    from b311.serving import predictor as serving_predictor
+    serving_predictor.FLOOR_FILE = None
     first_cutoff = pd.Timestamp(start) + pd.Timedelta(hours=8, minutes=30)
     last_cutoff = first_cutoff + pd.Timedelta(days=days)
     if last_cutoff > FINAL_HOLDOUT_START:

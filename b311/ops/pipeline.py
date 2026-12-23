@@ -220,10 +220,12 @@ def merged_policy(store: OpsStore, base: Optional[Dict[str, Any]]) -> Optional[D
     if base is None and not edits["limited"] and not edits["restored"]:
         return None
     policy = dict(base or {"forecasts_released": True, "released_recipe": None, "limited_services": {}, "longest_horizon_days": 30, "horizon_notes": {}, "basis": "operator"})
-    limited = dict(policy.get("limited_services") or {})
+    by_evaluation = dict(policy.get("limited_services") or {})
+    limited = dict(by_evaluation)
     limited.update(edits["limited"])
     for name in edits["restored"]:
-        limited.pop(name, None)
+        if name not in by_evaluation:            # what the evaluation held back stays held back until a new evaluation says otherwise
+            limited.pop(name, None)
     policy["limited_services"] = limited
     policy["operator_edits"] = {"limited": sorted(edits["limited"]), "restored": sorted(edits["restored"])}
     return policy
@@ -562,7 +564,9 @@ def approve_promotion(store: OpsStore, name: str, *, approved_by: str, now_utc: 
             raise RuntimeError(f"the report recommends '{report['recommendation']}'. Promotion against the report needs a written reason.")
         if not approved_by.strip():
             raise RuntimeError("an approval needs a name")
-        source = next(p for p in store.path("candidates", name).iterdir() if p.is_dir() and (p / "manifest.json").exists())
+        source = next((p for p in store.path("candidates", name).iterdir() if p.is_dir() and (p / "manifest.json").exists()), None)
+        if source is None:
+            raise RuntimeError(f"candidate {name!r} has no bundle to put in service: {report.get('bundle_error') or 'it was never built'}")
         bundle = load_bundle(source)
         release_check(Predictor(bundle))
         target = store.path("bundles", source.name)

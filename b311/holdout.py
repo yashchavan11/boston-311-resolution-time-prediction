@@ -175,8 +175,10 @@ def verify_completion(log_path: Optional[Path] = None, root: Optional[Path] = No
     return record
 
 
-THIRTY_DAY_NOTE = ("The 30-day figure has been checked on earlier data only. No case in the final check was 30 days old. "
-                   "It is checked again on 20 January 2027.")
+THIRTY_DAY_NOTE = ("The 30-day figure is validated on development data only. No case in the final check was 30 days old. "
+                   "It is checked on reserved cases on 20 January 2027.")
+THIRTY_DAY_RESULT = "thirty_day_check.json"
+FLOOR_FILE = Path(__file__).resolve().parent / "release_floor.json"
 
 
 def release_policy(log_path: Optional[Path] = None, root: Optional[Path] = None) -> Dict[str, Any]:
@@ -192,14 +194,44 @@ def release_policy(log_path: Optional[Path] = None, root: Optional[Path] = None)
     decision = record.get("decision") or {}
     released = decision.get("release")
     long_horizons = bool(decision.get("show_14_and_30_day_figures"))
+    longest, notes = (30, {"30": THIRTY_DAY_NOTE}) if long_horizons else (7, {})
+    basis = f"final evaluation, run {record['run_number']}, completed {record['completed_at_utc']}"
+    # The 30-day check of 20 January 2027 settles the 30-day figure: it loses its label, or it is removed.
+    later = _log(log_path).parent / THIRTY_DAY_RESULT
+    if long_horizons and later.is_file():
+        outcome = json.loads(later.read_text(encoding="utf-8"))
+        longest, notes = (30, {}) if outcome.get("passed") else (14, {})
+        basis += f"; 30-day check of {str(outcome.get('run_at_utc', ''))[:10]}: {'passed' if outcome.get('passed') else 'failed, 30-day figure removed'}"
     return {
         "forecasts_released": released is not None,
         "released_recipe": released,
         "limited_services": {name: None for name in decision.get("services_released_as_limited", [])},
-        "longest_horizon_days": 30 if long_horizons else 7,
-        "horizon_notes": {"30": THIRTY_DAY_NOTE} if long_horizons else {},
-        "basis": f"final evaluation, run {record['run_number']}, completed {record['completed_at_utc']}",
+        "longest_horizon_days": longest,
+        "horizon_notes": notes,
+        "basis": basis,
     }
+
+
+def release_floor(log_path: Optional[Path] = None, root: Optional[Path] = None) -> Dict[str, Any]:
+    """The least the service must enforce, whatever bundle it is handed: the evaluation's decision in a form it can check.
+
+    The bundle carries the full policy, and the job applies it. The floor
+    is a second, independent line: it ships inside the service's own code
+    (``b311/release_floor.json``), so a bundle that shows a forecast the
+    evaluation withheld, an unlabelled horizon or an unevaluated recipe is
+    refused by the service even if a job built and signed it.
+    """
+    policy = release_policy(log_path, root)
+    return {"basis": policy["basis"], "forecasts_released": policy["forecasts_released"], "released_recipe": policy["released_recipe"],
+            "limited_services": sorted(policy["limited_services"]), "longest_horizon_days": int(policy["longest_horizon_days"]),
+            "labelled_horizons": sorted(int(h) for h in policy["horizon_notes"])}
+
+
+def write_floor(path: Optional[Path] = None) -> Dict[str, Any]:
+    floor = release_floor()
+    with open(Path(path) if path is not None else FLOOR_FILE, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(floor, indent=1) + "\n")
+    return floor
 
 
 def is_unlocked(log_path: Optional[Path] = None, root: Optional[Path] = None) -> bool:
@@ -227,3 +259,10 @@ def require_unlocked(data_end: pd.Timestamp, what: str, log_path: Optional[Path]
             f"(cases opened from {FINAL_HOLDOUT_START:%d %b %Y}). {reason} "
             "Run benchmarks/new_system/final_evaluation.py --unlock to the end first, or work on data that end before the reserved period."
         ) from None
+
+
+if __name__ == "__main__":
+    # python -m b311.holdout          shows where the final evaluation stands and writes the service's floor from it
+    print(json.dumps(evaluation_state(), indent=1, default=str))
+    print(json.dumps(write_floor(), indent=1))
+

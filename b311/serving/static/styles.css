@@ -169,6 +169,7 @@ button[disabled] { opacity: 0.6; cursor: progress; }
 .horizons li { display: grid; grid-template-columns: 7.5rem 1fr 3.5rem; align-items: center; gap: 0.6rem; padding: 0.3rem 0; }
 .horizons meter { width: 100%; height: 1.1rem; }
 .horizons .pct { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.horizons .caveat { grid-column: 1 / -1; margin: -0.15rem 0 0.2rem; padding-left: 0.6rem; border-left: 3px solid var(--warn-ink); color: var(--muted); font-size: 0.9rem; }
 
 .typical { margin-top: 0.75rem; }
 .meaning { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--line); color: var(--muted); }

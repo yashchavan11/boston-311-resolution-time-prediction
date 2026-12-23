@@ -174,6 +174,7 @@ class TestWhereThePolicyComesFrom:
         assert got["released_recipe"] == report["decision"]["release"] == "blend_slot_curve_joint_gbm"
         assert sorted(got["limited_services"]) == sorted(report["decision"]["services_released_as_limited"]) == ["Illegal Graffiti"]
         assert got["longest_horizon_days"] == 30 and "20 January 2027" in got["horizon_notes"]["30"]
+        assert "validated on development data only" in got["horizon_notes"]["30"]
 
     def test_the_accuracy_section_of_the_page_is_built_from_the_report(self):
         folder = holdout.UNLOCK_LOG.parent
@@ -199,7 +200,8 @@ class TestTheOperator:
         assert merged["limited_services"]["Illegal Parking"].startswith("Its 7-day forecast")
         pipeline.restore_service(store, "Illegal Graffiti", reason="Back within 5 points over 400 requests.", by="Yash", now_utc=T("2027-02-01 15:00"))
         pipeline.restore_service(store, "Illegal Parking", reason="Back within 5 points.", by="Yash", now_utc=T("2027-02-02 15:00"))
-        assert pipeline.merged_policy(store, base)["limited_services"] == {}
+        assert pipeline.merged_policy(store, base)["limited_services"] == {"Illegal Graffiti": None}, \
+            "the operator's own hold is lifted; the evaluation's stays until a new evaluation says otherwise"
         history = store.read_lines(pipeline.POLICY_HISTORY)
         assert [(h["change"], h["service"], h["by"]) for h in history] == [("limited", "Illegal Parking", "Yash"), ("restored", "Illegal Graffiti", "Yash"),
                                                                            ("restored", "Illegal Parking", "Yash")]

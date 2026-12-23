@@ -285,7 +285,9 @@
       horizonsBlock.hidden = true;
       var seen = data.what_happened_so_far || [];
       if (data.status === "limited" && seen.length) {
-        headline.textContent = "This issue type is too new for a forecast. Here is what has happened to recent cases so far.";
+        headline.textContent = data.held_back_after_accuracy_check
+          ? "No forecast is shown for this issue type, because its forecasts missed the last accuracy check. Here is what has happened to recent cases."
+          : "This issue type is too new for a forecast. Here is what has happened to recent cases so far.";
         seen.forEach(function (count) {
           sofar.appendChild(el("li", count.closed.toLocaleString("en-US") + " of the " + count.of.toLocaleString("en-US") + " recent cases that are at least " +
             count.days + (count.days === 1 ? " day" : " days") + " old were closed within " + count.days + (count.days === 1 ? " day." : " days.")));
@@ -307,10 +309,12 @@
         item.appendChild(el("span", horizonLabel(point.days)));
         var meter = document.createElement("meter");
         meter.min = 0; meter.max = 1; meter.value = point.probability;
-        meter.setAttribute("aria-label", horizonLabel(point.days) + ": " + percent(point.probability));
+        meter.setAttribute("aria-label", horizonLabel(point.days) + ": " + percent(point.probability) + (point.validation ? ". " + point.validation : ""));
         meter.textContent = percent(point.probability);
         item.appendChild(meter);
         item.appendChild(el("span", percent(point.probability), "pct"));
+        // A figure that has not been checked on reserved cases says so right under its own bar.
+        if (point.validation) { item.appendChild(el("span", point.validation, "caveat")); }
         horizons.appendChild(item);
       });
       var typicalText = duration(data.estimate.typical_days);
@@ -335,8 +339,11 @@
       kindsBlock.hidden = false;
     } else { kindsBlock.hidden = true; }
 
-    (data.notes || []).forEach(function (note) { notes.appendChild(el("li", note)); });
-    notesBlock.hidden = !(data.notes && data.notes.length);
+    // A label already shown under its own bar is not repeated in the list of notes.
+    var underBars = ((data.estimate && data.estimate.closed_within) || []).map(function (point) { return point.validation; });
+    var shownNotes = (data.notes || []).filter(function (note) { return underBars.indexOf(note) === -1; });
+    shownNotes.forEach(function (note) { notes.appendChild(el("li", note)); });
+    notesBlock.hidden = !shownNotes.length;
 
     function row(label, value) {
       if (value === null || value === undefined || value === "") { return; }
