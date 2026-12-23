@@ -32,7 +32,7 @@ import numpy as np
 import pandas as pd
 
 from b311.experiments import Prepared, make_folds
-from b311.features import daily_cutoffs, information_cutoff
+from b311.features import _HOLIDAYS, daily_cutoffs, information_cutoff
 from b311.models import TIME_SLOTS, time_slot
 from b311.target import BIN_EDGES_DAYS, CLOSED
 from benchmarks.next_model.tracking import N_BINS, CountingReplay, Counts, curves, cutoffs_ns, group_chances, utc_ns
@@ -93,13 +93,38 @@ class Replay:
         code, names = codes_of(values)
         return Level(name, code, len(names))
 
+    def day_kind_level(self) -> Level:
+        """Four kinds of day: Monday to Thursday, Friday or the eve of a public holiday, Saturday, Sunday or a public holiday.
+
+        The eve of a holiday is treated like a Friday because what is not handled that day waits through a day off, as on a Friday.
+        """
+        opened = pd.to_datetime(self.prep.cases["opened_at"])
+        day = opened.dt.dayofweek.to_numpy()
+        dates = opened.dt.normalize()
+        holidays = set(_HOLIDAYS.holidays(start=dates.min() - pd.Timedelta(days=2), end=dates.max() + pd.Timedelta(days=2)))
+        holiday = dates.isin(holidays).to_numpy()
+        eve = (dates + pd.Timedelta(days=1)).isin(holidays).to_numpy() & (day <= 4)
+        code = np.where((day == 6) | holiday, 3, np.where(day == 5, 2, np.where((day == 4) | eve, 1, 0)))
+        return Level("kind of day", code.astype("int64"), 4)
+
+    def part_of_day_level(self, edges: Sequence[int] = (6, 9, 12, 15, 18)) -> Level:
+        """Parts of the day by the hour of filing: before 6, 6 to 9, 9 to 12, 12 to 15, 15 to 18, 18 and later."""
+        hour = pd.to_datetime(self.prep.cases["opened_at"]).dt.hour.to_numpy()
+        return Level("part of day", np.digitize(hour, list(edges)).astype("int64"), len(edges) + 1)
+
     # -- the replay --------------------------------------------------------------------
     def nested(self, levels: Sequence[Level], service_prior: float = SERVICE_PRIOR, half_life: Optional[float] = None,
-               return_all_levels: bool = False):
+               return_all_levels: bool = False, recent_half_life: Optional[float] = None, recent_strength: float = 200.0,
+               mornings_per_pass: int = 16):
         """Closing curves for ``rows`` from a chain of nested splits below the service.
 
         Returns an array (requests, intervals). With ``return_all_levels`` it returns one such array per
         depth: the service alone, the service and the first split, and so on.
+
+        ``recent_half_life`` adds a second scale at the finest level: the cell's cases are counted again with a
+        weight that halves every that many days, and that recent curve is pulled toward the all-history curve of
+        the same cell as if ``recent_strength`` cases of it had been added. A cell that is changing follows its
+        last weeks. A cell with little recent traffic stays where its history puts it.
         """
         sizes = [int(level.size) for level in levels]
         cell = np.zeros(len(self.service_code), dtype="int64")
@@ -108,7 +133,6 @@ class Replay:
         per_service = int(np.prod(sizes)) if sizes else 1
         engine = CountingReplay(self.opened_ns, self.time_days, self.state, self.service_code * per_service + cell,
                                 n_groups=self.n_services * per_service, ended_ns=self.ended_ns)
-        finest = engine.counts(self.mornings_ns, half_life)
 
         def pooled(counts: Counts, keep: int) -> Counts:
             """Add up cells so that only the first ``keep`` levels remain."""
@@ -117,21 +141,41 @@ class Replay:
             fold = lambda a: a.reshape(a.shape[0], groups, inner, N_BINS).sum(axis=2)
             return Counts(fold(counts.at_risk), fold(counts.closed), fold(counts.competing))
 
-        chances = group_chances(pooled(finest, 0), service_prior)
-        picked = []
-        code_at_depth = self.service_code.copy()
-        if return_all_levels:
-            picked.append(curves(*chances)[self.morning_of, code_at_depth[self.rows]])
-        for depth, level in enumerate(levels, start=1):
-            counts = finest if depth == len(levels) else pooled(finest, depth)
-            toward = tuple(np.repeat(part, int(level.size), axis=1) for part in chances)
-            chances = group_chances(counts, level.prior, toward=toward)
-            code_at_depth = code_at_depth * int(level.size) + np.asarray(level.code, dtype="int64")
+        # The code of each request's cell at every depth: the service, the service and the first split, and so on.
+        codes = [self.service_code.copy()]
+        for level in levels:
+            codes.append(codes[-1] * int(level.size) + np.asarray(level.code, dtype="int64"))
+        depths = len(levels) + 1
+        out = [np.full((len(self.rows), N_BINS), np.nan) for _ in range(depths if return_all_levels else 1)]
+        # Mornings are replayed a few at a time: the counts of a fine split for every morning at once would not fit in memory.
+        step = max(1, int(mornings_per_pass))
+        for first in range(0, len(self.mornings_ns), step):
+            here = np.flatnonzero((self.morning_of >= first) & (self.morning_of < first + step))
+            if len(here) == 0:
+                continue
+            mornings = self.mornings_ns[first:first + step]
+            local = self.morning_of[here] - first
+            finest = engine.counts(mornings, half_life)
+            chances = group_chances(pooled(finest, 0), service_prior)
             if return_all_levels:
-                picked.append(curves(*chances)[self.morning_of, code_at_depth[self.rows]])
-        if return_all_levels:
-            return picked
-        return curves(*chances)[self.morning_of, code_at_depth[self.rows]]
+                out[0][here] = curves(*chances)[local, codes[0][self.rows[here]]]
+            for depth, level in enumerate(levels, start=1):
+                counts = finest if depth == len(levels) else pooled(finest, depth)
+                toward = tuple(np.repeat(part, int(level.size), axis=1) for part in chances)
+                chances = group_chances(counts, level.prior, toward=toward)
+                if return_all_levels:
+                    out[depth][here] = curves(*chances)[local, codes[depth][self.rows[here]]]
+            if return_all_levels:
+                continue
+            if recent_half_life is not None:
+                # Two scales: the cell's cases weighted toward the last weeks, pulled toward the same cell's curve counted on all of its history.
+                recent = engine.counts(mornings, recent_half_life)
+                chances = group_chances(recent, recent_strength, toward=chances)
+            # Only the cells that a request of this pass sits in are turned into curves.
+            cells = codes[-1][self.rows[here]]
+            picked = tuple(part[local, cells] for part in chances)
+            out[0][here] = curves(*picked)
+        return out if return_all_levels else out[0]
 
 
 # ---------------------------------------------------------------------------

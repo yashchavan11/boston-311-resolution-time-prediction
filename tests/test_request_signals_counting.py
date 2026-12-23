@@ -25,7 +25,7 @@ from b311.features import daily_cutoffs, information_cutoff
 from b311.models import EmpiricalCurve, StratifiedCurve, bin_counts, time_slot
 from b311.raw_schema import NEW_SYSTEM_COLUMNS
 from b311.target import BIN_EDGES_DAYS, cumulative_incidence, outcome_frame
-from benchmarks.request_signals import intake_watch
+from benchmarks.request_signals import common, intake_watch
 from benchmarks.request_signals.counting import Level, Replay, brier_at, labels_at, primary_loss
 from tests.test_adapters import new_row, write_csv
 from tests.test_target_and_features import history_rows, stamp
@@ -295,3 +295,56 @@ def test_the_summary_measures_first_sight_and_later_changes():
     c = s["changes_after_first_sight"]
     assert c["issue_type_changed"] == 0.5 and c["photo_added_within_10_minutes_of_request"] == 0.5 and c["closed_by_last_sight"] == 0.5
     assert c["description_edited"] == 0.0 and c["description_appeared"] == 0.0
+
+
+# ---------------------------------------------------------------------------
+# Two scales, more splits, and a weighted comparison
+# ---------------------------------------------------------------------------
+
+def test_two_scales_with_an_overwhelming_pull_is_the_all_history_curve(prep, setup):
+    replay, rows = setup
+    levels = [replay.slot_level()]
+    plain = replay.nested(levels)
+    assert np.allclose(replay.nested(levels, recent_half_life=28.0, recent_strength=1e12), plain, atol=1e-8)
+    two_scales = replay.nested(levels, recent_half_life=28.0, recent_strength=200.0)
+    assert not np.allclose(two_scales, plain, atol=1e-5)                     # with the release strength it does follow the last weeks
+    assert (np.diff(two_scales, axis=1) >= -1e-12).all() and (two_scales >= 0).all() and (two_scales <= 1).all()
+
+
+def test_replaying_a_few_mornings_at_a_time_gives_the_same_curves(prep, setup):
+    replay, rows = setup
+    levels = [replay.day_kind_level(), replay.part_of_day_level()]
+    assert np.allclose(replay.nested(levels, mornings_per_pass=1), replay.nested(levels, mornings_per_pass=1000), atol=1e-12)
+    a = replay.nested(levels, return_all_levels=True, mornings_per_pass=3); b = replay.nested(levels, return_all_levels=True, mornings_per_pass=1000)
+    assert all(np.allclose(x, y, atol=1e-12) for x, y in zip(a, b)) and np.allclose(a[-1], replay.nested(levels), atol=1e-12)
+
+
+def test_kinds_of_day_put_a_holiday_with_sunday_and_its_eve_with_friday(tmp_path):
+    rows = []
+    for i, (when, _) in enumerate([("2026-09-03 10:00", "Thursday"), ("2026-09-04 10:00", "Friday"), ("2026-09-05 10:00", "Saturday"),
+                                   ("2026-09-06 10:00", "Sunday, and the eve of Labor Day"), ("2026-09-07 10:00", "Labor Day, a Monday"),
+                                   ("2026-11-10 10:00", "Tuesday, the eve of Veterans Day"), ("2026-11-11 10:00", "Veterans Day"),
+                                   ("2026-11-12 23:30", "Thursday night")]):
+        rows.append(new_row(f"BCS-{i:08d}", stamp(when), "", service_name="Pothole", case_topic="Pothole", neighborhood="Roxbury"))
+    small = build(tmp_path, rows, end=T("2026-11-20 00:00"))
+    replay = Replay(small, np.arange(len(small.cases)), daily_cutoffs(T("2026-09-01"), T("2026-11-20")))
+    assert replay.day_kind_level().code.tolist() == [0, 1, 2, 3, 3, 1, 3, 0]
+    assert replay.part_of_day_level().code.tolist() == [2, 2, 2, 2, 2, 2, 2, 5]
+
+
+def test_a_weighted_comparison_with_equal_weights_is_the_plain_one():
+    rng = np.random.default_rng(3)
+    opened = pd.Series(pd.Timestamp("2026-09-01") + pd.to_timedelta(rng.integers(0, 70, 4000), unit="D"))
+    a = rng.random(4000); b = a + rng.normal(0.01, 0.05, 4000)
+    plain = common.paired(a, b, opened); weighted = common.paired_weighted(a, b, np.ones(4000), opened)
+    for key in ("difference", "ci_low", "ci_high"):
+        assert weighted[key] == pytest.approx(plain[key], abs=1e-12)
+    # weights that switch half of the requests off give the comparison on the other half
+    keep = np.arange(4000) % 2 == 0
+    half = common.paired(a[keep], b[keep], opened[keep]); masked = common.paired_weighted(a, b, keep.astype(float), opened)
+    assert masked["difference"] == pytest.approx(half["difference"], abs=1e-12)
+    # and doubling one group's weight moves the answer toward that group
+    group = np.arange(4000) < 2000
+    b2 = b + np.where(group, 0.05, 0.0)
+    even = common.paired_weighted(a, b2, np.ones(4000), opened)["difference"]; tilted = common.paired_weighted(a, b2, np.where(group, 3.0, 1.0), opened)["difference"]
+    assert tilted < even < 0

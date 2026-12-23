@@ -155,6 +155,29 @@ def paired(loss_a: np.ndarray, loss_b: np.ndarray, opened_at: pd.Series, n_resam
                                   week_blocks(opened_at.reset_index(drop=True)), n_resamples=n_resamples, seed=seed)
 
 
+def paired_weighted(loss_a: np.ndarray, loss_b: np.ndarray, weights: np.ndarray, opened_at: pd.Series, n_resamples: int = 2000,
+                    seed: int = 0) -> Dict[str, float]:
+    """Difference of two weighted mean losses on the same requests, with a 95% interval from resampling calendar weeks.
+
+    Used when requests stand for a different mix than the one they were drawn from: each request carries a weight,
+    and a resample recomputes sum(w x difference) / sum(w) over the weeks it drew. With equal weights it returns
+    what ``paired`` returns.
+    """
+    a = np.asarray(loss_a, dtype="float64"); b = np.asarray(loss_b, dtype="float64"); w = np.asarray(weights, dtype="float64")
+    frame = pd.DataFrame({"d": w * (a - b), "w": w, "b": w * b, "block": week_blocks(opened_at.reset_index(drop=True))})
+    per = frame.groupby("block", sort=True).agg(d=("d", "sum"), w=("w", "sum"), b=("b", "sum"))
+    d, wt, base = per["d"].to_numpy(), per["w"].to_numpy(), per["b"].to_numpy()
+    rng = np.random.default_rng(seed)
+    picks = rng.integers(0, len(per), size=(n_resamples, len(per)))
+    diffs = d[picks].sum(axis=1) / np.maximum(wt[picks].sum(axis=1), 1e-300)
+    low, high = np.percentile(diffs, [2.5, 97.5])
+    point = float(d.sum() / wt.sum())
+    reference = float(base.sum() / wt.sum())
+    return {"difference": point, "ci_low": float(low), "ci_high": float(high), "n_cases": int(len(frame)), "n_blocks": int(len(per)),
+            "reference": reference, "difference_pct": 100 * point / reference, "ci_low_pct": 100 * float(low) / reference,
+            "ci_high_pct": 100 * float(high) / reference}
+
+
 def record_run(experiment: str, snapshot: Dict[str, str], settings: Dict, results: Dict, seconds: float) -> None:
     """Append one line to reports/request_signals/ledger.jsonl: what was run, on which data, by which code, with what result."""
     from b311.experiments import record
