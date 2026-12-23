@@ -191,6 +191,102 @@ model,against,question,service,requests,difference_pct,ci_low_pct,ci_high_pct
 "blend, all_city_file",released blend,primary,Park Groundskeeping,778,-0.36340002139933103,-1.005538291616524,0.26346243150895854
 "blend, all_city_file",released blend,primary,Sticker Request,592,0.14809823620712873,-0.2646803889466927,0.49675878737845836
 "blend, all_city_file",released blend,primary,Construction Debris,534,-0.5936892823445048,-0.9682971104148381,-0.2386094584700114
+"trees, unit_state",stored trees,primary,Litter & Debris,8774,-0.24684107801073304,-1.5867547972894411,1.3735122942553863
+"trees, unit_state",stored trees,primary,Illegal Parking,5283,-1.1074542132069056,-2.1908911534954125,-0.07575416903178137
+"trees, unit_state",stored trees,primary,Missed Waste Pick-up,3546,3.033686859921431,-0.5022957058064984,7.924564547686174
+"trees, unit_state",stored trees,primary,Improper Trash Storage,2985,-0.12980661736862042,-1.0421011635111392,0.6136072779910607
+"trees, unit_state",stored trees,primary,Trash Placed Out Early,2710,-0.814432021949344,-2.0909201307143324,0.11629947173136158
+"trees, unit_state",stored trees,primary,Dead Animal General,2648,-0.8393993962502592,-2.122802733216932,0.5843018464439789
+"trees, unit_state",stored trees,primary,Illegal Dumping or Disposal,2642,0.6357303973908122,-0.6676359204978565,2.214164856258578
+"trees, unit_state",stored trees,primary,Sidewalk Repair,2249,0.6184219315370217,-0.7702366937187981,2.2928008792846417
+"trees, unit_state",stored trees,primary,Overflowing Trash,1748,-0.14486106953659314,-1.1463677969680899,1.0963176613911523
+"trees, unit_state",stored trees,primary,Pothole,1715,2.2059628228584574,0.48638711538179513,4.268195197641987
+"trees, unit_state",stored trees,primary,Street Light Outage,1568,1.2205742922367349,-1.4313803384398498,4.817186752171455
+"trees, unit_state",stored trees,primary,Illegally Blocked Sidewalk,1537,1.153433723634162,-0.26300220188785284,2.7586743929209185
+"trees, unit_state",stored trees,primary,Needle Pickup,1452,0.750939086737694,-0.05430968131916065,1.7520767853236008
+"trees, unit_state",stored trees,primary,Other,1413,-1.3956408989577427,-11.502822439915573,6.4664070891813825
+"trees, unit_state",stored trees,primary,Domestic Animal Issue,1290,-0.8919382041802995,-4.063534235156969,3.2574209414888133
+"trees, unit_state",stored trees,primary,Pruning Request,1071,-0.34670822776278165,-1.2213639936045675,0.5952368369797449
+"trees, unit_state",stored trees,primary,Wild Animal Issue,1028,-0.7183681026239325,-3.879037784845637,3.5797335237612384
+"trees, unit_state",stored trees,primary,Utility Contractor Complaints,1012,0.2699451538669735,-1.233931514764116,1.608955068393896
+"trees, unit_state",stored trees,primary,Illegal Graffiti,1012,-1.8472826390204153,-3.3752333702017108,0.02629791140372657
+"trees, unit_state",stored trees,primary,Fallen Tree or Branches,824,1.9051751368986485,-0.7254133993866957,4.01109072752364
+"trees, unit_state",stored trees,primary,Overgrown Weeds,786,0.007718028756916735,-0.9929104010696825,1.2515663349224966
+"trees, unit_state",stored trees,primary,Park Groundskeeping,778,-0.23462119785290642,-0.9572613252891197,0.3953432218992227
+"trees, unit_state",stored trees,primary,Sticker Request,592,1.6894528265083921,-1.5913076737755,5.681598909699176
+"trees, unit_state",stored trees,primary,Construction Debris,534,0.9166014389452161,-1.3741094574029942,4.100334697152287
+"blend, unit_state",released blend,primary,Litter & Debris,8774,-0.19740692599021972,-0.8296758658153552,0.5755040707799011
+"blend, unit_state",released blend,primary,Illegal Parking,5283,-0.2946159427056902,-0.7665723185344929,0.11663555364880769
+"blend, unit_state",released blend,primary,Missed Waste Pick-up,3546,0.792322524273276,-0.48529192909167607,2.437156208140524
+"blend, unit_state",released blend,primary,Improper Trash Storage,2985,-0.26316005727894903,-0.7204670728122529,0.12057758830034158
+"blend, unit_state",released blend,primary,Trash Placed Out Early,2710,-0.48030147294210834,-1.103766905678464,-0.02771487547306295
+"blend, unit_state",released blend,primary,Dead Animal General,2648,-0.3842239041616183,-0.9572384139495151,0.29696665405775285
+"blend, unit_state",released blend,primary,Illegal Dumping or Disposal,2642,0.16403189698688816,-0.4645726413415509,0.9422988511047126
+"blend, unit_state",released blend,primary,Sidewalk Repair,2249,0.18268313123501265,-0.43297702884125744,0.8978587714673244
+"blend, unit_state",released blend,primary,Overflowing Trash,1748,-0.19455051627636916,-0.7908262080023327,0.4759782320519754
+"blend, unit_state",released blend,primary,Pothole,1715,0.4874258215982442,-0.0691490405505261,1.0796291592668354
+"blend, unit_state",released blend,primary,Street Light Outage,1568,-0.035174256539978875,-0.9080404771649995,1.0860113244949252
+"blend, unit_state",released blend,primary,Illegally Blocked Sidewalk,1537,0.4353118221781737,-0.31902005957722906,1.3294921401501738
+"blend, unit_state",released blend,primary,Needle Pickup,1452,0.23680014037767722,-0.06317376128952558,0.5756581167602093
+"blend, unit_state",released blend,primary,Other,1413,-0.061044914068088936,-4.618208443429202,3.681133668614462
+"blend, unit_state",released blend,primary,Domestic Animal Issue,1290,-0.9387870231250638,-2.381365005167413,0.9282843862114478
+"blend, unit_state",released blend,primary,Pruning Request,1071,-0.13637816096054112,-0.5727955100483201,0.33723815533314977
+"blend, unit_state",released blend,primary,Wild Animal Issue,1028,-0.9490792662244355,-3.018343855215848,1.2857980014562478
+"blend, unit_state",released blend,primary,Utility Contractor Complaints,1012,-0.0690714609161934,-0.94594601172409,0.7417606848068802
+"blend, unit_state",released blend,primary,Illegal Graffiti,1012,-0.5079906725678133,-1.3552309726255851,0.5755368851465367
+"blend, unit_state",released blend,primary,Fallen Tree or Branches,824,0.7932198495862733,-0.4615488511555592,1.7770667963237146
+"blend, unit_state",released blend,primary,Overgrown Weeds,786,-0.19166485573165695,-0.6956861681802438,0.444990188017675
+"blend, unit_state",released blend,primary,Park Groundskeeping,778,-0.07586492539757514,-0.39499489213614114,0.20611580939195528
+"blend, unit_state",released blend,primary,Sticker Request,592,-0.0007450667818101539,-1.3694447981863536,1.3576601885910993
+"blend, unit_state",released blend,primary,Construction Debris,534,0.2973839704042795,-0.7270982762774147,1.7539886198414625
+"trees, everything",stored trees,primary,Litter & Debris,8774,-1.4170278709466915,-2.6060314363781214,0.09276101644511577
+"trees, everything",stored trees,primary,Illegal Parking,5283,-1.8671704810810803,-5.809518163713458,0.8349771494804872
+"trees, everything",stored trees,primary,Missed Waste Pick-up,3546,2.8873487924561294,0.007473102430616887,6.957478358202034
+"trees, everything",stored trees,primary,Improper Trash Storage,2985,-0.3202708848164837,-1.0588450114050383,0.2926477380527012
+"trees, everything",stored trees,primary,Trash Placed Out Early,2710,-0.19318428894527653,-1.154701224772235,0.46058665435156965
+"trees, everything",stored trees,primary,Dead Animal General,2648,-6.175971836033124,-8.220870018143321,-4.165791143803375
+"trees, everything",stored trees,primary,Illegal Dumping or Disposal,2642,0.24233350937791598,-1.0677297533546646,1.7564906161462537
+"trees, everything",stored trees,primary,Sidewalk Repair,2249,-0.23981852320980834,-2.276841495299464,2.3171735664157542
+"trees, everything",stored trees,primary,Overflowing Trash,1748,-2.51500806296572,-3.857379824503897,-1.2531395003727175
+"trees, everything",stored trees,primary,Pothole,1715,1.4550232146170767,-0.08451891133770954,3.4178289369500967
+"trees, everything",stored trees,primary,Street Light Outage,1568,0.309371436844972,-2.4508502228559763,3.7693692109419503
+"trees, everything",stored trees,primary,Illegally Blocked Sidewalk,1537,-1.0365070287742297,-2.7962455291178205,0.8184205553645346
+"trees, everything",stored trees,primary,Needle Pickup,1452,0.08233819137275247,-0.25702785864338373,0.40224013000098485
+"trees, everything",stored trees,primary,Other,1413,0.04021763868996334,-5.255511453599841,5.425441089807842
+"trees, everything",stored trees,primary,Domestic Animal Issue,1290,-3.7200981932022983,-7.596422654816075,0.9439834150818012
+"trees, everything",stored trees,primary,Pruning Request,1071,-0.5061473573130105,-1.2124757020479942,0.14991299176203343
+"trees, everything",stored trees,primary,Wild Animal Issue,1028,0.6884142783191493,-2.332595976030168,3.776784903107415
+"trees, everything",stored trees,primary,Utility Contractor Complaints,1012,0.9757402567512665,-0.5759613319954818,2.4734458762407012
+"trees, everything",stored trees,primary,Illegal Graffiti,1012,-2.3934980605170564,-4.313281678933278,-0.16866327553659496
+"trees, everything",stored trees,primary,Fallen Tree or Branches,824,-2.112388937463703,-3.400676230069441,-0.4727605351905709
+"trees, everything",stored trees,primary,Overgrown Weeds,786,-0.33941218453528493,-1.3679956771101391,0.7098655392833325
+"trees, everything",stored trees,primary,Park Groundskeeping,778,-1.017526193934407,-2.4200544122062233,0.2344434944782055
+"trees, everything",stored trees,primary,Sticker Request,592,0.9044660446439883,-2.1231558384562295,4.315490733435192
+"trees, everything",stored trees,primary,Construction Debris,534,0.7954175233236778,-0.9622985926236756,3.006424374390143
+"blend, everything",released blend,primary,Litter & Debris,8774,-0.8155722562077927,-1.3822228732992516,-0.14063516944467935
+"blend, everything",released blend,primary,Illegal Parking,5283,-1.8045999693253223,-4.007049954608106,0.09841487800912534
+"blend, everything",released blend,primary,Missed Waste Pick-up,3546,0.8503905296426202,-0.246985646533701,2.243786609712044
+"blend, everything",released blend,primary,Improper Trash Storage,2985,-0.29291453334838224,-0.6852928905927462,0.030328611791467213
+"blend, everything",released blend,primary,Trash Placed Out Early,2710,-0.1430609270983607,-0.590614705038097,0.1616702353543858
+"blend, everything",released blend,primary,Dead Animal General,2648,-3.2489183580531718,-4.3037366827772745,-2.219900584456826
+"blend, everything",released blend,primary,Illegal Dumping or Disposal,2642,-0.0857698416969399,-0.7121211590757145,0.6468139325150066
+"blend, everything",released blend,primary,Sidewalk Repair,2249,-0.5050553078086893,-1.5211422224883253,0.4808277388157568
+"blend, everything",released blend,primary,Overflowing Trash,1748,-1.6304154567311253,-2.311655718409769,-0.9841365306351434
+"blend, everything",released blend,primary,Pothole,1715,0.12669172952035312,-0.476167874477672,0.915526006475381
+"blend, everything",released blend,primary,Street Light Outage,1568,-0.49780329469065177,-1.477216289312548,0.588923123727746
+"blend, everything",released blend,primary,Illegally Blocked Sidewalk,1537,-0.7658359925749882,-1.7611381448085444,0.22013841861716021
+"blend, everything",released blend,primary,Needle Pickup,1452,0.012783666546348759,-0.1404868439643505,0.17043179879330042
+"blend, everything",released blend,primary,Other,1413,0.1866359265885826,-1.9099663235878066,2.388872533189965
+"blend, everything",released blend,primary,Domestic Animal Issue,1290,-2.8097457039736624,-4.595361105462679,-0.7259338554106508
+"blend, everything",released blend,primary,Pruning Request,1071,-0.14221917601000125,-0.5331170615786407,0.24209143533725377
+"blend, everything",released blend,primary,Wild Animal Issue,1028,-0.10829256588991576,-1.9254752218781577,1.5290943594854896
+"blend, everything",released blend,primary,Utility Contractor Complaints,1012,0.40816885193515773,-0.5153822617037289,1.2498298926739078
+"blend, everything",released blend,primary,Illegal Graffiti,1012,-0.9018572642357587,-1.8687613677803165,0.2708949707155213
+"blend, everything",released blend,primary,Fallen Tree or Branches,824,-1.3525960012611888,-2.0369341499918887,-0.552293459301125
+"blend, everything",released blend,primary,Overgrown Weeds,786,-0.3320428608520677,-0.8506069716246137,0.20208294465094187
+"blend, everything",released blend,primary,Park Groundskeeping,778,-0.5123084977527896,-1.2179641314081107,0.1207861586890275
+"blend, everything",released blend,primary,Sticker Request,592,-0.07773933776507697,-1.3373305612784234,1.1257625472706518
+"blend, everything",released blend,primary,Construction Debris,534,0.30768432944501206,-0.5169557496153535,1.3531516389106686
 "trees, place_channel",stored trees,8 hours,Litter & Debris,9312,-1.9712238416873278,-2.6953123942473947,-1.1782050370287005
 "trees, place_channel",stored trees,8 hours,Illegal Parking,6777,7.936638188686064,3.2978858338501316,11.347432621314205
 "trees, place_channel",stored trees,8 hours,Missed Waste Pick-up,3854,-0.8124561692248617,-1.4967712844287133,-0.09007403073762539
@@ -383,3 +479,99 @@ model,against,question,service,requests,difference_pct,ci_low_pct,ci_high_pct
 "blend, all_city_file",released blend,8 hours,Overgrown Weeds,799,-0.5809725924858076,-1.6680454378192415,0.4690927409478835
 "blend, all_city_file",released blend,8 hours,Sticker Request,637,0.4379138915738907,-0.2839319956973497,1.1581101119381871
 "blend, all_city_file",released blend,8 hours,Construction Debris,592,-1.2064806897612224,-2.0339922592380724,-0.4324935386742204
+"trees, unit_state",stored trees,8 hours,Litter & Debris,9312,-0.2651562916193923,-2.098974889858284,2.1934421034211313
+"trees, unit_state",stored trees,8 hours,Illegal Parking,6777,1.2788275256669508,-1.6646923026129283,4.838399425586824
+"trees, unit_state",stored trees,8 hours,Missed Waste Pick-up,3854,6.436937977035144,1.150266837708785,13.642248830454474
+"trees, unit_state",stored trees,8 hours,Improper Trash Storage,3101,0.850062444604799,-0.12847079692036936,2.086540261184564
+"trees, unit_state",stored trees,8 hours,Trash Placed Out Early,2862,-0.4219676090694816,-1.8689520958899632,0.9179832010290607
+"trees, unit_state",stored trees,8 hours,Dead Animal General,2797,0.15111733251478174,-1.7203813406582877,2.03771575170006
+"trees, unit_state",stored trees,8 hours,Illegal Dumping or Disposal,2786,0.7493113555638784,-1.9851834064779459,3.2406625992711664
+"trees, unit_state",stored trees,8 hours,Sidewalk Repair,2338,0.5910859438332517,-0.5361116654842346,2.199687393432367
+"trees, unit_state",stored trees,8 hours,Overflowing Trash,1853,-0.11108670878418657,-1.6927610540789368,1.7061548314510309
+"trees, unit_state",stored trees,8 hours,Pothole,1775,0.4683865929575444,-0.8707870570390039,2.0029895759657643
+"trees, unit_state",stored trees,8 hours,Street Light Outage,1729,-2.4903906009017045,-4.03972480248276,-1.1123659558432974
+"trees, unit_state",stored trees,8 hours,Needle Pickup,1659,-3.4755340522588796,-7.574733222978178,0.009490613608112751
+"trees, unit_state",stored trees,8 hours,Illegally Blocked Sidewalk,1628,0.6941129541696446,-0.39210505926237676,1.83676146789336
+"trees, unit_state",stored trees,8 hours,Other,1479,-1.1588644644486645,-8.52906271058191,4.726412722852845
+"trees, unit_state",stored trees,8 hours,Domestic Animal Issue,1350,-0.7012194107077864,-2.916134570149065,1.855072270107562
+"trees, unit_state",stored trees,8 hours,Utility Contractor Complaints,1096,0.16349966087939358,-0.7965129305889864,1.156025331166892
+"trees, unit_state",stored trees,8 hours,Illegal Graffiti,1092,-3.3478813273006556,-6.14969495475945,-0.4893715348804105
+"trees, unit_state",stored trees,8 hours,Wild Animal Issue,1091,-0.11414589203786278,-2.8423865300446045,2.8021956579624314
+"trees, unit_state",stored trees,8 hours,Pruning Request,1090,-0.42865375892935104,-1.3789781139676363,0.6598690996875963
+"trees, unit_state",stored trees,8 hours,Fallen Tree or Branches,836,1.069828228239408,-5.935264077656011,8.327378912547035
+"trees, unit_state",stored trees,8 hours,Park Groundskeeping,817,-0.6580677292163729,-1.969514715864327,0.4859451350954737
+"trees, unit_state",stored trees,8 hours,Overgrown Weeds,799,-0.418323072750488,-2.524317909382618,1.6263330536897564
+"trees, unit_state",stored trees,8 hours,Sticker Request,637,7.466964274519083,0.22320790043125158,16.064601589314066
+"trees, unit_state",stored trees,8 hours,Construction Debris,592,-0.4201247867695685,-2.172215032341604,1.522262163127192
+"blend, unit_state",released blend,8 hours,Litter & Debris,9312,-0.5749893735455781,-1.4859133306429821,0.45228088431809005
+"blend, unit_state",released blend,8 hours,Illegal Parking,6777,0.9759196004865536,-0.608037802170849,2.617599382935912
+"blend, unit_state",released blend,8 hours,Missed Waste Pick-up,3854,3.0849333593948542,0.637344692237425,6.3453335716191885
+"blend, unit_state",released blend,8 hours,Improper Trash Storage,3101,-0.22060296859863635,-0.5940127272205716,0.2134507367583742
+"blend, unit_state",released blend,8 hours,Trash Placed Out Early,2862,-0.5451132126871163,-1.2121460178962409,0.0462387042209234
+"blend, unit_state",released blend,8 hours,Dead Animal General,2797,-0.06147985247574633,-0.8616840713581898,0.7577801111449353
+"blend, unit_state",released blend,8 hours,Illegal Dumping or Disposal,2786,0.04487775211629268,-1.1634867539835518,1.4509932561192966
+"blend, unit_state",released blend,8 hours,Sidewalk Repair,2338,0.09643460661100174,-0.41341549412852885,0.6902013390415564
+"blend, unit_state",released blend,8 hours,Overflowing Trash,1853,-0.6660049358830168,-1.2752398203221416,-0.013597955780200734
+"blend, unit_state",released blend,8 hours,Pothole,1775,0.09896343832727682,-0.5662562856142903,0.7128054063124292
+"blend, unit_state",released blend,8 hours,Street Light Outage,1729,-1.0075740626524168,-1.651043312651579,-0.47278654109522356
+"blend, unit_state",released blend,8 hours,Needle Pickup,1659,0.19853999164718483,-0.9492028783896514,1.3636165951726618
+"blend, unit_state",released blend,8 hours,Illegally Blocked Sidewalk,1628,-0.21226452765520926,-0.8575978739756511,0.44074361123909567
+"blend, unit_state",released blend,8 hours,Other,1479,-0.034243489475999665,-3.3279224815296695,2.7772844706673605
+"blend, unit_state",released blend,8 hours,Domestic Animal Issue,1350,-0.7196715594174151,-1.7468328536385225,0.42976174801924544
+"blend, unit_state",released blend,8 hours,Utility Contractor Complaints,1096,-0.052340865972002555,-0.5826617595734145,0.4608813913875884
+"blend, unit_state",released blend,8 hours,Illegal Graffiti,1092,-0.5891307778720553,-1.821944387767481,0.7473001411753575
+"blend, unit_state",released blend,8 hours,Wild Animal Issue,1091,-0.5471286576592432,-2.042258262723624,0.9081839187851203
+"blend, unit_state",released blend,8 hours,Pruning Request,1090,-0.19179488324683538,-0.6875016514009674,0.3703523438495212
+"blend, unit_state",released blend,8 hours,Fallen Tree or Branches,836,0.2460867368163399,-3.0138972379095517,3.580592398807114
+"blend, unit_state",released blend,8 hours,Park Groundskeeping,817,0.0196314172872719,-0.48097153936699544,0.4653715016662447
+"blend, unit_state",released blend,8 hours,Overgrown Weeds,799,-0.32357652610278503,-1.3180202159048293,0.66052594922331
+"blend, unit_state",released blend,8 hours,Sticker Request,637,2.750644537682921,-0.2058794619435839,6.4816734449045015
+"blend, unit_state",released blend,8 hours,Construction Debris,592,-0.7516629824745286,-1.5784426319615605,0.0973982370886095
+"trees, everything",stored trees,8 hours,Litter & Debris,9312,-2.3964477635498342,-4.140619923924352,0.06023051652228669
+"trees, everything",stored trees,8 hours,Illegal Parking,6777,-3.3007931255876604,-5.704281823344263,-0.18745103428533127
+"trees, everything",stored trees,8 hours,Missed Waste Pick-up,3854,4.1022924093437645,0.10648468928706831,9.177430720796977
+"trees, everything",stored trees,8 hours,Improper Trash Storage,3101,1.123169019162465,-0.4747994284237515,2.7610822960447474
+"trees, everything",stored trees,8 hours,Trash Placed Out Early,2862,0.5931758332220548,-0.944800992621749,1.7794734886613481
+"trees, everything",stored trees,8 hours,Dead Animal General,2797,-13.247064804590257,-17.144634513143814,-9.397908826565013
+"trees, everything",stored trees,8 hours,Illegal Dumping or Disposal,2786,1.0682009027991328,-2.56876358556847,4.177070299695917
+"trees, everything",stored trees,8 hours,Sidewalk Repair,2338,0.3984311924925038,-1.4636711931044413,3.117988902345045
+"trees, everything",stored trees,8 hours,Overflowing Trash,1853,-8.450688664442456,-10.196708176662122,-6.636948299223675
+"trees, everything",stored trees,8 hours,Pothole,1775,0.6756472790612614,-0.5090662203499766,1.9090196002676858
+"trees, everything",stored trees,8 hours,Street Light Outage,1729,-4.093366583844275,-6.085134181171438,-2.3340298002607973
+"trees, everything",stored trees,8 hours,Needle Pickup,1659,-3.176781959971473,-5.5797648170175895,-0.8773969904032127
+"trees, everything",stored trees,8 hours,Illegally Blocked Sidewalk,1628,-1.1016736918014194,-2.2611193166604266,0.19016607105130576
+"trees, everything",stored trees,8 hours,Other,1479,0.9238794982150144,-2.898091868109142,5.3110082849493105
+"trees, everything",stored trees,8 hours,Domestic Animal Issue,1350,-6.957547516056277,-10.361378041429676,-3.1913523639642087
+"trees, everything",stored trees,8 hours,Utility Contractor Complaints,1096,-0.6272879826269845,-1.8137717601398016,0.5205710621923538
+"trees, everything",stored trees,8 hours,Illegal Graffiti,1092,-6.572384552710078,-12.38355448584317,-1.4450280335126533
+"trees, everything",stored trees,8 hours,Wild Animal Issue,1091,-1.0543782384973488,-4.380017094691493,1.9919538373942942
+"trees, everything",stored trees,8 hours,Pruning Request,1090,-0.6253654497733756,-1.4301601814221767,0.018680672741534204
+"trees, everything",stored trees,8 hours,Fallen Tree or Branches,836,-9.253278315154443,-12.594804897762778,-5.614231193618416
+"trees, everything",stored trees,8 hours,Park Groundskeeping,817,-1.8133058430880333,-3.898851392665435,0.38215846402537373
+"trees, everything",stored trees,8 hours,Overgrown Weeds,799,-1.7011118589574128,-4.118294449775788,0.5520088114239481
+"trees, everything",stored trees,8 hours,Sticker Request,637,3.741963157729895,-2.8467403350036813,11.521112332438522
+"trees, everything",stored trees,8 hours,Construction Debris,592,-1.5330444051314023,-3.811310326728378,0.6304183568055679
+"blend, everything",released blend,8 hours,Litter & Debris,9312,-2.092678489268154,-2.9543223086469994,-1.0640151654263759
+"blend, everything",released blend,8 hours,Illegal Parking,6777,-2.5473662648426747,-3.7493277669375837,-0.594206955645106
+"blend, everything",released blend,8 hours,Missed Waste Pick-up,3854,2.0776600422837697,0.11593685822977698,4.637835690702138
+"blend, everything",released blend,8 hours,Improper Trash Storage,3101,0.16425244836222694,-0.618292922501439,0.9125184251741195
+"blend, everything",released blend,8 hours,Trash Placed Out Early,2862,0.013228806393321723,-0.8572575768002406,0.7099101983845928
+"blend, everything",released blend,8 hours,Dead Animal General,2797,-7.390730475679027,-9.311068031365501,-5.526486202067046
+"blend, everything",released blend,8 hours,Illegal Dumping or Disposal,2786,0.09308995016662083,-1.4596719675896195,1.5752609636360126
+"blend, everything",released blend,8 hours,Sidewalk Repair,2338,-0.3314413081600484,-0.9821602609724334,0.42958091247042224
+"blend, everything",released blend,8 hours,Overflowing Trash,1853,-5.454114454819155,-6.288880733526831,-4.613916642616738
+"blend, everything",released blend,8 hours,Pothole,1775,-0.032449566851719264,-0.8533328178934808,0.7224297752217119
+"blend, everything",released blend,8 hours,Street Light Outage,1729,-1.886280742943696,-2.7212740936238102,-1.1062809631848443
+"blend, everything",released blend,8 hours,Needle Pickup,1659,-0.08112011514745389,-0.9479373691121353,0.7344904536958081
+"blend, everything",released blend,8 hours,Illegally Blocked Sidewalk,1628,-1.0843875524900637,-1.5736911893698085,-0.4984747779970605
+"blend, everything",released blend,8 hours,Other,1479,0.544509861426055,-0.9802856319502449,2.3586870049323876
+"blend, everything",released blend,8 hours,Domestic Animal Issue,1350,-4.633397056835677,-6.070047179543781,-3.0347535095372384
+"blend, everything",released blend,8 hours,Utility Contractor Complaints,1096,-0.21498409947570116,-0.8480105704153184,0.3522282167186513
+"blend, everything",released blend,8 hours,Illegal Graffiti,1092,-2.172197624141662,-4.4550214846263465,0.0028390701171531188
+"blend, everything",released blend,8 hours,Wild Animal Issue,1091,-1.0934370794116517,-2.867657870608393,0.4998018993143974
+"blend, everything",released blend,8 hours,Pruning Request,1090,-0.3470642886628051,-0.7728073196542288,-0.006813099453116319
+"blend, everything",released blend,8 hours,Fallen Tree or Branches,836,-5.379541309843488,-6.804095402887466,-3.7004925541415137
+"blend, everything",released blend,8 hours,Park Groundskeeping,817,-0.07801603902833547,-1.2096244371316476,1.2010485913798195
+"blend, everything",released blend,8 hours,Overgrown Weeds,799,-1.1082361616391767,-2.3957989149592858,0.06385797511421985
+"blend, everything",released blend,8 hours,Sticker Request,637,1.2211676254166288,-1.5911212431082573,4.621291461668893
+"blend, everything",released blend,8 hours,Construction Debris,592,-1.2856444340590278,-2.4197446123685387,-0.25532263686567036

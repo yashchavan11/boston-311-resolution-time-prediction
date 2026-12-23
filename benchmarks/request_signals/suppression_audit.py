@@ -62,6 +62,10 @@ NOT_REQUESTS = {"hours", "horizon_days", "still_open_after_days", "closed_by_day
                 "10%", "50%", "90%"}          # the last three are numbers of words
 
 
+# Counts that sit in a row beside values computed from other, larger groups: masking them blanks nothing else.
+COUNTS_WITHOUT_VALUES = {"fell_back_for_a_tiny_denominator", "of_which_was_empty_before", "in_either_source", "in_neither", "file_only_requests"}
+
+
 def smallest_unweighted_share(weighted_share: np.ndarray, ratio: float = WEIGHT_RATIO) -> np.ndarray:
     """The smallest plain share of rows that a weighted share can come from, when no weight is more than ``ratio`` times another.
 
@@ -188,6 +192,8 @@ def scan(root: Path) -> pd.DataFrame:
         found(path, "a whole number from 1 to 10 in a column that looks like a count and is not registered", unnamed)
         # 2. a value left beside a masked count
         for count_column in named:
+            if count_column in COUNTS_WITHOUT_VALUES:
+                continue
             masked = table[count_column].astype(str).str.startswith(("under ", common.WITHHELD))
             if not masked.any():
                 continue

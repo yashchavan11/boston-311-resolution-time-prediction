@@ -1,0 +1,14 @@
+found_on,table,check,cells
+2026-12-23,text_pilot/gains.csv (withdrawn),"a row computed from 1 to 10 requests (groups of 3, 3, 6, 7 and 7)",5
+2026-12-23,text_pilot/gains.csv (withdrawn),a pair of rows that gives back a group of 8 requests by subtraction,2
+2026-12-23,horizons/still_open.csv,a count of requests from 1 to 10,1
+2026-12-23,missing_requests/closing_share_bounds.csv,a value left beside a masked count,1
+2026-12-23,field_audit/clock_check.csv,"a maximum, which is one request's own number",2
+2026-12-23,field_audit/description_words_by_service.csv,a quantile with fewer than 11 requests on one side,63
+2026-12-23,field_audit/first_photo_seconds_after_request.csv,a quantile with fewer than 11 requests on one side,2
+2026-12-23,field_audit/by_service.csv,a value that may rest on fewer than 11 requests inside a larger row,44
+2026-12-23,field_audit/by_service_and_channel.csv,a value that may rest on fewer than 11 requests inside a larger row,9
+2026-12-23,field_audit/by_service_and_channel.csv,a masked channel that the service's total and its other channel give back,11
+2026-12-23,missing_requests/case_numbers.csv,a masked count that the other columns of its row give back,1
+2026-12-23,missing_requests/closing_share_bounds.csv,a masked count that the share beside it gives back,1
+2026-12-23,missing_requests/open311_only_traits.csv,a masked rate that its complement gives back,1

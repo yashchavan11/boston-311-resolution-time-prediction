@@ -10,7 +10,7 @@ Dead Animal General,BOS311,238,1.0,1.0,5.0,0.9885,1.0,0.9943,0.6642
 Overflowing Trash,BOS311,212,1.0,1.0,6.0,0.9903,1.0,0.9903,0.7398
 Sidewalk Repair,BOS311,208,1.0,1.0,15.0,0.9929,1.0,0.9929,0.8396
 Street Light Outage,BOS311,207,1.0,0.9917,9.0,0.5391,0.9972,0.5713,0.8979
-Other,BOS311,175,1.0,0.972,17.0,0.3814,0.9969,0.3814,0.922
+Other,BOS311,withheld,,,,,,,
 Illegally Blocked Sidewalk,BOS311,168,1.0,1.0,9.0,0.9894,1.0,0.9921,0.9228
 Illegal Graffiti,BOS311,160,1.0,1.0,5.0,0.9146,1.0,0.9146,0.639
 Illegal Dumping or Disposal,BOS311,156,1.0,1.0,9.0,0.9728,1.0,0.9911,0.8527
@@ -33,14 +33,14 @@ Utility Contractor Complaints,BOS311,67,1.0,1.0,24.0,0.3576,1.0,0.4014,0.9693
 Sticker Request,Call,66,0.5605,0.0,,0.0,0.0,0.48,
 Abandoned Vehicles,BOS311,63,1.0,1.0,18.0,1.0,1.0,1.0,0.8893
 Pothole,Call,60,1.0,0.0,,0.0,0.0,0.4066,
-Construction Debris,BOS311,58,1.0,1.0,15.5,0.9444,1.0,0.9732,0.9451
-Rat Activity,BOS311,57,1.0,0.8242,14.0,0.4222,0.8947,0.4749,0.8099
+Construction Debris,BOS311,withheld,,,,,,,
+Rat Activity,BOS311,withheld,,,,,,,
 Fallen Tree or Branches,BOS311,56,1.0,1.0,9.0,0.8444,1.0,0.8676,0.8978
 Needle Pickup,Call,52,0.9798,0.0,,0.0,0.0,0.1578,
 Overgrown Weeds,BOS311,50,1.0,1.0,9.5,0.8189,1.0,0.9707,0.7538
 Domestic Animal Issue,BOS311,47,1.0,1.0,25.0,0.3798,1.0,0.3798,0.9043
-Unauthorized Signage,BOS311,46,1.0,1.0,17.0,0.9735,1.0,0.9735,0.9277
-Broken Park Equipment,BOS311,44,1.0,1.0,7.5,0.9896,1.0,0.9896,0.7418
+Unauthorized Signage,BOS311,withheld,,,,,,,
+Broken Park Equipment,BOS311,withheld,,,,,,,
 Pruning Request,Call,43,1.0,0.0,,0.0,0.0,0.2666,
 Traffic Signal Request,Call,43,1.0,0.0,,0.0,0.0,0.0,
 New / Modified Sign Request,BOS311,40,1.0,1.0,23.5,0.8448,1.0,0.8448,0.9181
@@ -53,24 +53,24 @@ Overgrown Weeds,Call,35,1.0,0.0,,0.0359,0.0359,0.6876,
 Tree or Stump Removal,BOS311,34,1.0,1.0,14.0,0.7975,1.0,0.7975,0.8206
 Abandoned Vehicles,Call,29,1.0,0.0,,0.0,0.0,0.0,
 Street Light Other,Call,27,0.9805,0.0,,0.0,0.0,0.1335,
-Install New Signal,BOS311,25,1.0,1.0,52.0,0.4634,1.0,0.4634,0.9761
-Street Light Electrical Safety,BOS311,19,1.0,1.0,17.0,0.7826,1.0,0.7826,0.913
-Sticker Request,BOS311,19,1.0,1.0,8.0,0.0,1.0,0.5133,0.7289
-Lane Divider,BOS311,18,1.0,1.0,2.0,1.0,1.0,1.0,0.3716
-Request New Markings,BOS311,18,1.0,1.0,39.0,0.4989,1.0,0.4989,1.0
-Broken Public Waste Receptacle,BOS311,17,1.0,1.0,16.0,0.6895,1.0,0.7162,0.9238
+Install New Signal,BOS311,withheld,,,,,,,
+Street Light Electrical Safety,BOS311,withheld,,,,,,,
+Sticker Request,BOS311,19,1.0,1.0,,0.0,1.0,0.5133,0.7289
+Lane Divider,BOS311,18,1.0,1.0,,1.0,1.0,1.0,0.3716
+Request New Markings,BOS311,withheld,,,,,,,
+Broken Public Waste Receptacle,BOS311,17,1.0,1.0,,0.6895,1.0,0.7162,0.9238
 Illegally Blocked Sidewalk,Call,16,1.0,0.0,,0.0304,0.0304,0.6217,
-No Building Permit or Violation of Permit,Call,15,0.0,,,,,,
+No Building Permit or Violation of Permit,Call,withheld,,,,,,,
 Tree or Stump Removal,Call,15,0.9718,0.0,,0.0,0.0,0.278,
 Fallen Tree or Branches,Call,15,1.0,0.0,,0.0,0.0,0.59,
 Illegal Graffiti,Call,15,1.0,0.0,,0.4024,0.4024,0.4024,
 General Emergency,Call,15,0.0,,,,,,
-Street Light Knockdown,BOS311,13,1.0,1.0,9.0,0.6582,1.0,0.6939,0.8597
+Street Light Knockdown,BOS311,13,1.0,1.0,,0.6582,1.0,0.6939,0.8597
 Overflowing Trash,Call,13,1.0,0.0,,0.0444,0.0444,0.6984,
-Street Light Other,BOS311,12,1.0,1.0,11.5,0.8466,1.0,0.8466,0.8466
-Unsatisfactory Living Conditions,Call,12,0.0,,,,,,
-Parks General Request,BOS311,11,1.0,1.0,32.0,1.0,1.0,1.0,0.9034
-Crosswalk Maintenance,BOS311,11,1.0,1.0,23.0,0.8155,1.0,0.8155,0.8283
+Street Light Other,BOS311,12,1.0,1.0,,0.8466,1.0,0.8466,0.8466
+Unsatisfactory Living Conditions,Call,withheld,,,,,,,
+Parks General Request,BOS311,withheld,,,,,,,
+Crosswalk Maintenance,BOS311,11,1.0,1.0,,0.8155,1.0,0.8155,0.8283
 Street Light Knockdown,Call,11,1.0,0.0,,0.0,0.0,0.416,
 Insufficient Heat,Call,under 11,,,,,,,
 Parks General Request,Call,under 11,,,,,,,

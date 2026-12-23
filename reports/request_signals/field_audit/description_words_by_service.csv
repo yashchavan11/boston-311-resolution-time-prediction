@@ -13,33 +13,33 @@ Illegally Blocked Sidewalk,168.0,3.0,9.0,38.30000000000001
 Illegal Graffiti,160.0,1.0,5.0,24.099999999999994
 Illegal Dumping or Disposal,156.0,2.0,9.0,35.0
 Pothole,145.0,2.0,11.0,43.19999999999999
-Missed Waste Pick-up,98.0,4.0,9.0,47.3
-Pruning Request,83.0,3.0,11.0,56.8
-Wild Animal Issue,74.0,2.3000000000000007,11.0,43.0
-Missing / Knocked Down Sign,74.0,4.0,13.5,50.90000000000002
-Park Groundskeeping,71.0,6.0,14.0,37.0
-Utility Contractor Complaints,67.0,10.0,24.0,84.0
-Abandoned Vehicles,63.0,4.0,18.0,57.400000000000034
-Construction Debris,58.0,4.7,15.5,61.9000000000001
-Fallen Tree or Branches,56.0,3.5,9.0,28.0
-Overgrown Weeds,50.0,2.0,9.5,30.400000000000006
-Rat Activity,47.0,2.0,14.0,47.79999999999999
-Domestic Animal Issue,47.0,4.0,25.0,63.199999999999996
-Unauthorized Signage,46.0,5.0,17.0,45.5
-Broken Park Equipment,44.0,3.0,7.5,27.600000000000023
-New / Modified Sign Request,40.0,4.0,23.5,141.3
-Traffic Signal Request,36.0,4.5,15.5,52.0
-Tree or Stump Removal,34.0,3.0,14.0,50.0
-Install New Signal,25.0,15.4,52.0,129.8
-Sticker Request,19.0,3.8,8.0,12.399999999999999
-Street Light Electrical Safety,19.0,6.2,17.0,58.8
-Request New Markings,18.0,15.600000000000001,39.0,118.40000000000002
-Lane Divider,18.0,2.0,2.0,9.600000000000009
-Broken Public Waste Receptacle,17.0,4.0,16.0,46.400000000000006
-Street Light Knockdown,13.0,3.6000000000000005,9.0,29.00000000000001
-Street Light Other,12.0,5.2,11.5,20.8
-Crosswalk Maintenance,11.0,3.0,23.0,53.0
-Parks General Request,11.0,7.0,32.0,82.0
+Missed Waste Pick-up,98.0,,9.0,
+Pruning Request,83.0,,11.0,
+Wild Animal Issue,74.0,,11.0,
+Missing / Knocked Down Sign,74.0,,13.5,
+Park Groundskeeping,71.0,,14.0,
+Utility Contractor Complaints,67.0,,24.0,
+Abandoned Vehicles,63.0,,18.0,
+Construction Debris,58.0,,15.5,
+Fallen Tree or Branches,56.0,,9.0,
+Overgrown Weeds,50.0,,9.5,
+Rat Activity,47.0,,14.0,
+Domestic Animal Issue,47.0,,25.0,
+Unauthorized Signage,46.0,,17.0,
+Broken Park Equipment,44.0,,7.5,
+New / Modified Sign Request,40.0,,23.5,
+Traffic Signal Request,36.0,,15.5,
+Tree or Stump Removal,34.0,,14.0,
+Install New Signal,25.0,,52.0,
+Sticker Request,19.0,,,
+Street Light Electrical Safety,19.0,,,
+Request New Markings,18.0,,,
+Lane Divider,18.0,,,
+Broken Public Waste Receptacle,17.0,,,
+Street Light Knockdown,13.0,,,
+Street Light Other,12.0,,,
+Crosswalk Maintenance,11.0,,,
+Parks General Request,11.0,,,
 Unauthorized Vending,under 11,,,
 No Building Permit or Violation of Permit,under 11,,,
 Park Light Outage,under 11,,,

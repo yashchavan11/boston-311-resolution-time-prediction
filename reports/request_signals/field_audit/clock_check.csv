@@ -1,3 +1,3 @@
-reading,requests,within_1_second,within_1_minute,median_gap_seconds,largest_gap_seconds
-digits are Boston wall-clock time (this project),7734,1.0,1.0,0.5029345000000001,0.999959
-digits are UTC (the file's own +00 label),7734,0.0,0.0,-14399.7301075,17999.999751
+reading,requests,within_1_second,within_1_minute,median_gap_seconds
+digits are Boston wall-clock time (this project),7734,1.0,1.0,0.5029345000000001
+digits are UTC (the file's own +00 label),7734,0.0,0.0,-14399.7301075
