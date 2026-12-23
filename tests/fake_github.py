@@ -46,22 +46,24 @@ class FakeGitHub:
         self.failing_uploads = 0        # the next N uploads fail and leave an empty stub
         self.network_down = 0           # the next N calls fail at the network
         self.retired_versions = set()   # API versions answered with 410 Gone
+        self.listing_lag = 0            # a new release is missing from this many listings after it was created
+        self.file_lag = 0               # a new file is missing from this many listings of files after it was uploaded
         self.versions_seen = []
         self._next = 100
         self._clock = 0
         self.cdn = _Cdn(self)
 
     # -- helpers for tests ------------------------------------------------------
-    def new_release(self, tag, draft=False):
+    def new_release(self, tag, draft=False, hidden_for=0):
         self._next += 1
-        self.releases[self._next] = {"id": self._next, "tag_name": tag, "name": tag, "draft": draft, "assets": {}}
+        self.releases[self._next] = {"id": self._next, "tag_name": tag, "name": tag, "draft": draft, "assets": {}, "hidden_for": hidden_for}
         return self._next
 
     def put(self, tag, name, data, state="uploaded"):
         release = next(r for r in self.releases.values() if r["tag_name"] == tag)
         self._next += 1; self._clock += 1
         release["assets"][self._next] = {"id": self._next, "name": name, "size": len(data), "state": state,
-                                         "created_at": f"2027-01-01T00:{self._clock // 60:02d}:{self._clock % 60:02d}Z"}
+                                         "created_at": f"2027-01-01T00:{self._clock // 60:02d}:{self._clock % 60:02d}Z", "hidden_for": 0}
         self.content[self._next] = bytes(data)
         return self._next
 
@@ -78,12 +80,12 @@ class FakeGitHub:
 
     # -- the API ----------------------------------------------------------------
     def _asset_json(self, asset):
-        return {**asset, "url": f"{API}/repos/{self.repository}/releases/assets/{asset['id']}"}
+        return {**{k: v for k, v in asset.items() if k != "hidden_for"}, "url": f"{API}/repos/{self.repository}/releases/assets/{asset['id']}"}
 
     def _release_json(self, release):
         return {"id": release["id"], "tag_name": release["tag_name"], "name": release["name"], "draft": release["draft"],
                 "upload_url": f"{UPLOADS}/repos/{self.repository}/releases/{release['id']}/assets{{?name,label}}",
-                "assets": [self._asset_json(a) for a in release["assets"].values()]}
+                "assets": [self._asset_json(a) for a in release["assets"].values() if a["hidden_for"] <= 0]}
 
     def open(self, request, timeout=None):
         url = request.full_url
@@ -120,21 +122,27 @@ class FakeGitHub:
             if self.failing_uploads > 0:
                 self.failing_uploads -= 1
                 self._next += 1
-                release["assets"][self._next] = {"id": self._next, "name": name, "size": 0, "state": "starter", "created_at": "2027-01-01T00:00:00Z"}
+                release["assets"][self._next] = {"id": self._next, "name": name, "size": 0, "state": "starter", "created_at": "2027-01-01T00:00:00Z", "hidden_for": 0}
                 raise refuse(url, 502, "Bad Gateway")
             asset_id = self.put(release["tag_name"], name, body)
+            release["assets"][asset_id]["hidden_for"] = self.file_lag
             return Answer(json.dumps(self._asset_json(release["assets"][asset_id])).encode(), 201)
 
         if host != API:
             raise refuse(url, 404, "Not Found")
         if rest == "/releases" and method == "GET":
             page = int(query.get("page", ["1"])[0])
-            visible = [r for r in self.releases.values() if self.sees_drafts or not r["draft"]]
+            visible = [r for r in self.releases.values() if (self.sees_drafts or not r["draft"]) and r["hidden_for"] <= 0]
+            for release in self.releases.values():           # the listing catches up a little with every call
+                release["hidden_for"] -= 1
             return Answer(json.dumps([self._release_json(r) for r in visible[(page - 1) * 100:page * 100]]).encode())
         if rest == "/releases" and method == "POST":
             wanted = json.loads(request.data.decode("utf-8"))
+            if any(r["tag_name"] == wanted["tag_name"] and not r["draft"] for r in self.releases.values()) and not wanted.get("draft"):
+                raise urllib.error.HTTPError(url, 422, "Unprocessable", {}, io.BytesIO(json.dumps(
+                    {"message": "Validation Failed", "errors": [{"resource": "Release", "code": "already_exists", "field": "tag_name"}]}).encode()))
             self.last_created = wanted
-            release_id = self.new_release(wanted["tag_name"], draft=bool(wanted.get("draft")))
+            release_id = self.new_release(wanted["tag_name"], draft=bool(wanted.get("draft")), hidden_for=self.listing_lag)
             return Answer(json.dumps(self._release_json(self.releases[release_id])).encode(), 201)
         match = re.fullmatch(r"/releases/(\d+)", rest)
         if match and method == "DELETE":
@@ -148,7 +156,9 @@ class FakeGitHub:
             if release is None:
                 raise refuse(url, 404, "Not Found")
             page = int(query.get("page", ["1"])[0])
-            assets = list(release["assets"].values())[(page - 1) * 100:page * 100]
+            assets = [a for a in release["assets"].values() if a["hidden_for"] <= 0][(page - 1) * 100:page * 100]
+            for asset in release["assets"].values():
+                asset["hidden_for"] -= 1
             return Answer(json.dumps([self._asset_json(a) for a in assets]).encode())
         match = re.fullmatch(r"/releases/assets/(\d+)", rest)
         if match:

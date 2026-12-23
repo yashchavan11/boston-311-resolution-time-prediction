@@ -91,6 +91,47 @@ class TestTheReleaseClient:
         store.upload("monitoring.json", b"two", replace=True)
         assert github.data("service-state", "monitoring.json") == b"two" and github.names("service-state") == ["monitoring.json"]
 
+    def test_a_new_release_is_waited_for_until_the_listing_shows_it(self):
+        """Seen on GitHub on 23 December 2026: a release created by one call was missing from the listing made right after."""
+        github = FakeGitHub()
+        github.listing_lag = 4
+        waits = []
+        first_step = ReleaseStore("someone/state", "service-state", TOKEN, opener=github, plain_opener=github.cdn, sleep=waits.append)
+        created = first_step.ensure("Service state", "notes")
+        assert first_step.listing_lag_seconds == 8.0 and waits == [2.0, 2.0, 2.0, 2.0], "it waited through the four listings that did not show it"
+        later_step = client(github)
+        assert later_step.find()["id"] == created["id"], "so a later step finds it"
+        later_step.ensure("Service state", "notes")
+        assert len(github.releases) == 1, "and does not make a second one"
+
+    def test_a_release_the_listing_never_shows_is_removed_again(self):
+        github = FakeGitHub()
+        github.sees_drafts = False
+        with pytest.raises(StorageError, match="still did not show it after 60 seconds, so it was removed again"):
+            client(github, release="rehearsal-1", draft=True).ensure("Rehearsal", "")
+        assert github.releases == {}, "nothing is left that could not be found again"
+
+    def test_a_release_that_exists_but_is_not_listed_yet_is_found_and_not_made_twice(self):
+        github = FakeGitHub()
+        github.new_release("service-state", hidden_for=3)
+        found = client(github).ensure("Service state", "notes")
+        assert found["tag_name"] == "service-state" and len(github.releases) == 1
+
+    def test_what_this_object_uploaded_or_removed_is_known_before_the_listing_catches_up(self):
+        github = FakeGitHub()
+        github.file_lag = 50
+        store = client(github)
+        store.upload("state-1.bin", b"one", title="Service state")
+        store.upload("state-2.bin", b"two")
+        assert store.names() == ["state-1.bin", "state-2.bin"], "its own uploads are listed at once"
+        assert client(github).names() == [], "a listing that lags shows another object nothing yet"
+        github.file_lag = 0
+        store.upload("state-3.bin", b"three")
+        for asset in next(iter(github.releases.values()))["assets"].values():
+            asset["hidden_for"] = 0
+        store.delete("state-1.bin")
+        assert store.names() == ["state-2.bin", "state-3.bin"]
+
     def test_a_refusal_says_which_field_github_objected_to(self):
         github = FakeGitHub()
         store = client(github)
@@ -221,7 +262,8 @@ class TestTheReleaseClient:
 # ---------------------------------------------------------------------------
 def machine(tmp_path: Path, name: str, **more) -> dict:
     return {"B311_STATE_REPO": "someone/state", "B311_STATE_TOKEN": TOKEN, "B311_STORE_KEY": STORE_KEY, "INPUT_COMMAND": "daily", "GITHUB_RUN_ID": "7001",
-            "GITHUB_RUN_ATTEMPT": "1", "B311_OPS_STORE": str(tmp_path / name / "ops"), "B311_SNAPSHOT_STORE": str(tmp_path / name / "snapshots"), **more}
+            "GITHUB_RUN_ATTEMPT": "1", "B311_OPS_STORE": str(tmp_path / name / "ops"), "B311_SNAPSHOT_STORE": str(tmp_path / name / "snapshots"),
+            "B311_LOADED_STATE": str(tmp_path / name / "loaded-state.txt"), **more}
 
 
 def fill(env: dict, marker: str = "first") -> None:
@@ -237,7 +279,7 @@ class TestSavingAndLoadingTheState:
         return hosted.save_state(env, work=tmp_path / "out" / when.replace(":", "").replace(" ", "T"), store=hosted.state_store(env, opener=github, plain_opener=github.cdn, sleep=lambda s: None), now_utc=T(when))
 
     def load(self, github, env, tmp_path, tag="in"):
-        return hosted.load_state(env, work=tmp_path / tag, store=hosted.state_store(env, opener=github, plain_opener=github.cdn, sleep=lambda s: None))
+        return hosted.load_state(env, work=tmp_path / tag, store=hosted.state_store(env, opener=github, plain_opener=github.cdn, sleep=lambda s: None), sleep=lambda s: None)
 
     def test_the_state_survives_the_trip_to_a_second_machine_and_is_unreadable_on_the_way(self, tmp_path):
         github = FakeGitHub()
@@ -298,6 +340,51 @@ class TestSavingAndLoadingTheState:
         first = self.save(github, one, tmp_path, "2027-01-05 14:40:12")["state"]
         second = self.save(github, {**one, "GITHUB_RUN_ID": "7002"}, tmp_path, "2027-01-04 09:00:00")["state"]
         assert second == "state-20270105T144013Z-r7002-1.tar.gz.gpg" and sorted([first, second])[-1] == second
+
+    def test_a_run_that_started_from_an_older_state_cannot_save_over_a_newer_one(self, tmp_path):
+        """Two runs overlap, or the listing was behind when the second one loaded. The second must not discard the first one's work."""
+        github = FakeGitHub()
+        one = machine(tmp_path, "one"); fill(one, "first")
+        first = self.save(github, one, tmp_path, "2027-01-05 14:40:12")["state"]
+        late = machine(tmp_path, "late")
+        assert self.load(github, late, tmp_path, "late-in")["state"] == first
+        fill(one, "second")
+        second = self.save(github, {**one, "GITHUB_RUN_ID": "7002"}, tmp_path, "2027-01-05 18:40:12")["state"]
+        with pytest.raises(StorageError, match="a newer state was stored after this run loaded its own"):
+            self.save(github, {**late, "GITHUB_RUN_ID": "7003"}, tmp_path, "2027-01-05 18:41:00")
+        assert [n for n in github.names("service-state") if n.startswith("state-")] == [first, second]
+        again = machine(tmp_path, "again")
+        assert self.load(github, again, tmp_path, "again-in")["state"] == second
+        assert self.save(github, {**again, "GITHUB_RUN_ID": "7004"}, tmp_path, "2027-01-05 18:45:00")["state"].startswith("state-20270105T184500Z-r7004")
+
+    def test_a_first_start_cannot_save_over_a_state_that_appeared_meanwhile(self, tmp_path):
+        github = FakeGitHub()
+        starting = machine(tmp_path, "starting", INPUT_COMMAND="start")
+        assert self.load(github, starting, tmp_path, "starting-in")["state"] is None
+        one = machine(tmp_path, "one"); fill(one, "first")
+        first = self.save(github, one, tmp_path, "2027-01-05 14:40:12")["state"]
+        fill(starting, "a second first start")
+        with pytest.raises(StorageError, match="a newer state was stored"):
+            self.save(github, starting, tmp_path, "2027-01-05 14:50:00")
+        assert [n for n in github.names("service-state") if n.startswith("state-")] == [first]
+
+    def test_two_saves_in_one_run_build_on_each_other(self, tmp_path):
+        github = FakeGitHub()
+        one = machine(tmp_path, "one", INPUT_COMMAND="start"); fill(one, "first")
+        assert self.load(github, one, tmp_path)["state"] is None
+        first = self.save(github, one, tmp_path, "2027-01-05 14:40:12")["state"]
+        fill(one, "after the daily job")
+        second = self.save(github, one, tmp_path, "2027-01-05 14:55:00")["state"]
+        assert [n for n in github.names("service-state") if n.startswith("state-")] == [first, second]
+
+    def test_a_state_the_listing_does_not_show_yet_is_waited_for(self, tmp_path):
+        """A run that starts seconds after another one saved must not be told that nothing is stored."""
+        github = FakeGitHub()
+        one = machine(tmp_path, "one"); fill(one)
+        saved = self.save(github, one, tmp_path, "2027-01-05 14:40:12")["state"]
+        for asset in next(iter(github.releases.values()))["assets"].values():
+            asset["hidden_for"] = 3                                  # the listing is three calls behind
+        assert self.load(github, machine(tmp_path, "two"), tmp_path)["state"] == saved
 
     def test_with_nothing_stored_only_the_first_start_may_run(self, tmp_path):
         github = FakeGitHub()
@@ -627,8 +714,11 @@ class TestTheRehearsalsOwnChecks:
         monkeypatch.setattr(rehearsal, "outsider_sees", lambda url: 404)
         github = FakeGitHub("someone/public")
         store = ReleaseStore("someone/public", "rehearsal-selftest-1-1", TOKEN, draft=True, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
-        result = rehearsal.self_test({"GITHUB_REPOSITORY": "someone/public", "GITHUB_TOKEN": TOKEN}, store=store)
+        later = ReleaseStore("someone/public", "rehearsal-selftest-1-1", TOKEN, draft=True, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
+        github.listing_lag = 2
+        result = rehearsal.self_test({"GITHUB_REPOSITORY": "someone/public", "GITHUB_TOKEN": TOKEN}, store=store, later_step=later)
         assert "deleted" in result["storage self-test"] and github.releases == {}
+        assert result["seconds until the listing showed the new release"] == 4.0 and result["seconds until a later step saw the new files"] == 0
 
     def test_a_failing_stage_is_named_and_the_release_is_still_deleted(self, monkeypatch):
         rehearsal = self.load("rehearsal_storage")
@@ -636,8 +726,9 @@ class TestTheRehearsalsOwnChecks:
         github = FakeGitHub("someone/public")
         github.failing_uploads = 99
         store = ReleaseStore("someone/public", "rehearsal-selftest-1-1", TOKEN, draft=True, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
+        later = ReleaseStore("someone/public", "rehearsal-selftest-1-1", TOKEN, draft=True, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
         with pytest.raises(SystemExit, match="failed while uploading a small file from memory"):
-            rehearsal.self_test({"GITHUB_REPOSITORY": "someone/public", "GITHUB_TOKEN": TOKEN}, store=store)
+            rehearsal.self_test({"GITHUB_REPOSITORY": "someone/public", "GITHUB_TOKEN": TOKEN}, store=store, later_step=later)
         assert github.releases == {}
 
     def test_a_release_that_the_listing_hides_is_reported_and_removed_by_its_id(self, monkeypatch):
@@ -645,9 +736,19 @@ class TestTheRehearsalsOwnChecks:
         github = FakeGitHub("someone/public")
         github.sees_drafts = False
         store = ReleaseStore("someone/public", "rehearsal-selftest-1-1", TOKEN, draft=True, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
-        with pytest.raises(SystemExit, match="finding that release again by listing.*the listing does not show it"):
-            rehearsal.self_test({"GITHUB_REPOSITORY": "someone/public", "GITHUB_TOKEN": TOKEN}, store=store)
+        later = ReleaseStore("someone/public", "rehearsal-selftest-1-1", TOKEN, draft=True, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
+        with pytest.raises(SystemExit, match="creating an unpublished release and waiting for the listing to show it.*removed again"):
+            rehearsal.self_test({"GITHUB_REPOSITORY": "someone/public", "GITHUB_TOKEN": TOKEN}, store=store, later_step=later)
         assert github.releases == {}, "nothing is left behind even when it cannot be listed"
+
+    def test_leftovers_of_earlier_rehearsals_are_swept_and_nothing_else_is(self):
+        rehearsal = self.load("rehearsal_storage")
+        github = FakeGitHub("someone/public")
+        github.new_release("rehearsal-state-111-1", draft=True); github.new_release("rehearsal-state-111-1", draft=True); github.new_release("rehearsal-public-111-1", draft=True)
+        github.new_release("rehearsal-published-by-hand"); github.new_release("service-data"); github.new_release("v1.0", draft=True)
+        store = ReleaseStore("someone/public", "service-data", TOKEN, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
+        assert sorted(rehearsal.sweep(store)) == ["rehearsal-public-111-1", "rehearsal-state-111-1", "rehearsal-state-111-1"]
+        assert sorted(r["tag_name"] for r in github.releases.values()) == ["rehearsal-published-by-hand", "service-data", "v1.0"]
 
     def test_only_rehearsal_and_staging_releases_are_ever_created_or_deleted_by_the_script(self, monkeypatch):
         rehearsal = self.load("rehearsal_storage")

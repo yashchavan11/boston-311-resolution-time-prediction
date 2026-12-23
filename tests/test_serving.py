@@ -383,6 +383,12 @@ class TestApi:
         board = page.get("/admin/dashboard", headers={"X-Admin-Token": TOKEN}).json()
         assert board["monitoring"]["source"] == "private storage", "the last summary stays on the page"
         assert "could not be read" in board["monitoring_error"] and "a-read-only-token" not in json.dumps(board)
+        reads = state["reads"]
+        page.get("/admin/dashboard", headers={"X-Admin-Token": TOKEN})
+        assert state["reads"] == reads, "after a failure it does not ask again at once"
+        clock["t"] += 31; state["fail"] = False
+        board = page.get("/admin/dashboard", headers={"X-Admin-Token": TOKEN}).json()
+        assert state["reads"] == reads + 1 and board["monitoring_error"] is None, "but it tries again half a minute later, not five minutes"
         assert "source" not in json.dumps(page.get("/api/v1/model").json()) and page.get("/api/v1/options").status_code == 200
 
     def test_the_model_facts_say_what_the_service_enforces(self, client):

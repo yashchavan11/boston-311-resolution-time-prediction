@@ -79,10 +79,13 @@ jobs:
           done
 
       - name: "Storage self-test: create, fill, read back and delete an unpublished release"
-        # Before the long steps, so a storage problem shows in the first minute.
+        # Before the long steps, so a storage problem shows in the first minute. First it removes what an earlier,
+        # failed rehearsal may have left behind.
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python benchmarks/service/rehearsal_storage.py self-test
+        run: |
+          python benchmarks/service/rehearsal_storage.py sweep
+          python benchmarks/service/rehearsal_storage.py self-test
 
       - name: "Machine 1: the storage is writable, and with nothing stored only a first start may run"
         env:

@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -49,6 +50,12 @@ def main(argv=None) -> int:
     model, _ = get("/api/v1/model")
     fresh, _ = get("/api/v1/freshness")
     board, board_headers = get("/admin/dashboard", admin=True, origin="https://a-front-end-hosted-elsewhere.example")
+    waited = 0
+    while args.private_summary and board.get("monitoring_error") and waited < 80:
+        # The service reads the summary from private storage and tries again half a minute after a failure. The storage's own
+        # listing can be a few seconds behind the upload, so one failed read right after it is not a finding.
+        time.sleep(20); waited += 20
+        board, board_headers = get("/admin/dashboard", admin=True, origin="https://a-front-end-hosted-elsewhere.example")
     try:
         get("/admin/dashboard")
         raise AssertionError("the operator page answered without the operator's token")

@@ -18,6 +18,13 @@ The standard library is all this needs. Three rules are built in:
    caller writes a new name and removes old names afterwards, so a failed
    upload leaves the earlier file as it was.
 3. Nothing raised from here carries the token.
+
+GitHub's listings can lag a few seconds behind a change: a release that was
+just created, or a file that was just uploaded, may not be listed yet. Seen
+on 23 December 2026, when a release created by one call was missing from
+the listing made right after it. So this object remembers what it created,
+uploaded and removed itself, and after creating a release it waits until
+the listing shows it, because later steps will look for it there.
 """
 
 from __future__ import annotations
@@ -75,6 +82,10 @@ class ReleaseStore:
         self._without_token = plain_opener or urllib.request.build_opener()
         self._sleep, self._agent = sleep, user_agent
         self._use_version = True
+        self._known: Optional[Dict[str, Any]] = None       # the release, once this object has found or created it
+        self._mine: Dict[int, Dict[str, Any]] = {}         # files uploaded by this object, which a listing may not show yet
+        self._gone: set = set()                            # files removed by this object, which a listing may still show
+        self.listing_lag_seconds: Optional[float] = None   # how long a new release took to appear in the listing
 
     def __repr__(self) -> str:                             # never show the token
         return f"ReleaseStore({self.repository!r}, {self.release!r})"
@@ -143,19 +154,35 @@ class ReleaseStore:
         return StorageError(f"{what}: GitHub answered {status}{' (' + said + ')' if said else ''}")
 
     # -- the release --------------------------------------------------------------
-    def find(self) -> Optional[Dict[str, Any]]:
-        """The release, or None. Found by listing, which also finds a release that was never published."""
+    def releases(self) -> List[Dict[str, Any]]:
+        """Every release the token can list, newest first as GitHub gives them."""
+        found: List[Dict[str, Any]] = []
         for page in range(1, 6):
             status, body, _ = self._call("GET", f"{API}/repos/{self.repository}/releases?per_page=100&page={page}")
             if status != 200:
                 raise self._fail("listing the releases", status, body)
-            releases = json.loads(body.decode("utf-8"))
-            for release in releases:
+            batch = json.loads(body.decode("utf-8"))
+            found.extend(batch)
+            if len(batch) < 100:
+                break
+        return found
+
+    def find(self, patience: float = 0.0) -> Optional[Dict[str, Any]]:
+        """The release, or None. Found by listing, which also finds a release that was never published.
+
+        ``patience`` is how long to keep looking, for a release that should be there but may not be listed yet.
+        """
+        if self._known is not None:
+            return self._known
+        waited = 0.0
+        while True:
+            for release in self.releases():
                 if release.get("tag_name") == self.release:
+                    self._known = release
                     return release
-            if len(releases) < 100:
+            if waited >= patience:
                 return None
-        return None
+            self._sleep(2.0); waited += 2.0
 
     def ensure(self, title: str, notes: str) -> Dict[str, Any]:
         """The release, created if it is not there."""
@@ -167,19 +194,40 @@ class ReleaseStore:
             wanted["make_latest"] = "false"                # a data release must never be shown as the repository's latest release
         payload = json.dumps(wanted).encode("utf-8")
         status, body, _ = self._call("POST", f"{API}/repos/{self.repository}/releases", data=payload, headers={"Content-Type": "application/json"}, tries=1)
+        if status == 422:
+            # A release with this name exists after all: the listing had not caught up with it. Look again, with patience.
+            found = self.find(patience=30.0)
+            if found is not None:
+                return found
         if status != 201:
             raise self._fail("creating the release", status, body)
-        return json.loads(body.decode("utf-8"))
+        created = json.loads(body.decode("utf-8"))
+        # Later steps, and later runs, find the release by listing. Wait until the listing shows it, so that none of them
+        # takes it for missing and creates a second one.
+        waited = 0.0
+        while True:
+            if any(release.get("id") == created.get("id") for release in self.releases()):
+                self._known, self.listing_lag_seconds = created, waited
+                return created
+            if waited >= 60.0:
+                self._call("DELETE", f"{API}/repos/{self.repository}/releases/{int(created['id'])}")   # nothing is left that cannot be found again
+                raise StorageError("a release was created but the listing still did not show it after 60 seconds, so it was removed again")
+            self._sleep(2.0); waited += 2.0
 
     def delete_release(self) -> bool:
         """Remove the release and every file on it. Used by rehearsals to leave nothing behind."""
         found = self.find()
         if found is None:
             return False
-        status, body, _ = self._call("DELETE", f"{API}/repos/{self.repository}/releases/{int(found['id'])}")
-        if status != 204:
-            raise self._fail("deleting the release", status, body)
+        self.delete_release_by_id(int(found["id"]))
         return True
+
+    def delete_release_by_id(self, release_id: int) -> None:
+        status, body, _ = self._call("DELETE", f"{API}/repos/{self.repository}/releases/{int(release_id)}")
+        if status not in (204, 404):
+            raise self._fail("deleting the release", status, body)
+        if self._known is not None and self._known.get("id") == release_id:
+            self._known, self._mine, self._gone = None, {}, set()
 
     # -- its files ----------------------------------------------------------------
     def _all(self, release: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
@@ -195,7 +243,11 @@ class ReleaseStore:
             found.extend(batch)
             if len(batch) < 100:
                 break
-        return found
+        # What this object did itself is true whether or not the listing has caught up with it.
+        listed = {int(asset["id"]): asset for asset in found}
+        for asset_id, asset in self._mine.items():
+            listed.setdefault(asset_id, asset)
+        return [asset for asset_id, asset in listed.items() if asset_id not in self._gone]
 
     def files(self) -> List[Dict[str, Any]]:
         """Every complete file: name, size, created_at. A file left half-written by a failed upload is not listed."""
@@ -292,10 +344,14 @@ class ReleaseStore:
             if status == 201:
                 asset = json.loads(answer.decode("utf-8"))
                 if asset.get("state") == "uploaded" and int(asset.get("size") or -1) == size:
+                    self._mine[int(asset["id"])] = asset
                     return {"name": name, "size": size, "created_at": asset.get("created_at") or ""}
                 problem = "GitHub stored a file of a different size"
             elif status in (401, 403, 404):
                 raise self._fail(f"uploading {name}", status, answer)
+            elif status == 422 and not replace:
+                # GitHub says a file of this name is there, though the listing did not show one.
+                raise StorageError(f"{name} is already on the release and was not to be replaced")
             elif status:
                 problem = str(self._fail(f"uploading {name}", status, answer))
             for leftover in [a for a in self._all(release) if a.get("name") == name]:
@@ -307,6 +363,8 @@ class ReleaseStore:
         status, body, _ = self._call("DELETE", f"{API}/repos/{self.repository}/releases/assets/{int(asset['id'])}")
         if status not in (204, 404):
             raise self._fail(f"removing {asset.get('name')}", status, body)
+        self._gone.add(int(asset["id"]))
+        self._mine.pop(int(asset["id"]), None)
 
     def delete(self, name: str) -> bool:
         removed = False

@@ -48,6 +48,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
@@ -76,6 +77,7 @@ KEEP_STATES = 6                                     # three days of twice-daily 
 KEEP_OUTPUTS = 20
 KEEP_PUBLIC_BUNDLES = 14
 JOB_OUTPUT = "job-output.txt"
+LOADED_STATE = "loaded-state.txt"                   # which stored state this run started from, written by load and read by save
 MAX_OUTPUT_BYTES = 2_000_000
 
 # command -> the form fields it takes, as (field, flag, required)
@@ -316,15 +318,23 @@ def _stamp(now_utc: Optional[pd.Timestamp] = None) -> pd.Timestamp:
     return (now.tz_convert("UTC").tz_localize(None) if now.tzinfo is not None else now).floor("s")
 
 
-def load_state(env: Mapping[str, str], work: Path = Path("incoming"), store: Optional[ReleaseStore] = None) -> Dict[str, Any]:
+def load_state(env: Mapping[str, str], work: Path = Path("incoming"), store: Optional[ReleaseStore] = None, sleep=time.sleep) -> Dict[str, Any]:
     """Bring the newest stored state onto this empty machine."""
     command = (env.get("INPUT_COMMAND") or "daily").strip()
     ops_dir, snapshots_dir = Path(env.get("B311_OPS_STORE") or DEFAULT_OPS), Path(env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE)
     store = store or state_store(env)
     states = stored_states(store)                    # raises if the repository cannot be read: never mistaken for "no state"
+    waited = 0
+    while not states and command != "start" and waited < 24:
+        # GitHub's listing can be a few seconds behind an upload. Before telling a command that nothing is stored, look again.
+        sleep(4); waited += 4
+        states = stored_states(store)
+    record = Path(env.get("B311_LOADED_STATE") or LOADED_STATE)
     if not states:
         if command != "start":
             raise SystemExit("There is no stored state, so there is nothing for this command to work on. The first command to run is start.")
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text("", encoding="utf-8")
         return {"state": None, "note": "no stored state: this is a first start"}
     newest, work = states[-1], Path(work)
     encrypted, plain = work / newest, work / "state.tar.gz"
@@ -334,6 +344,8 @@ def load_state(env: Mapping[str, str], work: Path = Path("incoming"), store: Opt
         unpacked = unpack_state(plain, ops_dir, snapshots_dir)
     finally:
         plain.unlink(missing_ok=True)
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(newest, encoding="utf-8")
     return {"state": newest, "bytes": size, "files": unpacked["files"], "states_on_the_release": len(states)}
 
 
@@ -343,6 +355,12 @@ def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Opt
     Nothing is replaced. If the upload fails, the state the run started
     from is still the newest one on the release, and the next run starts
     from it as if this run had not happened.
+
+    A run saves only on top of the state it loaded. If a newer state has
+    appeared since, another run got in between, or the listing was behind
+    when this run loaded. Saving then would discard that run's work, so
+    this one refuses, and nothing is lost: running the command again
+    starts from the newer state.
     """
     ops_dir, snapshots_dir = Path(env.get("B311_OPS_STORE") or DEFAULT_OPS), Path(env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE)
     if not (ops_dir / "bundles" / POINTER).exists():
@@ -350,6 +368,12 @@ def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Opt
     store, work = store or state_store(env), Path(work)
     work.mkdir(parents=True, exist_ok=True)
     before = stored_states(store)
+    record = Path(env.get("B311_LOADED_STATE") or LOADED_STATE)
+    if record.is_file():
+        loaded = record.read_text(encoding="utf-8").strip()
+        if before and before[-1] != loaded:
+            raise StorageError("a newer state was stored after this run loaded its own, so this run's state was not saved on top of it. "
+                               "Nothing is lost. Run the command again: it will start from the newer state.")
     stamp = _stamp(now_utc)
     if before:                                        # a new state always sorts after every stored one, whatever the clocks say
         stamp = max(stamp, pd.Timestamp(STATE_NAME.match(before[-1]).group(1)) + pd.Timedelta(seconds=1))
@@ -370,6 +394,8 @@ def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Opt
     removed = []
     for old in after[:-KEEP_STATES]:
         store.delete(old); removed.append(old)
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(name, encoding="utf-8")            # a later save in the same run builds on this one
     summary = ops_dir / MONITORING_FILE
     if summary.is_file():
         store.upload("monitoring.json", summary.read_bytes(), replace=True)

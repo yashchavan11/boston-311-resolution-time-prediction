@@ -507,13 +507,14 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
     async def dashboard(x_admin_token: Optional[str] = Header(None)) -> Dict[str, Any]:
         require_admin(x_admin_token)
         from b311.ops.quality import RULES
-        if private_monitoring is not None and time.time() - monitoring_cache["read_at"] > 300:
-            monitoring_cache["read_at"] = time.time()
+        if private_monitoring is not None and time.time() >= monitoring_cache["read_at"]:
             try:
                 monitoring_cache["summary"] = json.loads(private_monitoring("monitoring.json", 5 * 1024 * 1024).decode("utf-8"))
                 monitoring_cache["error"] = None
+                monitoring_cache["read_at"] = time.time() + 300     # read at most once in five minutes
             except Exception as exc:  # noqa: BLE001 - the page still shows what the service knows about itself
                 monitoring_cache["error"] = f"{type(exc).__name__}: the private monitoring summary could not be read"
+                monitoring_cache["read_at"] = time.time() + 30      # after a failure, try again sooner
         summary = monitoring_cache["summary"]
         path = monitoring_file or (Path(os.environ["B311_MONITORING_FILE"]) if os.environ.get("B311_MONITORING_FILE") else None)
         if summary is None and path is not None and Path(path).exists():
