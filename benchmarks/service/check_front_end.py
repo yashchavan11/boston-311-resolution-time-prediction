@@ -8,9 +8,9 @@ list of issue types from the API, and reads the page back.
 
     python benchmarks/service/check_front_end.py --page http://127.0.0.1:8080/ --api http://127.0.0.1:7860
 
-Standard library only. It needs Chrome or Chromium on the machine. It exits
-with status 3 when no browser is found, so a missing browser is never
-reported as a pass.
+Standard library only. It needs Chrome or Chromium on the machine. It
+fails when no browser is found, so a missing browser is never reported as
+a pass.
 """
 
 from __future__ import annotations
@@ -52,8 +52,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     browser = find_browser()
     if browser is None:
-        print("no Chrome or Chromium was found on this machine", file=sys.stderr)
-        return 3
+        raise SystemExit("no Chrome or Chromium was found on this machine, so the page was not checked")
     page = rendered(browser, args.page, args.seconds)
     select = re.search(r'<select[^>]*id="neighborhood-select"[^>]*>(.*?)</select>', page, flags=re.S)
     button = re.search(r'<button[^>]*id="submit-button"[^>]*>', page)
@@ -72,8 +71,7 @@ def main(argv=None) -> int:
         heading = "When will Boston close my 311 case?" in page
         waking = (facts["status line"] or "").startswith("The estimate service is waking up")
         if not (heading and waking and facts["the page says it is independent of the City"] and "Go to Boston 311" in page):
-            print(f"FAILED: with the API stopped the page must still appear, say the service is waking up and offer the City's own service. Status line: {facts['status line']!r}", file=sys.stderr)
-            return 1
+            raise SystemExit(f"With the API stopped the page must still appear, say the service is waking up and offer the City's own service. Status line: {facts['status line']!r}")
         print(f"::notice title=Front end while the API is down::in {facts['browser']}, the page still appeared, said \"{facts['status line']}\" and kept the link to the City's own service")
         return 0
     problems = []
@@ -90,12 +88,12 @@ def main(argv=None) -> int:
     if not facts["the page says it is independent of the City"]:
         problems.append("the independence notice is missing")
     if problems:
-        print("FAILED: " + "; ".join(problems), file=sys.stderr)
-        return 1
+        raise SystemExit("The front end did not work: " + "; ".join(problems))
     print(f"::notice title=Front end hosted apart::in {facts['browser']}, the page at {args.page} loaded {facts['neighborhoods loaded from the API']} neighborhoods from the API at {args.api} "
           "across origins, under a policy that allows that address only")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import _annotate
+    _annotate.run("Front end", main)

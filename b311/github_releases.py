@@ -130,7 +130,11 @@ class ReleaseStore:
     def _fail(self, what: str, status: int, body: bytes) -> StorageError:
         said = ""
         try:
-            said = str(json.loads(body.decode("utf-8")).get("message", ""))[:160]
+            answer = json.loads(body.decode("utf-8"))
+            said = str(answer.get("message", ""))[:160]
+            details = ["/".join(str(e.get(k)) for k in ("field", "code", "message") if e.get(k)) for e in (answer.get("errors") or []) if isinstance(e, dict)]
+            if details:                                    # which field GitHub objected to. Field names and codes, never values
+                said += ": " + "; ".join(details[:3])[:200]
         except Exception:  # noqa: BLE001
             pass
         if status in (401, 403, 404):
@@ -158,7 +162,10 @@ class ReleaseStore:
         found = self.find()
         if found is not None:
             return found
-        payload = json.dumps({"tag_name": self.release, "name": title, "body": notes, "draft": self.draft, "prerelease": False, "make_latest": "false"}).encode("utf-8")
+        wanted: Dict[str, Any] = {"tag_name": self.release, "name": title, "body": notes, "draft": self.draft, "prerelease": False}
+        if not self.draft:
+            wanted["make_latest"] = "false"                # a data release must never be shown as the repository's latest release
+        payload = json.dumps(wanted).encode("utf-8")
         status, body, _ = self._call("POST", f"{API}/repos/{self.repository}/releases", data=payload, headers={"Content-Type": "application/json"}, tries=1)
         if status != 201:
             raise self._fail("creating the release", status, body)

@@ -92,7 +92,9 @@ def main(argv=None) -> int:
     if args.private_summary:
         assert board.get("monitoring") is not None and board.get("monitoring_error") is None, "the operator page must show the summary read from private storage"
     line = (f"ready after {facts['ready after seconds']} s, 95 in 100 answers within {facts['p95 ms']} ms, memory {facts['memory MB']} MB; "
-            f"issue types {facts['issue types']}; held back {held}; data {fresh['data_age_hours']} hours old; open alerts {facts['open alerts']}")
+            f"issue types {facts['issue types']}; held back {held}; data {fresh['data_age_hours']} hours old; open alerts {facts['open alerts']}; "
+            f"operator page has the summary from private storage: {facts['operator page has the monitoring summary']}; "
+            f"addresses reported by the proxies in front: {facts['forwarded addresses seen by the service']}")
     print(f"::notice title={args.title}::{line}")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
@@ -101,4 +103,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import _annotate
+    _annotate.run("What the service shows", main)

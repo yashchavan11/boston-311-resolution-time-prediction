@@ -71,8 +71,13 @@ def test_what_the_service_enforces_is_derived_from_that_decision_and_nothing_els
     floor = json.loads((ROOT / "b311" / "release_floor.json").read_text(encoding="utf-8"))
     assert floor == holdout.release_floor()
     assert floor["released_recipe"] == "blend_slot_curve_joint_gbm" and floor["limited_services"] == ["Illegal Graffiti"]
-    assert floor["labelled_horizons"] == [30], "the 30-day figure stays labelled until the check of 20 January 2027 has been made"
-    assert not (ROOT / "reports" / "final_evaluation" / "thirty_day_check.json").exists() or floor["basis"], "the 30-day check writes its own file"
+    later = ROOT / "reports" / "final_evaluation" / "thirty_day_check.json"
+    if not later.exists():
+        assert floor["labelled_horizons"] == [30] and floor["longest_horizon_days"] == 30, "the 30-day figure stays labelled until the check of 20 January 2027 has been made"
+    else:
+        # The one planned change: the check settles the 30-day figure. Passed, it loses its label. Failed, it is removed.
+        passed = bool(json.loads(later.read_text(encoding="utf-8"))["passed"])
+        assert floor["labelled_horizons"] == [] and floor["longest_horizon_days"] == (30 if passed else 14)
 
 
 def test_the_disclosure_of_the_incident_is_still_in_the_decision_log_word_for_word():

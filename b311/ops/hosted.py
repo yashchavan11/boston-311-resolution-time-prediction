@@ -468,9 +468,41 @@ def check_setup(env: Mapping[str, str]) -> List[str]:
     return missing
 
 
+def probe_storage(env: Mapping[str, str], store: Optional[ReleaseStore] = None) -> Dict[str, Any]:
+    """Write a small file to the private release, read it back and remove it, before any work is done.
+
+    A token that can read but not write would pass the loading of the
+    state and fail only when the state is saved, after the whole command
+    has run. This finds it in the first seconds instead.
+    """
+    store = store or state_store(env)
+    run_id = re.sub(r"[^A-Za-z0-9]", "", env.get("GITHUB_RUN_ID") or "") or "local"
+    name, content = f"probe-{run_id}-{os.getpid()}.txt", os.urandom(16).hex().encode("ascii")
+    store.upload(name, content, replace=True, title="Service state", notes="Private files of the scheduled jobs. state-*.tar.gz.gpg is encrypted.")
+    try:
+        back = store.read(name, 1024)
+    finally:
+        store.delete(name)
+    if back != content:
+        raise StorageError("the private storage gave back something other than what was written to it")
+    return {"private_storage": "written, read back and removed"}
+
+
+def annotate(title: str, problem: BaseException) -> None:
+    """On GitHub, show why a step failed on the run's summary page. A log can be read only after signing in.
+
+    The text comes from this module's own errors, which never hold a key,
+    a token or the name of the private repository.
+    """
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    text = str(problem.code) if isinstance(problem, SystemExit) else f"{type(problem).__name__}: {problem}"
+    print(f"::error title={title}::" + text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")[:1500], flush=True)
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=["check-setup", "load", "run", "save-output", "save", "publish", "heartbeat", "pack", "unpack", "prune"])
+    parser.add_argument("action", choices=["configured", "check-setup", "load", "run", "save-output", "save", "publish", "heartbeat", "pack", "unpack", "prune"])
     parser.add_argument("archive", nargs="?", type=Path)
     args = parser.parse_args(argv)
     env = os.environ
@@ -478,11 +510,24 @@ def main(argv: Optional[List[str]] = None) -> int:
     snapshots_dir = Path(env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE)
     if args.action == "run":
         return run_from_environment(env)
+    if args.action == "configured":
+        # For a workflow that should do nothing, quietly, until the owner has set the keys: it writes configured=true or false
+        # as a step output and always succeeds.
+        missing = check_setup(env)
+        if env.get("GITHUB_OUTPUT"):
+            with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+                handle.write(f"configured={'false' if missing else 'true'}\n")
+        print("configured" if not missing else "::notice title=Not set up yet::Nothing was done. Still to be set by the owner: " + ", ".join(missing))
+        return 0
     if args.action == "check-setup":
         missing = check_setup(env)
         if missing:
             raise SystemExit("Not configured, or too short: " + ", ".join(missing) + ". See docs/product/deployment.md.")
-        print("the keys and the private storage are configured"); return 0
+        print("the keys and the private storage are configured")
+        try:
+            print(json.dumps(probe_storage(env), indent=1)); return 0
+        except StorageError as problem:
+            raise SystemExit(f"The private storage cannot be written to: {problem}") from None
     actions = {"load": load_state, "save": save_state, "save-output": save_output, "publish": publish_bundle, "heartbeat": heartbeat}
     if args.action in actions:
         try:
@@ -499,4 +544,12 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except SystemExit as stop:
+        if stop.code not in (0, None) and not isinstance(stop.code, int):
+            annotate("A step of the job failed", stop)
+        raise
+    except Exception as problem:  # noqa: BLE001 - shown on the summary page, then raised as it was
+        annotate("A step of the job failed unexpectedly", problem)
+        raise

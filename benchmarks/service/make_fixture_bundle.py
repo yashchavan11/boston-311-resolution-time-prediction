@@ -7,6 +7,10 @@ treats the bundle as fresh. The recipe and the number of trees are the
 ones the released model uses, so the service does the same amount of
 work per answer as it does in production. The answers themselves mean
 nothing.
+
+The bundle is built under the release policy of the final evaluation, as
+every real bundle is. The service refuses a bundle that shows more than
+the evaluation allows, whatever data it was built from.
 """
 import argparse
 import json
@@ -19,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 
 import pandas as pd
 
+from b311 import holdout
 from b311.release import build_bundle
 from b311.training import fit_recipe
 from tests.worlds import two_system_world
@@ -38,7 +43,7 @@ def main(argv=None) -> int:
     cases = two_system_world(args.work or args.out.parent / f"{args.out.name}-raw", new_start=str(first_new_day), new_days=140)
     model, info = fit_recipe(args.recipe, cases, now, n_rounds=args.rounds)
     manifest = build_bundle(cases, args.out, model_version="fixture-synthetic-data", trained=model, as_of_time=now,
-                            provenance={"trained_as_of": info["trained_as_of"], "training": info},
+                            provenance={"trained_as_of": info["trained_as_of"], "training": info}, policy=holdout.release_policy(),
                             evaluation={"summary": "Synthetic data. This bundle exists to test the service and says nothing about Boston.", "tables": [], "known_limits": []})
     size = sum(p.stat().st_size for p in args.out.iterdir())
     print(json.dumps({"bundle": str(args.out), "recipe": manifest["recipe"], "data_cutoff": str(manifest["data_cutoff"]), "megabytes": round(size / 1e6, 2),

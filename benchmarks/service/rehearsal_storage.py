@@ -5,6 +5,7 @@ never published. GitHub shows an unpublished release only to people who
 can push to the repository. One stands in for the private state
 repository, the other for the public release. Both are deleted at the end.
 
+    python benchmarks/service/rehearsal_storage.py self-test    # two minutes in: can this run create, fill, read and delete a release at all?
     python benchmarks/service/rehearsal_storage.py stand-in     # make the stand-in for the public release, as the owner would by hand
     python benchmarks/service/rehearsal_storage.py inspect --states 2 --outputs 2
     python benchmarks/service/rehearsal_storage.py cleanup
@@ -82,13 +83,74 @@ def inspect(env, states_expected: int, outputs_expected: int) -> dict:
     return facts
 
 
+def self_test(env, store=None) -> dict:
+    """Create an unpublished release, put a small and a larger file on it, read both back, and delete it.
+
+    Run before the long steps, so that a storage problem shows up in the
+    first minute and not after the training. Each stage is named, so a
+    failure says which one it was.
+    """
+    from b311.github_releases import ReleaseStore
+    store = store or ReleaseStore(env["GITHUB_REPOSITORY"], f"rehearsal-selftest-{env.get('GITHUB_RUN_ID', 'local')}-{env.get('GITHUB_RUN_ATTEMPT', '1')}",
+                                  env["GITHUB_TOKEN"], draft=True, user_agent="b311-rehearsal")
+    stage, created = "creating an unpublished release", None
+    try:
+        created = store.ensure("Rehearsal: storage self-test", "Made by the staging rehearsal and deleted within the minute. Never published.")
+        stage = "finding that release again by listing"
+        found = store.find()
+        if found is None or found.get("id") != created.get("id"):
+            raise StorageError(f"a release was created (unpublished: {created.get('draft')}) but the listing does not show it to this token")
+        stage = "uploading a small file from memory"
+        store.upload("small.txt", b"a small file")
+        stage = "uploading a larger file from disk"
+        with tempfile.TemporaryDirectory() as folder:
+            larger = Path(folder) / "larger.bin"
+            larger.write_bytes(os.urandom(3 * 1024 * 1024))
+            store.upload("larger.bin", larger)
+            stage = "listing the files"
+            names = store.names()
+            if names != ["larger.bin", "small.txt"]:
+                raise StorageError(f"the release lists {names}")
+            stage = "reading the small file back"
+            if store.read("small.txt", 1024) != b"a small file":
+                raise StorageError("the small file came back changed")
+            stage = "downloading the larger file"
+            store.download("larger.bin", Path(folder) / "back.bin", 10 * 1024 * 1024)
+            if (Path(folder) / "back.bin").read_bytes() != larger.read_bytes():
+                raise StorageError("the larger file came back changed")
+        stage = "replacing a file"
+        store.upload("small.txt", b"replaced", replace=True)
+        stage = "removing a file"
+        store.delete("larger.bin")
+        if store.names() != ["small.txt"]:
+            raise StorageError(f"after the removal the release lists {store.names()}")
+        stage = "what a visitor without a token gets"
+        seen = outsider_sees(f"https://github.com/{env['GITHUB_REPOSITORY']}/releases/download/{store.release}/small.txt")
+        if seen != 404:
+            raise StorageError(f"a visitor without a token got status {seen} for a file on an unpublished release")
+    except Exception as problem:
+        raise SystemExit(f"The storage self-test failed while {stage}: {type(problem).__name__}: {problem}") from None
+    finally:
+        try:
+            if created is not None:                      # by its id, so that it goes even if the listing does not show it
+                store._call("DELETE", f"https://api.github.com/repos/{store.repository}/releases/{int(created['id'])}")
+        except Exception:  # noqa: BLE001 - the cleanup step reports what is left
+            pass
+    return {"storage self-test": "created, listed, filled from memory and from disk, read back, replaced, removed, hidden from visitors, deleted"}
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=["stand-in", "inspect", "cleanup"])
+    parser.add_argument("action", choices=["self-test", "stand-in", "inspect", "cleanup"])
     parser.add_argument("--states", type=int, default=2)
     parser.add_argument("--outputs", type=int, default=2)
     args = parser.parse_args(argv)
     env = os.environ
+    if args.action == "self-test":
+        result = self_test(env)
+        print(json.dumps(result, indent=1))
+        print(f"::notice title=Storage self-test::{result['storage self-test']}")
+        return 0
     if args.action == "stand-in":
         store = hosted.public_store(env)
         if not store.release.startswith(("rehearsal-", "staging-")):
@@ -124,4 +186,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import _annotate
+    _annotate.run("Storage", main)

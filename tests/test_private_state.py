@@ -63,7 +63,7 @@ class TestTheReleaseClient:
         client(github).ensure("Service state", "notes")
         assert github.last_created == {"tag_name": "service-state", "name": "Service state", "body": "notes", "draft": False, "prerelease": False, "make_latest": "false"}
         client(github, release="rehearsal-1", draft=True).ensure("Rehearsal", "")
-        assert github.last_created["draft"] is True
+        assert github.last_created["draft"] is True and "make_latest" not in github.last_created, "an unpublished release cannot be the latest, so the question is not asked"
         assert len(github.releases) == 2 and client(github).ensure("again", "")["tag_name"] == "service-state" and len(github.releases) == 2
 
     def test_a_file_goes_up_and_comes_back_and_the_token_stays_with_github(self, tmp_path):
@@ -90,6 +90,12 @@ class TestTheReleaseClient:
         assert github.data("service-state", "monitoring.json") == b"one"
         store.upload("monitoring.json", b"two", replace=True)
         assert github.data("service-state", "monitoring.json") == b"two" and github.names("service-state") == ["monitoring.json"]
+
+    def test_a_refusal_says_which_field_github_objected_to(self):
+        github = FakeGitHub()
+        store = client(github)
+        problem = store._fail("creating the release", 422, json.dumps({"message": "Validation Failed", "errors": [{"resource": "Release", "code": "invalid", "field": "make_latest"}]}).encode())
+        assert str(problem) == "creating the release: GitHub answered 422 (Validation Failed: make_latest/invalid)"
 
     def test_without_a_title_the_release_is_never_created(self):
         github = FakeGitHub()
@@ -557,3 +563,120 @@ class TestTheSetupCheck:
         assert hosted.check_setup(good) == []
         assert hosted.check_setup({**good, "B311_STORE_KEY": "short", "B311_STATE_TOKEN": " "}) == ["B311_STORE_KEY", "B311_STATE_TOKEN"]
         assert hosted.check_setup({}) == ["B311_STORE_KEY", "B311_BUNDLE_KEY", "B311_MATCH_SALT", "B311_STATE_REPO", "B311_STATE_TOKEN"]
+
+    def test_the_storage_is_written_to_read_back_and_cleaned_before_any_work_is_done(self, tmp_path):
+        github = FakeGitHub()
+        env = machine(tmp_path, "one")
+        store = hosted.state_store(env, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
+        assert hosted.probe_storage(env, store=store) == {"private_storage": "written, read back and removed"}
+        assert github.names("service-state") == [], "the probe leaves nothing behind"
+
+    def test_a_token_that_can_only_read_is_found_before_the_command_runs(self, tmp_path):
+        github = FakeGitHub()
+        github.new_release("service-state"); github.put("service-state", "state-20270105T144012Z-r1-1.tar.gz.gpg", b"a state")
+        github.read_only = True
+        env = machine(tmp_path, "one")
+        with pytest.raises(NotReachable):
+            hosted.probe_storage(env, store=hosted.state_store(env, opener=github, plain_opener=github.cdn, sleep=lambda s: None))
+        assert github.names("service-state") == ["state-20270105T144012Z-r1-1.tar.gz.gpg"]
+
+    def test_storage_that_gives_back_something_else_is_an_error(self, tmp_path):
+        github = FakeGitHub()
+        env = machine(tmp_path, "one")
+        store = hosted.state_store(env, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
+        store.read = lambda name, limit, work_dir=None: b"something else"
+        with pytest.raises(StorageError, match="something other than what was written"):
+            hosted.probe_storage(env, store=store)
+        assert github.names("service-state") == [], "the probe is removed even then"
+
+
+class TestSayingWhyAStepFailed:
+    """A run's log can be read only after signing in. The reason for a failure is also put where anyone who sees the run can read it."""
+
+    def test_the_reason_is_shown_on_github_and_nowhere_else(self, capsys, monkeypatch):
+        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+        hosted.annotate("A step failed", SystemExit("save failed: the state could not be uploaded"))
+        assert capsys.readouterr().out == ""
+        monkeypatch.setenv("GITHUB_ACTIONS", "true")
+        hosted.annotate("A step failed", SystemExit("save failed: 100% sure\nsecond line"))
+        assert capsys.readouterr().out == "::error title=A step failed::save failed: 100%25 sure%0Asecond line\n"
+        hosted.annotate("A step failed", KeyError("upload_url"))
+        assert capsys.readouterr().out == "::error title=A step failed::KeyError: 'upload_url'\n"
+
+    def test_a_storage_error_never_carries_the_token_or_the_repository_into_it(self, capsys, monkeypatch):
+        monkeypatch.setenv("GITHUB_ACTIONS", "true")
+        github = FakeGitHub()
+        store = ReleaseStore("someone/state", "service-state", "ghp_A-TOKEN-0123456789abcdef", opener=github, plain_opener=github.cdn, sleep=lambda s: None)
+        with pytest.raises(NotReachable) as refused:
+            store.names()
+        hosted.annotate("A step failed", SystemExit(f"load failed: {refused.value}"))
+        shown = capsys.readouterr().out
+        assert "ghp_A-TOKEN" not in shown and "someone/state" not in shown and "has not expired" in shown
+
+
+class TestTheRehearsalsOwnChecks:
+    def load(self, name):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(name, ROOT / "benchmarks" / "service" / f"{name}.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_the_storage_self_test_passes_and_leaves_nothing_behind(self, monkeypatch):
+        rehearsal = self.load("rehearsal_storage")
+        monkeypatch.setattr(rehearsal, "outsider_sees", lambda url: 404)
+        github = FakeGitHub("someone/public")
+        store = ReleaseStore("someone/public", "rehearsal-selftest-1-1", TOKEN, draft=True, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
+        result = rehearsal.self_test({"GITHUB_REPOSITORY": "someone/public", "GITHUB_TOKEN": TOKEN}, store=store)
+        assert "deleted" in result["storage self-test"] and github.releases == {}
+
+    def test_a_failing_stage_is_named_and_the_release_is_still_deleted(self, monkeypatch):
+        rehearsal = self.load("rehearsal_storage")
+        monkeypatch.setattr(rehearsal, "outsider_sees", lambda url: 404)
+        github = FakeGitHub("someone/public")
+        github.failing_uploads = 99
+        store = ReleaseStore("someone/public", "rehearsal-selftest-1-1", TOKEN, draft=True, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
+        with pytest.raises(SystemExit, match="failed while uploading a small file from memory"):
+            rehearsal.self_test({"GITHUB_REPOSITORY": "someone/public", "GITHUB_TOKEN": TOKEN}, store=store)
+        assert github.releases == {}
+
+    def test_a_release_that_the_listing_hides_is_reported_and_removed_by_its_id(self, monkeypatch):
+        rehearsal = self.load("rehearsal_storage")
+        github = FakeGitHub("someone/public")
+        github.sees_drafts = False
+        store = ReleaseStore("someone/public", "rehearsal-selftest-1-1", TOKEN, draft=True, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
+        with pytest.raises(SystemExit, match="finding that release again by listing.*the listing does not show it"):
+            rehearsal.self_test({"GITHUB_REPOSITORY": "someone/public", "GITHUB_TOKEN": TOKEN}, store=store)
+        assert github.releases == {}, "nothing is left behind even when it cannot be listed"
+
+    def test_only_rehearsal_and_staging_releases_are_ever_created_or_deleted_by_the_script(self, monkeypatch):
+        rehearsal = self.load("rehearsal_storage")
+        for name in ("B311_STATE_REPO", "B311_STATE_TOKEN", "GITHUB_REPOSITORY", "GITHUB_TOKEN"):
+            monkeypatch.setenv(name, "someone/public" if name.endswith("REPO") or name.endswith("REPOSITORY") else TOKEN)
+        for release in ("B311_STATE_RELEASE", "B311_PUBLIC_RELEASE", "B311_PUBLIC_REPO", "B311_PUBLIC_TOKEN"):
+            monkeypatch.delenv(release, raising=False)
+        with pytest.raises(SystemExit, match="Refusing to delete the release 'service-state'"):
+            rehearsal.main(["cleanup"])
+        with pytest.raises(SystemExit, match="Refusing to create the release 'service-data'"):
+            rehearsal.main(["stand-in"])
+
+    @pytest.mark.parametrize("child, passes, says", [
+        ("import sys; sys.exit('refusing: the owner has not agreed')", True, "refused as expected"),
+        ("raise RuntimeError('a different fault')", False, "not with the expected refusal"),
+        ("print('went ahead')", False, "went ahead instead"),
+    ])
+    def test_an_expected_refusal_counts_only_when_it_is_the_expected_one(self, child, passes, says):
+        done = subprocess.run([sys.executable, str(ROOT / "benchmarks" / "service" / "expect_refusal.py"), "the owner has not agreed", "--", sys.executable, "-c", child],
+                              capture_output=True, text=True)
+        assert (done.returncode == 0) is passes and says in done.stdout + done.stderr
+
+    def test_the_bundle_made_for_ci_passes_the_floor_the_service_enforces(self, tmp_path):
+        """CI starts the real container on a bundle made from invented cases. The service must accept it for the same reason it accepts a real one."""
+        from b311.bundle import load_bundle
+        from b311.serving import predictor
+        fixture = self.load("make_fixture_bundle")
+        assert fixture.main([str(tmp_path / "bundle"), "--rounds", "20"]) == 0
+        bundle = load_bundle(tmp_path / "bundle")
+        floor = json.loads((ROOT / "b311" / "release_floor.json").read_text(encoding="utf-8"))
+        predictor.check_floor(bundle, floor)                       # raises if the bundle shows more than the final evaluation allows
+        assert bundle.options["release_policy"]["released_recipe"] == floor["released_recipe"]

@@ -5,7 +5,8 @@
 # repository that are never published: GitHub shows an unpublished release only to people who can push
 # here. One stands in for the private state repository, the other for the public release. Both are
 # deleted at the end, whatever happened. It shows that:
-#   1. with nothing stored, only a first start may run;
+#   1. this run can create, fill, read and delete an unpublished release, and with nothing stored only
+#      a first start may run;
 #   2. an empty machine can fetch every City file, train the released recipe and build the first bundle;
 #   3. the state is stored encrypted, the job cannot create the public release itself, and only the
 #      bundle and its pointer go to the public stand-in;
@@ -18,8 +19,9 @@
 #   7. holding an issue type back and rolling back both reach the running service, and a bundle signed
 #      with another key is refused.
 #
-# Every check is a script that raises when it does not hold. The log of this rehearsal is public. It shows
-# facts about a throwaway instance built that minute from public City data.
+# Every check is a script that raises when it does not hold, and says why in an annotation on the run's
+# summary page. The log of this rehearsal is public. It shows facts about a throwaway instance built that
+# minute from public City data.
 #
 # It runs when this file changes on the working branch, or by hand.
 name: Staging rehearsal
@@ -76,15 +78,18 @@ jobs:
             echo "$name=$value" >> "$GITHUB_ENV"
           done
 
-      - name: "Machine 1: with nothing stored, only a first start may run"
+      - name: "Storage self-test: create, fill, read back and delete an unpublished release"
+        # Before the long steps, so a storage problem shows in the first minute.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python benchmarks/service/rehearsal_storage.py self-test
+
+      - name: "Machine 1: the storage is writable, and with nothing stored only a first start may run"
         env:
           B311_STATE_TOKEN: ${{ github.token }}
         run: |
           python -m b311.ops.hosted check-setup
-          if INPUT_COMMAND=daily python -m b311.ops.hosted load; then
-            echo "::error::the daily job was allowed to start with nothing stored"
-            exit 1
-          fi
+          INPUT_COMMAND=daily python benchmarks/service/expect_refusal.py "The first command to run is start" -- python -m b311.ops.hosted load
           INPUT_COMMAND=start python -m b311.ops.hosted load
 
       - name: "Machine 1: fetch every City file, train, register, build and sign the first bundle"
@@ -110,10 +115,7 @@ jobs:
           python -m b311.ops.hosted save-output
           python -m b311.ops.hosted save
           # Putting the model in public is the owner's decision. The job must refuse while the release is not there.
-          if python -m b311.ops.hosted publish; then
-            echo "::error::the job published although the public release had not been created by the owner"
-            exit 1
-          fi
+          python benchmarks/service/expect_refusal.py "owner's decision" -- python -m b311.ops.hosted publish
           python benchmarks/service/rehearsal_storage.py stand-in
           python -m b311.ops.hosted publish
 

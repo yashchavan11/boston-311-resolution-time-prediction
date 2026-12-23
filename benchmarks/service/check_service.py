@@ -28,6 +28,12 @@ import urllib.parse
 import urllib.request
 
 
+def _say(text: str) -> None:
+    """Also show a failure on the run's summary page, which can be read without signing in (see _annotate.py)."""
+    import _annotate
+    _annotate.say("Service check", text)
+
+
 def fetch(base: str, path: str, timeout: float = 30.0):
     request = urllib.request.Request(base.rstrip("/") + path, headers={"Accept": "application/json", "User-Agent": "b311-check"})
     try:
@@ -83,9 +89,12 @@ def main(argv=None) -> int:
     report["ready"] = ready
     if not ready or ready.get("status") != "ready":
         print(json.dumps({**report, "problems": ["the service did not become ready"]}, indent=1))
+        said = ready.get("error") or ready.get("status") if isinstance(ready, dict) else ready
+        _say(f"The service at {args.base} did not become ready within {args.wait_ready_seconds:.0f} seconds. Last answer: {said}")
         return 1
     if expected is not None and ready.get("bundle_id") != expected:
         print(json.dumps({**report, "problems": [f"the service is serving {ready.get('bundle_id')}, not the published bundle {expected}"]}, indent=1))
+        _say(f"The service is serving {ready.get('bundle_id')}, not the published bundle {expected}")
         return 1
     if args.max_ready_seconds is not None and report["ready_after_seconds"] > args.max_ready_seconds:
         problems.append(f"ready after {report['ready_after_seconds']} s, over the limit of {args.max_ready_seconds} s")
@@ -182,8 +191,11 @@ def main(argv=None) -> int:
     report["problems"] = problems
     report["passed"] = not problems
     print(json.dumps(report, indent=1))
+    if problems:
+        _say("The service check failed: " + "; ".join(problems))
     return 0 if not problems else 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import _annotate
+    _annotate.run("Service check", main)
