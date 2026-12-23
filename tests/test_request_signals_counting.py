@@ -1,0 +1,297 @@
+"""Tests for the nested counting replay and the intake watch of the request-signals research.
+
+The replay is only worth having if it gives what the release code gives
+when that code is run morning by morning on the as-of view, and if
+nothing that happens after a morning can change a forecast made from it.
+All cases, descriptions and case numbers are invented.
+"""
+
+import io
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from b311.adapters import adapt_new_system
+from b311.asof import as_of
+from b311.experiments import prepare
+from b311.features import daily_cutoffs, information_cutoff
+from b311.models import EmpiricalCurve, StratifiedCurve, bin_counts, time_slot
+from b311.raw_schema import NEW_SYSTEM_COLUMNS
+from b311.target import BIN_EDGES_DAYS, cumulative_incidence, outcome_frame
+from benchmarks.request_signals import intake_watch
+from benchmarks.request_signals.counting import Level, Replay, brier_at, labels_at, primary_loss
+from tests.test_adapters import new_row, write_csv
+from tests.test_target_and_features import history_rows, stamp
+
+T = pd.Timestamp
+END = T("2026-10-19 00:00")
+FIRST_TEST_DAY = T("2026-09-21 00:00")
+
+
+def make_rows(change_after=None):
+    """Three made-up services. With ``change_after`` every event after that moment is rewritten: a different world from then on."""
+    rows = history_rows(start="2026-06-01 10:00:00", days=139)
+    rows += history_rows(start="2026-06-01 07:15:00", days=139, per_day=4, service="Litter & Debris", neighborhood="Roxbury", id_base=50000)
+    start = T("2026-06-01")
+    for d in range(139):
+        for i in range(5):
+            opened = start + pd.Timedelta(days=d, hours=9, minutes=30 + 170 * i)
+            closed = opened + pd.Timedelta(hours=3 + i) if (d + i) % 7 else None
+            rows.append(new_row(f"BCS-{80000 + d * 5 + i:08d}", stamp(opened), stamp(closed) if closed is not None else "",
+                                service_name="Illegal Parking", case_topic="Illegal Parking", neighborhood="Roxbury" if i % 2 else "Dorchester"))
+    if change_after is None:
+        return rows
+    out = []
+    for row in rows:
+        opened = T(row["open_date"][:-3])
+        closed = T(row["close_date"][:-3]) if row["close_date"] else None
+        row = dict(row)
+        if opened >= change_after:
+            continue                                            # the case never existed
+        if closed is None or closed >= change_after:
+            row["close_date"] = stamp(change_after + pd.Timedelta(minutes=1))   # everything still open then closes a minute later
+            row["case_status"] = "Closed"
+            row["closure_reason"] = "Resolved"
+        out.append(row)
+    burst = change_after + pd.Timedelta(hours=1)
+    for i in range(300):                                        # and a burst of quick new cases arrives
+        out.append(new_row(f"BCS-{900000 + i:08d}", stamp(burst + pd.Timedelta(minutes=i)), stamp(burst + pd.Timedelta(minutes=i + 5)),
+                           service_name="Illegal Parking", case_topic="Illegal Parking", neighborhood="Roxbury"))
+    return out
+
+
+def build(tmp_path, rows, end=END):
+    cases, _ = adapt_new_system(write_csv(tmp_path / "new.csv", NEW_SYSTEM_COLUMNS, rows))
+    return prepare(as_of(cases, end).reset_index(drop=True), development_end=end)
+
+
+@pytest.fixture(scope="module")
+def prep(tmp_path_factory):
+    return build(tmp_path_factory.mktemp("counting"), make_rows())
+
+
+@pytest.fixture(scope="module")
+def setup(prep):
+    opened = prep.cases["opened_at"]
+    rows = np.flatnonzero(((opened >= FIRST_TEST_DAY) & (opened < END)).to_numpy())
+    mornings = daily_cutoffs(FIRST_TEST_DAY, END)
+    return Replay(prep, rows, mornings), rows
+
+
+def release_forecasts(prep, rows, make_model):
+    """The release code, refitted on the as-of view of every morning: the slow and obvious way."""
+    opened = prep.cases["opened_at"]
+    cutoff_of = information_cutoff(opened.iloc[rows])
+    out = np.full((len(rows), len(BIN_EDGES_DAYS)), np.nan)
+    for cutoff in sorted(cutoff_of.unique()):
+        train = (opened < cutoff).to_numpy()
+        then = as_of(prep.cases[train], cutoff)
+        model = make_model().fit(prep.features[train].reset_index(drop=True), outcome_frame(then, cutoff).reset_index(drop=True))
+        here = np.flatnonzero((cutoff_of == cutoff).to_numpy())
+        out[here] = model.predict_cif(prep.features.iloc[rows[here]].reset_index(drop=True))
+    return out
+
+
+def test_the_service_level_equals_the_reference_model(prep, setup):
+    replay, rows = setup
+    mine = replay.nested([])
+    theirs = release_forecasts(prep, rows, lambda: EmpiricalCurve(group_column="service"))
+    assert mine.shape == theirs.shape and np.allclose(mine, theirs, atol=1e-10)
+
+
+def test_one_split_equals_the_released_time_slot_curve(prep, setup):
+    replay, rows = setup
+    levels = replay.nested([replay.slot_level()], return_all_levels=True)
+    assert np.allclose(levels[1], release_forecasts(prep, rows, lambda: StratifiedCurve(split="time_slot")), atol=1e-10)
+    assert np.allclose(levels[0], release_forecasts(prep, rows, lambda: EmpiricalCurve(group_column="service")), atol=1e-10)
+
+
+def test_adding_a_split_below_does_not_disturb_the_levels_above(prep, setup):
+    replay, rows = setup
+    constant = Level("nothing", np.zeros(len(prep.cases), dtype="int64"), 1, prior=50.0)
+    with_it = replay.nested([replay.slot_level(), constant], return_all_levels=True)
+    without = replay.nested([replay.slot_level()], return_all_levels=True)
+    assert np.allclose(with_it[0], without[0], atol=1e-12) and np.allclose(with_it[1], without[1], atol=1e-12)
+    # A cell that holds exactly its parent's cases is not its parent: it is pulled toward the parent, and the parent was itself pulled
+    # toward the service. So it sits between the parent and the cell's own raw share, never outside them.
+    slot_only_light = replay.nested([Level("time slot", replay.slot_level().code, 3, prior=1e-9)])     # almost no pull: the raw share
+    low = np.minimum(with_it[1], slot_only_light) - 1e-9; high = np.maximum(with_it[1], slot_only_light) + 1e-9
+    hazard_level = with_it[2][:, 0]                                                                  # the first interval is a plain share
+    assert ((hazard_level >= low[:, 0]) & (hazard_level <= high[:, 0])).all()
+
+
+def test_two_nested_splits_equal_the_formula_applied_by_hand_to_the_release_code(prep, setup):
+    """Service, then time slot, then neighborhood: each cell's counts plus 50 imaginary cases of the released time-slot curve."""
+    replay, rows = setup
+    slot = replay.slot_level()
+    hood = replay.column_level("neighborhood", prep.cases["neighborhood"])
+    mine = replay.nested([slot, hood])
+    opened = prep.cases["opened_at"]
+    cutoff_of = information_cutoff(opened.iloc[rows])
+    cell_of = (prep.cases["service_raw"].astype(str) + "|" + pd.Series(time_slot(prep.features)).astype(str) + "|" + prep.cases["neighborhood"].astype(str)).to_numpy()
+    by_hand = np.full(mine.shape, np.nan)
+    for cutoff in sorted(cutoff_of.unique()):
+        train = (opened < cutoff).to_numpy()
+        then = as_of(prep.cases[train], cutoff)
+        outcomes = outcome_frame(then, cutoff).reset_index(drop=True)
+        parent = StratifiedCurve(split="time_slot").fit(prep.features[train].reset_index(drop=True), outcomes)
+        counts = bin_counts(outcomes, cell_of[train])
+        here = np.flatnonzero((cutoff_of == cutoff).to_numpy())
+        parent_closed, parent_competing = parent.predict_hazards(prep.features.iloc[rows[here]].reset_index(drop=True))
+        own = np.zeros((len(here), 3, len(BIN_EDGES_DAYS)))
+        for i, cell in enumerate(cell_of[rows[here]]):
+            if cell in counts.index.get_level_values(0):
+                table = counts.loc[cell].reindex(range(len(BIN_EDGES_DAYS))).fillna(0.0)
+                own[i] = table[["at_risk", "closed", "competing"]].to_numpy().T
+        closed = (own[:, 1] + 50.0 * parent_closed) / (own[:, 0] + 50.0)
+        competing = (own[:, 2] + 50.0 * parent_competing) / (own[:, 0] + 50.0)
+        by_hand[here] = cumulative_incidence(closed, competing)
+    assert np.allclose(mine, by_hand, atol=1e-10)
+    assert (np.diff(mine, axis=1) >= -1e-12).all() and (mine >= 0).all() and (mine <= 1).all()            # a closing curve never falls
+    service = prep.cases["service_raw"].astype(str).to_numpy()[rows]
+    assert not np.allclose(mine[service == "Illegal Parking"], replay.nested([slot])[service == "Illegal Parking"], atol=1e-4)   # the split does something
+
+
+def test_an_empty_cell_takes_its_parent(prep, setup):
+    replay, rows = setup
+    code = np.zeros(len(prep.cases), dtype="int64")
+    code[rows[:3]] = 1                                         # three test requests fall into a cell that no earlier case is in
+    odd = Level("rare", code, 2, prior=50.0)
+    levels = replay.nested([odd], return_all_levels=True)
+    first_morning = replay.morning_of[:3].min()
+    earliest = [i for i in range(3) if replay.morning_of[i] == first_morning]
+    assert np.allclose(levels[1][earliest], levels[0][earliest], atol=1e-12)
+
+
+def test_nothing_that_happens_after_a_morning_can_change_a_forecast_made_from_it(tmp_path, prep, setup):
+    """The brief's leakage test for the replay: rewrite the future, keep the forecast."""
+    replay, rows = setup
+    opened = prep.cases["opened_at"]
+    change = T("2026-10-05 08:30")                             # a morning cutoff in the middle of the test window
+    other = build(tmp_path, make_rows(change_after=change))
+    before_change = (information_cutoff(opened.iloc[rows]) <= change).to_numpy()
+    keys = prep.cases["case_id"].iloc[rows[before_change]].tolist()
+    # only requests that still exist in the rewritten world can be compared: those opened before the change
+    position = {k: i for i, k in enumerate(other.cases["case_id"].tolist())}
+    kept = [i for i, k in enumerate(keys) if k in position]
+    assert len(kept) > 100
+    other_rows = np.array([position[keys[i]] for i in kept])
+    other_replay = Replay(other, other_rows, replay.mornings)
+    for levels_of in (lambda r, p: [], lambda r, p: [r.slot_level()], lambda r, p: [r.slot_level(), r.column_level("neighborhood", p.cases["neighborhood"])]):
+        mine = replay.nested(levels_of(replay, prep))[np.flatnonzero(before_change)[kept]]
+        theirs = other_replay.nested(levels_of(other_replay, other))
+        assert np.allclose(mine, theirs, atol=1e-12)
+    # and the rewrite is a real one: forecasts made after the change do differ
+    after = np.flatnonzero(~before_change)
+    after_keys = prep.cases["case_id"].iloc[rows[after]].tolist()
+    assert not set(after_keys) & set(position)                 # those requests do not even exist in the other world
+
+
+def test_whether_a_request_counts_depends_on_the_calendar_not_on_how_it_ended(prep, setup):
+    replay, rows = setup
+    follow = prep.outcomes["follow_up_days"].iloc[rows].to_numpy()
+    for horizon in (1 / 3, 1, 7):
+        label = labels_at(prep, rows, horizon)
+        assert np.array_equal(np.isnan(label), follow < horizon)
+    cif = replay.nested([])
+    loss = primary_loss(cif, prep, rows)
+    assert np.array_equal(np.isnan(loss), follow < 7)
+    known = ~np.isnan(loss)
+    by_hand = np.mean([(cif[known, list(BIN_EDGES_DAYS).index(float(h))] - labels_at(prep, rows, h)[known]) ** 2 for h in (1, 3, 7)], axis=0)
+    assert np.allclose(loss[known], by_hand)
+    assert np.allclose(brier_at(cif, prep, rows, 1 / 3)[~np.isnan(labels_at(prep, rows, 1 / 3))],
+                       (cif[:, list(BIN_EDGES_DAYS).index(1 / 3)] - labels_at(prep, rows, 1 / 3))[~np.isnan(labels_at(prep, rows, 1 / 3))] ** 2)
+
+
+# ---------------------------------------------------------------------------
+# The intake watch
+# ---------------------------------------------------------------------------
+
+SALT = b"a-test-salt"
+SEEN = T("2026-12-23 15:00:05")
+
+
+def live_row(**changes):
+    row = {"service_request_id": "BCS-09000001", "status": "open", "service_name": "Other", "service_code": "fdd312ca",
+           "description": "Red hatchback on the crosswalk at 9 Oak St, plate 7QRS12", "requested_datetime": "2026-12-23T14:58:00Z",
+           "updated_datetime": "2026-12-23T14:58:50Z", "address": "9 Oak St", "lat": 42.3, "long": -71.1, "media_url": "https://example.invalid/a.jpg",
+           "token": "00000000-0000-4000-8000-000000000000",
+           "extended_attributes": {"photos": [{"media_url": "https://example.invalid/a.jpg", "title": "Photo Added", "created_at": "2026-12-23T14:58:48Z"}]}}
+    row.update(changes)
+    return row
+
+
+def test_an_observation_keeps_no_words_no_place_and_no_picture():
+    line = intake_watch.observe(live_row(), SEEN, SALT)
+    text = json.dumps(line)
+    for secret in ("hatchback", "crosswalk", "Oak", "7QRS12", "42.3", "-71.1", "example.invalid", "00000000-0000"):
+        assert secret not in text
+    assert line["has_description"] and line["n_words"] == 10 and len(line["description_fingerprint"]) == 16
+    assert line["photo_offsets_seconds"] == [48.0] and line["service_name"] == "Other" and line["status"] == "open"
+
+
+def test_the_fingerprint_notices_an_edit_and_means_nothing_without_the_salt():
+    first = intake_watch.observe(live_row(), SEEN, SALT)
+    same = intake_watch.observe(live_row(updated_datetime="2026-12-23T16:00:00Z"), SEEN, SALT)
+    edited = intake_watch.observe(live_row(description="Red hatchback on the crosswalk, still here"), SEEN, SALT)
+    other_salt = intake_watch.observe(live_row(), SEEN, b"another-salt")
+    assert first["description_fingerprint"] == same["description_fingerprint"]
+    assert first["description_fingerprint"] != edited["description_fingerprint"]
+    assert first["description_fingerprint"] != other_salt["description_fingerprint"]
+    assert not intake_watch.changed(first, same)                      # an update time alone is not a tracked change
+    assert intake_watch.changed(first, edited) and intake_watch.changed(None, first)
+
+
+class FakeFeed:
+    def __init__(self, pages):
+        self.pages, self.calls = list(pages), []
+
+    def requests(self, **filters):
+        self.calls.append(filters)
+        return self.pages.pop(0) if self.pages else []
+
+
+def test_a_poll_writes_a_line_only_when_something_tracked_changed():
+    start = datetime(2026, 12, 23, 14, 55, tzinfo=timezone.utc); end = datetime(2026, 12, 23, 15, 0, tzinfo=timezone.utc)
+    last_seen, out = {}, io.StringIO()
+    feed = FakeFeed([[live_row()], [live_row(updated_datetime="2026-12-23T15:02:00Z")],
+                     [live_row(service_name="Illegal Parking", service_code="3584f86f", status="closed", status_notes="Ticket issued")]])
+    first = intake_watch.poll_once(feed, start, end, SALT, last_seen, out)
+    second = intake_watch.poll_once(feed, start, end, SALT, last_seen, out)
+    third = intake_watch.poll_once(feed, start, end, SALT, last_seen, out)
+    assert (first["new_requests"], second["new_requests"] + second["changed_requests"], third["changed_requests"]) == (1, 0, 1)
+    lines = [json.loads(t) for t in out.getvalue().splitlines()]
+    assert len(lines) == 2 and lines[0]["first_sight"] and not lines[1]["first_sight"]
+    assert lines[1]["service_name"] == "Illegal Parking" and lines[1]["has_status_notes"] and "Ticket" not in out.getvalue()
+    assert feed.calls[0]["updated_after"] == "2026-12-23T14:55:00Z" and feed.calls[0]["per_page"] == 300
+
+
+def test_the_summary_measures_first_sight_and_later_changes():
+    def line(case, seen, requested, service="Other", status="open", described=True, offsets=(), note=False, fingerprint="aa"):
+        return {"case_id": case, "observed_at_utc": T(seen), "requested_utc": T(requested), "updated_utc": T(seen), "service_name": service,
+                "service_code": service, "status": status, "has_description": described, "description_fingerprint": fingerprint if described else "",
+                "n_words": 5 if described else 0, "photo_offsets_seconds": list(offsets), "has_status_notes": note}
+    obs = pd.DataFrame([
+        line("BCS-1", "2026-12-23 15:01:00", "2026-12-23 15:00:00"),                                                  # seen after 60 s, no photo yet
+        line("BCS-1", "2026-12-23 15:06:00", "2026-12-23 15:00:00", offsets=(55.0,)),                                 # the photo appears
+        line("BCS-1", "2026-12-23 17:00:00", "2026-12-23 15:00:00", service="Illegal Parking", status="closed", offsets=(55.0,), note=True),
+        line("BCS-2", "2026-12-23 15:11:00", "2026-12-23 15:08:00", service="Pothole", offsets=(50.0,)),              # seen after 180 s, never changes
+        line("BCS-3", "2026-12-23 15:01:00", "2026-12-20 09:00:00", status="closed", note=True),                      # an old request that was updated
+    ])
+    polls = pd.DataFrame({"polled_at": pd.to_datetime(["2026-12-23 15:01", "2026-12-23 15:06", "2026-12-23 15:11", "2026-12-23 17:00"]),
+                          "window_start": pd.to_datetime(["2026-12-23 14:54", "2026-12-23 14:59", "2026-12-23 15:04", "2026-12-23 16:53"]),
+                          "calls": [1, 1, 1, 1]})
+    s = intake_watch.summarise(obs, polls)
+    assert s["requests_seen"] == 3 and s["requests_opened_during_the_watch"] == 2          # the old request is not a first sight
+    assert s["first_sight_seconds_after_request"]["p50"] == 120.0
+    assert s["at_first_sight"] == {"status_open": 1.0, "has_description": 1.0, "has_a_photo": 0.5, "has_status_note": 0.0}
+    c = s["changes_after_first_sight"]
+    assert c["issue_type_changed"] == 0.5 and c["photo_added_within_10_minutes_of_request"] == 0.5 and c["closed_by_last_sight"] == 0.5
+    assert c["description_edited"] == 0.0 and c["description_appeared"] == 0.0

@@ -448,6 +448,12 @@ def report(log=print) -> None:
     summary["unexpected_response_keys"] = sorted({k for keys in sample["post_other_keys"] for k in list(keys)})
     (REPORT / "summary.json").write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     log(json.dumps(summary, indent=1, sort_keys=True))
+    dev = common.load_development(log=lambda _m: None)
+    common.record_run("field_audit", common.snapshot_of(dev),
+                      {"seed": SEED, "sampled_days": collected_days, "call_budget": CALL_BUDGET, "at_filing_seconds": AT_FILING_SECONDS,
+                       "read_on_utc": str(sample["fetched_at_utc"].min())[:10]},
+                      {k: summary[k] for k in ("city_file_cases_on_sampled_days", "open311_requests_on_sampled_days", "join_rate_weighted", "calls_used",
+                                               "clock_wall_reading_within_1s", "open311_requests_not_in_city_file")}, 0.0)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
