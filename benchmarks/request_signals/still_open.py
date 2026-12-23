@@ -92,6 +92,12 @@ how much history  support.csv: the same scores by how many earlier requests of t
                   when the question was asked. With each band the comparator is set against a forecast that ignores
                   the service altogether, to see from how much history on the service's own curve starts to pay.
 
+What the table by delay then prompted: the comparator says about twice too much for the most unusually delayed
+requests. One more counting forecast was added for that, the weekday forecast rescaled to the last eight weeks
+separately for each of the four bands of delay, with the fold's overall ratio where a band has under 200 rows on
+record. It was designed after seeing where the comparator fails on the very requests it is scored on, so its
+score is the most flattering in this study. It is reported, and it is no candidate under rule 1.
+
 Tables in reports/request_signals/still_open/
 ---------------------------------------------
 cohorts.csv, scores.csv, by_horizon.csv, calibration.csv, by_service.csv, by_channel.csv, other_horizons.csv,
@@ -140,6 +146,7 @@ DELAY_BANDS = ((0.5, 1.01, "more than half of its service is still open this lon
                (-0.01, 0.05, "fewer than one in twenty"))
 SUPPORT_BANDS = ((0, 30, "under 30"), (30, 100, "30 to 99"), (100, 300, "100 to 299"), (300, 1000, "300 to 999"), (1000, float("inf"), "1,000 or more"))
 EVERY_SERVICE = "counting: every service together, given still open"
+BY_DELAY = "counting: service and weekday, rescaled by how unusual the wait is"
 
 
 # ---------------------------------------------------------------------------
@@ -355,12 +362,22 @@ def pick_comparator(headline: Dict[str, float], *candidates: str, tie_pct: float
     return chosen
 
 
-def recent_ratio(forecast: np.ndarray, happened: np.ndarray, minimum: int = RESCALE_MIN_ROWS, limits: Tuple[float, float] = RESCALE_RANGE) -> float:
-    """What happened over what was forecast, on rows whose answer is on record. One with too few rows, and never outside ``limits``."""
+def recent_ratio(forecast: np.ndarray, happened: np.ndarray, minimum: int = RESCALE_MIN_ROWS, limits: Tuple[float, float] = RESCALE_RANGE,
+                 otherwise: float = 1.0) -> float:
+    """What happened over what was forecast, on rows whose answer is on record. ``otherwise`` with too few rows, and never outside ``limits``."""
     known = ~np.isnan(happened) & ~np.isnan(forecast)
     if known.sum() < minimum or forecast[known].sum() <= 0:
-        return 1.0
+        return float(otherwise)
     return float(np.clip(happened[known].sum() / forecast[known].sum(), *limits))
+
+
+def delay_band(still_share: np.ndarray) -> np.ndarray:
+    """Which of the four bands of ``DELAY_BANDS`` a wait falls in, by the share of its service still open that long. 0 is the usual wait, 3 the most unusual."""
+    share = np.asarray(still_share, dtype="float64")
+    out = np.full(len(share), -1, dtype="int64")
+    for code, (low, high, _) in enumerate(DELAY_BANDS):
+        out[(share > low) & (share <= high)] = code
+    return out
 
 
 def ratio_on(grid: Sequence[float], ratios: Sequence[float], horizons: Sequence[float] = HORIZONS) -> np.ndarray:
@@ -496,16 +513,27 @@ def main(argv=None) -> int:
             mask &= asked_ns > known_by - np.timedelta64(int(last_days), "D")
         return mask
 
-    def rescale(columns: list) -> Tuple[list, list]:
-        """A forecast multiplied, fold by fold and horizon by horizon, by what happened over what it said in the eight weeks before the fold."""
+    def rescale(columns: list, within=None) -> Tuple[list, list]:
+        """A forecast multiplied, fold by fold and horizon by horizon, by what happened over what it said in the eight weeks before the fold.
+
+        With ``within`` (a code per row) the ratio is taken separately for the rows of each code, and is the fold's
+        overall ratio where a code has too few rows on record.
+        """
         out, used = [column.copy() for column in columns], []
         for i, h in enumerate(HORIZONS):
             y_h = table[f"y{int(h)}"].to_numpy()
             for k, fold in enumerate(folds):
                 recent = on_record(fold, h, RESCALE_DAYS) & supportable[row]
                 ratio = recent_ratio(columns[i][recent], y_h[recent])
-                out[i][fold_index == k] = np.clip(columns[i][fold_index == k] * ratio, 0.0, 1.0)
                 used.append(ratio)
+                if within is None:
+                    out[i][fold_index == k] = np.clip(columns[i][fold_index == k] * ratio, 0.0, 1.0)
+                    continue
+                for code in np.unique(within):
+                    mine = recent & (within == code)
+                    own = recent_ratio(columns[i][mine], y_h[mine], otherwise=ratio)
+                    sel = (fold_index == k) & (within == code)
+                    out[i][sel] = np.clip(columns[i][sel] * own, 0.0, 1.0)
         return monotone(out), used
 
     forecasts[names["rescaled"]], ratios = rescale(forecasts[names["weekday"]])
@@ -522,6 +550,9 @@ def main(argv=None) -> int:
     # ---- does the neighborhood change the answer? Added after the first full run, and no candidate under rule 1 ------------------
     forecasts[names["neighborhood"]] = monotone([conditional(closed_n, exit_n, h) for h in HORIZONS])
     forecasts[names["weekday_neighborhood"]], _ = rescale(monotone([conditional(closed_wn, exit_wn, h) for h in HORIZONS]))
+
+    # ---- rescaled separately by how unusual the wait is. Added after the table by delay, and no candidate under rule 1 ------------
+    forecasts[BY_DELAY], _ = rescale(forecasts[names["weekday"]], within=delay_band(still_share))
 
     # ---- the released recipe's forecast made at filing, given still open -------------------------------------------
     blend = stack(stored[RELEASED])
@@ -692,6 +723,9 @@ def main(argv=None) -> int:
                               "comparator_score": float(loss_of(comparator)[m].mean())})
                 found = against(best_trees, m)
                 entry.update({"queue_trees_vs_comparator_pct": found["vs_comparator_pct"], "trees_ci_low_pct": found["ci_low_pct"], "trees_ci_high_pct": found["ci_high_pct"]})
+                found = against(BY_DELAY, m)
+                entry.update({"by_delay_forecast_for_7_days": float(forecasts[BY_DELAY][2][m].mean()), "by_delay_vs_comparator_pct": found["vs_comparator_pct"],
+                              "by_delay_ci_low_pct": found["ci_low_pct"], "by_delay_ci_high_pct": found["ci_high_pct"]})
                 if pooled:                       # is the service's own curve better than one curve for every service, with this much history behind it?
                     versus = common.paired_weighted(loss_of(comparator)[m], loss_of(EVERY_SERVICE)[m], np.ones(int(m.sum())), opened_of_row[m])
                     entry.update({"every_service_score": versus["reference"], "comparator_vs_every_service_pct": versus["difference_pct"],

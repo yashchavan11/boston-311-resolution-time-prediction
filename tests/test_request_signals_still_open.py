@@ -266,3 +266,12 @@ def test_the_bands_of_delay_and_of_history_cover_every_value_once():
         assert sum(1 for low, high, _ in still_open.DELAY_BANDS if low < value <= high) == 1, value
     for value in (0, 29.9, 30, 99, 100, 299.5, 300, 999, 1000, 250000):
         assert sum(1 for low, high, _ in still_open.SUPPORT_BANDS if low <= value < high) == 1, value
+
+
+def test_a_wait_falls_in_one_band_of_delay_and_too_few_rows_fall_back_to_the_ratio_given():
+    bands = still_open.delay_band(np.array([0.9, 0.5, 0.3, 0.2, 0.1, 0.05, 0.01, 0.0]))
+    assert bands.tolist() == [0, 1, 1, 2, 2, 3, 3, 3]                               # 0 is the usual wait, 3 the most unusual
+    few_forecast, few_happened = np.full(50, 0.2), np.zeros(50)
+    assert still_open.recent_ratio(few_forecast, few_happened) == 1.0
+    assert still_open.recent_ratio(few_forecast, few_happened, otherwise=0.8) == 0.8  # under 200 rows: the ratio it was handed, not one of its own
+    assert still_open.recent_ratio(np.full(400, 0.2), np.zeros(400), otherwise=0.8) == 0.5
