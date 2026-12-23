@@ -32,6 +32,7 @@ closed_cases_only.csv     the original study's kind of score. Not live accuracy:
 cohorts.csv               who is scored
 fits.csv                  what each fit learned from and what it cost
 stored_forecast_check.csv this run's curves against the forecasts stored when the product's model was selected
+repeat_check.csv          a second fit of some folds (run.py --tag recheck) against the full run: does the benchmark repeat?
 summary.json
 
 Run:  python benchmarks/duration/score.py [--tag full]
@@ -364,10 +365,30 @@ def main(argv=None) -> int:
                                 "share_of_curve_points_differing_by_over_0.001": float((gap > 1e-3).mean())})
     stored_check = pd.DataFrame(stored_rows)
 
+    # A second fit of the same folds from the same code, if one was made: python benchmarks/duration/run.py --tag recheck --folds ... --only ...
+    repeat_rows = []
+    if args.tag == "full" and (OUTPUTS / "recheck").is_dir():
+        for model, again in read_forecasts(OUTPUTS / "recheck").items():
+            if model not in forecasts:
+                continue
+            for fold_name, part in again.groupby("fold"):
+                first = forecasts[model][forecasts[model]["fold"] == fold_name].set_index("row").sort_index()
+                second = part.set_index("row").sort_index()
+                if not first.index.equals(second.index):
+                    continue
+                if "cif" in second.columns:
+                    gap = np.abs(np.vstack(first["cif"].to_numpy()).astype("float64") - np.vstack(second["cif"].to_numpy()).astype("float64"))
+                else:
+                    columns = [c for c in second.columns if c != "fold"]
+                    gap = np.abs(first[columns].to_numpy(dtype="float64") - second[columns].to_numpy(dtype="float64"))
+                repeat_rows.append({"model": model, "fold": fold_name, "requests": int(len(second)), "largest_difference": float(np.nanmax(gap)),
+                                    "share_of_values_identical": float(np.mean(gap == 0.0))})
+    repeat_check = pd.DataFrame(repeat_rows)
+
     # ------------------------------------------------------------------ write
     tables = {"headline": headline, "paired_differences": paired, "yes_no_by_horizon": yes_no_table, "primary_metric": primary, "by_fold": by_fold,
               "by_outcome": by_outcome, "by_service": by_service, "by_status": by_status, "closed_cases_only": closed_only, "cohorts": cohorts, "fits": fits,
-              "stored_forecast_check": stored_check}
+              "stored_forecast_check": stored_check, "repeat_check": repeat_check}
     for name, table in tables.items():
         if len(table):
             table.to_csv(reports / f"{name}.csv", index=False, lineterminator="\n")
@@ -376,7 +397,7 @@ def main(argv=None) -> int:
                 "and the statistical service baseline, on identical requests, inputs and time splits",
         "not_comparable_with": "the published 2.669 days (legacy cases of 2023 and 2024 that closed within 90 days, one split, inputs not available at prediction time)",
         "tag": args.tag, "snapshot_id": data.manifest["snapshot_id"], "snapshot_content_hash": data.manifest["content_hash"], "build_id": data.build["build_id"],
-        "development_end": str(FINAL_HOLDOUT_START), "latest_opening_scored": str(opened.iloc[in_windows].max()), "reserved_period_rows_read": 0,
+        "development_end": str(FINAL_HOLDOUT_START), "latest_opening_day_scored": str(opened.iloc[in_windows].max().date()), "reserved_period_rows_read": 0,
         "folds": [f.name for f in folds], "requests_in_test_windows": int(len(in_windows)), "models_scored": models, "models_incomplete": partial,
         "scored_by_code": git_revision(),
         "fitted_by_code": sorted(set(fits["commit"].dropna())) if len(fits) else [],
@@ -401,6 +422,8 @@ def main(argv=None) -> int:
     print("\nCLOSED CASES ONLY (the original study's kind of score; NOT live accuracy)"); print(closed_only[["label", "cases", "share_of_all_requests", "mae", "median_ae", "rmse", "bias"]].round(3).to_string(index=False))
     if len(stored_check):
         print("\nAGAINST THE FORECASTS STORED WHEN THE MODEL WAS SELECTED"); print(stored_check.to_string(index=False))
+    if len(repeat_check):
+        print("\nA SECOND FIT OF THE SAME FOLDS AGAINST THE FULL RUN"); print(repeat_check.to_string(index=False))
     print(f"\ntables in {reports}", flush=True)
     return 0
 
