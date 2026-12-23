@@ -97,13 +97,14 @@ def main(argv=None) -> int:
     folds = make_folds()
 
     history = None
-    fitted = {}
+    fitted, reused = {}, []
     for name, columns in VARIANTS.items():
         if args.only and name not in args.only:
             continue
         path = out_dir / f"{name}.parquet"
         if path.exists():
             fitted[name] = pd.read_parquet(path)
+            reused.append(name)
             continue
         if history is None:
             history = prepare_legacy(dev, prep.cases, FINAL_HOLDOUT_START)
@@ -205,7 +206,10 @@ def main(argv=None) -> int:
     if not trial:
         gain = {name: float(table["share_of_gain_from_new_inputs"].mean()) for name, table in fitted.items()}
         best = scores[(scores["question"] == "primary") & (scores["population"] == "current mix")].set_index("model")["difference_pct"].to_dict()
-        common.record_run("tree_challenger", prep.snapshot, {"variants": {k: v for k, v in VARIANTS.items() if k in fitted}, "rounds": args.rounds, "seed": 42},
+        # A rerun scores forecasts that an earlier run fitted and stored. The ledger says so, because the commit it names is then the
+        # commit of the scoring, not of the fitting.
+        common.record_run("tree_challenger", prep.snapshot, {"variants": {k: v for k, v in VARIANTS.items() if k in fitted}, "rounds": args.rounds, "seed": 42,
+                                                             "forecasts_reused_from_an_earlier_run": reused},
                           {"primary_current_mix_pct": best, "share_of_gain_from_new_inputs": gain}, time.time() - started)
     print(f"done in {time.time() - started:.0f} s")
     return 0
