@@ -265,7 +265,7 @@ def _numerator(spec: Table, frame: pd.DataFrame, column: str, f: Field, depth: i
     low, high, unknown = _group(spec, frame, f, depth)
     s = _numbers(frame[column]) / (100.0 if f.pct else 1.0)
     pairs = [part_range(a, b, c, f.weights) for a, b, c in zip(np.nan_to_num(s), low, high)]
-    return np.array([p[0] for p in pairs]), np.array([p[1] for p in pairs]), unknown | np.isnan(s)
+    return np.array([p[0] for p in pairs], dtype=float), np.array([p[1] for p in pairs], dtype=float), unknown | np.isnan(s)
 
 
 def must_hide(spec: Table, frame: pd.DataFrame) -> Dict[str, np.ndarray]:
@@ -288,14 +288,14 @@ def must_hide(spec: Table, frame: pd.DataFrame) -> Dict[str, np.ndarray]:
             low, high, unknown = _group(spec, frame, f)
             bad |= unknown | (low < SMALL)
             if f.kind == "quantile":
-                bad |= np.array([not quantile_is_safe(a, f.q) for a in low])
+                bad |= np.array([not quantile_is_safe(a, f.q) for a in low], dtype=bool)
             elif f.kind == "share":
                 s = values / 100.0 if f.pct else values
                 if f.k is not None:
                     k = _numbers(frame[f.k])
-                    bad |= np.isnan(k) | np.array([not share_is_safe(a, b) for a, b in zip(np.nan_to_num(k), low)])
+                    bad |= np.isnan(k) | np.array([not share_is_safe(a, b) for a, b in zip(np.nan_to_num(k), low)], dtype=bool)
                 else:
-                    bad |= np.array([not share_range_is_safe(a, b, c, f.weights) for a, b, c in zip(np.nan_to_num(s), low, high)])
+                    bad |= np.array([not share_range_is_safe(a, b, c, f.weights) for a, b, c in zip(np.nan_to_num(s), low, high)], dtype=bool)
         elif f.kind == "follows":
             for other in f.follows.split(","):
                 bad |= ~_shown(frame[other])
@@ -688,6 +688,63 @@ REGISTRY: Dict[str, Table] = {
 
 
 # ---------------------------------------------------------------------------
+# The prospective evaluation and its rehearsal write the same tables
+# ---------------------------------------------------------------------------
+
+def _closing(requests: str = "requests") -> Dict[str, Field]:
+    """A share closed with its numerator as a helper column, the average forecast, and the gap between the two, which gives the share away."""
+    return {"_closed": count(part_of=requests), "share_closed": share(requests, k="_closed"), "average_forecast": stat(requests), "gap": follows("share_closed")}
+
+
+EVALUATION: Dict[str, Table] = {
+    "coverage.csv": _table({"week": KEY, "requests": COUNT, "_supportable": count(part_of="requests"), "_answered": count(part_of="requests"), "_no_file": count(part_of="requests"),
+                            "share_supportable": share("requests", k="_supportable"), "share_answered": share("requests", k="_answered"),
+                            "share_filed_after_96_hours_without_a_file": share("requests", k="_no_file")}),
+    "scores.csv": _table({"population": KEY, "question": KEY, "role": KEY, "recipe": KEY, "requests": COUNT, "score": stat("requests")}),
+    "scores_by_service.csv": _table({"service": KEY, "question": KEY, "recipe": KEY, "requests": COUNT, "score": stat("requests")}),
+    "tests.csv": _table({"test": KEY, "challenger": KEY, "comparator": KEY, "question": KEY, "population": KEY, "service": KEY, "decides": KEY, "status": KEY, "passes": KEY,
+                         "requests": COUNT, "weeks": OTHER, "holm_rank": OTHER, "interval_coverage_after_correction": SETTING, "share_of_resamples_not_better": OTHER,
+                         "strongest_simple_method": KEY, "challenger_against_it_pct": stat("requests"),
+                         "comparator_score": stat("requests"), "challenger_score": stat("requests"), "difference": stat("requests"), "difference_pct": stat("requests"),
+                         "ci_low_pct": stat("requests"), "ci_high_pct": stat("requests"), "corrected_low_pct": stat("requests"), "corrected_high_pct": stat("requests")}),
+    "differences_by_population.csv": _table({"test": KEY, "population": KEY, "is_the_tested_population": KEY, "requests": COUNT, "comparator_score": stat("requests"),
+                                             "challenger_score": stat("requests"), "difference_pct": stat("requests"), "ci_low_pct": stat("requests"), "ci_high_pct": stat("requests")}),
+    "calibration.csv": _table({"population": KEY, "recipe": KEY, "horizon": KEY, "requests": COUNT, **_closing(), "band_gap": stat("requests"), "within_tolerance": follows("share_closed")}),
+    "calibration_by_service.csv": _table({"recipe": KEY, "service": KEY, "requests": COUNT, **_closing(), "within_tolerance": follows("share_closed")}),
+    "still_open.csv": _table({"still_open_after_days": SETTING, "closed_by_day": SETTING, "requests": COUNT, **_closing(), "tolerance_applies": KEY,
+                              "within_tolerance": follows("share_closed")}),
+    "subgroups.csv": _table({"test": KEY, "group_kind": KEY, "group": KEY, "requests": COUNT, "difference_pct": stat("requests"), "ci_low_pct": stat("requests"),
+                             "ci_high_pct": stat("requests"), "worse_by_more_than_5_pct": follows("difference_pct")}),
+    "eight_hours.csv": _table({"fact": KEY, "requests": COUNT, "_count": count(part_of="requests"), "share": share("requests", k="_count")}),
+    "answers_that_change.csv": _table({"test": KEY, "requests": COUNT, "_moved": count(part_of="requests"), "share_moved_10_points": share("requests", k="_moved"),
+                                       "challenger_confident_forecasts": count(part_of="requests"), "comparator_confident_forecasts": count(part_of="requests"),
+                                       "_challenger_confident_wrong": count(part_of="challenger_confident_forecasts"),
+                                       "_comparator_confident_wrong": count(part_of="comparator_confident_forecasts"),
+                                       "challenger_share_confident_wrong": share("challenger_confident_forecasts", k="_challenger_confident_wrong"),
+                                       "comparator_share_confident_wrong": share("comparator_confident_forecasts", k="_comparator_confident_wrong")}),
+    "capped_time.csv": _table({"recipe": KEY, "requests": COUNT, "mean_absolute_error_days_capped_at_7": stat("requests"), "bias_days": stat("requests")}),
+    "cost.csv": _table({"step": KEY, "amount": OTHER, "unit": KEY}),
+    "days.csv": _table({"day": KEY, "city_published": KEY, "same_day_copy": KEY, "schema": KEY, "checks_that_day": OTHER, "requests_filed": COUNT}),
+    "copies_against_the_final_file.csv": _table({"field": KEY, "cases_compared": COUNT, "cases_that_differ": count(part_of="cases_compared")}),
+    "thresholds.csv": _table({"outcome": KEY, "rule": KEY, "met": KEY, "basis": KEY}),
+    "summary.json": _table({"mode": KEY, "window.*": KEY, "requests_in_the_window": COUNT, "supportable_with_all_three_answers": count(part_of="requests_in_the_window"),
+                            "enough_requests_for_the_tests": KEY, "weeks": OTHER, "tests_passed.*": KEY, "tolerances_hold.*": KEY, "thresholds.*": KEY, "promotion": KEY,
+                            "validity.same_day_copies": OTHER, "validity.days_in_the_window": OTHER, "validity.copies_in_the_store": OTHER, "validity.same_day_copies_needed": SETTING,
+                            "validity.largest_channel_change_allowed": SETTING, "validity.pairs_of_daily_copies_compared": OTHER,
+                            "validity.days_the_city_did_not_publish": OTHER, "validity.days_without_a_check": OTHER, "validity.days_with_added_columns": OTHER,
+                            "validity.largest_share_of_open_cases_whose_channel_changed": stat(certified="written by data.channel_changes only where its numerator and the rest of "
+                                                                                                        "its denominator are each zero or at least 11 cases; otherwise a sentence stands there"),
+                            "validity.requests_filed_after_96_hours_without_a_file": count(part_of="requests_in_the_window"),
+                            "validity.requests_on_an_older_file_than_scheduled": count(part_of="requests_in_the_window"),
+                            "validity.requests_whose_place_differs_under_the_later_layer": count(part_of="requests_in_the_window"),
+                            "validity.*": KEY}),
+}
+for _prefix in ("prospective", "prospective_rehearsal"):
+    for _name, _spec in EVALUATION.items():
+        REGISTRY[f"{_prefix}/{_name}"] = _spec
+
+
+# ---------------------------------------------------------------------------
 # The ledger: one line per run, classified by the experiment that wrote it
 # ---------------------------------------------------------------------------
 
@@ -713,4 +770,6 @@ LEDGER: Dict[str, Table] = {
     "missing_requests": _table({**RUN, "results.gap_points_7_days_calibrated.*": stat(certified="the same numbers as in closing_share_bounds.csv, where each is checked against its "
                                                                                               "counts; the repair blanks one here whenever it is blanked there")}),
     "city_file_changes": _table({**RUN, "results.*": KEY}),
+    "prospective_rehearsal": _table({**RUN, "results.requests_in_the_window": COUNT, "results.*": KEY}),
+    "prospective": _table({**RUN, "results.requests_in_the_window": COUNT, "results.*": KEY}),
 }
