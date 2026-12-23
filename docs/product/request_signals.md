@@ -8,9 +8,12 @@ This is the record of the request-signals research: what was asked, what was che
 
 1. **No public operational source gives a substantial improvement.** Whether the problem is in a park is worth 0.4% on today's mix and 2% to 6% for three services. Collection days, rain (even with a perfect forecast) and the workload of the team behind a request add nothing: the release's inputs already tell 96% or more of the team's state. Everything that helped, given to the released model together, is worth 0.9%. The research target was 5%.
 2. **The file the product is built on leaves out requests that stay open.** On 14 sampled days it lacked one request in 25, and three in four of the Litter & Debris requests still open. Counting both of the City's sources, the 7-day closing share is 1.5 points lower than the file says, and 3 points lower for Litter & Debris. Every accuracy check of the product is computed from that file, so none of them can see it.
-3. **A request that is already open should not be shown the new-case number.** Of requests still open after 5 days, 5% are closed by day 7. The new-case forecast says 51%. A ratio on the curve the product already holds says 6%.
+3. **A request that is already open should not be shown the new-case number.** Of requests still open after 5 days, 5% are closed by day 7. The new-case forecast says 51%. A ratio on the curve the product already holds says 6%. A fuller study of nine waits from 1 to 30 days (section 21) found the new-case number about three times as wrong in squared error, and found that the counting forecast given still open is not beaten by any model fitted to the question. The local prototype gives that answer now.
 4. **For a same-day answer a counting curve by hour of the week is as good as the trained model**, and 13% better than the per-service curve.
 5. **What residents wrote is on hold.** A pilot on 14 days was run before Yash's instruction to defer it arrived. Its result tables have been withdrawn and are used for nothing (section 10). One of them broke this project's own rule on small groups, and the audit that followed is in section 19.
+
+6. **The check on new requests runs by itself.** The protocol's evaluation is automated step by step and was rehearsed on development requests (section 20). It is scheduled in a private repository for 2 March 2027 and needs nobody's computer. In the rehearsal the protocol's own tolerance for still-open forecasts fails for every recipe, so its "worth a shadow run" line is likely to say no.
+7. **A path to a commercial API exists for two providers, and has never been used** (section 22). Nothing was sent to anyone and nothing was spent.
 
 Everything can be regenerated. Tables are in [`reports/request_signals/`](../../reports/request_signals/), and every run is a line in `ledger.jsonl` there with the data version and the code revision. `paired_experiments.csv` gathers every paired comparison in one table, `source_inventory.csv` every source, and `feature_availability.csv` when each piece of information is known.
 
@@ -24,7 +27,10 @@ python benchmarks/request_signals/department_state.py       # the team's and the
 python benchmarks/request_signals/tree_challenger.py        # the same inputs given to the released model's trees (about an hour)
 python benchmarks/request_signals/missing_requests.py       # what each source leaves out, and bounds on the closing shares
 python benchmarks/request_signals/horizons.py               # the first hours, pooling, requests that are still open
+python benchmarks/request_signals/still_open.py             # a request that is already open: nine waits, the next 1, 3 and 7 days
 python benchmarks/request_signals/prototype/build.py        # the local prototype's numbers
+python benchmarks/request_signals/prospective/rehearse.py   # the protocol's evaluation, rehearsed on development requests
+python benchmarks/request_signals/api_labeling/estimate.py  # what a commercial API would cost, for two providers. Makes no call
 python benchmarks/request_signals/summary.py                # one table of every paired comparison
 python -m pytest tests/ -q -k request_signals
 ```
@@ -932,3 +938,60 @@ The file of numbers grew from 33 KB to 508 KB. An already-open answer takes 2.9 
 1. A returning resident should get an answer for a request that is still open, and it should come from the counting forecast given still open. The local prototype does this now. The released service does not, and changing it is a product decision that waits for Yash.
 2. It carries the same label the 30-day figure carries: checked on development requests only.
 3. It belongs in the next prospective check. The protocol of section 13 already scores still-open cohorts from the service curve, and its rehearsal found the same thing this study did: that forecast runs high (section 20).
+
+## 22. Labelling through a commercial API: two providers, prepared and never run
+
+Yash has about $100 a month in API credits and has not said which provider they are with. He asked for a path that does not depend on the answer, for comparable cost estimates, and for label schemas for four services that can say what they do not know. `benchmarks/request_signals/api_labeling/` is that path. **No call has been made to anyone and nothing has been spent.** Everything below was run against stand-ins on this machine, with invented sentences and drawn pictures.
+
+**What it cannot be used for.** The labeling guides say who labels a real request: a person, and not a model of any kind. That stands. This path exists to learn what a label would cost and how often a reply is unusable, on invented material. It cannot say anything about real requests, and no function in it wraps a real description or a real photograph.
+
+### One interface, two providers
+
+`providers.py` holds one record per provider: how to build a request and a batch, how to send one request, how to read the reply, a stand-in client, and how the real client would be made. The instructions, the label schemas, the two locks and the form of an outcome are the same for Anthropic and OpenAI. The shape of the request, the way a refusal or a cut-off reply is reported, and the prices are each provider's own.
+
+**RS51. Neither provider is preferred.** Both were written from documentation read on 23 December 2026, and both get the same instructions and the same schema, to the character. Rejected: finishing one provider and leaving the other as a note, which would have made the first one the default by accident.
+
+**RS52. A request built for one provider cannot reach the other.** Each stand-in refuses a request that carries the other's parameters, and the labelling loop refuses a client that answers for another provider than the one the requests are built for. The two APIs fail differently on a wrong shape, and the cheapest place to find that out is before a call.
+
+**RS53. The stand-ins are stricter than the APIs, on purpose.** Sampling parameters are never sent to either. OpenAI requests must say `store: false` and must set a ceiling on the reply, which are rules of this project and not of the API. Only the schema keywords these labels use are accepted, so that a change to a schema gets looked at.
+
+**What was not read.** The reference page of OpenAI's "create a response" method is very long and was not read to its end. A few points `openai_build.py` relies on were read as a summary and not word for word: that the system text travels in `instructions`, that `store` defaults to true, and the exact rules of strict mode. They are marked in that file, and the first approved run should treat each as something to check.
+
+### Labels that can say what they do not know
+
+`schema.py` turns four of the labeling guides into schemas: Illegal Parking, Litter & Debris, Sidewalk Repair and Illegal Graffiti. Each has 7 or 8 fields. Three things were added to every one.
+
+- **Unknown.** Every field of a service ends with "cannot tell", "none stated" or "no".
+- **Abstention.** A first field, `label_given`, says whether a label was made at all. Three reasons not to label come from the guides: the report belongs to another service, there is too little in it, or something in it identifies a person. Every field of the service then holds its unknown value.
+- **Uncertainty.** A last field, `certainty`, separates a label that is plain from what was given from a reading another person might not share. It is the labeler's judgment of the label, and not a probability.
+
+`rests_on` says whether a label came from the text, a picture or both, so one schema serves a sentence, a picture and the two together.
+
+**RS54. A reply that declines and fills a field in anyway is thrown away.** It contradicts itself, and nothing can tell which half to believe. The same holds for a label that was given with certainty "not applicable". Both are recorded as invalid and never repaired.
+
+**RS55. "Belongs to another service" moved out of the litter guide's first field.** The guide lists it among the kinds of litter. In the schema it is a value of `label_given`, where it applies to every service, as rule 6 of the guides says it should.
+
+Through the stand-ins: 240 invented reports of the four services went to both, 240 requests passed the checks, 48 replies were made unusable in every way the documentation describes and none of them became a label, and 24 of the 192 labels that were used are labels that decline.
+
+### What it would cost
+
+Dollars for 1,000 sentences of 300 characters as single requests, expected case with the range in brackets. Both providers under the same assumptions: 3 characters per token (2.2 to 4) and 150 tokens of thinking before the label (0 to 600).
+
+| Anthropic | Dollars | OpenAI | Dollars |
+|---|---|---|---|
+| claude-opus-5-6 | 4.88 (1.72 to 14.11) | gpt-6.3-astra | 9.76 (9.90 to 28.23) |
+| claude-sonnet-5-6 | 2.44 (0.86 to 7.06) | gpt-6.2-sol | 2.44 (2.48 to 7.06) |
+| | | gpt-6.1-terra | 1.22 (1.24 to 3.53) |
+| claude-haiku-5-5 | 0.13 (0.05 to 0.36) | gpt-6-luna | 0.13 (0.12 to 0.36) |
+
+- **The thinking is most of the bill** at both: it is billed as output, and output costs five times the input.
+- **At OpenAI the low case is not the cheapest one.** OpenAI caches a prefix only from 1,024 tokens. With few tokens per character the instructions stay under that and are paid in full on every request. Anthropic's minimum is 512 tokens, which the instructions pass in every case (723 to 1,547 tokens).
+- **A batch costs half at both.** 100,000 sentences in batches are about $244 on Anthropic's largest model and $488 on OpenAI's, and $6.38 on either of the smallest. That number fits one batch at Anthropic and needs 2 files at OpenAI.
+- **Ten dollars**, in the high case, buy 708 sentences on claude-opus-5-6, 354 on gpt-6.3-astra, 1,417 on either middle model and about 27,700 on either of the smallest. A first run of 50 invented sentences on each of the seven models is about $1.05, and $3.04 in the high case.
+- **A photograph** at a phone's full size is about 4,740 tokens of input at Anthropic and 2,993 at OpenAI. Cut down to 784 by 588 pixels it is 588 and 570.
+
+**RS56. The OpenAI photo figures are marked as resting on an assumption.** OpenAI's images guide gives its counting rule for an earlier flagship and for the 5.6 family, and lists none of the four models priced here. The table carries a column that says so. The rule itself reproduces the guide's three worked examples exactly.
+
+**RS57. Small prices are not rounded before they are multiplied.** The first version computed what $10 buys from a price per 1,000 already rounded to four decimals. On the smallest models a batch then bought visibly less than twice what single requests bought. A test that expected exactly twice caught it.
+
+Every number in this section is an estimate. Which model to use, and whether to spend anything, is Yash's decision, and `guard.SPENDING_APPROVED` is false until he makes it.
