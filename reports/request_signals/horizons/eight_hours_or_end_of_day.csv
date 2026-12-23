@@ -1,0 +1,5 @@
+requests_group,requests,closed_within_8_elapsed_hours,closed_by_the_end_of_the_filing_day,the_two_answers_differ
+every supportable request,56725,0.4628,0.4565,0.0372
+filed before noon,23311,0.6318,0.6593,0.0275
+filed noon to 4 pm,14960,0.3858,0.4017,0.0159
+filed after 4 pm,18454,0.3116,0.2447,0.0669

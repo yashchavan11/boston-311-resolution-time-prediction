@@ -1,0 +1,5 @@
+requests_group,requests,median_hours_to_first_sight,p10_hours,p90_hours,first_seen_more_than_8_hours_after_filing,already_closed_or_handed_off_at_first_sight
+every supportable request,56880,18.1521,2.8528,24.0339,0.8591,0.6468
+Illegal Parking,6805,17.5208,4.6986,24.0879,0.8585,0.8836
+Litter & Debris,9317,18.4168,2.4851,24.1554,0.8371,0.7417
+Sidewalk Repair,2343,19.1496,10.1004,23.8596,0.9065,0.1541
