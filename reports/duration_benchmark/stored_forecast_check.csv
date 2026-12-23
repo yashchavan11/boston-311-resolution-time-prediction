@@ -1,0 +1,5 @@
+model,requests_compared,requests_in_this_run,largest_difference,share_of_curve_points_differing_by_over_0.001
+blend_slot_curve_joint_gbm,63012,63012,0.0,0.0
+service_curve_daily,63012,63012,0.0,0.0
+curve_daily_time_slot,63012,63012,0.0,0.0
+gbm_joint_flag,63012,63012,0.0,0.0

@@ -1,0 +1,4 @@
+model,fold,requests,largest_difference,share_of_values_identical
+original_catboost,2026-08-03,6618,0.0,1.0
+original_lightgbm,2026-08-03,6618,0.0,1.0
+regression_capped,2026-08-03,6618,0.0,1.0

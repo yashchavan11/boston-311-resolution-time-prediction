@@ -1,0 +1,23 @@
+population,model,label,cases,primary_brier,reading
+all requests,original_catboost,"Original regression, adapted (CatBoost, closed cases only)",57721,0.20253171866969277,yes or no read off the number
+answered requests,original_catboost,"Original regression, adapted (CatBoost, closed cases only)",45827,0.20576661502316682,yes or no read off the number
+all requests,regression_capped,"Strong regression baseline (LightGBM, every case, capped time)",57721,0.16021898442507926,yes or no read off the number
+answered requests,regression_capped,"Strong regression baseline (LightGBM, every case, capped time)",45827,0.15536692342941935,yes or no read off the number
+all requests,blend_slot_curve_joint_gbm,Selected survival ensemble,57721,0.11336451099154868,probability from the curve
+answered requests,blend_slot_curve_joint_gbm,Selected survival ensemble,45827,0.11498600779500372,probability from the curve
+all requests,service_curve_daily,"Service curve, recounted daily (statistical baseline)",57721,0.11672910713107258,probability from the curve
+answered requests,service_curve_daily,"Service curve, recounted daily (statistical baseline)",45827,0.11645532906408668,probability from the curve
+all requests,curve_daily_time_slot,"Time-slot curve, recounted daily (half of the ensemble)",57721,0.11561317513888707,probability from the curve
+answered requests,curve_daily_time_slot,"Time-slot curve, recounted daily (half of the ensemble)",45827,0.11592479007049557,probability from the curve
+all requests,gbm_joint_flag,Survival trees on both systems (half of the ensemble),57721,0.11409625298520117,probability from the curve
+answered requests,gbm_joint_flag,Survival trees on both systems (half of the ensemble),45827,0.11592253963177375,probability from the curve
+all requests,service_curve_frozen,"Service curve, counted once per fold",57721,0.12034889679543823,probability from the curve
+answered requests,service_curve_frozen,"Service curve, counted once per fold",45827,0.11650211469615232,probability from the curve
+all requests,original_catboost_new_only,"Original regression, new-system cases only",57721,0.22780848102654722,yes or no read off the number
+answered requests,original_catboost_new_only,"Original regression, new-system cases only",45827,0.2289770950167659,yes or no read off the number
+all requests,original_lightgbm,Original regression with LightGBM,57721,0.1995634171272154,yes or no read off the number
+answered requests,original_lightgbm,Original regression with LightGBM,45827,0.20443552199940354,yes or no read off the number
+all requests,original_lightgbm_matured,"Original regression with LightGBM, cases at least 90 days old only",57721,0.19598875048364833,yes or no read off the number
+answered requests,original_lightgbm_matured,"Original regression with LightGBM, cases at least 90 days old only",45827,0.1971254209672609,yes or no read off the number
+all requests,regression_capped_new_only,"Strong regression baseline, new-system cases only",57721,0.18363622713859198,yes or no read off the number
+answered requests,regression_capped_new_only,"Strong regression baseline, new-system cases only",45827,0.16365897833155124,yes or no read off the number

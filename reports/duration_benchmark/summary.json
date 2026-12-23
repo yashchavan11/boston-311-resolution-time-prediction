@@ -1,0 +1,185 @@
+{
+ "what": "Duration benchmark on development data: the original regression approach, a strong regression baseline, the selected survival ensemble and the statistical service baseline, on identical requests, inputs and time splits",
+ "not_comparable_with": "the published 2.669 days (legacy cases of 2023 and 2024 that closed within 90 days, one split, inputs not available at prediction time)",
+ "tag": "full",
+ "snapshot_id": "20261222T165551Z",
+ "snapshot_content_hash": "43de3fae260fbbf4de843dc702b3c3b5748ccb36f3225f46c37091f10f7ec494",
+ "build_id": "43de3fae260fbbf4-s1.0.0-mbf66bcef-all",
+ "development_end": "2026-11-23 00:00:00",
+ "latest_opening_day_scored": "2026-11-22",
+ "reserved_period_rows_read": 0,
+ "folds": [
+  "2026-08-03",
+  "2026-08-17",
+  "2026-08-31",
+  "2026-09-14",
+  "2026-09-28",
+  "2026-10-12",
+  "2026-10-26",
+  "2026-11-09"
+ ],
+ "requests_in_test_windows": 63012,
+ "models_scored": [
+  "original_catboost",
+  "regression_capped",
+  "blend_slot_curve_joint_gbm",
+  "service_curve_daily",
+  "curve_daily_time_slot",
+  "gbm_joint_flag",
+  "service_curve_frozen",
+  "original_catboost_new_only",
+  "original_lightgbm",
+  "original_lightgbm_matured",
+  "regression_capped_new_only"
+ ],
+ "models_incomplete": [],
+ "scored_by_code": {
+  "commit": "e9d02e0ec52b060976da37e8e94e69e113916f8c",
+  "uncommitted_changes": false
+ },
+ "fitted_by_code": [
+  "59501935eb804975084fa244994ba6c7dbed7115"
+ ],
+ "headline": {
+  "cap7": {
+   "all requests": {
+    "original_catboost": {
+     "cases": 57721.0,
+     "mae_middle": 1.4605,
+     "median_ae_middle": 0.2527,
+     "rmse_middle": 2.6947,
+     "bias_middle": -1.1466,
+     "distribution_score": 1.4605
+    },
+    "regression_capped": {
+     "cases": 57721.0,
+     "mae_middle": 1.1631,
+     "median_ae_middle": 0.2381,
+     "rmse_middle": 2.2882,
+     "bias_middle": -0.3034,
+     "distribution_score": 1.1631
+    },
+    "blend_slot_curve_joint_gbm": {
+     "cases": 57721.0,
+     "mae_middle": 1.1032,
+     "median_ae_middle": 0.1469,
+     "rmse_middle": 2.3313,
+     "bias_middle": -0.2594,
+     "distribution_score": 0.8063
+    },
+    "service_curve_daily": {
+     "cases": 57721.0,
+     "mae_middle": 1.1485,
+     "median_ae_middle": 0.2585,
+     "rmse_middle": 2.3524,
+     "bias_middle": -0.2578,
+     "distribution_score": 0.8392
+    }
+   },
+   "answered requests": {
+    "original_catboost": {
+     "cases": 45827.0,
+     "mae_middle": 1.4929,
+     "median_ae_middle": 0.2295,
+     "rmse_middle": 2.7669,
+     "bias_middle": -1.2724,
+     "distribution_score": 1.4929
+    },
+    "regression_capped": {
+     "cases": 45827.0,
+     "mae_middle": 1.1349,
+     "median_ae_middle": 0.1848,
+     "rmse_middle": 2.3047,
+     "bias_middle": -0.2904,
+     "distribution_score": 1.1349
+    },
+    "blend_slot_curve_joint_gbm": {
+     "cases": 45827.0,
+     "mae_middle": 1.1073,
+     "median_ae_middle": 0.145,
+     "rmse_middle": 2.3507,
+     "bias_middle": -0.1873,
+     "distribution_score": 0.8157
+    },
+    "service_curve_daily": {
+     "cases": 45827.0,
+     "mae_middle": 1.1495,
+     "median_ae_middle": 0.2824,
+     "rmse_middle": 2.3525,
+     "bias_middle": -0.1574,
+     "distribution_score": 0.8383
+    }
+   }
+  },
+  "cap30": {
+   "all requests": {
+    "original_catboost": {
+     "cases": 42751.0,
+     "mae_middle": 5.6498,
+     "median_ae_middle": 0.2678,
+     "rmse_middle": 12.1352,
+     "bias_middle": -5.3446,
+     "distribution_score": 5.6498
+    },
+    "regression_capped": {
+     "cases": 42751.0,
+     "mae_middle": 4.6626,
+     "median_ae_middle": 0.29,
+     "rmse_middle": 10.1897,
+     "bias_middle": -2.5284,
+     "distribution_score": 4.6626
+    },
+    "blend_slot_curve_joint_gbm": {
+     "cases": 42751.0,
+     "mae_middle": 4.539,
+     "median_ae_middle": 0.2164,
+     "rmse_middle": 10.194,
+     "bias_middle": -1.9954,
+     "distribution_score": 3.2151
+    },
+    "service_curve_daily": {
+     "cases": 42751.0,
+     "mae_middle": 4.6112,
+     "median_ae_middle": 0.335,
+     "rmse_middle": 10.272,
+     "bias_middle": -2.0415,
+     "distribution_score": 3.2773
+    }
+   },
+   "answered requests": {
+    "original_catboost": {
+     "cases": 37203.0,
+     "mae_middle": 5.5362,
+     "median_ae_middle": 0.2295,
+     "rmse_middle": 12.1058,
+     "bias_middle": -5.3344,
+     "distribution_score": 5.5362
+    },
+    "regression_capped": {
+     "cases": 37203.0,
+     "mae_middle": 4.4558,
+     "median_ae_middle": 0.2523,
+     "rmse_middle": 9.9602,
+     "bias_middle": -2.2864,
+     "distribution_score": 4.4558
+    },
+    "blend_slot_curve_joint_gbm": {
+     "cases": 37203.0,
+     "mae_middle": 4.4161,
+     "median_ae_middle": 0.2057,
+     "rmse_middle": 10.0428,
+     "bias_middle": -1.7644,
+     "distribution_score": 3.1371
+    },
+    "service_curve_daily": {
+     "cases": 37203.0,
+     "mae_middle": 4.4728,
+     "median_ae_middle": 0.3364,
+     "rmse_middle": 10.0826,
+     "bias_middle": -1.7504,
+     "distribution_score": 3.1717
+    }
+   }
+  }
+ }
+}
