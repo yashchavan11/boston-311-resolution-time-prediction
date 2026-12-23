@@ -289,7 +289,9 @@ def test_an_open_request_is_answered_from_where_it_stands(opened):
     assert out["chances"]["1 day"] == pytest.approx(1 - math.exp(-0.1), abs=0.001) and out["chances"]["3 days"] == pytest.approx(1 - math.exp(-0.3), abs=0.001)
     assert out["chances"]["7 days"] == pytest.approx(0.9 * (1 - math.exp(-0.7)), abs=0.001)             # times what the last eight weeks showed
     assert out["still_open_at_this_age"] == pytest.approx(math.exp(-0.5), abs=0.001) and out["requests_behind_it"] == 400
-    assert out["middle_more_days"] == pytest.approx(math.log(2) / 0.1, abs=0.3) and out["checked"] and out["note"] is None
+    # The middle is read off the same rescaled forecast: 45% by day 7 and 57% by day 10, so half are closed a little after day 8.
+    # Read off the unrescaled curve it would be day 6.9, before the 7 days by which the page says 45% are closed.
+    assert out["middle_more_days"] == pytest.approx(8.2, abs=0.15) and out["checked"] and out["note"] is None
     assert out["neighborhood_used"] is None and out["without_neighborhood"] == out["chances"]
     assert "not a City of Boston service" in out["notice"]
 
@@ -301,7 +303,7 @@ def test_the_answer_for_a_new_request_is_never_reused(opened):
     assert out["chances"]["7 days"] < 0.05 < fresh["7 days"]                                    # the quick ones are gone: about 0.03 from here
     assert out["chances"]["7 days"] == pytest.approx(0.9 * (1 - math.exp(-0.005 * 7)), abs=0.003)
     assert out["middle_more_days"] is None                                                      # half of them are not closed within any time the curve covers
-    assert out["closed_within_30_more_days"] == pytest.approx(1 - math.exp(-0.15), abs=0.01)
+    assert out["closed_within_30_more_days"] == pytest.approx(0.9 * (1 - math.exp(-0.15)), abs=0.005)        # the 7-day ratio is held beyond 7 days
     assert out["requests_behind_it"] is None                                                    # nine requests on record: the count is not shown
 
 

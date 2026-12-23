@@ -67,7 +67,7 @@ import pandas as pd
 from pandas.tseries.holiday import USFederalHolidayCalendar
 
 from benchmarks.request_signals import pause
-from benchmarks.request_signals.still_open import at_time, chance_from_here, median_more_days
+from benchmarks.request_signals.still_open import MEDIAN_GRID, at_time, chance_from_here, median_more_days, ratio_on
 
 BOSTON = ZoneInfo("America/New_York")
 HORIZONS = ("8 hours", "1 day", "3 days", "7 days")
@@ -251,9 +251,12 @@ class Prototype:
             raw = [float(chance_from_here(closed, exits, age, h)[0]) for _, h in OPEN_HORIZONS]
             if any(math.isnan(value) for value in raw):
                 return None                                      # by this curve nothing is left open at this age: there is no ratio to take
-            scaled = _rising([value * float(ratios[str(int(h))]) for value, (_, h) in zip(_rising(raw), OPEN_HORIZONS)])
-            middle = float(median_more_days(closed, exits, age)[0])
-            month = float(chance_from_here(closed, exits, age, 30.0)[0])
+            known = [float(ratios[str(int(h))]) for _, h in OPEN_HORIZONS]
+            scaled = _rising([value * ratio for value, ratio in zip(_rising(raw), known)])
+            # Everything else on the page is read off the same rescaled forecast, so that no sentence contradicts the percentages:
+            # the ratios are joined by straight lines between 1, 3 and 7 days and held at the 7-day ratio beyond.
+            middle = float(median_more_days(closed, exits, age, scale=ratio_on(MEDIAN_GRID, known, [h for _, h in OPEN_HORIZONS])[None, :])[0])
+            month = float(chance_from_here(closed, exits, age, 30.0)[0]) * known[-1]
             return {"chances": {name: round(value, 3) for (name, _), value in zip(OPEN_HORIZONS, scaled)},
                     "still_open_at_this_age": round(float(at_time(closed, exits, age)[1][0]), 3),
                     "middle_more_days": None if math.isnan(middle) else round(middle, 1),

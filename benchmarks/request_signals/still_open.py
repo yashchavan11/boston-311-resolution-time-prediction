@@ -76,6 +76,10 @@ counting forecasts were added: the service curve split by neighborhood, and the 
 neighborhood as one more split below the weekday. Both are scored like everything else and neither is a candidate
 under rule 1, whose three candidates were fixed before the first full run.
 
+The prototype also showed that a middle of the remaining time read off the unrescaled curve can contradict the
+rescaled chances shown beside it. remaining_time.csv therefore reports a second middle, read off the rescaled
+forecast: each fold's ratios for 1, 3 and 7 days, joined by straight lines and held constant beyond 7 days.
+
 Tables in reports/request_signals/still_open/
 ---------------------------------------------
 cohorts.csv, scores.csv, by_horizon.csv, calibration.csv, by_service.csv, by_channel.csv, other_horizons.csv,
@@ -304,10 +308,21 @@ def recent_ratio(forecast: np.ndarray, happened: np.ndarray, minimum: int = RESC
     return float(np.clip(happened[known].sum() / forecast[known].sum(), *limits))
 
 
-def median_more_days(closed: np.ndarray, exits: np.ndarray, age: float, grid: Sequence[float] = MEDIAN_GRID) -> np.ndarray:
+def ratio_on(grid: Sequence[float], ratios: Sequence[float], horizons: Sequence[float] = HORIZONS) -> np.ndarray:
+    """A rescaling ratio for every point of ``grid`` from the ratios known at ``horizons``: a straight line between two
+    known horizons, and the nearest known one before the first and after the last."""
+    return np.interp(np.asarray(grid, dtype="float64"), np.asarray(horizons, dtype="float64"), np.asarray(ratios, dtype="float64"))
+
+
+def median_more_days(closed: np.ndarray, exits: np.ndarray, age: float, grid: Sequence[float] = MEDIAN_GRID, scale=None) -> np.ndarray:
     """After how many more days half of the requests still open at ``age`` are closed, by the curve. Missing where the
-    curve does not get there within the last point of ``grid``: the honest answer is then "not within that time"."""
+    curve does not get there within the last point of ``grid``: the honest answer is then "not within that time".
+
+    ``scale`` multiplies the chance at every point of ``grid`` first (one row for all requests, or one row each). It is
+    how the middle is read off a rescaled forecast, so that it agrees with the chances shown beside it."""
     chances = np.column_stack([np.nan_to_num(chance_from_here(closed, exits, age, h), nan=0.0) for h in grid])
+    if scale is not None:
+        chances = np.clip(chances * np.asarray(scale, dtype="float64"), 0.0, 1.0)
     chances = np.maximum.accumulate(chances, axis=1)
     out = np.full(len(chances), np.nan)
     reached = chances >= 0.5
@@ -439,6 +454,14 @@ def main(argv=None) -> int:
 
     forecasts[names["rescaled"]], ratios = rescale(forecasts[names["weekday"]])
     print(f"  rescaling ratios over the folds and horizons: {min(ratios):.2f} to {max(ratios):.2f}", flush=True)     # safe: ratios of sums over hundreds of rows or more, or exactly 1
+
+    # The middle of the remaining time read off the rescaled forecast: each fold's three ratios, stretched over the grid of further days.
+    by_fold = np.asarray(ratios, dtype="float64").reshape(len(HORIZONS), len(folds)).T
+    grid_ratio = np.vstack([ratio_on(MEDIAN_GRID, by_fold[k]) for k in range(len(folds))] + [np.ones(len(MEDIAN_GRID))])     # the last row is for rows outside every fold
+    rescaled_middle = np.full(len(table), np.nan)
+    for a in AGES:
+        m = np.flatnonzero(age == a)
+        rescaled_middle[m] = median_more_days(closed_w[m], exit_w[m], a, scale=grid_ratio[fold_index[m]])
 
     # ---- does the neighborhood change the answer? Added after the first full run, and no candidate under rule 1 ------------------
     forecasts[names["neighborhood"]] = monotone([conditional(closed_n, exit_n, h) for h in HORIZONS])
@@ -635,6 +658,12 @@ def main(argv=None) -> int:
                 entry["_closed_by_the_forecast_middle"] = int((remaining[given] <= forecast_middle[given]).sum())
                 entry["share_closed_by_the_forecast_middle"] = float((remaining[given] <= forecast_middle[given]).mean()) if given.any() else np.nan
                 entry["typical_forecast_middle_more_days"] = float(np.median(forecast_middle[given])) if given.any() else np.nan
+                named = m & ~np.isnan(rescaled_middle) & (rescaled_middle <= 30.0)       # the same for the middle read off the rescaled forecast
+                entry["_with_rescaled_middle"] = int(named.sum())
+                entry["share_with_a_rescaled_middle_within_30_days"] = float(named.sum() / m.sum())
+                entry["_closed_by_the_rescaled_middle"] = int((remaining[named] <= rescaled_middle[named]).sum())
+                entry["share_closed_by_the_rescaled_middle"] = float((remaining[named] <= rescaled_middle[named]).mean()) if named.any() else np.nan
+                entry["typical_rescaled_middle_more_days"] = float(np.median(rescaled_middle[named])) if named.any() else np.nan
             time_rows.append(entry)
     remaining_time = pd.DataFrame(time_rows)
 

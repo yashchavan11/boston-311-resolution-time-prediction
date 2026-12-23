@@ -572,7 +572,12 @@ REGISTRY: Dict[str, Table] = {
                                              "share_with_a_forecast_middle_within_30_days": share("rows", k="_with_forecast_middle"),
                                              "_closed_by_the_forecast_middle": count(part_of="_with_forecast_middle"),
                                              "share_closed_by_the_forecast_middle": share("_with_forecast_middle", k="_closed_by_the_forecast_middle"),
-                                             "typical_forecast_middle_more_days": stat("_with_forecast_middle")}),
+                                             "typical_forecast_middle_more_days": stat("_with_forecast_middle"),
+                                             "_with_rescaled_middle": count(part_of="rows"),
+                                             "share_with_a_rescaled_middle_within_30_days": share("rows", k="_with_rescaled_middle"),
+                                             "_closed_by_the_rescaled_middle": count(part_of="_with_rescaled_middle"),
+                                             "share_closed_by_the_rescaled_middle": share("_with_rescaled_middle", k="_closed_by_the_rescaled_middle"),
+                                             "typical_rescaled_middle_more_days": stat("_with_rescaled_middle")}),
     "still_open/inputs.csv": _table({"inputs": KEY, "next_days": SETTING, "group": KEY, "share_of_what_the_trees_learn": OTHER}),
     # ---- operations -------------------------------------------------------------------------------------------------------------------
     "operations/graffiti_by_team.csv": _table({"team": KEY, "requests": COUNT, "closed_within_7_days": share("requests"), "closed_within_30_days": share("requests"),

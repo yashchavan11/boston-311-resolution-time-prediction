@@ -228,3 +228,22 @@ def test_rows_of_several_ages_each_get_their_own_answer_and_a_coarser_curve_wher
     assert chance[2] == pytest.approx(1 - np.exp(-0.06), abs=1e-6) and chance[0] == pytest.approx(1 - np.exp(-0.3), abs=1e-6)
     nothing, coarser = still_open.given_still_open(emptied, both[1], ages, 3.0, emptied, both[1])
     assert nothing[2] == 0.0 and coarser[2]                                                  # neither curve has anything left open: zero, never a guess
+
+
+def test_ratios_are_joined_by_straight_lines_and_held_outside_the_known_horizons():
+    on_grid = still_open.ratio_on([0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 30.0], [0.8, 1.0, 0.6])
+    assert on_grid.tolist() == pytest.approx([0.8, 0.8, 0.9, 1.0, 0.8, 0.6, 0.6])
+
+
+def test_the_middle_read_off_a_rescaled_forecast_comes_later_and_can_disappear():
+    closed, exits = curves(0.10, 0.0)
+    plain = still_open.median_more_days(closed, exits, 3.0)[0]
+    same = still_open.median_more_days(closed, exits, 3.0, scale=np.ones((1, len(still_open.MEDIAN_GRID))))[0]
+    later = still_open.median_more_days(closed, exits, 3.0, scale=still_open.ratio_on(still_open.MEDIAN_GRID, [0.8, 0.8, 0.8]))[0]
+    assert plain == same and later > plain + 1.5                              # 80% of the chance: half are closed about three days later
+    assert later == pytest.approx(-np.log(1 - 0.5 / 0.8) / 0.10, abs=0.6)
+    never = still_open.median_more_days(closed, exits, 3.0, scale=still_open.ratio_on(still_open.MEDIAN_GRID, [0.4, 0.4, 0.4]))[0]
+    assert np.isnan(never)                                                    # 40% of the chance never reaches one half
+    two = np.vstack([closed, closed]), np.vstack([exits, exits])
+    each = still_open.median_more_days(*two, 3.0, scale=np.vstack([np.ones(len(still_open.MEDIAN_GRID)), still_open.ratio_on(still_open.MEDIAN_GRID, [0.8, 0.8, 0.8])]))
+    assert each[0] == plain and each[1] == later                              # one row of ratios per request
