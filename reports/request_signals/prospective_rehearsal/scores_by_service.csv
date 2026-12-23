@@ -1,0 +1,401 @@
+service,question,recipe,requests,score
+Construction Debris,primary,reference,221,0.16171888651961241
+Construction Debris,primary,simple_primary,221,0.16179281513096033
+Construction Debris,primary,simple_8h,221,0.1638161596097848
+Construction Debris,primary,place,221,0.16256936199217734
+Construction Debris,primary,place_in_blend,221,0.16755213737893146
+Construction Debris,primary,released_blend,221,0.16709219005846884
+Construction Debris,primary,released_refit,221,0.16550505223138248
+Construction Debris,primary,operational_blend,221,0.16505228982457296
+Construction Debris,8 hours,reference,221,0.25075348694345706
+Construction Debris,8 hours,simple_primary,221,0.25095445776997843
+Construction Debris,8 hours,simple_8h,221,0.24167858057321837
+Construction Debris,8 hours,place,221,0.24135765419099642
+Construction Debris,8 hours,place_in_blend,221,0.23701134533811447
+Construction Debris,8 hours,released_blend,221,0.2369844884043933
+Construction Debris,8 hours,released_refit,221,0.23356094865465454
+Construction Debris,8 hours,operational_blend,221,0.23114702532419934
+Dead Animal General,primary,reference,989,0.07602395181240433
+Dead Animal General,primary,simple_primary,989,0.07609760252048976
+Dead Animal General,primary,simple_8h,989,0.07666722626596838
+Dead Animal General,primary,place,989,0.07243006189227873
+Dead Animal General,primary,place_in_blend,989,0.07382624323381821
+Dead Animal General,primary,released_blend,989,0.0766461263911106
+Dead Animal General,primary,released_refit,989,0.07639766742774062
+Dead Animal General,primary,operational_blend,989,0.074384753785895
+Dead Animal General,8 hours,reference,989,0.14045861574267113
+Dead Animal General,8 hours,simple_primary,989,0.14076335070593163
+Dead Animal General,8 hours,simple_8h,989,0.13923563386507443
+Dead Animal General,8 hours,place,989,0.11322892996544974
+Dead Animal General,8 hours,place_in_blend,989,0.12401138635170011
+Dead Animal General,8 hours,released_blend,989,0.14038255620870171
+Dead Animal General,8 hours,released_refit,989,0.1405155390630224
+Dead Animal General,8 hours,operational_blend,989,0.129639889092208
+Domestic Animal Issue,primary,reference,503,0.1608056681817549
+Domestic Animal Issue,primary,simple_primary,503,0.1612336611227009
+Domestic Animal Issue,primary,simple_8h,503,0.15622717654025373
+Domestic Animal Issue,primary,place,503,0.16091499140921475
+Domestic Animal Issue,primary,place_in_blend,503,0.1581510442170304
+Domestic Animal Issue,primary,released_blend,503,0.15843557839389283
+Domestic Animal Issue,primary,released_refit,503,0.15999675316991133
+Domestic Animal Issue,primary,operational_blend,503,0.15762574411734914
+Domestic Animal Issue,8 hours,reference,503,0.25019715241992696
+Domestic Animal Issue,8 hours,simple_primary,503,0.2506731736245471
+Domestic Animal Issue,8 hours,simple_8h,503,0.23511547977341896
+Domestic Animal Issue,8 hours,place,503,0.23495334777309568
+Domestic Animal Issue,8 hours,place_in_blend,503,0.241206121992769
+Domestic Animal Issue,8 hours,released_blend,503,0.24167228340521704
+Domestic Animal Issue,8 hours,released_refit,503,0.2415559630836904
+Domestic Animal Issue,8 hours,operational_blend,503,0.2316894408218839
+Fallen Tree or Branches,primary,reference,290,0.13618701166031924
+Fallen Tree or Branches,primary,simple_primary,290,0.13624519961190235
+Fallen Tree or Branches,primary,simple_8h,290,0.13272746906287675
+Fallen Tree or Branches,primary,place,290,0.13603665735199463
+Fallen Tree or Branches,primary,place_in_blend,290,0.13055585045613777
+Fallen Tree or Branches,primary,released_blend,290,0.13079212817268496
+Fallen Tree or Branches,primary,released_refit,290,0.13491467122992643
+Fallen Tree or Branches,primary,operational_blend,290,0.133051210082109
+Fallen Tree or Branches,8 hours,reference,290,0.2581303775300806
+Fallen Tree or Branches,8 hours,simple_primary,290,0.2604242658793985
+Fallen Tree or Branches,8 hours,simple_8h,290,0.18528605926079572
+Fallen Tree or Branches,8 hours,place,290,0.18221931205054354
+Fallen Tree or Branches,8 hours,place_in_blend,290,0.1939572428479522
+Fallen Tree or Branches,8 hours,released_blend,290,0.19787107236358
+Fallen Tree or Branches,8 hours,released_refit,290,0.22532720960642041
+Fallen Tree or Branches,8 hours,operational_blend,290,0.2073478847851003
+Illegal Dumping or Disposal,primary,reference,791,0.11884777157305823
+Illegal Dumping or Disposal,primary,simple_primary,791,0.11867239511078334
+Illegal Dumping or Disposal,primary,simple_8h,791,0.11801600906038984
+Illegal Dumping or Disposal,primary,place,791,0.11872126603291801
+Illegal Dumping or Disposal,primary,place_in_blend,791,0.1201633708778327
+Illegal Dumping or Disposal,primary,released_blend,791,0.12035007019967019
+Illegal Dumping or Disposal,primary,released_refit,791,0.11936353593586284
+Illegal Dumping or Disposal,primary,operational_blend,791,0.11881476501166773
+Illegal Dumping or Disposal,8 hours,reference,791,0.24206177055295533
+Illegal Dumping or Disposal,8 hours,simple_primary,791,0.2423528930760425
+Illegal Dumping or Disposal,8 hours,simple_8h,791,0.20202921741663218
+Illegal Dumping or Disposal,8 hours,place,791,0.20030570967920033
+Illegal Dumping or Disposal,8 hours,place_in_blend,791,0.2278776301807728
+Illegal Dumping or Disposal,8 hours,released_blend,791,0.228138029082428
+Illegal Dumping or Disposal,8 hours,released_refit,791,0.21866253293347385
+Illegal Dumping or Disposal,8 hours,operational_blend,791,0.21306147949540333
+Illegal Graffiti,primary,reference,369,0.2175310739323908
+Illegal Graffiti,primary,simple_primary,369,0.21874088366370423
+Illegal Graffiti,primary,simple_8h,369,0.21933603780505712
+Illegal Graffiti,primary,place,369,0.21953622686063007
+Illegal Graffiti,primary,place_in_blend,369,0.21900867658016485
+Illegal Graffiti,primary,released_blend,369,0.21893053924243927
+Illegal Graffiti,primary,released_refit,369,0.21906061248533354
+Illegal Graffiti,primary,operational_blend,369,0.2174746217795205
+Illegal Graffiti,8 hours,reference,369,0.09546439224024485
+Illegal Graffiti,8 hours,simple_primary,369,0.09603545596402298
+Illegal Graffiti,8 hours,simple_8h,369,0.09046951443675236
+Illegal Graffiti,8 hours,place,369,0.09030071230574598
+Illegal Graffiti,8 hours,place_in_blend,369,0.08766048444246048
+Illegal Graffiti,8 hours,released_blend,369,0.08783692075396389
+Illegal Graffiti,8 hours,released_refit,369,0.08857495129424307
+Illegal Graffiti,8 hours,operational_blend,369,0.08798039872583231
+Illegal Parking,primary,reference,3898,0.05338469408759023
+Illegal Parking,primary,simple_primary,3898,0.05231465759150953
+Illegal Parking,primary,simple_8h,3898,0.05981766486865259
+Illegal Parking,primary,place,3898,0.052319281074809064
+Illegal Parking,primary,place_in_blend,3898,0.05890631424666866
+Illegal Parking,primary,released_blend,3898,0.058967752362148185
+Illegal Parking,primary,released_refit,3898,0.060548938283260176
+Illegal Parking,primary,operational_blend,3898,0.05641434028002946
+Illegal Parking,8 hours,reference,3898,0.18313749461385376
+Illegal Parking,8 hours,simple_primary,3898,0.18069421153627882
+Illegal Parking,8 hours,simple_8h,3898,0.19243031357029802
+Illegal Parking,8 hours,place,3898,0.19236590937293455
+Illegal Parking,8 hours,place_in_blend,3898,0.21180507350867697
+Illegal Parking,8 hours,released_blend,3898,0.211742705279174
+Illegal Parking,8 hours,released_refit,3898,0.21834047748182928
+Illegal Parking,8 hours,operational_blend,3898,0.210016559253333
+Illegally Blocked Sidewalk,primary,reference,485,0.22797029663192073
+Illegally Blocked Sidewalk,primary,simple_primary,485,0.22422705590800032
+Illegally Blocked Sidewalk,primary,simple_8h,485,0.22864250895524021
+Illegally Blocked Sidewalk,primary,place,485,0.22464862074069772
+Illegally Blocked Sidewalk,primary,place_in_blend,485,0.23085913758895849
+Illegally Blocked Sidewalk,primary,released_blend,485,0.23093231186228072
+Illegally Blocked Sidewalk,primary,released_refit,485,0.22311379353216432
+Illegally Blocked Sidewalk,primary,operational_blend,485,0.2195114942735014
+Illegally Blocked Sidewalk,8 hours,reference,485,0.2382246987587103
+Illegally Blocked Sidewalk,8 hours,simple_primary,485,0.2382354767940846
+Illegally Blocked Sidewalk,8 hours,simple_8h,485,0.218585589200308
+Illegally Blocked Sidewalk,8 hours,place,485,0.21947512328435922
+Illegally Blocked Sidewalk,8 hours,place_in_blend,485,0.21741402502742513
+Illegally Blocked Sidewalk,8 hours,released_blend,485,0.21720942477638436
+Illegally Blocked Sidewalk,8 hours,released_refit,485,0.2159661098947868
+Illegally Blocked Sidewalk,8 hours,operational_blend,485,0.21339243973836702
+Improper Trash Storage,primary,reference,818,0.08546676387556619
+Improper Trash Storage,primary,simple_primary,818,0.08565696771153351
+Improper Trash Storage,primary,simple_8h,818,0.08682484515944622
+Improper Trash Storage,primary,place,818,0.08582123714439246
+Improper Trash Storage,primary,place_in_blend,818,0.08729180104522867
+Improper Trash Storage,primary,released_blend,818,0.08722531079109966
+Improper Trash Storage,primary,released_refit,818,0.08700480546239552
+Improper Trash Storage,primary,operational_blend,818,0.0868486078217122
+Improper Trash Storage,8 hours,reference,818,0.24931049843486316
+Improper Trash Storage,8 hours,simple_primary,818,0.24967496877459314
+Improper Trash Storage,8 hours,simple_8h,818,0.21190494197727325
+Improper Trash Storage,8 hours,place,818,0.21358921676573267
+Improper Trash Storage,8 hours,place_in_blend,818,0.22504476435976545
+Improper Trash Storage,8 hours,released_blend,818,0.22510372891049835
+Improper Trash Storage,8 hours,released_refit,818,0.22017812989684835
+Improper Trash Storage,8 hours,operational_blend,818,0.21922550299639576
+Litter & Debris,primary,reference,2701,0.1355291467614571
+Litter & Debris,primary,simple_primary,2701,0.13510282591426484
+Litter & Debris,primary,simple_8h,2701,0.135718841977509
+Litter & Debris,primary,place,2701,0.1333281809438704
+Litter & Debris,primary,place_in_blend,2701,0.13291914492265242
+Litter & Debris,primary,released_blend,2701,0.13430614209728625
+Litter & Debris,primary,released_refit,2701,0.13455021850552093
+Litter & Debris,primary,operational_blend,2701,0.133890818022687
+Litter & Debris,8 hours,reference,2701,0.24463763090568444
+Litter & Debris,8 hours,simple_primary,2701,0.24467457333720213
+Litter & Debris,8 hours,simple_8h,2701,0.18877074475711492
+Litter & Debris,8 hours,place,2701,0.18710762313095716
+Litter & Debris,8 hours,place_in_blend,2701,0.20522425084658671
+Litter & Debris,8 hours,released_blend,2701,0.20689387373996276
+Litter & Debris,8 hours,released_refit,2701,0.20333319871394978
+Litter & Debris,8 hours,operational_blend,2701,0.19940682818458746
+Missed Waste Pick-up,primary,reference,1304,0.11053893923889035
+Missed Waste Pick-up,primary,simple_primary,1304,0.10994930573437875
+Missed Waste Pick-up,primary,simple_8h,1304,0.1096753087911527
+Missed Waste Pick-up,primary,place,1304,0.1101431631997484
+Missed Waste Pick-up,primary,place_in_blend,1304,0.11118161411656718
+Missed Waste Pick-up,primary,released_blend,1304,0.1111431476516461
+Missed Waste Pick-up,primary,released_refit,1304,0.11144656863010188
+Missed Waste Pick-up,primary,operational_blend,1304,0.11169300973589227
+Missed Waste Pick-up,8 hours,reference,1304,0.21708770031094923
+Missed Waste Pick-up,8 hours,simple_primary,1304,0.21629129635603556
+Missed Waste Pick-up,8 hours,simple_8h,1304,0.11583084215466243
+Missed Waste Pick-up,8 hours,place,1304,0.11551058729804203
+Missed Waste Pick-up,8 hours,place_in_blend,1304,0.12902676079472536
+Missed Waste Pick-up,8 hours,released_blend,1304,0.12908358182988192
+Missed Waste Pick-up,8 hours,released_refit,1304,0.12827103185816735
+Missed Waste Pick-up,8 hours,operational_blend,1304,0.1294697393094386
+Missing / Knocked Down Sign,primary,reference,263,0.1811570663842197
+Missing / Knocked Down Sign,primary,simple_primary,263,0.18184725915233693
+Missing / Knocked Down Sign,primary,simple_8h,263,0.1834175668282263
+Missing / Knocked Down Sign,primary,place,263,0.1837321576473468
+Missing / Knocked Down Sign,primary,place_in_blend,263,0.17996507213344884
+Missing / Knocked Down Sign,primary,released_blend,263,0.1796882471377745
+Missing / Knocked Down Sign,primary,released_refit,263,0.18144613209463134
+Missing / Knocked Down Sign,primary,operational_blend,263,0.18051680404461332
+Missing / Knocked Down Sign,8 hours,reference,263,0.07071768790936576
+Missing / Knocked Down Sign,8 hours,simple_primary,263,0.07088502940661179
+Missing / Knocked Down Sign,8 hours,simple_8h,263,0.07093493846637436
+Missing / Knocked Down Sign,8 hours,place,263,0.07116239160123132
+Missing / Knocked Down Sign,8 hours,place_in_blend,263,0.07117209511461899
+Missing / Knocked Down Sign,8 hours,released_blend,263,0.07092845962701123
+Missing / Knocked Down Sign,8 hours,released_refit,263,0.07115296477584812
+Missing / Knocked Down Sign,8 hours,operational_blend,263,0.07095842445499509
+Needle Pickup,primary,reference,1067,0.04097989785513226
+Needle Pickup,primary,simple_primary,1067,0.04102968855288827
+Needle Pickup,primary,simple_8h,1067,0.04120555104059402
+Needle Pickup,primary,place,1067,0.04112578895499367
+Needle Pickup,primary,place_in_blend,1067,0.041370451765383544
+Needle Pickup,primary,released_blend,1067,0.04131763500919363
+Needle Pickup,primary,released_refit,1067,0.04141352807666492
+Needle Pickup,primary,operational_blend,1067,0.041383283594986615
+Needle Pickup,8 hours,reference,1067,0.07895371655868817
+Needle Pickup,8 hours,simple_primary,1067,0.07902809097482848
+Needle Pickup,8 hours,simple_8h,1067,0.07508161757897927
+Needle Pickup,8 hours,place,1067,0.07576305307687396
+Needle Pickup,8 hours,place_in_blend,1067,0.06957124014240247
+Needle Pickup,8 hours,released_blend,1067,0.06967207234735598
+Needle Pickup,8 hours,released_refit,1067,0.06862403796975317
+Needle Pickup,8 hours,operational_blend,1067,0.06835772991902508
+Other,primary,reference,497,0.22764890934950846
+Other,primary,simple_primary,497,0.22756452246146414
+Other,primary,simple_8h,497,0.2187130244692114
+Other,primary,place,497,0.22748008646563048
+Other,primary,place_in_blend,497,0.23162718706441546
+Other,primary,released_blend,497,0.23193990008804696
+Other,primary,released_refit,497,0.2221778752241017
+Other,primary,operational_blend,497,0.22087967247507645
+Other,8 hours,reference,497,0.2312507139201562
+Other,8 hours,simple_primary,497,0.23144590294874887
+Other,8 hours,simple_8h,497,0.22292591612943977
+Other,8 hours,place,497,0.222887930400925
+Other,8 hours,place_in_blend,497,0.22884675113940292
+Other,8 hours,released_blend,497,0.22905092294716142
+Other,8 hours,released_refit,497,0.22563693977065838
+Other,8 hours,operational_blend,497,0.22418894399170658
+Overflowing Trash,primary,reference,672,0.12397046740289336
+Overflowing Trash,primary,simple_primary,672,0.12401705211410266
+Overflowing Trash,primary,simple_8h,672,0.12451490719526001
+Overflowing Trash,primary,place,672,0.12037803167715344
+Overflowing Trash,primary,place_in_blend,672,0.12224788856197141
+Overflowing Trash,primary,released_blend,672,0.12476441115902877
+Overflowing Trash,primary,released_refit,672,0.12384011719439318
+Overflowing Trash,primary,operational_blend,672,0.12137967401397683
+Overflowing Trash,8 hours,reference,672,0.2503366708054269
+Overflowing Trash,8 hours,simple_primary,672,0.2507453256420157
+Overflowing Trash,8 hours,simple_8h,672,0.22484615943059472
+Overflowing Trash,8 hours,place,672,0.2087921835628264
+Overflowing Trash,8 hours,place_in_blend,672,0.22727922697684141
+Overflowing Trash,8 hours,released_blend,672,0.23882071409495795
+Overflowing Trash,8 hours,released_refit,672,0.2355830495309024
+Overflowing Trash,8 hours,operational_blend,672,0.21815136039461377
+Park Groundskeeping,primary,reference,253,0.2210997654495427
+Park Groundskeeping,primary,simple_primary,253,0.22150164798223243
+Park Groundskeeping,primary,simple_8h,253,0.2209123763677087
+Park Groundskeeping,primary,place,253,0.22193447083453022
+Park Groundskeeping,primary,place_in_blend,253,0.22028580908599427
+Park Groundskeeping,primary,released_blend,253,0.2197946859879393
+Park Groundskeeping,primary,released_refit,253,0.22087326988614117
+Park Groundskeeping,primary,operational_blend,253,0.2182652138696002
+Park Groundskeeping,8 hours,reference,253,0.08694431646557238
+Park Groundskeeping,8 hours,simple_primary,253,0.08651427374232565
+Park Groundskeeping,8 hours,simple_8h,253,0.07977209221824318
+Park Groundskeeping,8 hours,place,253,0.08018927448909206
+Park Groundskeeping,8 hours,place_in_blend,253,0.08133627842441314
+Park Groundskeeping,8 hours,released_blend,253,0.08125935030416997
+Park Groundskeeping,8 hours,released_refit,253,0.08084089815489724
+Park Groundskeeping,8 hours,operational_blend,253,0.0805762106530318
+Pothole,primary,reference,555,0.2345504983774602
+Pothole,primary,simple_primary,555,0.23429231349696342
+Pothole,primary,simple_8h,555,0.22749344752990705
+Pothole,primary,place,555,0.23436718934716202
+Pothole,primary,place_in_blend,555,0.23001470108515773
+Pothole,primary,released_blend,555,0.2300070294435309
+Pothole,primary,released_refit,555,0.2296737929543824
+Pothole,primary,operational_blend,555,0.22810098872840448
+Pothole,8 hours,reference,555,0.07623076137105739
+Pothole,8 hours,simple_primary,555,0.07630975342213439
+Pothole,8 hours,simple_8h,555,0.06431565770533881
+Pothole,8 hours,place,555,0.06438542962551123
+Pothole,8 hours,place_in_blend,555,0.06700558972886494
+Pothole,8 hours,released_blend,555,0.06701173408071658
+Pothole,8 hours,released_refit,555,0.06711867545815041
+Pothole,8 hours,operational_blend,555,0.06669128819971405
+Pruning Request,primary,reference,280,0.22190522153322126
+Pruning Request,primary,simple_primary,280,0.22238958162769376
+Pruning Request,primary,simple_8h,280,0.21373818292695299
+Pruning Request,primary,place,280,0.22242220391180798
+Pruning Request,primary,place_in_blend,280,0.21482994210292186
+Pruning Request,primary,released_blend,280,0.21396869619777895
+Pruning Request,primary,released_refit,280,0.21555427857609125
+Pruning Request,primary,operational_blend,280,0.21404101511304605
+Pruning Request,8 hours,reference,280,0.08454316974176171
+Pruning Request,8 hours,simple_primary,280,0.08493312071976454
+Pruning Request,8 hours,simple_8h,280,0.07733007251489811
+Pruning Request,8 hours,place,280,0.07756028139416943
+Pruning Request,8 hours,place_in_blend,280,0.07862056379994406
+Pruning Request,8 hours,released_blend,280,0.07869957723872863
+Pruning Request,8 hours,released_refit,280,0.07986000292850985
+Pruning Request,8 hours,operational_blend,280,0.07823604823190967
+Sidewalk Repair,primary,reference,813,0.14442414624617542
+Sidewalk Repair,primary,simple_primary,813,0.14452010299587023
+Sidewalk Repair,primary,simple_8h,813,0.14306683256215305
+Sidewalk Repair,primary,place,813,0.1444962002275978
+Sidewalk Repair,primary,place_in_blend,813,0.14319147094525336
+Sidewalk Repair,primary,released_blend,813,0.1431872235434784
+Sidewalk Repair,primary,released_refit,813,0.14280079823407582
+Sidewalk Repair,primary,operational_blend,813,0.14096614680055114
+Sidewalk Repair,8 hours,reference,813,0.049036734234345444
+Sidewalk Repair,8 hours,simple_primary,813,0.0490731627829834
+Sidewalk Repair,8 hours,simple_8h,813,0.04768665492657396
+Sidewalk Repair,8 hours,place,813,0.04777671747656352
+Sidewalk Repair,8 hours,place_in_blend,813,0.04728773683331351
+Sidewalk Repair,8 hours,released_blend,813,0.047258378670261496
+Sidewalk Repair,8 hours,released_refit,813,0.04751414166169336
+Sidewalk Repair,8 hours,operational_blend,813,0.04699904637976687
+Sticker Request,primary,reference,245,0.1082743713860664
+Sticker Request,primary,simple_primary,245,0.10830913532020937
+Sticker Request,primary,simple_8h,245,0.10675655102418448
+Sticker Request,primary,place,245,0.1092164539736848
+Sticker Request,primary,place_in_blend,245,0.10618186518217881
+Sticker Request,primary,released_blend,245,0.10591195781638821
+Sticker Request,primary,released_refit,245,0.10591436457953522
+Sticker Request,primary,operational_blend,245,0.10652998385322461
+Sticker Request,8 hours,reference,245,0.24233027144470928
+Sticker Request,8 hours,simple_primary,245,0.242243919450102
+Sticker Request,8 hours,simple_8h,245,0.14377172183572887
+Sticker Request,8 hours,place,245,0.14379371916304828
+Sticker Request,8 hours,place_in_blend,245,0.13345756287251068
+Sticker Request,8 hours,released_blend,245,0.13344794367645696
+Sticker Request,8 hours,released_refit,245,0.13261724966348862
+Sticker Request,8 hours,operational_blend,245,0.13375643745207091
+Street Light Outage,primary,reference,790,0.18025388998114716
+Street Light Outage,primary,simple_primary,790,0.18060106768137094
+Street Light Outage,primary,simple_8h,790,0.17640090371374628
+Street Light Outage,primary,place,790,0.1805975225105498
+Street Light Outage,primary,place_in_blend,790,0.18033359283276293
+Street Light Outage,primary,released_blend,790,0.18029690849838823
+Street Light Outage,primary,released_refit,790,0.18033778706549128
+Street Light Outage,primary,operational_blend,790,0.18036155571496915
+Street Light Outage,8 hours,reference,790,0.112559317772467
+Street Light Outage,8 hours,simple_primary,790,0.1122523100534099
+Street Light Outage,8 hours,simple_8h,790,0.11001431648410141
+Street Light Outage,8 hours,place,790,0.1097484290855555
+Street Light Outage,8 hours,place_in_blend,790,0.11275002805691231
+Street Light Outage,8 hours,released_blend,790,0.11275774384212661
+Street Light Outage,8 hours,released_refit,790,0.11271825547566865
+Street Light Outage,8 hours,operational_blend,790,0.11173666839842228
+Traffic Signal Request,primary,reference,275,0.2510007927511355
+Traffic Signal Request,primary,simple_primary,275,0.250877779303412
+Traffic Signal Request,primary,simple_8h,275,0.24262938734194492
+Traffic Signal Request,primary,place,275,0.2506815806960746
+Traffic Signal Request,primary,place_in_blend,275,0.24723790254949568
+Traffic Signal Request,primary,released_blend,275,0.24728287589917614
+Traffic Signal Request,primary,released_refit,275,0.2455267899617446
+Traffic Signal Request,primary,operational_blend,275,0.2466870474391782
+Traffic Signal Request,8 hours,reference,275,0.24172233287508876
+Traffic Signal Request,8 hours,simple_primary,275,0.24185629475419126
+Traffic Signal Request,8 hours,simple_8h,275,0.23729120900694925
+Traffic Signal Request,8 hours,place,275,0.2370525971009309
+Traffic Signal Request,8 hours,place_in_blend,275,0.2379894943460911
+Traffic Signal Request,8 hours,released_blend,275,0.23782538703792025
+Traffic Signal Request,8 hours,released_refit,275,0.2362579756067608
+Traffic Signal Request,8 hours,operational_blend,275,0.23651499301467113
+Trash Placed Out Early,primary,reference,900,0.08558139339213161
+Trash Placed Out Early,primary,simple_primary,900,0.08541803312816895
+Trash Placed Out Early,primary,simple_8h,900,0.08636276336661607
+Trash Placed Out Early,primary,place,900,0.08562600097382869
+Trash Placed Out Early,primary,place_in_blend,900,0.08695393488838969
+Trash Placed Out Early,primary,released_blend,900,0.08689157480735012
+Trash Placed Out Early,primary,released_refit,900,0.08651706606476903
+Trash Placed Out Early,primary,operational_blend,900,0.0864646833980278
+Trash Placed Out Early,8 hours,reference,900,0.25187577385500237
+Trash Placed Out Early,8 hours,simple_primary,900,0.2517590892226964
+Trash Placed Out Early,8 hours,simple_8h,900,0.20568756951286019
+Trash Placed Out Early,8 hours,place,900,0.20536266300545009
+Trash Placed Out Early,8 hours,place_in_blend,900,0.22356572173969405
+Trash Placed Out Early,8 hours,released_blend,900,0.2235977303607068
+Trash Placed Out Early,8 hours,released_refit,900,0.2217051737278245
+Trash Placed Out Early,8 hours,operational_blend,900,0.21783261638627238
+Utility Contractor Complaints,primary,reference,436,0.22394443015511145
+Utility Contractor Complaints,primary,simple_primary,436,0.22406208145847403
+Utility Contractor Complaints,primary,simple_8h,436,0.22327538602411792
+Utility Contractor Complaints,primary,place,436,0.2240401645856732
+Utility Contractor Complaints,primary,place_in_blend,436,0.22164681897665345
+Utility Contractor Complaints,primary,released_blend,436,0.22172407570136865
+Utility Contractor Complaints,primary,released_refit,436,0.2211364592604597
+Utility Contractor Complaints,primary,operational_blend,436,0.22089796826797214
+Utility Contractor Complaints,8 hours,reference,436,0.08727443593116935
+Utility Contractor Complaints,8 hours,simple_primary,436,0.08761679525212837
+Utility Contractor Complaints,8 hours,simple_8h,436,0.08024975588163887
+Utility Contractor Complaints,8 hours,place,436,0.08021982895614911
+Utility Contractor Complaints,8 hours,place_in_blend,436,0.08143180455035762
+Utility Contractor Complaints,8 hours,released_blend,436,0.0814538695052395
+Utility Contractor Complaints,8 hours,released_refit,436,0.08125410447115029
+Utility Contractor Complaints,8 hours,operational_blend,436,0.08133312194102495
+Wild Animal Issue,primary,reference,297,0.10324285346633921
+Wild Animal Issue,primary,simple_primary,297,0.10369625916541451
+Wild Animal Issue,primary,simple_8h,297,0.10147724364876343
+Wild Animal Issue,primary,place,297,0.10366030566943485
+Wild Animal Issue,primary,place_in_blend,297,0.10232302669184522
+Wild Animal Issue,primary,released_blend,297,0.10217173910190709
+Wild Animal Issue,primary,released_refit,297,0.1019759406275648
+Wild Animal Issue,primary,operational_blend,297,0.10161221244955097
+Wild Animal Issue,8 hours,reference,297,0.22733570587895258
+Wild Animal Issue,8 hours,simple_primary,297,0.22872766652487594
+Wild Animal Issue,8 hours,simple_8h,297,0.21298885258375758
+Wild Animal Issue,8 hours,place,297,0.21422583952032814
+Wild Animal Issue,8 hours,place_in_blend,297,0.21167377693510048
+Wild Animal Issue,8 hours,released_blend,297,0.21096282797743968
+Wild Animal Issue,8 hours,released_refit,297,0.21190960324991215
+Wild Animal Issue,8 hours,operational_blend,297,0.20672099651069806

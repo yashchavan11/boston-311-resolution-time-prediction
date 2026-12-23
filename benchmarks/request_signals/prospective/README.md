@@ -62,7 +62,7 @@ These are readings of the protocol where its text left a choice. Each is the str
 ## Running it here
 
 ```
-python benchmarks/request_signals/prospective/rehearse.py              # the full rehearsal, about 20 minutes
+python benchmarks/request_signals/prospective/rehearse.py              # the full rehearsal, about 12 minutes on two threads
 python benchmarks/request_signals/prospective/rehearse.py --rounds 20  # a quick check of the code, writes nothing under reports/
 python -m benchmarks.request_signals.prospective.frozen                # are the recipe files those of the protocol commit?
 ```

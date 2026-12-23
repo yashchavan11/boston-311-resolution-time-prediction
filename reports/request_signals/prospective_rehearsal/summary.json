@@ -1,0 +1,58 @@
+{
+ "mode": "rehearsal",
+ "window": {
+  "first": "2026-09-28 00:00:00",
+  "last": "2026-11-08 23:59:59",
+  "file_cutoff": "2026-11-23 00:00:00",
+  "name": "a rehearsal on six weeks of development"
+ },
+ "requests_in_the_window": 24364,
+ "supportable_with_all_three_answers": 20727,
+ "enough_requests_for_the_tests": true,
+ "weeks": 6,
+ "validity": {
+  "same_day_copies": 0,
+  "days_in_the_window": 42,
+  "copies_in_the_store": 2,
+  "pairs_of_daily_copies_compared": 0,
+  "channel_change_within_the_limit": "not checked",
+  "largest_share_of_open_cases_whose_channel_changed": "not checked",
+  "days_the_city_did_not_publish": 0,
+  "days_without_a_check": 43,
+  "days_with_added_columns": 0,
+  "requests_on_an_older_file_than_scheduled": 0,
+  "requests_filed_after_96_hours_without_a_file": 0,
+  "final_copy_published": "2026-12-23",
+  "final_copy_columns": "as expected",
+  "released_trees_fitted_from_the_copy_of": "2026-12-22",
+  "open_space_layer": "the copy of 23 December 2026, byte for byte",
+  "t7_valid": false,
+  "same_day_copies_needed": 28,
+  "largest_channel_change_allowed": 0.001
+ },
+ "tests_passed": [
+  "T1",
+  "T2",
+  "T3 Dead Animal General",
+  "T3 Overflowing Trash",
+  "T4"
+ ],
+ "tolerances_hold": {
+  "reference": false,
+  "simple_primary": false,
+  "simple_8h": false,
+  "place": false,
+  "place_in_blend": false,
+  "released_blend": false,
+  "released_refit": false,
+  "operational_blend": false
+ },
+ "thresholds": {
+  "Research target met": false,
+  "Worth a shadow run": false,
+  "A question worth asking": false,
+  "Simple is enough at 8 hours": true,
+  "Otherwise": true
+ },
+ "promotion": "none: this evaluation promotes nothing and changes no release"
+}

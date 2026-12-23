@@ -548,10 +548,24 @@ Everything above was scored on development requests, and several choices were ma
 - **Seven tests, nine comparisons,** corrected together: place against the locked curve, overall and for three services. Place inside the released blend against the released blend. The 8-hour curve against the reference. The released blend against each locked comparator. The released recipe with its trees refitted on place, channel and pace, against the same recipe refitted without them.
 - **What it can conclude.** Whether the place question is worth asking for a service. Whether a same-day answer needs the trained model. Whether a shadow run of a new recipe is justified. It cannot promote anything: the evaluation plan still requires eight weeks in shadow and Yash's approval.
 - **What it is.** A replay of frozen recipes on fresh requests, not a log of forecasts made live. The protocol says where the two can differ and how that is bounded.
+- **How it will be run.** By a workflow, with nobody present, from daily copies kept in the cloud. Section 20.
 
 ## 14. The City's file, one day apart
 
-Not done. The comparison needs the City's file of 23 December beside the file of 22 December. The City's catalog still showed the file of 22 December when this was written, at 10:15 am Boston time on the 23rd, half an hour after the time at which it had been replaced the day before. `city_file_changes.py fetch` keeps a copy and `compare` writes the tables as soon as a newer file exists. Until then the channel label and the team label have been seen in one copy only, and everything said about the channel in this document carries that caveat.
+The City's file shows only today's value of every field, so what a case looked like yesterday can be known only from a copy made yesterday. Since 23 December a reduced copy is kept for every publication (RS30, RS31). The first two copies, of 22 and 23 December, are one day apart:
+
+| Between the two copies | Cases |
+|---|---|
+| Added | 607 |
+| No longer in the file | 18 |
+| Open in the first, closed in the second | 231 |
+| Closed in the first, open in the second | 0 |
+| Reporting channel changed | 0 |
+| Neighborhood changed | 0 |
+| Opening time changed | 0 |
+| Assigned team changed | 14 |
+
+Every other compared field changed for fewer than 11 cases. One day is one day: it says the channel label did not move between these two files, and nothing about whether it ever does. The protocol's condition on the channel (section 8 of the protocol) is checked on every pair of consecutive copies of the window, and T7 is not valid if it fails.
 
 ## 15. What is still unverified, and the questions for the City
 
@@ -646,6 +660,12 @@ Nothing here changes the release. These are the positions the evidence supports 
 - **I expected collection day to matter for trash services, rain to matter for outdoor work, and a team's workload to matter for everything it handles.** None of the three does, the first two even with a perfect forecast.
 - **I expected the trained model to win in the first hours.** For four sanitation services a counting curve by hour of the week is 5% to 8% better at 8 hours.
 - **I published a table with no suppression at all, and tables with statistics that rested on a handful of requests.** Section 19.
+- **My first correction for nine tests was twice as lenient as the protocol.** I compared the share of resamples in which the challenger was not better with 0.05/9. The protocol's rule for one test is a 95% interval below zero, which is a share of 2.5%, not 5%. I found it while checking the code against the protocol's sentence, before any use, and a test now pins the boundary. In the rehearsal the difference decides one test: Litter & Debris passes under the lenient version and does not pass under the protocol's.
+- **I judged "every tolerance holds" over all eight recipes at first,** so a miscalibrated reference curve would have blocked a well-calibrated challenger. It is judged per recipe now.
+- **I treated a held-back cell as a failed tolerance.** A table cell withheld by the small-group rule read as "not within tolerance". Tolerances are judged on the numbers before anything is held back.
+- **The City's server answers "502" to any client whose name contains the word "collector",** whatever it asks for, and its download address redirects to a signed address that the standard library breaks by adding the default port. Both were found on the first real collection and are handled in the collector.
+- **The City replaces its Open Space layer every week.** I had recorded the layer's hash in the protocol as if the file were stable. It was last replaced on Sunday 20 December. The copy of 23 December is now kept, and the evaluation refuses any other.
+- **My own guard caught my own code.** The first version of the step-by-step runner handed two private tables from one step to the next as CSV. The test that lets tables leave a script only through the two guarded functions failed, and they are handed on as parquet now.
 
 ## 19. The small-group rule: what was broken, what the audit found, what was done
 
@@ -715,3 +735,81 @@ All but the first two lines are in tables I had published before the review, and
 **The prototype's withdrawn question** has its own switch (`PILOT_QUESTION_WITHDRAWN` in `pause.py`). Lifting the pause on resident content would not bring it back. That takes a separate decision.
 
 **What could not be undone, again.** Earlier commits still hold the tables as they were, and Yash has decided that history is not rewritten. Messages in the project thread and the first-findings document quoted some of the by-service shares that are now held back.
+
+## 20. The evaluation, automated, and its rehearsal
+
+Section 13 says what will be tested on the requests of 28 December 2026 to 21 February 2027. This section is about how. Yash's decision of 23 December was that nothing in the prospective study may depend on his computer or on a person being present in March. The code is in `benchmarks/request_signals/prospective/`, and its own README says what each file does.
+
+### How it runs
+
+The daily copies of the City's file are kept by a private repository of Yash's, encrypted. Its workflow restores them on a fresh machine in the folder layout of `daily_collection/collect.py`, checks out this repository at one pinned commit, installs packages held to their published checksums, and runs seven steps:
+
+| Step | What it does |
+|---|---|
+| tables | The final copy and the earliest copy of the City's file, each with the City's legacy files, through the product's own adapters with their clock checks on |
+| prepare | Every request's inputs, which file each request could have used, the place labels, the counting curves, what the daily copies say about the file |
+| frames | The rows each set of trees is fitted on |
+| fit | One set of trees from its rows, with nothing else in memory |
+| forecast | Every recipe's closing curve for every request of the window |
+| begin | The run-once log: this run is on record as started |
+| score | The nine tests, the thresholds, the tolerances, every table and the report |
+
+Two things decided this shape. Fitting the trees needs about 6 GB for a few minutes and the machine has 8, so each fit is a process of its own. And everything before `begin` scores nothing, so a crash there can be repeated freely and can never use up the one run the protocol allows.
+
+The steps that fit and score are given neither the encryption key nor a token. What they print stays on the machine. A completed run is stored with a hash of every result file, and a second run needs a written reason that is stored beside the first.
+
+### The rehearsal
+
+`rehearse.py` runs those same steps on six weeks of development requests (28 September to 8 November 2026), from the local folder of daily copies and the development snapshot's legacy files. The tables are in `reports/request_signals/prospective_rehearsal/`. Commit `fdd5cf8`, ledger line `prospective_rehearsal`.
+
+**These are not results of the protocol.** They are on development requests, on which several choices of this research were made, and on six weeks where the protocol has eight.
+
+| Test | Comparison | Requests | Difference | 95% interval | After correction for nine tests | |
+|---|---|---|---|---|---|---|
+| T1 | Place against Simple, primary | 20,727 | −0.36% | −0.64 to −0.15 | −0.73 to −0.10 | passes |
+| T2 | Place, in the blend against Released blend | 15,852 | −0.36% | −0.45 to −0.27 | −0.48 to −0.23 | passes |
+| T3 Dead Animal General | Place against Simple, primary | 989 | −4.82% | −6.74 to −3.05 | −7.39 to −2.67 | passes |
+| T3 Overflowing Trash | Place against Simple, primary | 672 | −2.93% | −5.98 to −0.66 | −7.14 to −0.33 | passes |
+| T3 Litter & Debris | Place against Simple, primary | 2,701 | −1.31% | −2.59 to −0.16 | −2.89 to +0.17 | does not pass |
+| T4 | Simple, 8 hours against Reference | 20,727 | −12.61% | −17.22 to −9.30 | −18.99 to −8.45 | passes |
+| T5 | Released blend against Simple, 8 hours | 20,727 | +6.06% | +4.47 to +7.29 | +4.24 to +7.45 | does not pass |
+| T6 | Released blend against Simple, primary | 20,727 | +1.00% | +0.01 to +1.86 | −0.29 to +2.07 | does not pass |
+| T7 | Operational blend against Released recipe, refitted | 20,727 | −1.21% | −1.49 to −0.92 | not tested | not valid |
+
+A negative difference means the first named is better. 24,364 requests were in the window and 20,727 were supportable with all three answers known.
+
+What the rehearsal showed about the code:
+
+- **The step-by-step path gives the numbers of the earlier experiments.** Built from a reduced copy of the City's file and the legacy files, with place labels computed on the way, it scores the same 20,727 supportable and 15,852 answered requests as the development table does, and the five comparisons that use counting alone (T1, the three of T3 and T4) agree with the in-memory run to four decimals.
+- **T7 came out as "not valid", as it should.** The local folder holds no copy from inside the rehearsal's window, so the condition on the channel could not be checked. Its difference is shown, labelled, and no conclusion is drawn.
+- **It fits in the machine it will run on.** The whole run took 690 seconds here on two threads. The three fits took 180 to 210 seconds each. The most memory any step held was 5.8 GB (fit operational). The first version of the prepare step held 6.4 GB, because it replayed the two fine counting splits sixteen mornings at a time and kept the legacy rows in memory. It now holds 1.9 GB and gives the same curves.
+
+What it showed about the protocol, which stays as written:
+
+- **One tolerance already fails on development data, for every recipe.** For requests still open after one day, the service curve says 0.283 will close by day 3 and 0.205 did, 0.078 apart where the tolerance is 0.05. The still-open forecast is the same whatever the recipe, and "worth a shadow run" needs every tolerance to hold. So unless that cohort behaves differently in winter, the answer to "worth a shadow run" will be no, whatever T2 and T7 show. The protocol already says it expects that answer.
+- **On these six weeks the released blend was not better than the simple curve** (T6, +1.00%). Over all development folds it was 1.7% better with an interval that included zero. Trees fitted five weeks earlier and held are being compared with a curve recounted every morning.
+- **The first hours.** 86.7% of supportable requests are first shown by the daily file more than 8 hours after filing, and 64.3% are already closed or handed off by then. Closing within 8 elapsed hours and closing by the end of the day of filing are different answers for 4.2% of requests.
+
+### Decisions
+
+**RS32. Holm's correction widens the protocol's own interval.** The protocol's rule for one test is a 95% interval entirely below zero. For nine, the test ranked first by how often the challenger was not better in the resamples gets the interval that covers 99.4%, the next 99.375%, down to 95% for the last, and a test passes only if every test before it passed.
+
+**RS33. A test that cannot be run stays among the nine.** If T7 is not valid or a service has too few requests, the others are still held to the bar for nine. Rejected: correcting only over the tests that ran, which would make every other test easier to pass exactly when something went wrong.
+
+**RS34. "The challenger" in the research target is a recipe this research proposed.** Place, Place in the blend, the operational blend. The released blend passing T5 or T6 would not be a research target met.
+
+**RS35. Tolerances are judged for the challenger in question,** on supportable and on answered requests, plus the still-open cohorts. They are judged on the numbers themselves, and only the yes or no is published where a cell is held back.
+
+**RS36. The released trees are rebuilt from the earliest copy the study kept.** The release's own trees were fitted from the City's files of 22 December, which exist on one computer. A machine without them fits the released recipe as of 23 November from the copy of 23 December and the legacy files. Rejected: moving the release's tree file into the cloud, which would have put model weights somewhere new for a difference of one day of file changes.
+
+**RS37. The refitted and the operational trees are fitted from the final file, viewed as of the start of the window.** That is what the protocol calls a frozen-recipe replay. Both go through the product's training functions in the order `fit_recipe` uses, so the two sides of T7 differ in the ten inputs and nothing else. Rejected: fitting them on 28 December in the cloud and storing them, which would add a second moment at which everything has to work unattended.
+
+**RS38. A day the City did not publish is a day with checks that got through and no new file.** Requests that would have used that day's file get the inputs and the counting curve of the last file there was. After 96 hours without one they are counted as not answered. A day on which no check got through is listed and treated as published, because nobody looked.
+
+**RS39. The Open Space layer has to be the copy of 23 December byte for byte.** The City replaces that file about once a week (the last time on Sunday 20 December). The copy is kept in a private release of the study repository, and the layer as published on the day of the evaluation is fetched as well, to count the requests whose label would differ.
+
+**RS40. Every recipe file is checked against its Git fingerprint in the protocol commit before anything is computed.** 78 files: the product package, the counting replay and the modules the recipes are built from. "No recipe is changed after this commit" is then something the run verifies, not something it is told.
+
+**RS41. Collection goes on after 2 March until the evaluation is complete.** The private workflow used to switch itself off on 3 March whatever had happened. It now continues while no completed evaluation is on record, with an alert on every check, and ends by itself after 30 April at the latest. The evaluation has a workflow of its own.
+
+**RS42. When the City adds a column, the copy of the 22 kept columns is still made.** Yash's decision of 23 December. The added column is ignored completely, only the number of added columns is recorded, and the run reports the change after the copy is stored. A missing or renamed expected column still keeps nothing.

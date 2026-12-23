@@ -1,0 +1,241 @@
+population,question,role,recipe,requests,score
+supportable,primary,primary,reference,20727,0.12368617675946848
+supportable,primary,primary,simple_primary,20727,0.12330929141262352
+supportable,primary,primary,simple_8h,20727,0.12396538666726137
+supportable,primary,primary,place,20727,0.12286348050258954
+supportable,primary,primary,place_in_blend,20727,0.12411370701959477
+supportable,primary,primary,released_blend,20727,0.12454610565413587
+supportable,primary,primary,released_refit,20727,0.12446126411830719
+supportable,primary,primary,operational_blend,20727,0.12295129937789594
+supportable,8 hours,primary of the 8-hour study,reference,20727,0.18243661179765863
+supportable,8 hours,primary of the 8-hour study,simple_primary,20727,0.18205247276315026
+supportable,8 hours,primary of the 8-hour study,simple_8h,20727,0.15942831113605424
+supportable,8 hours,primary of the 8-hour study,place,20727,0.1574423024915981
+supportable,8 hours,primary of the 8-hour study,place_in_blend,20727,0.16765042534872932
+supportable,8 hours,primary of the 8-hour study,released_blend,20727,0.16908682380291318
+supportable,8 hours,primary of the 8-hour study,released_refit,20727,0.16928632753490105
+supportable,8 hours,primary of the 8-hour study,operational_blend,20727,0.16496638185289567
+supportable,4 hours,secondary,reference,20727,0.18858555452171807
+supportable,4 hours,secondary,simple_primary,20727,0.1880080288436971
+supportable,4 hours,secondary,simple_8h,20727,0.17213443960927577
+supportable,4 hours,secondary,place,20727,0.17025142991654105
+supportable,4 hours,secondary,place_in_blend,20727,0.1786604558700013
+supportable,4 hours,secondary,released_blend,20727,0.18005872978767612
+supportable,4 hours,secondary,released_refit,20727,0.1794542717047221
+supportable,4 hours,secondary,operational_blend,20727,0.17513573424463466
+supportable,1 day,part of the primary,reference,20727,0.13346860002888725
+supportable,1 day,part of the primary,simple_primary,20727,0.1329303057776931
+supportable,1 day,part of the primary,simple_8h,20727,0.13440712641365118
+supportable,1 day,part of the primary,place,20727,0.13151170183350988
+supportable,1 day,part of the primary,place_in_blend,20727,0.13511215716208666
+supportable,1 day,part of the primary,released_blend,20727,0.13620347652544976
+supportable,1 day,part of the primary,released_refit,20727,0.13640598248207586
+supportable,1 day,part of the primary,operational_blend,20727,0.13307248666705557
+supportable,3 days,part of the primary,reference,20727,0.11925322974464249
+supportable,3 days,part of the primary,simple_primary,20727,0.11885780747500398
+supportable,3 days,part of the primary,simple_8h,20727,0.11994432001798028
+supportable,3 days,part of the primary,place,20727,0.11884509775733273
+supportable,3 days,part of the primary,place_in_blend,20727,0.11903337299040603
+supportable,3 days,part of the primary,released_blend,20727,0.11917749418074516
+supportable,3 days,part of the primary,released_refit,20727,0.11896055572118762
+supportable,3 days,part of the primary,operational_blend,20727,0.1181812074366635
+supportable,7 days,part of the primary,reference,20727,0.1183367005048757
+supportable,7 days,part of the primary,simple_primary,20727,0.11813976098517345
+supportable,7 days,part of the primary,simple_8h,20727,0.11754471357015257
+supportable,7 days,part of the primary,place,20727,0.118233641916926
+supportable,7 days,part of the primary,place_in_blend,20727,0.1181955909062917
+supportable,7 days,part of the primary,released_blend,20727,0.11825734625621269
+supportable,7 days,part of the primary,released_refit,20727,0.11801725415165809
+supportable,7 days,part of the primary,operational_blend,20727,0.11760020402996876
+supportable,30 days,secondary,reference,10934,0.12984297217906773
+supportable,30 days,secondary,simple_primary,10934,0.12973936413163767
+supportable,30 days,secondary,simple_8h,10934,0.12901040471051403
+supportable,30 days,secondary,place,10934,0.1296431173231966
+supportable,30 days,secondary,place_in_blend,10934,0.13044555583744394
+supportable,30 days,secondary,released_blend,10934,0.130554773739782
+supportable,30 days,secondary,released_refit,10934,0.1301266050139746
+supportable,30 days,secondary,operational_blend,10934,0.12940611240799593
+supportable,1 hour,exploratory,reference,20727,0.10567987399413704
+supportable,1 hour,exploratory,simple_primary,20727,0.10486399825634912
+supportable,1 hour,exploratory,simple_8h,20727,0.10441044001445005
+supportable,1 hour,exploratory,place,20727,0.10445767355984718
+supportable,1 hour,exploratory,place_in_blend,20727,0.1143908814546922
+supportable,1 hour,exploratory,released_blend,20727,0.11450244251864043
+supportable,1 hour,exploratory,released_refit,20727,0.11176636240418564
+supportable,1 hour,exploratory,operational_blend,20727,0.1098873725588305
+supportable,2 hours,exploratory,reference,20727,0.1629324821637958
+supportable,2 hours,exploratory,simple_primary,20727,0.1623356779612885
+supportable,2 hours,exploratory,simple_8h,20727,0.15750425419897196
+supportable,2 hours,exploratory,place,20727,0.15667364475227313
+supportable,2 hours,exploratory,place_in_blend,20727,0.1650740020705846
+supportable,2 hours,exploratory,released_blend,20727,0.16587149846430996
+supportable,2 hours,exploratory,released_refit,20727,0.16351711816921183
+supportable,2 hours,exploratory,operational_blend,20727,0.16034090407394352
+supportable,12 hours,exploratory,reference,20727,0.1747210836858581
+supportable,12 hours,exploratory,simple_primary,20727,0.1742509113763795
+supportable,12 hours,exploratory,simple_8h,20727,0.15585567153425
+supportable,12 hours,exploratory,place,20727,0.1535092463844283
+supportable,12 hours,exploratory,place_in_blend,20727,0.1641228120833626
+supportable,12 hours,exploratory,released_blend,20727,0.1658346447012827
+supportable,12 hours,exploratory,released_refit,20727,0.1662038777388632
+supportable,12 hours,exploratory,operational_blend,20727,0.16125856161003604
+answered,primary,primary,reference,15852,0.14110539890680304
+answered,primary,primary,simple_primary,15852,0.14094533233424675
+answered,primary,primary,simple_8h,15852,0.14013568928848408
+answered,primary,primary,place,15852,0.1403735031397896
+answered,primary,primary,place_in_blend,15852,0.14047830629922184
+answered,primary,primary,released_blend,15852,0.14098256118389282
+answered,primary,primary,released_refit,15852,0.1405111073798658
+answered,primary,primary,operational_blend,15852,0.13956515844765036
+answered,8 hours,primary of the 8-hour study,reference,15852,0.18805826670017317
+answered,8 hours,primary of the 8-hour study,simple_primary,15852,0.18816644273895183
+answered,8 hours,primary of the 8-hour study,simple_8h,15852,0.15577477748873228
+answered,8 hours,primary of the 8-hour study,place,15852,0.1531705346218498
+answered,8 hours,primary of the 8-hour study,place_in_blend,15852,0.16179112500568335
+answered,8 hours,primary of the 8-hour study,released_blend,15852,0.1636824700322169
+answered,8 hours,primary of the 8-hour study,released_refit,15852,0.16237486157638037
+answered,8 hours,primary of the 8-hour study,operational_blend,15852,0.15877985918818763
+answered,4 hours,secondary,reference,15852,0.17649818149894506
+answered,4 hours,secondary,simple_primary,15852,0.1765080876855585
+answered,4 hours,secondary,simple_8h,15852,0.15346596243034583
+answered,4 hours,secondary,place,15852,0.15092903796141696
+answered,4 hours,secondary,place_in_blend,15852,0.15926281828070218
+answered,4 hours,secondary,released_blend,15852,0.16113621276239354
+answered,4 hours,secondary,released_refit,15852,0.1591819920166583
+answered,4 hours,secondary,operational_blend,15852,0.15567108273712785
+answered,1 day,part of the primary,reference,15852,0.15313101467856075
+answered,1 day,part of the primary,simple_primary,15852,0.15293957895817323
+answered,1 day,part of the primary,simple_8h,15852,0.1504246446671257
+answered,1 day,part of the primary,place,15852,0.15109291438336467
+answered,1 day,part of the primary,place_in_blend,15852,0.15034089466526762
+answered,1 day,part of the primary,released_blend,15852,0.1517143792269383
+answered,1 day,part of the primary,released_refit,15852,0.15117444105068004
+answered,1 day,part of the primary,operational_blend,15852,0.1494680762284609
+answered,3 days,part of the primary,reference,15852,0.1357986417596747
+answered,3 days,part of the primary,simple_primary,15852,0.13563257977739002
+answered,3 days,part of the primary,simple_8h,15852,0.1357025943183364
+answered,3 days,part of the primary,place,15852,0.13565256215001636
+answered,3 days,part of the primary,place_in_blend,15852,0.13606973116482812
+answered,3 days,part of the primary,released_blend,15852,0.13618755886658593
+answered,3 days,part of the primary,released_refit,15852,0.1356849617250285
+answered,3 days,part of the primary,operational_blend,15852,0.13499048822484563
+answered,7 days,part of the primary,reference,15852,0.13438654028217364
+answered,7 days,part of the primary,simple_primary,15852,0.13426383826717705
+answered,7 days,part of the primary,simple_8h,15852,0.1342798288799901
+answered,7 days,part of the primary,place,15852,0.1343750328859878
+answered,7 days,part of the primary,place_in_blend,15852,0.13502429306756977
+answered,7 days,part of the primary,released_blend,15852,0.13504574545815415
+answered,7 days,part of the primary,released_refit,15852,0.1346739193638888
+answered,7 days,part of the primary,operational_blend,15852,0.1342369108896445
+answered,30 days,secondary,reference,9945,0.13257148873006805
+answered,30 days,secondary,simple_primary,9945,0.1324739930677555
+answered,30 days,secondary,simple_8h,9945,0.13204233554728795
+answered,30 days,secondary,place,9945,0.13238020007987908
+answered,30 days,secondary,place_in_blend,9945,0.13324888840584265
+answered,30 days,secondary,released_blend,9945,0.13336932461554285
+answered,30 days,secondary,released_refit,9945,0.13297266324174553
+answered,30 days,secondary,operational_blend,9945,0.13215918169703084
+answered,1 hour,exploratory,reference,15852,0.0761520835853384
+answered,1 hour,exploratory,simple_primary,15852,0.07523047094511232
+answered,1 hour,exploratory,simple_8h,15852,0.0760722932170985
+answered,1 hour,exploratory,place,15852,0.07602742362252315
+answered,1 hour,exploratory,place_in_blend,15852,0.08525039396239928
+answered,1 hour,exploratory,released_blend,15852,0.0854329201535097
+answered,1 hour,exploratory,released_refit,15852,0.08141700760154306
+answered,1 hour,exploratory,operational_blend,15852,0.07977940357164456
+answered,2 hours,exploratory,reference,15852,0.14144822116594175
+answered,2 hours,exploratory,simple_primary,15852,0.14107824250267323
+answered,2 hours,exploratory,simple_8h,15852,0.1352297379959773
+answered,2 hours,exploratory,place,15852,0.13401617225474333
+answered,2 hours,exploratory,place_in_blend,15852,0.14203367866938704
+answered,2 hours,exploratory,released_blend,15852,0.143106393706362
+answered,2 hours,exploratory,released_refit,15852,0.13949279567114703
+answered,2 hours,exploratory,operational_blend,15852,0.1368491960281603
+answered,12 hours,exploratory,reference,15852,0.19300420027753476
+answered,12 hours,exploratory,simple_primary,15852,0.19294073994896815
+answered,12 hours,exploratory,simple_8h,15852,0.16512068395814902
+answered,12 hours,exploratory,place,15852,0.16212869638520105
+answered,12 hours,exploratory,place_in_blend,15852,0.17075026841680202
+answered,12 hours,exploratory,released_blend,15852,0.1729616094709231
+answered,12 hours,exploratory,released_refit,15852,0.17160347676218887
+answered,12 hours,exploratory,operational_blend,15852,0.16786662848053868
+all,primary,primary,reference,24360,0.13345168608438976
+all,primary,primary,simple_primary,24360,0.13276489523708956
+all,primary,primary,simple_8h,24360,0.13171751094823986
+all,primary,primary,place,24360,0.13147579960553474
+all,primary,primary,place_in_blend,24360,0.13093597629960163
+all,primary,primary,released_blend,24360,0.1318487275848832
+all,primary,primary,released_refit,24360,0.1315573883094529
+all,primary,primary,operational_blend,24360,0.13051978976643375
+all,8 hours,primary of the 8-hour study,reference,24360,0.18230481074556276
+all,8 hours,primary of the 8-hour study,simple_primary,24360,0.18186459479248965
+all,8 hours,primary of the 8-hour study,simple_8h,24360,0.16139291377948933
+all,8 hours,primary of the 8-hour study,place,24360,0.15954321805093674
+all,8 hours,primary of the 8-hour study,place_in_blend,24360,0.16654777209964078
+all,8 hours,primary of the 8-hour study,released_blend,24360,0.16792551506886663
+all,8 hours,primary of the 8-hour study,released_refit,24360,0.16810547847595714
+all,8 hours,primary of the 8-hour study,operational_blend,24360,0.16492088395790402
+all,4 hours,secondary,reference,24360,0.18452199835090824
+all,4 hours,secondary,simple_primary,24360,0.18393762238495437
+all,4 hours,secondary,simple_8h,24360,0.16947419299609368
+all,4 hours,secondary,place,24360,0.16767689025800386
+all,4 hours,secondary,place_in_blend,24360,0.17368743357348906
+all,4 hours,secondary,released_blend,24360,0.17503164400208646
+all,4 hours,secondary,released_refit,24360,0.17450579697990218
+all,4 hours,secondary,operational_blend,24360,0.17098910183067062
+all,1 day,part of the primary,reference,24360,0.14218868180441044
+all,1 day,part of the primary,simple_primary,24360,0.1413442000798958
+all,1 day,part of the primary,simple_8h,24360,0.14067288426047758
+all,1 day,part of the primary,place,24360,0.13919230728598553
+all,1 day,part of the primary,place_in_blend,24360,0.13810866642932482
+all,1 day,part of the primary,released_blend,24360,0.1395025424080644
+all,1 day,part of the primary,released_refit,24360,0.1395420980988429
+all,1 day,part of the primary,operational_blend,24360,0.13724773011955674
+all,3 days,part of the primary,reference,24360,0.13067760483840107
+all,3 days,part of the primary,simple_primary,24360,0.12993670241627553
+all,3 days,part of the primary,simple_8h,24360,0.12917607023154534
+all,3 days,part of the primary,place,24360,0.12895010325463976
+all,3 days,part of the primary,place_in_blend,24360,0.12762934831999295
+all,3 days,part of the primary,released_blend,24360,0.1283234201809989
+all,3 days,part of the primary,released_refit,24360,0.12799801136917802
+all,3 days,part of the primary,operational_blend,24360,0.12762032684115515
+all,7 days,part of the primary,reference,24360,0.1274887716103578
+all,7 days,part of the primary,simple_primary,24360,0.1270137832150974
+all,7 days,part of the primary,simple_8h,24360,0.1253035783526967
+all,7 days,part of the primary,place,24360,0.12628498827597892
+all,7 days,part of the primary,place_in_blend,24360,0.12706991414948715
+all,7 days,part of the primary,released_blend,24360,0.12772022016558632
+all,7 days,part of the primary,released_refit,24360,0.12713205546033776
+all,7 days,part of the primary,operational_blend,24360,0.12669131233858932
+all,30 days,secondary,reference,13915,0.13402325435843465
+all,30 days,secondary,simple_primary,13915,0.13372130346806335
+all,30 days,secondary,simple_8h,13915,0.13198241303483593
+all,30 days,secondary,place,13915,0.13289861665094488
+all,30 days,secondary,place_in_blend,13915,0.1347929090534513
+all,30 days,secondary,released_blend,13915,0.13549243353149543
+all,30 days,secondary,released_refit,13915,0.13474250850800348
+all,30 days,secondary,operational_blend,13915,0.13415359820942327
+all,1 hour,exploratory,reference,24360,0.10229372457639099
+all,1 hour,exploratory,simple_primary,24360,0.10156846956936119
+all,1 hour,exploratory,simple_8h,24360,0.10098968459141097
+all,1 hour,exploratory,place,24360,0.10094777913789746
+all,1 hour,exploratory,place_in_blend,24360,0.10930818757013648
+all,1 hour,exploratory,released_blend,24360,0.10951191834762274
+all,1 hour,exploratory,released_refit,24360,0.10721819009384174
+all,1 hour,exploratory,operational_blend,24360,0.10556238036437157
+all,2 hours,exploratory,reference,24360,0.15753470505585745
+all,2 hours,exploratory,simple_primary,24360,0.15698324818902523
+all,2 hours,exploratory,simple_8h,24360,0.1524272749714726
+all,2 hours,exploratory,place,24360,0.15159908393130386
+all,2 hours,exploratory,place_in_blend,24360,0.15806901675643026
+all,2 hours,exploratory,released_blend,24360,0.15887406231194182
+all,2 hours,exploratory,released_refit,24360,0.15686996773139036
+all,2 hours,exploratory,operational_blend,24360,0.15415320156368081
+all,12 hours,exploratory,reference,24360,0.17488473006124194
+all,12 hours,exploratory,simple_primary,24360,0.17430019116168702
+all,12 hours,exploratory,simple_8h,24360,0.15680071536150925
+all,12 hours,exploratory,place,24360,0.15458160250055983
+all,12 hours,exploratory,place_in_blend,24360,0.16192125431854779
+all,12 hours,exploratory,released_blend,24360,0.16357012686184672
+all,12 hours,exploratory,released_refit,24360,0.16385198924629985
+all,12 hours,exploratory,operational_blend,24360,0.1600142874399133

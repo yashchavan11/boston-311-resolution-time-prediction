@@ -1,0 +1,19 @@
+step,amount,unit
+fit_operational: time,210.0,seconds
+fit_operational: most memory held,5806.0,megabytes
+fit_refit: time,186.5,seconds
+fit_refit: most memory held,4942.0,megabytes
+fit_released: time,179.9,seconds
+fit_released: most memory held,4801.0,megabytes
+forecast: time,6.0,seconds
+forecast: most memory held,738.0,megabytes
+frames_operational: time,9.5,seconds
+frames_operational: most memory held,1595.0,megabytes
+frames_refit: time,9.1,seconds
+frames_refit: most memory held,1582.0,megabytes
+frames_released: time,8.9,seconds
+frames_released: most memory held,1560.0,megabytes
+prepare: time,18.7,seconds
+prepare: most memory held,1899.0,megabytes
+tables: time,51.7,seconds
+tables: most memory held,2290.0,megabytes

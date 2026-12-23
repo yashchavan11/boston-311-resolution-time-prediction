@@ -1,0 +1,6 @@
+outcome,rule,met,basis
+Research target met,"a challenger is at least 5% better than the strongest relevant simple method, and passes its test",False,best passing challenger against the strongest simple method for its question: -4.82% (T3 Dead Animal General)
+Worth a shadow run,"in T2 or T7 the challenger is at least 2% better than its comparator on answered requests and passes, and every tolerance holds",False,"T2: -0.36% on answered requests, passes, tolerances do not hold; T7: -0.67% on answered requests, does not pass, tolerances do not hold"
+A question worth asking,"T3 passes for a service, and its 1-day average forecast under Place is within 0.05 of the share closed, inside an open space and outside",False,"Dead Animal General: T3 passes; 1-day forecast in an open space: off by 0.273, elsewhere: off by 0.030 (no). Overflowing Trash: T3 passes; 1-day forecast in an open space: off by 0.139, elsewhere: off by 0.027 (no). Litter & Debris: T3 does not pass; 1-day forecast in an open space: off by 0.126, elsewhere: off by 0.060 (no)"
+Simple is enough at 8 hours,in T5 the released blend is not at least 2% better with an interval below zero,True,"T5: +6.06%, does not pass"
+Otherwise,the release stays as it is,True,No result of this evaluation changes the release. A change of recipe needs the shadow run the evaluation plan requires.

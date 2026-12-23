@@ -1,0 +1,7 @@
+fact,requests,share
+first shown by the daily file more than 8 hours after filing,20727,0.8669850919091041
+already closed or handed off when the daily file first shows it,20727,0.6426400347372991
+closed within 8 elapsed hours,20727,0.47445361123172675
+closed by the end of the day of filing,20727,0.4670236889081874
+the two answers differ,20727,0.0423602064939451
+"the two answers differ, among requests filed after 4 pm",6648,0.0776173285198556
