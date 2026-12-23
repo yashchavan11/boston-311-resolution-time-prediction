@@ -51,10 +51,12 @@ def main(argv=None) -> int:
             timings.append(time.perf_counter() - t)
     _, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
+    sizes = sorted({len(o["question"]["choices"]) for o in prototype.options() if o.get("question")})
+    choices = "no question is asked" if not sizes else f"one tap on one of {sizes[0]} choices" if len(sizes) == 1 else f"one tap on one of {sizes[0]} to {sizes[-1]} choices"
     out = {"artifact_kb": round(DEFAULT_ARTIFACT.stat().st_size / 1024, 1), "load_ms": round(1000 * load_seconds, 2), "answers_timed": len(timings),
            "answer_in_process": quantiles(timings), "python_memory_peak_mb": round(peak / 1e6, 2),
            "questions": {o["service"]: o["question"]["id"] for o in prototype.options() if o.get("question")},
-           "extra_effort_for_a_resident": "one tap on one of two to eight choices, or none: the question has a skip"}
+           "extra_effort_for_a_resident": choices + (", or none: the question has a skip" if sizes else "")}
     if args.url:
         import requests
         session = requests.Session()
