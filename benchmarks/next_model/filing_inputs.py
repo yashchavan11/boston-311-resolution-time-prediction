@@ -28,7 +28,7 @@ Tables in reports/next_model/filing_inputs/
 -------------------------------------------
 shares.csv        who reports how: share of each channel and its closing shares, overall and for the largest services
 scores.csv        the product's primary metric for every split, alone and averaged with the stored trees
-by_horizon.csv    each horizon from 1 to 30 days, for all requests, answered requests and slow services
+by_horizon.csv    each horizon from 1 to 30 days, for all requests, answered requests, slow services and Illegal Parking
 
 Run:  python benchmarks/next_model/filing_inputs.py
 """
@@ -163,7 +163,7 @@ def main() -> int:
     service_rows = cases["service_raw"].astype("object").fillna("unknown").to_numpy()[rows]
     cohort7 = ~np.isnan(y[1]) & ~np.isnan(y[3]) & ~np.isnan(y[7])
     populations = {"all requests": np.ones(len(rows), dtype=bool), "answered requests": status == "supported", "requests not answered": status != "supported",
-                   "slow services": np.isin(service_rows, SLOW)}
+                   "slow services": np.isin(service_rows, SLOW), "Illegal Parking": service_rows == "Illegal Parking"}
     gap = {(name, h): (cif[:, EDGE[h]] - y[h]) ** 2 for name, cif in forecasts.items() for h in HORIZONS}
     primary = {name: (gap[(name, 1)] + gap[(name, 3)] + gap[(name, 7)]) / 3.0 for name in forecasts}
     base_of = lambda name: "slot, with trees" if name.endswith("with trees") else "slot"
