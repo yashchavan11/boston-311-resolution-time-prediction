@@ -267,3 +267,41 @@ class TestStartedIsNotFinished:
         events = [(json.loads(line)["event"], json.loads(line)["run_number"]) for line in paths["log_path"].read_text(encoding="utf-8").splitlines()]
         assert events == [("started", 1), ("failed", 1), ("started", 2), ("completed", 2)] and report["run_number"] == 2
         assert holdout.is_unlocked(paths["log_path"], tmp_path)
+
+
+check_spec = importlib.util.spec_from_file_location("thirty_day_check_under_test", ROOT / "benchmarks" / "new_system" / "thirty_day_check.py")
+later = importlib.util.module_from_spec(check_spec)
+check_spec.loader.exec_module(later)
+
+
+class TestTheLaterCheckOnStoredForecasts:
+    """The 30-day check scores forecasts stored now against records published later, matched by keyed hash alone."""
+
+    def test_stored_forecasts_matched_by_hash_score_the_same_as_at_the_evaluation(self, world, finished):
+        _, paths, result, _ = finished
+        stored = pd.read_parquet(paths["forecasts_path"])
+        got = later.check(stored, world, KEY, reserved_start=START, data_end=END, horizon=7, models=[CANDIDATE, fe.REFERENCE])
+        table = result["by_horizon"]
+        expected = table[(table["model"] == CANDIDATE) & (table["horizon_days"] == 7) & (table["group"] == "answered requests")].iloc[0]
+        row = got["models"][CANDIDATE]["answered requests"]
+        assert row["scored"] == int(expected["scored"]) and row["gap"] == pytest.approx(float(expected["gap"]), abs=1e-12) and row["brier"] == pytest.approx(float(expected["brier"]), abs=1e-12)
+        assert got["matched_to_a_case"] == len(stored) and got["no_longer_in_the_city_file"] == 0
+
+    def test_more_requests_can_be_scored_once_more_time_has_passed(self, world, finished):
+        _, paths, _, _ = finished
+        stored = pd.read_parquet(paths["forecasts_path"])
+        then = later.check(stored, world, KEY, reserved_start=START, data_end=END, horizon=7, models=[CANDIDATE])
+        after = later.check(stored, world, KEY, reserved_start=START, data_end=END + pd.Timedelta(days=5), horizon=7, models=[CANDIDATE])
+        assert after["old_enough"] > then["old_enough"], "requests too young on the day of the evaluation are old enough five days later"
+        assert after["stored_forecasts"] == then["stored_forecasts"], "the forecasts themselves are the stored ones, never refitted"
+
+    def test_the_wrong_key_is_noticed_instead_of_scoring_nothing(self, world, finished):
+        _, paths, _, _ = finished
+        with pytest.raises(RuntimeError) as problem:
+            later.check(pd.read_parquet(paths["forecasts_path"]), world, b"another key entirely, long enough", reserved_start=START, data_end=END, horizon=7, models=[CANDIDATE])
+        assert "key" in str(problem.value)
+
+    def test_the_real_check_refuses_to_run_before_it_is_due(self):
+        source = (ROOT / "benchmarks" / "new_system" / "thirty_day_check.py").read_text(encoding="utf-8")
+        assert later.DUE == pd.Timestamp("2027-01-20") and later.LIMIT == 0.05
+        assert "if data_end < DUE" in source and "already exists" in source
