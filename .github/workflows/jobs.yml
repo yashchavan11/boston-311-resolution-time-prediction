@@ -1,25 +1,32 @@
 # The scheduled jobs: the daily refresh, and every operator command, on GitHub's machines.
 #
-# A runner starts empty. What the jobs remember (the case registry, the forecast log, the bundles in
-# service, alerts, run records) travels in one archive, encrypted with a key only the repository
-# owner holds, and is kept as a file attached to the release "service-data". The published model
-# bundle and its signed pointer are attached to the same release, readable by anyone: that is where
-# the web service fetches them. Nothing is ever committed to the repository.
+# A runner starts empty. What the jobs remember travels in one encrypted archive. It is kept on a release
+# of a PRIVATE repository, together with the monitoring summary and what each command printed. Only the
+# signed model bundle is attached to this repository's public release "service-data", which is where the
+# web service fetches it. Nothing is ever committed to either repository.
 #
-# It runs only from the default branch. Scheduled runs need no input. Everything else is started by
-# hand from the Actions tab ("Run workflow"), one command per run.
+# It runs only from the default branch. Scheduled runs need no input. Everything else is started by hand
+# from the Actions tab ("Run workflow"), one command per run.
 #
 # Secrets (Settings, Secrets and variables, Actions):
-#   B311_STORE_KEY    encrypts the state archive
-#   B311_BUNDLE_KEY   signs published bundles; the web service holds the same value
-#   B311_MATCH_SALT   the key behind case identifiers; must be the value used by the final evaluation
-#   B311_ADMIN_TOKEN  optional: lets the daily job read the web service's own counters
-#   B311_ALERT_WEBHOOK optional: an address that also receives alerts
-# Variable:
-#   B311_SERVICE_URL  public address of the web service, for the daily health probe
+#   B311_STATE_TOKEN    a fine-grained token that can read and write Contents of the private state repository, and nothing else
+#   B311_STORE_KEY      encrypts the state archive
+#   B311_BUNDLE_KEY     signs published bundles; the web service holds the same value
+#   B311_MATCH_SALT     the key behind case identifiers; must be the value used by the final evaluation
+#   B311_HEARTBEAT_URL  optional: the address of an outside watchdog, called after each completed daily run
+#   B311_ADMIN_TOKEN    optional: lets the daily job read the web service's own counters
+#   B311_ALERT_WEBHOOK  optional: an address that also receives alerts
+# Variables:
+#   B311_STATE_REPO     the private state repository, as owner/name
+#   B311_SERVICE_URL    public address of the web service, for the daily health probe
 #
-# How an alert reaches the owner: a run that ends with a critical alert open, or that crashes, is
-# marked failed, and GitHub emails the person who last changed the schedule below.
+# How an alert reaches the owner: a run that ends with a critical alert open, or that crashes, is marked
+# failed, and GitHub emails the person who last changed the schedule below. A run that never starts (a
+# schedule GitHub switched off, for example) cannot report itself. The outside watchdog notices it,
+# because it stops hearing from the job.
+#
+# What a command prints is not written to this log, which anyone can read. It is stored on the private
+# release as output-<time>-<command>.txt.
 name: Scheduled jobs
 
 on:
@@ -61,15 +68,20 @@ on:
         type: string
 
 permissions:
-  contents: write   # to attach files to the release. No commit is made.
+  contents: write   # to attach the bundle to the public release. No commit is made.
+
+# "bash" here means bash with -e and pipefail, so a failing command in a pipe fails its step.
+defaults:
+  run:
+    shell: bash
 
 concurrency:
   group: b311-jobs
   cancel-in-progress: false
 
 env:
-  STATE_RELEASE: service-data
   B311_PUBLISH_DIR: published
+  B311_STATE_REPO: ${{ vars.B311_STATE_REPO }}
 
 jobs:
   run:
@@ -79,6 +91,8 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false   # no step pushes, so the run's token is not left on disk
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.11"
@@ -87,35 +101,25 @@ jobs:
       - name: Install the pinned packages
         run: python -m pip install -r requirements/jobs.txt
 
-      - name: Check that the keys are set
+      - name: Check that the keys and the private storage are configured
         env:
           B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
           B311_BUNDLE_KEY: ${{ secrets.B311_BUNDLE_KEY }}
           B311_MATCH_SALT: ${{ secrets.B311_MATCH_SALT }}
-        run: |
-          python - <<'PY'
-          import os, sys
-          missing = [name for name in ("B311_STORE_KEY", "B311_BUNDLE_KEY", "B311_MATCH_SALT") if len(os.environ.get(name, "").strip()) < 32]
-          if missing:
-              sys.exit("These repository secrets are missing or shorter than 32 characters: " + ", ".join(missing))
-          print("all three keys are set")
-          PY
+          B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
+        run: python -m b311.ops.hosted check-setup
 
-      - name: Fetch and unpack the state
+      - name: Load the stored state
+        # Storage that cannot be read stops the run here. It is never taken for "nothing stored yet".
         env:
-          GH_TOKEN: ${{ github.token }}
           B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
-        run: |
-          if gh release view "$STATE_RELEASE" >/dev/null 2>&1 && gh release download "$STATE_RELEASE" --pattern state.tar.gz.gpg --dir incoming 2>/dev/null; then
-            gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 --decrypt --output state.tar.gz incoming/state.tar.gz.gpg 3<<<"$B311_STORE_KEY"
-            python -m b311.ops.hosted unpack state.tar.gz
-            rm -f state.tar.gz
-          else
-            echo "::notice::No stored state was found. Only the start command can run on an empty state."
-          fi
+          B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
+          INPUT_COMMAND: ${{ github.event_name == 'schedule' && 'daily' || inputs.command }}
+        run: python -m b311.ops.hosted load
 
       - name: Run the command
         id: command
+        # This step holds neither the storage token nor the encryption key: it does not need them.
         env:
           B311_BUNDLE_KEY: ${{ secrets.B311_BUNDLE_KEY }}
           B311_MATCH_SALT: ${{ secrets.B311_MATCH_SALT }}
@@ -134,41 +138,36 @@ jobs:
         run: |
           set +e
           python -m b311.ops.hosted run
-          code=$?
-          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
-          echo "the command ended with exit status $code (0 fine, 2 a critical alert is open, 3 paused, 1 failed)"
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
           exit 0
 
-      - name: Prune, pack and encrypt the state
+      - name: Store what the command printed, privately
+        if: always() && steps.command.outputs.exit_code != ''
+        env:
+          B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
+          INPUT_COMMAND: ${{ github.event_name == 'schedule' && 'daily' || inputs.command }}
+        run: python -m b311.ops.hosted save-output
+
+      - name: Save the state, encrypted, under a new name
         # A crash (status 1) leaves the stored state exactly as it was. Every other ending saves it.
         if: steps.command.outputs.exit_code != '1'
         env:
           B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
-        run: |
-          if [ ! -f data/ops/bundles/ACTIVE.json ]; then echo "there is no state to save"; exit 0; fi
-          python -m b311.ops.hosted prune
-          python -m b311.ops.hosted pack state-new.tar.gz
-          gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 --output state.tar.gz.gpg state-new.tar.gz 3<<<"$B311_STORE_KEY"
-          rm -f state-new.tar.gz
+          B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
+        run: python -m b311.ops.hosted save
 
-      - name: Store the state, then publish the bundle
+      - name: Publish the signed bundle
+        # After the state is safe. Only bundle-*.tar.gz and ACTIVE.json ever go to the public release.
         if: steps.command.outputs.exit_code != '1'
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ ! -f state.tar.gz.gpg ]; then exit 0; fi
-          gh release view "$STATE_RELEASE" >/dev/null 2>&1 || gh release create "$STATE_RELEASE" --latest=false --title "Service data" \
-            --notes "Files the running service and its scheduled jobs use. Not a code release. state.tar.gz.gpg is encrypted. The bundle and ACTIVE.json are the published model, signed."
-          gh release upload "$STATE_RELEASE" state.tar.gz.gpg --clobber
-          if [ -f "$B311_PUBLISH_DIR/ACTIVE.json" ]; then
-            # The archive first and the pointer last, so the service never reads a pointer to a file that is not there yet.
-            gh release upload "$STATE_RELEASE" "$B311_PUBLISH_DIR"/bundle-*.tar.gz --clobber
-            if [ -f "$B311_PUBLISH_DIR/monitoring.json" ]; then gh release upload "$STATE_RELEASE" "$B311_PUBLISH_DIR/monitoring.json" --clobber; fi
-            gh release upload "$STATE_RELEASE" "$B311_PUBLISH_DIR/ACTIVE.json" --clobber
-            # Keep the fourteen newest bundle archives. A release holds at most 1,000 files.
-            gh release view "$STATE_RELEASE" --json assets --jq '[.assets[] | select(.name | startswith("bundle-"))] | sort_by(.createdAt) | reverse | .[14:] | .[].name' \
-              | while read -r old; do gh release delete-asset "$STATE_RELEASE" "$old" --yes; done
-          fi
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m b311.ops.hosted publish
+
+      - name: Tell the outside watchdog that the daily job completed
+        if: (github.event_name == 'schedule' || inputs.command == 'daily') && (steps.command.outputs.exit_code == '0' || steps.command.outputs.exit_code == '2')
+        env:
+          B311_HEARTBEAT_URL: ${{ secrets.B311_HEARTBEAT_URL }}
+        run: python -m b311.ops.hosted heartbeat
 
       - name: Report
         if: always()
@@ -181,8 +180,8 @@ jobs:
             exit 1
           fi
           case "$EXIT_CODE" in
-            0) echo "::notice::$COMMAND finished." ;;
+            0) echo "::notice::$COMMAND finished. What it printed is on the private release." ;;
             3) echo "::notice::The jobs are paused. Nothing was changed." ;;
-            2) echo "::error title=Critical alert open::The job ran and a critical alert is open. Open the operator page of the service, or run the status command."; exit 1 ;;
-            *) echo "::error title=The job failed::$COMMAND did not finish. The stored state was left as it was and the service keeps its last bundle."; exit 1 ;;
+            2) echo "::error title=Critical alert open::The job ran and a critical alert is open. Open the operator page of the service, or read the output on the private release."; exit 1 ;;
+            *) echo "::error title=The job failed::$COMMAND did not finish. The stored state was left as it was and the service keeps its last bundle. The reason is in the step that failed, or in the output on the private release."; exit 1 ;;
           esac

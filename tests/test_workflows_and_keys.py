@@ -1,0 +1,197 @@
+"""Rules for the workflow files, the image and the repository, checked by reading them.
+
+Three kinds of mistake are ruled out here because each has a quiet way of
+going wrong:
+
+* a key that ends up somewhere readable: in a script's text, on a command
+  line, in the log, in the image or in Git;
+* a check that can fail while its step passes. Two were found in this
+  project's own workflows: a chain of tests joined by "&&", and a check
+  piped into another command without pipefail;
+* a switch meant for rehearsals that reaches the real jobs.
+"""
+
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+KEYS = ("B311_STORE_KEY", "B311_BUNDLE_KEY", "B311_MATCH_SALT", "B311_ADMIN_TOKEN", "B311_STATE_TOKEN", "B311_STATE_READ_TOKEN", "B311_HEARTBEAT_URL", "B311_ALERT_WEBHOOK")
+GIT = shutil.which("git")
+
+
+def scripts(text: str):
+    """The text of every ``run:`` in a workflow file."""
+    lines, i = text.splitlines(), 0
+    while i < len(lines):
+        match = re.match(r"^(\s*)(- )?run: ?(.*)$", lines[i])
+        i += 1
+        if not match:
+            continue
+        indent = len(match.group(1)) + (2 if match.group(2) else 0)
+        if match.group(3).strip() in ("|", ">", "|-", ">-"):
+            block = []
+            while i < len(lines) and (not lines[i].strip() or len(lines[i]) - len(lines[i].lstrip()) > indent):
+                block.append(lines[i]); i += 1
+            yield "\n".join(block)
+        else:
+            yield match.group(3)
+
+
+def step(text: str, name: str) -> str:
+    start = text.index(f"- name: {name}")
+    end = text.find("\n      - name:", start + 1)
+    return text[start:end if end != -1 else len(text)]
+
+
+def test_the_script_reader_finds_every_script():
+    sample = "    steps:\n      - name: a\n        run: echo one\n      - run: |\n          echo two\n          echo three\n\n      - name: b\n        run: >\n          echo four\n"
+    assert list(scripts(sample)) == ["echo one", "          echo two\n          echo three\n", "          echo four"]
+    assert sum(len(list(scripts(path.read_text(encoding="utf-8")))) for path in WORKFLOWS) >= 30
+
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.name)
+class TestEveryWorkflow:
+    def test_nothing_is_pasted_into_a_script(self, path):
+        # An expression inside a script is replaced before the shell sees it. A key would become part of the script's text, and a form field could become a command.
+        for script in scripts(path.read_text(encoding="utf-8")):
+            assert "${{" not in script, f"{path.name}: values reach a script as environment variables, never inside its text"
+
+    def test_keys_and_tokens_reach_a_step_as_environment_variables_only(self, path):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            code = line.split(" #", 1)[0]
+            if line.lstrip().startswith("#") or "${{" not in code or ("secrets." not in code and "github.token" not in code):
+                continue
+            assert re.fullmatch(r"\s+[A-Z][A-Z0-9_]*: \$\{\{ (secrets\.[A-Z0-9_]+|github\.token) \}\}\s*", code), f"{path.name}: {line.strip()!r}"
+
+    def test_no_script_can_show_a_key(self, path):
+        for script in scripts(path.read_text(encoding="utf-8")):
+            assert not re.search(r"set -[a-wyz]*x|set -o xtrace|\bprintenv\b|^\s*env\s*(\||$)|--passphrase[ =]", script, flags=re.M), f"{path.name}: a script could print or expose a key"
+            for key in KEYS:
+                # Two uses of a key's NAME are harmless: handing it to a container by name ("-e NAME", no value), and the rehearsal's loop that makes throwaway keys.
+                rest = re.sub(rf"-e {key}(?=\s|$)|for name in [^\n]*", "", script)
+                assert key not in rest, f"{path.name}: {key} is used inside a script"
+
+    def test_a_failing_command_in_a_pipe_fails_its_step(self, path):
+        # GitHub's default shell has no pipefail: "check | tee file" passes when the check fails. Naming bash turns pipefail on.
+        assert re.search(r"^defaults:\n  run:\n    shell: bash$", path.read_text(encoding="utf-8"), flags=re.M), f"{path.name} must set the default shell to bash"
+
+    def test_no_chain_of_commands_stands_in_for_a_check(self, path):
+        # Under "bash -e", in "A && B" a failing A does not stop the script. Checks are written as "if ...; then ...; exit 1; fi".
+        for script in scripts(path.read_text(encoding="utf-8")):
+            for line in script.splitlines():
+                if "&&" in line:
+                    assert re.match(r"\s*(if|elif|while) ", line), f"{path.name}: {line.strip()!r}"
+
+    def test_the_run_s_token_is_not_left_on_disk_and_actions_are_pinned(self, path):
+        text = path.read_text(encoding="utf-8")
+        uses = re.findall(r"uses: (\S+)", text)
+        assert uses and all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", action) for action in uses), f"{path.name}: every action is pinned to a commit"
+        for found in re.finditer(r"uses: actions/checkout@[0-9a-f]{40}[^\n]*\n((?:\s+[\w-]+:.*\n)+)", text):
+            assert "persist-credentials: false" in found.group(1)
+        assert text.count("actions/checkout@") == text.count("persist-credentials: false")
+
+    def test_nothing_is_committed_or_pushed(self, path):
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"git (commit|push|tag)|gh release (create|upload)|gh pr ", text)
+
+
+class TestTheScheduledJobs:
+    TEXT = (ROOT / ".github" / "workflows" / "jobs.yml").read_text(encoding="utf-8")
+
+    def test_no_rehearsal_switch_reaches_them(self):
+        for switch in ("B311_STATE_DRAFT", "B311_PUBLIC_DRAFT", "B311_LOCAL_TEST", "B311_STATE_RELEASE", "B311_PUBLIC_RELEASE", "--skip-refresh", "rehearsal"):
+            assert switch not in self.TEXT, f"{switch} is for rehearsals only"
+
+    def test_the_command_runs_without_the_storage_token_and_without_the_store_key(self):
+        command = step(self.TEXT, "Run the command")
+        assert "B311_BUNDLE_KEY" in command and "B311_MATCH_SALT" in command
+        assert "B311_STATE_TOKEN" not in command and "B311_STORE_KEY" not in command and "github.token" not in command
+
+    def test_only_the_publishing_step_holds_the_run_s_own_token(self):
+        assert self.TEXT.count("github.token") == 1 and "github.token" in step(self.TEXT, "Publish the signed bundle")
+        assert "B311_STATE_TOKEN" not in step(self.TEXT, "Publish the signed bundle"), "the public step never holds the private storage's token"
+
+    def test_the_order_is_load_run_store_save_publish_then_the_watchdog(self):
+        order = [self.TEXT.index(f"python -m b311.ops.hosted {action}") for action in ("check-setup", "load", "run", "save-output", "save\n", "publish", "heartbeat")]
+        assert order == sorted(order)
+
+    def test_a_crash_saves_nothing_and_publishes_nothing(self):
+        for name in ("Save the state, encrypted, under a new name", "Publish the signed bundle"):
+            assert "if: steps.command.outputs.exit_code != '1'" in step(self.TEXT, name)
+        assert "if: always() && steps.command.outputs.exit_code != ''" in step(self.TEXT, "Store what the command printed, privately")
+
+    def test_the_watchdog_hears_only_of_a_completed_daily_run(self):
+        watchdog = step(self.TEXT, "Tell the outside watchdog that the daily job completed")
+        assert "(github.event_name == 'schedule' || inputs.command == 'daily') && (steps.command.outputs.exit_code == '0' || steps.command.outputs.exit_code == '2')" in watchdog
+        assert "always()" not in watchdog, "a run whose state could not be saved or published is not reported as completed"
+
+
+class TestTheRehearsal:
+    TEXT = (ROOT / ".github" / "workflows" / "staging.yml").read_text(encoding="utf-8")
+
+    def test_it_uses_the_same_commands_as_the_jobs(self):
+        for action in ("check-setup", "load", "run", "save-output", "save", "publish", "heartbeat"):
+            assert f"python -m b311.ops.hosted {action}" in self.TEXT
+
+    def test_its_releases_are_never_published_and_always_deleted(self):
+        assert 'B311_STATE_DRAFT: "1"' in self.TEXT and 'B311_PUBLIC_DRAFT: "1"' in self.TEXT
+        cleanup = step(self.TEXT, "Delete the rehearsal's two releases")
+        assert "if: always()" in cleanup and "rehearsal_storage.py cleanup" in cleanup
+
+    def test_it_needs_no_stored_secret(self):
+        assert "${{ secrets." not in self.TEXT and "secrets.B311" not in self.TEXT
+
+
+class TestNoKeyInGitOrInTheImage:
+    @pytest.mark.skipif(GIT is None, reason="needs git")
+    def test_no_key_file_is_tracked(self):
+        tracked = subprocess.run([GIT, "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+        assert len(tracked) > 100
+        suspicious = [name for name in tracked if re.search(r"(^|/)(match_salt|\.env[^/]*|id_rsa[^/]*)$|\.(pem|key|gpg|p12|pfx)$", name)]
+        assert suspicious == []
+        assert not any(name.startswith(("data/ops/", "data/snapshots/", "bundles/", "outputs/")) for name in tracked), "local stores and outputs are never tracked"
+
+    @pytest.mark.skipif(GIT is None, reason="needs git")
+    def test_the_key_on_this_machine_is_in_no_tracked_file(self):
+        salt_file = ROOT / "data" / "ops" / "match_salt"
+        if not salt_file.exists():
+            pytest.skip("this machine holds no key file")
+        salt = salt_file.read_bytes().strip()
+        assert len(salt) >= 32
+        tracked = subprocess.run([GIT, "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+        for name in tracked:
+            path = ROOT / name
+            if path.is_file() and path.stat().st_size < 20_000_000:
+                assert salt not in path.read_bytes(), f"the key behind the stored forecasts is in {name}"
+
+    def test_git_and_the_image_builder_ignore_where_keys_and_data_live(self):
+        ignored = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+        for rule in ("data/ops/", "data/snapshots/", "bundles/", "outputs/", ".env"):
+            assert rule in ignored
+        rules = [line.strip() for line in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        assert rules[0] == "*" and [rule for rule in rules if rule.startswith("!")] == ["!b311/", "!requirements/"], "the image is built from the code and the package list only"
+
+    def test_the_image_copies_code_only(self):
+        copies = re.findall(r"^COPY (.+)$", (ROOT / "Dockerfile").read_text(encoding="utf-8"), flags=re.M)
+        assert copies == ["requirements/serving.txt requirements/serving.txt", "b311 b311"]
+        assert "ARG " not in (ROOT / "Dockerfile").read_text(encoding="utf-8") and not re.search(r"ENV \w*(KEY|TOKEN|SALT|SECRET)", (ROOT / "Dockerfile").read_text(encoding="utf-8"))
+
+    def test_the_hosting_blueprint_holds_no_secret_value(self):
+        text = (ROOT / "render.yaml").read_text(encoding="utf-8")
+        for key in ("B311_BUNDLE_KEY", "B311_ADMIN_TOKEN", "B311_STATE_READ_TOKEN", "B311_STATE_REPO"):
+            assert re.search(rf"- key: {key}\n\s+sync: false", text), f"{key} must be typed into the host's dashboard, not written in the file"
+        assert "plan: free" in text and text.count("- type: web") == 2
+
+    def test_no_long_random_value_sits_in_a_configuration_file(self):
+        for path in [ROOT / "render.yaml", ROOT / "Dockerfile", ROOT / "deploy" / "build_static_site.sh", *WORKFLOWS]:
+            text = path.read_text(encoding="utf-8")
+            assert not re.search(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])", text), f"{path.name} holds something that looks like a key"
+            assert not re.search(r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}", text), f"{path.name} holds something that looks like a GitHub token"

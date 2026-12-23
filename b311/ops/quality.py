@@ -49,6 +49,9 @@ RULES: Dict[str, Dict[str, Any]] = {
                            "action": "Scores use the first closure seen. A rising share means recorded closures are getting less final."},
     "service_unreachable": {"severity": CRITICAL, "threshold": 1, "unit": "failed health checks of the public site", "min_count": 0,
                             "action": "Open the host's dashboard and restart the service. If a new bundle was just published, roll back."},
+    "service_behind": {"severity": CRITICAL, "threshold": 36.0, "unit": "hours of age of the data the public site is answering from", "min_count": 0,
+                       "action": "The site did not load the last published bundle. Open its operator page for the reason (a signing key that differs, or a failed check). "
+                                 "Residents see a stale-data notice after 48 hours."},
     "service_slow": {"severity": WARNING, "threshold": 250.0, "unit": "95th percentile of prediction time in milliseconds", "min_count": 200,
                      "action": "Check the host's CPU limits and the bundle size."},
     "service_errors": {"severity": WARNING, "threshold": 0.02, "unit": "share of API requests answered with a server error", "min_count": 200,
@@ -110,7 +113,7 @@ def evaluate_rules(facts: Dict[str, Any]) -> List[Dict[str, Any]]:
             continue
         breached = value < rule["threshold"] if rule_id == "coverage_drop" else value >= rule["threshold"]
         if rule_id in ("calibration_off", "calibration_drifting", "service_off", "forecast_drift", "missing_fields", "outcomes_rewritten", "service_slow",
-                       "service_errors", "source_stale"):
+                       "service_errors", "source_stale", "service_behind"):
             breached = value > rule["threshold"]
         if breached:
             alerts.append({"id": rule_id, "severity": rule["severity"], "value": value, "threshold": rule["threshold"], "unit": rule["unit"], "count": count,

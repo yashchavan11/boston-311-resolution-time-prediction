@@ -35,6 +35,7 @@ import json
 import os
 import shutil
 import sys
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -104,17 +105,37 @@ def load_snapshot(snapshots: SnapshotStore, snapshot_id: Optional[str], sources:
     return pipeline.Snapshot(manifest["snapshot_id"], manifest["content_hash"], retrieved, cases)
 
 
-def probe(url: str, token: Optional[str]) -> Dict[str, Any]:
-    """Look at the public service from outside: is it up, and what do its own counters say?"""
+def probe(url: str, token: Optional[str], patience_seconds: float = 240.0, fetch=None, sleep=time.sleep, clock=time.monotonic) -> Dict[str, Any]:
+    """Look at the public service from outside: is it up, and what do its own counters say?
+
+    A free host puts the service to sleep when nobody uses it and needs
+    about a minute to wake it. So one unanswered call is not a finding.
+    The probe keeps asking for up to ``patience_seconds`` and reports the
+    service as unreachable only if it never becomes ready in that time.
+    """
+    def get(path: str, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        request = urllib.request.Request(f"{url.rstrip('/')}{path}", headers={"User-Agent": "b311-ops", **(headers or {})})
+        with urllib.request.urlopen(request, timeout=45) as response:  # noqa: S310
+            return json.loads(response.read().decode("utf-8"))
+    fetch = fetch or get
     out: Dict[str, Any] = {"url": url, "reachable": False}
+    started = clock()
+    while True:
+        try:
+            ready = fetch("/readyz")
+            problem = None if ready.get("status") == "ready" else f"the service answered but is not ready ({ready.get('status')})"
+        except Exception as exc:  # noqa: BLE001 - asleep, starting, or down: all look the same from outside
+            problem = f"{type(exc).__name__}: {exc}"
+        if problem is None:
+            break
+        if clock() - started >= patience_seconds:
+            out["error"] = f"not ready after {patience_seconds:.0f} seconds. Last answer: {problem}"[:300]
+            return out
+        sleep(10)
+    out.update(reachable=True, bundle_id=ready.get("bundle_id"), data_age_hours=ready.get("data_age_hours"), seconds_until_ready=round(clock() - started, 1))
     try:
-        with urllib.request.urlopen(urllib.request.Request(f"{url.rstrip('/')}/readyz", headers={"User-Agent": "b311-ops"}), timeout=60) as response:  # noqa: S310
-            ready = json.loads(response.read().decode("utf-8"))
-        out.update(reachable=ready.get("status") == "ready", bundle_id=ready.get("bundle_id"), data_age_hours=ready.get("data_age_hours"))
         if token:
-            request = urllib.request.Request(f"{url.rstrip('/')}/admin/metrics", headers={"User-Agent": "b311-ops", "X-Admin-Token": token})
-            with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310
-                counters = json.loads(response.read().decode("utf-8"))
+            counters = fetch("/admin/metrics", {"X-Admin-Token": token})
             requests = counters.get("requests", {})
             api = {k: v for k, v in requests.items() if k.startswith("/api/")}
             total = sum(api.values()); errors = sum(v for k, v in api.items() if k.rsplit(" ", 1)[-1].startswith("5"))

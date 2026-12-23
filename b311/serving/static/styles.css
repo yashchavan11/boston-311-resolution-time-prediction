@@ -35,6 +35,9 @@
 
 * { box-sizing: border-box; }
 
+/* The hidden attribute must win over any rule that sets display, or a hidden button shows. */
+[hidden] { display: none !important; }
+
 html { font-size: 100%; -webkit-text-size-adjust: 100%; }
 
 body {

@@ -3,8 +3,12 @@
 (function () {
   "use strict";
 
-  var API = "/api/v1";
+  // The API may live on another host than this page (window.B311_CONFIG, static/config.js), and that host may be asleep.
+  var API = ((window.B311_CONFIG && window.B311_CONFIG.apiBase) || "") + "/api/v1";
   var EXAMPLE = { service: "Street Light Outage", neighborhood: "Dorchester" };
+  var ATTEMPT_MS = 15000;        // how long one request may take
+  var PATIENCE_MS = 100000;      // how long to keep trying: a sleeping host needs about a minute to start
+  var OPTIONS_KEY = "b311-options-v1";
 
   var form = document.getElementById("estimate-form");
   var input = document.getElementById("service-input");
@@ -31,6 +35,14 @@
   }
 
   function clear(node) { while (node.firstChild) { node.removeChild(node.firstChild); } }
+
+  // A copy of the site that is not the public one (a staging copy) says so at the top of the page.
+  var siteNotice = window.B311_CONFIG && window.B311_CONFIG.notice;
+  if (siteNotice) {
+    var noticeBar = el("p", siteNotice, "banner banner-warn");
+    noticeBar.setAttribute("role", "note");
+    document.getElementById("main").insertBefore(noticeBar, document.getElementById("main").firstChild);
+  }
 
   // ---- time -------------------------------------------------------------
   function bostonNowText() {
@@ -185,60 +197,127 @@
     serviceError.textContent = ""; serviceError.hidden = true; input.removeAttribute("aria-invalid");
   }
 
-  // ---- loading the options ---------------------------------------------
-  function loadOptions() {
-    setStatus("Loading the list of issue types…", true);
-    submit.disabled = true;
-    fetch(API + "/options", { headers: { Accept: "application/json" } })
-      .then(function (response) {
-        if (!response.ok) { throw new Error("status " + response.status); }
-        return response.json();
-      })
-      .then(function (data) {
-        services = data.services || [];
-        (data.neighborhoods || []).forEach(function (name) {
-          var option = el("option", name); option.value = name; nbhd.appendChild(option);
+  // ---- talking to the API ------------------------------------------------
+  // One request with a time limit. Resolves with {status, body, retryAfter}. Rejects with {kind}:
+  // "offline", "timeout", "network", or "not-json" (a host's own "starting up" page instead of an answer).
+  function request(url) {
+    return new Promise(function (resolve, reject) {
+      var controller = window.AbortController ? new AbortController() : null;
+      var done = false;
+      var timer = setTimeout(function () { if (done) { return; } done = true; if (controller) { controller.abort(); } reject({ kind: "timeout" }); }, ATTEMPT_MS);
+      fetch(url, { headers: { Accept: "application/json" }, signal: controller ? controller.signal : undefined })
+        .then(function (response) {
+          if ((response.headers.get("Content-Type") || "").indexOf("json") === -1) { throw { kind: "not-json", status: response.status }; }
+          return response.json().then(function (body) {
+            if (done) { return; }
+            done = true; clearTimeout(timer);
+            resolve({ status: response.status, body: body, retryAfter: response.headers.get("Retry-After") });
+          });
+        })
+        .catch(function (problem) {
+          if (done) { return; }
+          done = true; clearTimeout(timer);
+          reject(problem && problem.kind ? problem : { kind: navigator.onLine === false ? "offline" : "network" });
         });
-        var example = findService(EXAMPLE.service);
-        if (example && example.status === "supported" && (data.neighborhoods || []).indexOf(EXAMPLE.neighborhood) !== -1) {
-          exampleButton.hidden = false;
-        }
-        submit.disabled = false;
-        setStatus("");
+    });
+  }
+
+  // Keep asking while the service is starting. A sleeping host answers nothing, or 502/503, or its own waiting page.
+  // ``waiting(seconds)`` is called before each new try. Gives up after PATIENCE_MS, or at once when the device is offline.
+  function patiently(url, waiting) {
+    var started = Date.now(), tries = 0;
+    function again() {
+      tries += 1;
+      return request(url).then(function (reply) {
+        if (reply.status === 502 || reply.status === 503 || reply.status === 504) { throw { kind: "starting", status: reply.status }; }
+        return reply;
+      }).catch(function (problem) {
+        var elapsed = Date.now() - started;
+        if (problem.kind === "offline" || elapsed > PATIENCE_MS) { problem.waitedSeconds = Math.round(elapsed / 1000); throw problem; }
+        waiting(Math.round(elapsed / 1000));
+        return new Promise(function (resolve) { setTimeout(resolve, Math.min(1500 + tries * 1000, 6000)); }).then(again);
+      });
+    }
+    return again();
+  }
+
+  function wakingText(seconds) {
+    return "The estimate service is waking up. It sleeps when nobody has used it for a while and takes about a minute to start. Waiting: " +
+      (seconds < 5 ? "a few seconds" : "about " + (Math.round(seconds / 5) * 5) + " seconds") + ".";
+  }
+  function failureText(problem) {
+    if (problem.kind === "offline") { return "You appear to be offline. Check your connection, then try again."; }
+    return "The estimate service did not answer" + (problem.waitedSeconds ? " after " + problem.waitedSeconds + " seconds" : "") +
+      ". It may be down. You can try again, or use the City's own service below.";
+  }
+
+  // ---- loading the options ---------------------------------------------
+  function useOptions(data) {
+    services = data.services || [];
+    while (nbhd.options.length > 1) { nbhd.remove(1); }
+    (data.neighborhoods || []).forEach(function (name) {
+      var option = el("option", name); option.value = name; nbhd.appendChild(option);
+    });
+    var example = findService(EXAMPLE.service);
+    exampleButton.hidden = !(example && example.status === "supported" && (data.neighborhoods || []).indexOf(EXAMPLE.neighborhood) !== -1);
+    submit.disabled = false;
+  }
+  function remembered() {
+    // The list of issue types from the last visit, kept in this browser so the form appears at once. It is a public list,
+    // not anything the visitor chose.
+    try { return JSON.parse(window.localStorage.getItem(OPTIONS_KEY)); } catch (e) { return null; }
+  }
+  function remember(data) {
+    try {
+      window.localStorage.setItem(OPTIONS_KEY, JSON.stringify({ services: data.services.map(function (s) { return { name: s.name, status: s.status }; }),
+                                                               neighborhoods: data.neighborhoods }));
+    } catch (e) { /* private browsing or storage full: the page works without it */ }
+  }
+  function loadOptions() {
+    var kept = remembered();
+    if (kept && kept.services && kept.services.length) { useOptions(kept); setStatus(""); }
+    else { submit.disabled = true; setStatus("Loading the list of issue types…", true); }
+    patiently(API + "/options", function (seconds) { if (!services.length) { setStatus(wakingText(seconds), true); } })
+      .then(function (reply) {
+        if (reply.status !== 200) { throw { kind: "refused", status: reply.status }; }
+        useOptions(reply.body); remember(reply.body);
+        if (!lastRequest) { setStatus(""); }
       })
-      .catch(function () {
-        showProblem("The list of issue types could not be loaded. The service may be starting up.", loadOptions);
+      .catch(function (problem) {
+        if (services.length) { return; }          // the form still works from the remembered list; asking for an estimate will say what is wrong
+        showProblem(problem.kind === "refused" ? "The list of issue types could not be loaded." : failureText(problem), loadOptions);
       });
   }
 
   // ---- asking for an estimate ------------------------------------------
   function ask(serviceName, neighborhood) {
-    lastRequest = { service: serviceName, neighborhood: neighborhood };
+    var mine = { service: serviceName, neighborhood: neighborhood };
+    lastRequest = mine;
     result.hidden = true;
     submit.disabled = true;
     form.setAttribute("aria-busy", "true");
     setStatus("Working out the estimate…", true);
     var url = API + "/predictions?service=" + encodeURIComponent(serviceName);
     if (neighborhood) { url += "&neighborhood=" + encodeURIComponent(neighborhood); }
-    fetch(url, { headers: { Accept: "application/json" } })
-      .then(function (response) {
-        return response.json().then(function (body) { return { ok: response.ok, status: response.status, body: body, retry: response.headers.get("Retry-After") }; });
-      })
+    function finished() { submit.disabled = false; form.removeAttribute("aria-busy"); }
+    patiently(url, function (seconds) { if (lastRequest === mine) { setStatus(wakingText(seconds), true); } })
       .then(function (reply) {
-        submit.disabled = false; form.removeAttribute("aria-busy");
-        if (reply.ok) { render(reply.body); return; }
+        if (lastRequest !== mine) { return; }      // the visitor asked for something else in the meantime
+        finished();
+        if (reply.status === 200) { render(reply.body); return; }
         var message = (reply.body && reply.body.error && reply.body.error.message) || "The estimate could not be produced.";
         if (reply.status === 429) {
-          message = "Too many requests from this connection. Please wait" + (reply.retry ? " about " + reply.retry + " seconds" : " a moment") + " and try again.";
+          message = "Too many requests from this connection. Please wait" + (reply.retryAfter ? " about " + reply.retryAfter + " seconds" : " a moment") + " and try again.";
         }
         if (reply.status === 422 && reply.body.error && reply.body.error.field === "service") {
           setStatus(""); showServiceError("Choose an issue type from the list."); input.focus(); return;
         }
         showProblem(message, reply.status >= 500 || reply.status === 429 ? retryLast : null);
       })
-      .catch(function () {
-        submit.disabled = false; form.removeAttribute("aria-busy");
-        showProblem("The estimate service could not be reached. Check your connection.", retryLast);
+      .catch(function (problem) {
+        if (lastRequest !== mine) { return; }
+        finished();
+        showProblem(failureText(problem), retryLast);
       });
   }
   function retryLast() { if (lastRequest) { ask(lastRequest.service, lastRequest.neighborhood); } }

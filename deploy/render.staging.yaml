@@ -1,0 +1,86 @@
+# Render Blueprint for a STAGING copy: the same two services as render.yaml, under other names, for
+# trying the whole product on real hosts before anything is announced.
+#
+# What is different from the public blueprint:
+#   - The bundle is read from a release of the PRIVATE repository with the read-only token. Nothing of
+#     the model is public while only staging exists.
+#   - Both hosts ask search engines not to list them, and the page says it is a staging copy.
+#   - It looks for a new bundle every minute, so a staging run shows up quickly.
+#
+# To create it: Render Dashboard, New, Blueprint, this repository, the branch to try, and
+# "deploy/render.staging.yaml" in the Blueprint Path field. Nothing here holds a secret. The values
+# marked "sync: false" are typed into Render's dashboard.
+services:
+  - type: web
+    name: b311-staging-api
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - b311/**
+        - requirements/**
+        - Dockerfile
+        - .dockerignore
+        - deploy/render.staging.yaml
+    envVars:
+      # A staging run publishes the bundle to this release of the private repository.
+      - key: B311_BUNDLE_RELEASE
+        value: staging-data
+      - key: B311_STATE_RELEASE
+        value: staging-state
+      - key: B311_STATE_REPO
+        sync: false
+      - key: B311_STATE_READ_TOKEN
+        sync: false
+      - key: B311_BUNDLE_KEY
+        sync: false
+      - key: B311_ADMIN_TOKEN
+        sync: false
+      - key: B311_REFRESH_SECONDS
+        value: "60"
+      - key: B311_TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: B311_NOINDEX
+        value: "1"
+
+  - type: web
+    name: b311-staging
+    runtime: static
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - b311/serving/static/**
+        - deploy/build_static_site.sh
+        - deploy/render.staging.yaml
+    buildCommand: sh deploy/build_static_site.sh site
+    staticPublishPath: site
+    envVars:
+      - key: B311_API_HOST
+        fromService:
+          name: b311-staging-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: B311_SITE_NOTICE
+        value: Staging copy. Not the public site.
+      - key: B311_NOINDEX
+        value: "1"
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: Cache-Control
+        value: no-cache
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow

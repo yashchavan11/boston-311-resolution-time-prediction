@@ -1,0 +1,80 @@
+# Render Blueprint: the two services of the public beta, both on the free plan.
+#
+#   boston-311-api   the estimate API, from this repository's Dockerfile. It sleeps after 15 minutes
+#                    without traffic and takes about a minute to wake.
+#   boston-311       the pages, as static files on Render's CDN, so the interface appears at once
+#                    while the API wakes. Built by deploy/build_static_site.sh.
+#
+# Nothing here holds a secret. Values marked "sync: false" are typed into Render's dashboard when the
+# Blueprint is created and are never written to this file.
+#
+# Both services deploy from the branch this file is read from, and only after that branch's checks
+# have passed on GitHub. A staging copy that publishes nothing has its own file: deploy/render.staging.yaml.
+services:
+  - type: web
+    name: boston-311-api
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - b311/**
+        - requirements/**
+        - Dockerfile
+        - .dockerignore
+        - render.yaml
+    envVars:
+      # Where the scheduled job publishes the signed model bundle. Public files, no credentials.
+      - key: B311_BUNDLE_URL
+        value: https://github.com/yashchavan11/boston-311-resolution-time-prediction/releases/download/service-data
+      # The key bundles are signed with. The same value as the repository secret of that name.
+      - key: B311_BUNDLE_KEY
+        sync: false
+      # Opens the operator page (/ops) on this service.
+      - key: B311_ADMIN_TOKEN
+        sync: false
+      # Optional: lets the operator page read the monitoring summary from the private state repository.
+      - key: B311_STATE_REPO
+        sync: false
+      - key: B311_STATE_READ_TOKEN
+        sync: false
+      # Render puts one proxy in front of the service. Needed to rate-limit by visitor, not by proxy.
+      - key: B311_TRUSTED_PROXY_HOPS
+        value: "1"
+      # This host also serves the pages. The front end below is the one to be found, so this one asks not to be listed.
+      - key: B311_NOINDEX
+        value: "1"
+
+  - type: web
+    name: boston-311
+    runtime: static
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - b311/serving/static/**
+        - deploy/build_static_site.sh
+        - render.yaml
+    buildCommand: sh deploy/build_static_site.sh site
+    staticPublishPath: site
+    envVars:
+      - key: B311_API_HOST
+        fromService:
+          name: boston-311-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: Cache-Control
+        value: no-cache

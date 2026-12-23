@@ -9,19 +9,32 @@ jobs must remember travels in one archive, the *state*:
   refresh needs the previous one to notice a file that lost rows. The raw
   files themselves are not kept: the daily job downloads the current one.
 
-The workflow downloads the state, decrypts it, unpacks it here, runs one
-command, prunes, packs, encrypts and uploads it again. Encryption is done
-by the workflow with gpg, because the state holds case-level rows and the
-place it is stored is public.
+Where things are kept, and why:
 
-    python -m b311.ops.hosted unpack state.tar.gz
-    python -m b311.ops.hosted run            # the command comes from INPUT_* environment variables
-    python -m b311.ops.hosted prune
-    python -m b311.ops.hosted pack state.tar.gz
+* The state, the monitoring summary and what each command printed go to a
+  release of a PRIVATE repository, written with a token that reaches that
+  one repository. The state is also encrypted (gpg, AES-256) with a key
+  only the owner holds, so a leaked token or a repository made public by
+  mistake still shows nothing.
+* The signed model bundle and its pointer go to a release of the public
+  repository. They hold a model and counts, no case rows. The web service
+  fetches them from there without any credential.
+* No key is ever part of either. Keys come from the host's secret store.
+
+One run of the workflow is:
+
+    python -m b311.ops.hosted check-setup    # are the keys and the storage configured?
+    python -m b311.ops.hosted load           # newest stored state: download, decrypt, unpack
+    python -m b311.ops.hosted run            # the command, from INPUT_* environment variables
+    python -m b311.ops.hosted save-output    # what the command printed, to the private release
+    python -m b311.ops.hosted save           # prune, pack, encrypt, store under a new name, verify
+    python -m b311.ops.hosted publish        # bundle first, pointer last, to the public release
+    python -m b311.ops.hosted heartbeat      # tell the outside watchdog that the daily job completed
 
 ``run`` exists so that what a person types into the "Run workflow" form
 never passes through a shell: each field is one argument, whatever
-characters it holds.
+characters it holds. What the command prints is kept out of the run's
+log, which is public when the repository is.
 """
 
 from __future__ import annotations
@@ -30,14 +43,18 @@ import argparse
 import io
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 import tarfile
+import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
 import pandas as pd
 
+from b311.github_releases import ReleaseStore, StorageError
 from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT
 
 DEFAULT_OPS = PROJECT_ROOT / "data" / "ops"
@@ -45,6 +62,21 @@ KEEP_BUNDLE_DAYS = 14
 KEEP_MANIFESTS = 45
 MAX_STATE_BYTES = 1_500_000_000
 SKIPPED_IN_OPS = ("locks",)                         # a lock left by a run that died must not block the next run on a fresh machine
+KEY_FILES = ("match_salt",)                         # a key kept beside a local store. On a hosted runner keys come from the secret store only
+KEY_SUFFIXES = (".key", ".pem", ".gpg", ".env")
+
+STATE_RELEASE = "service-state"                     # on the private repository
+PUBLIC_RELEASE = "service-data"                     # on the public repository
+STATE_NAME = re.compile(r"^state-(\d{8}T\d{6})Z-[A-Za-z0-9]+-\d+\.tar\.gz\.gpg$")
+OUTPUT_NAME = re.compile(r"^output-\d{8}T\d{6}Z-[a-z-]+\.txt$")
+PUBLIC_ARCHIVE = re.compile(r"^bundle-[A-Za-z0-9_.-]+\.tar\.gz$")
+POINTER = "ACTIVE.json"
+MONITORING_FILE = "monitoring/latest.json"          # inside the monitoring store (b311.ops.pipeline.MONITORING)
+KEEP_STATES = 6                                     # three days of twice-daily runs to fall back on
+KEEP_OUTPUTS = 20
+KEEP_PUBLIC_BUNDLES = 14
+JOB_OUTPUT = "job-output.txt"
+MAX_OUTPUT_BYTES = 2_000_000
 
 # command -> the form fields it takes, as (field, flag, required)
 COMMANDS: Dict[str, List[tuple]] = {
@@ -84,6 +116,8 @@ def pack_state(target: Path, ops_dir: Path = DEFAULT_OPS, snapshots_dir: Path = 
             relative = path.relative_to(ops_dir)
             if not path.is_file() or relative.parts[0] in SKIPPED_IN_OPS or any(part.startswith(".staging-") or part.endswith(".tmp") for part in relative.parts):
                 continue
+            if path.name in KEY_FILES or path.name.startswith(".env") or path.suffix.lower() in KEY_SUFFIXES:
+                continue                                   # no key ever travels in the state, encrypted or not
             archive.add(path, arcname=("ops" / relative).as_posix(), recursive=False); files += 1
         for path in sorted((snapshots_dir / "runs").rglob("*")) if (snapshots_dir / "runs").exists() else []:
             if path.is_file():
@@ -187,19 +221,274 @@ def run_from_environment(env: Mapping[str, str]) -> int:
         # Training reads the legacy files too. A fresh machine has none, so every file is fetched first.
         manifest = take_snapshot(SnapshotStore(Path(env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE)), log=lambda message: print(message, flush=True))
         print(f"full snapshot {manifest['snapshot_id']}: {len(manifest['resources'])} files")
-    print("running: python -m b311.ops " + " ".join(json.dumps(a) for a in argv), flush=True)
-    return cli.main(argv)
+    return run_quietly(argv, Path(env.get("B311_JOB_OUTPUT") or JOB_OUTPUT), cli.main)
+
+
+def run_quietly(argv: List[str], output_file: Path, main) -> int:
+    """Run one command and keep what it prints out of the public log.
+
+    A hosted runner's log is public when the repository is. What the jobs
+    print is monitoring data: scores, alerts, counts. It is written to a
+    file, which ``save-output`` stores privately, and the log gets one
+    line: the command and how it ended. A crash also gets the kind of
+    error, without its text.
+    """
+    import contextlib
+    import traceback
+    buffer = io.StringIO()
+    code, crashed = 1, None
+    try:
+        with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(buffer):
+            try:
+                code = int(main(argv) or 0)
+            except SystemExit as stop:
+                code = stop.code if isinstance(stop.code, int) else (0 if stop.code is None else 1)
+                if not isinstance(stop.code, int) and stop.code is not None:
+                    print(str(stop.code))
+            except BaseException as error:  # noqa: BLE001 - the crash is recorded, then reported by exit status
+                crashed = type(error).__name__
+                traceback.print_exc()
+    finally:
+        try:
+            target = Path(output_file)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(f"$ python -m b311.ops {argv[0]}\n{buffer.getvalue()}\nexit status {code}\n", encoding="utf-8")
+        except OSError:
+            pass
+    meaning = {0: "finished", 2: "finished, and a critical alert is open", 3: "did not run: the jobs are paused"}.get(code, "failed")
+    print(f"python -m b311.ops {argv[0]}: {meaning} (exit status {code})" + (f", {crashed}" if crashed else "")
+          + f". Its {len(buffer.getvalue().splitlines())} lines of output are kept out of this log and stored privately.", flush=True)
+    return code
+
+
+# ---------------------------------------------------------------------------
+# Storage: where the state, the summary and the bundle are kept between runs
+# ---------------------------------------------------------------------------
+def state_store(env: Mapping[str, str], **overrides) -> ReleaseStore:
+    """The release of the private repository that holds the jobs' state."""
+    repository, token = (env.get("B311_STATE_REPO") or "").strip(), (env.get("B311_STATE_TOKEN") or "").strip()
+    if not repository or not token:
+        raise SystemExit("The private storage is not configured: set the variable B311_STATE_REPO (owner/name) and the secret B311_STATE_TOKEN.")
+    return ReleaseStore(repository, (env.get("B311_STATE_RELEASE") or STATE_RELEASE).strip(), token,
+                        draft=(env.get("B311_STATE_DRAFT") or "") == "1", user_agent="b311-jobs", **overrides)
+
+
+def public_store(env: Mapping[str, str], **overrides) -> ReleaseStore:
+    """The release of the public repository that the web service reads the bundle from.
+
+    A staging copy publishes somewhere that is not public instead: it names
+    another repository and token with B311_PUBLIC_REPO and B311_PUBLIC_TOKEN.
+    """
+    repository = (env.get("B311_PUBLIC_REPO") or env.get("GITHUB_REPOSITORY") or "").strip()
+    token = (env.get("B311_PUBLIC_TOKEN") or env.get("GITHUB_TOKEN") or "").strip()
+    if not repository or not token:
+        raise SystemExit("GITHUB_REPOSITORY and GITHUB_TOKEN are needed to publish the bundle.")
+    return ReleaseStore(repository, (env.get("B311_PUBLIC_RELEASE") or PUBLIC_RELEASE).strip(), token,
+                        draft=(env.get("B311_PUBLIC_DRAFT") or "") == "1", user_agent="b311-jobs", **overrides)
+
+
+def _gpg(arguments: List[str], key: str) -> None:
+    """Run gpg with the passphrase on a pipe. It is never on a command line, in a file or in the log."""
+    key = (key or "").strip()
+    if len(key) < 32:
+        raise SystemExit("B311_STORE_KEY is missing or shorter than 32 characters")
+    done = subprocess.run(["gpg", "--batch", "--yes", "--quiet", "--no-tty", "--no-symkey-cache", "--pinentry-mode", "loopback", "--passphrase-fd", "0", *arguments],
+                          input=(key + "\n").encode("utf-8"), capture_output=True)
+    if done.returncode != 0:
+        raise StorageError("gpg could not process the state: the key may be wrong or the file damaged")
+
+
+def encrypt(source: Path, target: Path, key: str) -> None:
+    _gpg(["--symmetric", "--cipher-algo", "AES256", "--output", str(target), str(source)], key)
+
+
+def decrypt(source: Path, target: Path, key: str) -> None:
+    _gpg(["--decrypt", "--output", str(target), str(source)], key)
+
+
+def stored_states(store: ReleaseStore) -> List[str]:
+    """Names of the complete states on the release, oldest first. The name carries the time, so the order is by time."""
+    return sorted(name for name in store.names() if STATE_NAME.match(name))
+
+
+def _stamp(now_utc: Optional[pd.Timestamp] = None) -> pd.Timestamp:
+    now = pd.Timestamp(now_utc) if now_utc is not None else pd.Timestamp.now(tz="UTC")
+    return (now.tz_convert("UTC").tz_localize(None) if now.tzinfo is not None else now).floor("s")
+
+
+def load_state(env: Mapping[str, str], work: Path = Path("incoming"), store: Optional[ReleaseStore] = None) -> Dict[str, Any]:
+    """Bring the newest stored state onto this empty machine."""
+    command = (env.get("INPUT_COMMAND") or "daily").strip()
+    ops_dir, snapshots_dir = Path(env.get("B311_OPS_STORE") or DEFAULT_OPS), Path(env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE)
+    store = store or state_store(env)
+    states = stored_states(store)                    # raises if the repository cannot be read: never mistaken for "no state"
+    if not states:
+        if command != "start":
+            raise SystemExit("There is no stored state, so there is nothing for this command to work on. The first command to run is start.")
+        return {"state": None, "note": "no stored state: this is a first start"}
+    newest, work = states[-1], Path(work)
+    encrypted, plain = work / newest, work / "state.tar.gz"
+    size = store.download(newest, encrypted, MAX_STATE_BYTES)
+    try:
+        decrypt(encrypted, plain, env.get("B311_STORE_KEY", ""))
+        unpacked = unpack_state(plain, ops_dir, snapshots_dir)
+    finally:
+        plain.unlink(missing_ok=True)
+    return {"state": newest, "bytes": size, "files": unpacked["files"], "states_on_the_release": len(states)}
+
+
+def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Optional[ReleaseStore] = None, now_utc: Optional[pd.Timestamp] = None) -> Dict[str, Any]:
+    """Store the state under a new name, check that it arrived whole, then drop the oldest ones.
+
+    Nothing is replaced. If the upload fails, the state the run started
+    from is still the newest one on the release, and the next run starts
+    from it as if this run had not happened.
+    """
+    ops_dir, snapshots_dir = Path(env.get("B311_OPS_STORE") or DEFAULT_OPS), Path(env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE)
+    if not (ops_dir / "bundles" / POINTER).exists():
+        return {"state": None, "note": "there is no state to save"}
+    store, work = store or state_store(env), Path(work)
+    work.mkdir(parents=True, exist_ok=True)
+    before = stored_states(store)
+    stamp = _stamp(now_utc)
+    if before:                                        # a new state always sorts after every stored one, whatever the clocks say
+        stamp = max(stamp, pd.Timestamp(STATE_NAME.match(before[-1]).group(1)) + pd.Timedelta(seconds=1))
+    run_id = re.sub(r"[^A-Za-z0-9]", "", env.get("GITHUB_RUN_ID") or "") or "local"
+    attempt = re.sub(r"[^0-9]", "", env.get("GITHUB_RUN_ATTEMPT") or "") or "1"
+    name = f"state-{stamp:%Y%m%dT%H%M%S}Z-r{run_id}-{attempt}.tar.gz.gpg"
+    pruned = prune(ops_dir, snapshots_dir)
+    plain, encrypted = work / "state.tar.gz", work / name
+    packed = pack_state(plain, ops_dir, snapshots_dir)
+    try:
+        encrypt(plain, encrypted, env.get("B311_STORE_KEY", ""))
+    finally:
+        plain.unlink(missing_ok=True)
+    stored = store.upload(name, encrypted, title="Service state", notes="Private files of the scheduled jobs. state-*.tar.gz.gpg is encrypted.")
+    after = stored_states(store)
+    if not after or after[-1] != name:
+        raise StorageError("the state was uploaded but is not listed as the newest complete one")
+    removed = []
+    for old in after[:-KEEP_STATES]:
+        store.delete(old); removed.append(old)
+    summary = ops_dir / MONITORING_FILE
+    if summary.is_file():
+        store.upload("monitoring.json", summary.read_bytes(), replace=True)
+    return {"state": name, "bytes": stored["size"], "files": packed["files"], "older_states_removed": len(removed), "states_on_the_release": len(after) - len(removed),
+            "bundles_pruned": len(pruned["bundles_removed"]), "monitoring_summary_stored": summary.is_file()}
+
+
+def save_output(env: Mapping[str, str], store: Optional[ReleaseStore] = None, now_utc: Optional[pd.Timestamp] = None) -> Dict[str, Any]:
+    """Store what the command printed where only the owner can read it. Never the reason a run fails."""
+    path = Path(env.get("B311_JOB_OUTPUT") or JOB_OUTPUT)
+    if not path.is_file():
+        return {"output": None, "note": "the command printed nothing"}
+    command = re.sub(r"[^a-z-]", "", (env.get("INPUT_COMMAND") or "daily").strip().lower()) or "command"
+    name = f"output-{_stamp(now_utc):%Y%m%dT%H%M%S}Z-{command}.txt"
+    try:
+        store = store or state_store(env)
+        store.upload(name, path.read_bytes()[-MAX_OUTPUT_BYTES:], replace=True, title="Service state", notes="Private files of the scheduled jobs.")
+        outputs = sorted(n for n in store.names() if OUTPUT_NAME.match(n))
+        for old in outputs[:-KEEP_OUTPUTS]:
+            store.delete(old)
+    except (StorageError, SystemExit) as problem:
+        return {"output": None, "warning": f"the command's output could not be stored privately ({type(problem).__name__})"}
+    return {"output": name}
+
+
+def publish_bundle(env: Mapping[str, str], store: Optional[ReleaseStore] = None) -> Dict[str, Any]:
+    """Attach the signed bundle to the public release: the archive first, the pointer last.
+
+    Only two kinds of file ever go there: ``bundle-*.tar.gz`` and
+    ``ACTIVE.json``. The release itself is never created from here.
+    Putting the model in public is the owner's decision, made once by
+    creating that release by hand.
+    """
+    folder = Path(env.get("B311_PUBLISH_DIR") or "published")
+    if not (folder / POINTER).is_file():
+        return {"published": None, "note": "this command published nothing"}
+    pointer_bytes = (folder / POINTER).read_bytes()
+    pointer = json.loads(pointer_bytes.decode("utf-8"))
+    archive = str(pointer.get("archive") or "")
+    if not PUBLIC_ARCHIVE.match(archive) or not (folder / archive).is_file():
+        raise SystemExit("the pointer names an archive that is not in the publish folder")
+    store = store or public_store(env)
+    if store.find() is None:
+        raise SystemExit(f"The public release {store.release!r} does not exist. Putting the model in public is the owner's decision: "
+                         "create that release once by hand (docs/product/deployment.md). Nothing was published.")
+    files = {f["name"]: f for f in store.files()}
+    size = (folder / archive).stat().st_size
+    in_place = files.get(archive, {}).get("size") == size
+    if in_place and POINTER in files:
+        try:
+            if json.loads(store.read(POINTER, 64 * 1024).decode("utf-8")) == pointer:
+                return {"published": pointer.get("bundle_id"), "changed": False}
+        except (StorageError, ValueError):
+            pass
+    if not in_place:
+        store.upload(archive, folder / archive, replace=True)
+    store.upload(POINTER, pointer_bytes, replace=True)
+    old = sorted((f for f in store.files() if PUBLIC_ARCHIVE.match(f["name"]) and f["name"] != archive), key=lambda f: (f["created_at"], f["name"]))
+    removed = []
+    for extra in old[:max(0, len(old) - (KEEP_PUBLIC_BUNDLES - 1))]:
+        store.delete(extra["name"]); removed.append(extra["name"])
+    return {"published": pointer.get("bundle_id"), "changed": True, "archive_uploaded": not in_place, "older_archives_removed": len(removed)}
+
+
+def heartbeat(env: Mapping[str, str], opener=None) -> Dict[str, Any]:
+    """Tell the outside watchdog that the daily job completed.
+
+    The watchdog is a service outside this project that expects this call
+    every day and emails the owner when it stops coming. It is the only
+    thing that can notice a job that never ran, for example because its
+    schedule was switched off. The address is a secret: whoever holds it
+    can send the call. It is never printed.
+    """
+    url = (env.get("B311_HEARTBEAT_URL") or "").strip()
+    if not url:
+        return {"heartbeat": "not configured"}
+    if not url.startswith("https://"):
+        return {"heartbeat": "refused: the address is not https"}
+    opener = opener or urllib.request.build_opener()
+    problem = "no answer"
+    for attempt in range(3):
+        try:
+            with opener.open(urllib.request.Request(url, headers={"User-Agent": "b311-jobs"}), timeout=10) as response:
+                if 200 <= getattr(response, "status", 200) < 300:
+                    return {"heartbeat": "sent"}
+                problem = f"status {getattr(response, 'status', '?')}"
+        except Exception as error:  # noqa: BLE001 - a watchdog that cannot be reached must not fail the job. Its own alarm will say so
+            problem = type(error).__name__
+    return {"heartbeat": f"not sent ({problem})"}
+
+
+def check_setup(env: Mapping[str, str]) -> List[str]:
+    """What is missing before a run can start. Names only, never values."""
+    missing = [name for name in ("B311_STORE_KEY", "B311_BUNDLE_KEY", "B311_MATCH_SALT") if len((env.get(name) or "").strip()) < 32]
+    missing += [name for name in ("B311_STATE_REPO", "B311_STATE_TOKEN") if not (env.get(name) or "").strip()]
+    return missing
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=["pack", "unpack", "prune", "run"])
+    parser.add_argument("action", choices=["check-setup", "load", "run", "save-output", "save", "publish", "heartbeat", "pack", "unpack", "prune"])
     parser.add_argument("archive", nargs="?", type=Path)
     args = parser.parse_args(argv)
-    ops_dir = Path(os.environ.get("B311_OPS_STORE") or DEFAULT_OPS)
-    snapshots_dir = Path(os.environ.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE)
+    env = os.environ
+    ops_dir = Path(env.get("B311_OPS_STORE") or DEFAULT_OPS)
+    snapshots_dir = Path(env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE)
     if args.action == "run":
-        return run_from_environment(os.environ)
+        return run_from_environment(env)
+    if args.action == "check-setup":
+        missing = check_setup(env)
+        if missing:
+            raise SystemExit("Not configured, or too short: " + ", ".join(missing) + ". See docs/product/deployment.md.")
+        print("the keys and the private storage are configured"); return 0
+    actions = {"load": load_state, "save": save_state, "save-output": save_output, "publish": publish_bundle, "heartbeat": heartbeat}
+    if args.action in actions:
+        try:
+            print(json.dumps(actions[args.action](env), indent=1)); return 0
+        except StorageError as problem:
+            raise SystemExit(f"{args.action} failed: {problem}") from None
     if args.action == "prune":
         print(json.dumps(prune(ops_dir, snapshots_dir), indent=1)); return 0
     if args.archive is None:

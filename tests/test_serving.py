@@ -324,6 +324,71 @@ class TestApi:
         assert client.get("/api/v1/options").headers["cache-control"] == "no-store"
         assert client.get("/admin/metrics", headers={"X-Admin-Token": TOKEN}).headers["cache-control"] == "no-store"
 
+    def test_freshness_answers_503_once_the_data_is_older_than_a_day_and_a_half(self, bundle_dir):
+        # For a monitor outside this project: the only thing that can notice a scheduled job that never ran.
+        fresh = TestClient(create_app(bundle_dir, admin_token=TOKEN, now=lambda: NOW))
+        answer = fresh.get("/api/v1/freshness")
+        assert answer.status_code == 200 and answer.json()["fresh"] is True and answer.json()["data_age_hours"] == 4.5 and answer.json()["limit_hours"] == 36.0
+        assert fresh.head("/api/v1/freshness").status_code == 200, "uptime checkers often send HEAD"
+        stale = TestClient(create_app(bundle_dir, admin_token=TOKEN, now=lambda: CUTOFF + pd.Timedelta(hours=37)))
+        answer = stale.get("/api/v1/freshness")
+        assert answer.status_code == 503 and answer.json()["fresh"] is False and answer.json()["data_age_hours"] == 37.0
+        assert stale.get("/healthz").status_code == 200, "the process is alive: only the data is old"
+
+    def test_freshness_is_503_when_no_bundle_is_loaded(self, tmp_path):
+        empty = TestClient(create_app(tmp_path / "nothing", admin_token=TOKEN))
+        assert empty.get("/api/v1/freshness").status_code == 503 and empty.get("/api/v1/freshness").json()["fresh"] is False
+
+    def test_a_front_end_hosted_elsewhere_can_read_the_public_api_and_nothing_else(self, client):
+        origin = {"Origin": "https://boston-311.onrender.com"}
+        assert client.get("/api/v1/options", headers=origin).headers["access-control-allow-origin"] == "*"
+        assert client.get("/api/v1/predictions", params={"service": "Pothole"}, headers=origin).headers["access-control-allow-origin"] == "*"
+        assert "access-control-allow-origin" not in client.get("/admin/metrics", headers={**origin, "X-Admin-Token": TOKEN}).headers
+        assert "access-control-allow-origin" not in client.post("/admin/reload", headers={**origin, "X-Admin-Token": TOKEN}).headers
+        assert "access-control-allow-origin" not in client.get("/api/v1/options").headers, "no Origin header, no need to answer one"
+
+    def test_the_list_of_allowed_pages_can_be_narrowed(self, bundle_dir, monkeypatch):
+        monkeypatch.setenv("B311_ALLOWED_ORIGINS", "https://boston-311.onrender.com")
+        narrow = TestClient(create_app(bundle_dir, admin_token=TOKEN, now=lambda: NOW))
+        allowed = narrow.get("/api/v1/options", headers={"Origin": "https://boston-311.onrender.com"})
+        assert allowed.headers["access-control-allow-origin"] == "https://boston-311.onrender.com" and allowed.headers["vary"] == "Origin"
+        assert "access-control-allow-origin" not in narrow.get("/api/v1/options", headers={"Origin": "https://elsewhere.example"}).headers
+
+    def test_the_operator_page_reads_the_private_summary_and_says_when_it_cannot(self, bundle_dir, monkeypatch):
+        import b311.serving.app as app_module
+        from b311.ops.publish import UntrustedBundle
+        made, state = [], {"fail": False, "reads": 0}
+
+        def stand_in(repository, release, token):
+            made.append((repository, release, token))
+
+            def read(name, limit):
+                state["reads"] += 1
+                if state["fail"]:
+                    raise UntrustedBundle("listing the releases: GitHub answered 401 (Bad credentials).")
+                return json.dumps({"alerts": {"open": []}, "source": "private storage"}).encode()
+            return read
+        monkeypatch.setenv("B311_STATE_REPO", "someone/state"); monkeypatch.setenv("B311_STATE_READ_TOKEN", "a-read-only-token")
+        monkeypatch.setattr(app_module, "private_release_reader", stand_in)
+        clock = {"t": 1_000_000.0}
+        monkeypatch.setattr(app_module.time, "time", lambda: clock["t"])
+        page = TestClient(create_app(bundle_dir, admin_token=TOKEN, now=lambda: NOW))
+        assert made == [("someone/state", "service-state", "a-read-only-token")]
+        assert page.get("/admin/dashboard").status_code in (401, 403) and state["reads"] == 0, "nothing is read for a visitor without the operator's token"
+        board = page.get("/admin/dashboard", headers={"X-Admin-Token": TOKEN}).json()
+        assert board["monitoring"]["source"] == "private storage" and board["monitoring_error"] is None
+        page.get("/admin/dashboard", headers={"X-Admin-Token": TOKEN})
+        assert state["reads"] == 1, "the summary is read at most once in five minutes"
+        clock["t"] += 301; state["fail"] = True
+        board = page.get("/admin/dashboard", headers={"X-Admin-Token": TOKEN}).json()
+        assert board["monitoring"]["source"] == "private storage", "the last summary stays on the page"
+        assert "could not be read" in board["monitoring_error"] and "a-read-only-token" not in json.dumps(board)
+        assert "source" not in json.dumps(page.get("/api/v1/model").json()) and page.get("/api/v1/options").status_code == 200
+
+    def test_the_model_facts_say_what_the_service_enforces(self, client):
+        facts = client.get("/api/v1/model").json()
+        assert "release_policy" in facts and "enforced_floor" in facts
+
     def test_the_form_error_sits_above_the_field_where_the_suggestion_list_cannot_cover_it(self, client):
         page = client.get("/").text
         assert page.index('id="service-error"') < page.index('id="service-list"')

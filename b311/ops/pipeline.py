@@ -385,6 +385,9 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
             probe = service_probe()
             if not probe.get("reachable", False):
                 facts["service_unreachable"] = {"value": 1, "count": 1, "detail": str(probe.get("error", ""))}
+            elif probe.get("data_age_hours") is not None:
+                # At this point the site still serves what the previous run published: about a day old. Much older means it stopped loading bundles.
+                facts["service_behind"] = {"value": float(probe["data_age_hours"]), "count": 1, "detail": f"the site is serving {probe.get('bundle_id')}"}
             if probe.get("p95_ms") is not None:
                 facts["service_slow"] = {"value": probe["p95_ms"], "count": int(probe.get("prediction_requests", 0))}
             if probe.get("error_share") is not None:

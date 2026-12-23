@@ -18,12 +18,21 @@ Configuration (environment variables; secrets belong in the host's secret store)
 B311_BUNDLE_DIR          folder holding a bundle to start from (optional when a download address is set)
 B311_BUNDLE_URL          https address of the folder the scheduled job publishes to
 B311_BUNDLE_FOLDER       instead of an address: a local folder the job publishes to (same signature and hash checks)
+B311_BUNDLE_RELEASE      instead of an address: a release of the private repository below, read with the read-only token.
+                         For a staging copy whose bundle is not public (same signature and hash checks)
 B311_BUNDLE_KEY          the key the job signs bundles with (secret)
 B311_BUNDLE_CACHE        where downloaded bundles are unpacked (default: a temporary folder)
 B311_REFRESH_SECONDS     how often to look for a new bundle (default 600)
 B311_ADMIN_TOKEN         token for /admin and the operator page (secret)
 B311_TRUSTED_PROXY_HOPS  number of proxies in front of the service, for rate limiting by client address
 B311_RATE_LIMIT          predictions per minute per client (default 60)
+B311_ALLOWED_ORIGINS     which web pages may read the public API from a browser. Default "*": any page, since the API is public,
+                         read-only and uses no cookies. A comma-separated list of addresses narrows it. The /admin routes are never opened
+B311_FRESHNESS_HOURS     /api/v1/freshness answers 503 when the City data is older than this (default 36)
+B311_STATE_REPO          private repository (owner/name) that holds the monitoring summary, for the operator page (optional)
+B311_STATE_READ_TOKEN    a token that can read that repository and nothing else (secret, optional)
+B311_NOINDEX             "1" asks search engines not to list this host. Set on the API's own host, whose pages duplicate the
+                         separately hosted front end, and on any staging copy
 """
 
 from __future__ import annotations
@@ -49,9 +58,9 @@ from fastapi.staticfiles import StaticFiles
 
 from b311 import __version__
 from b311.bundle import BundleError, load_bundle
-from b311.serving.fetch import Refresher, folder_reader, http_reader
+from b311.serving.fetch import Refresher, folder_reader, http_reader, private_release_reader
 from b311.serving.predictor import (
-    EXPIRED_AFTER_HOURS, OFFICIAL_311_URL, STALE_AFTER_HOURS, Predictor, UnknownOption, boston_now, release_check,
+    EXPIRED_AFTER_HOURS, OFFICIAL_311_URL, STALE_AFTER_HOURS, Predictor, UnknownOption, boston_now, load_floor, release_check,
 )
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -253,21 +262,36 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
     # Optional: follow the bundles the scheduled job publishes.
     refresher = None
     source = bundle_source
-    if source is None and os.environ.get("B311_BUNDLE_URL"):
+    if source is None and os.environ.get("B311_BUNDLE_RELEASE"):
+        # A staging copy: the bundle is on a release of the private repository, so nothing is public before the owner says so.
+        if not (os.environ.get("B311_STATE_REPO") and os.environ.get("B311_STATE_READ_TOKEN")):
+            raise RuntimeError("B311_BUNDLE_RELEASE needs B311_STATE_REPO and B311_STATE_READ_TOKEN")
+        source = private_release_reader(os.environ["B311_STATE_REPO"], os.environ["B311_BUNDLE_RELEASE"], os.environ["B311_STATE_READ_TOKEN"])
+    elif source is None and os.environ.get("B311_BUNDLE_URL"):
         source = http_reader(os.environ["B311_BUNDLE_URL"])
     elif source is None and os.environ.get("B311_BUNDLE_FOLDER"):
         source = folder_reader(Path(os.environ["B311_BUNDLE_FOLDER"]))
     key = bundle_key if bundle_key is not None else os.environ.get("B311_BUNDLE_KEY", "").encode("utf-8")
-    monitoring_cache: Dict[str, Any] = {"summary": None}
+    monitoring_cache: Dict[str, Any] = {"summary": None, "read_at": 0.0, "error": None}
+    # The monitoring summary is kept out of public storage. The operator page reads it from a private release, if a
+    # read-only token is configured. Without one the page still shows what the service knows about itself.
+    private_monitoring = None
+    if os.environ.get("B311_STATE_REPO") and os.environ.get("B311_STATE_READ_TOKEN"):
+        private_monitoring = private_release_reader(os.environ["B311_STATE_REPO"], os.environ.get("B311_STATE_RELEASE", "service-state"),
+                                                    os.environ["B311_STATE_READ_TOKEN"])
+    allowed_origins = {o.strip().rstrip("/") for o in os.environ.get("B311_ALLOWED_ORIGINS", "*").split(",") if o.strip()}
+    fresh_within_hours = float(os.environ.get("B311_FRESHNESS_HOURS", "36"))
+    noindex = os.environ.get("B311_NOINDEX", "") == "1"
     if source is not None and key:
         cache = Path(os.environ.get("B311_BUNDLE_CACHE") or tempfile.mkdtemp(prefix="b311-bundles-"))
 
         def after_load(folder: Path) -> Dict[str, Any]:
             loaded = service.load_from(folder)
-            try:
-                monitoring_cache["summary"] = json.loads(source("monitoring.json", 5 * 1024 * 1024).decode("utf-8"))
-            except Exception:  # noqa: BLE001 - the operator summary is optional
-                pass
+            if private_monitoring is None:
+                try:                                              # a local folder or a private mirror may carry the summary next to the bundle
+                    monitoring_cache["summary"] = json.loads(source("monitoring.json", 5 * 1024 * 1024).decode("utf-8"))
+                except Exception:  # noqa: BLE001 - the operator summary is optional
+                    pass
             return loaded
 
         def note_error(message: str) -> None:
@@ -311,6 +335,17 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
         response.headers.setdefault("X-Frame-Options", "DENY")
+        if noindex:
+            response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
+        # A front end hosted elsewhere may read the public API from a browser. Only the public, read-only API is opened this
+        # way: it uses no cookies and no credentials, so another page reading it learns nothing it could not fetch itself.
+        origin = (request.headers.get("origin") or "").rstrip("/")
+        if origin and request.url.path.startswith(API) and request.method in ("GET", "HEAD"):
+            if "*" in allowed_origins:
+                response.headers["Access-Control-Allow-Origin"] = "*"
+            elif origin in allowed_origins:
+                response.headers["Access-Control-Allow-Origin"] = origin
+                response.headers["Vary"] = "Origin"
         if request.url.path.startswith(API) or request.url.path.startswith("/admin"):
             response.headers.setdefault("Cache-Control", "no-store")
         else:
@@ -349,6 +384,24 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             "data_is_stale": bool(age_hours > STALE_AFTER_HOURS), "forecasts_withheld": bool(age_hours > EXPIRED_AFTER_HOURS),
         })
 
+    @app.head(f"{API}/freshness", include_in_schema=False)
+    @app.get(f"{API}/freshness", tags=["health"], summary="Is the City data behind the estimates recent? For a monitor outside this project.")
+    async def freshness() -> JSONResponse:
+        """200 while the data is recent, 503 when it is not.
+
+        The scheduled job refreshes the data every day. If the job stops
+        running, for example because its schedule was switched off, nothing
+        inside the job can say so. This answer can: any outside monitor that
+        fetches it will see 503 once a day has been missed.
+        """
+        predictor = service.predictor
+        if predictor is None:
+            return JSONResponse({"fresh": False, "reason": "no verified bundle is loaded", "limit_hours": fresh_within_hours}, status_code=503)
+        age_hours = (now() - predictor.bundle.data_cutoff).total_seconds() / 3600
+        fresh = age_hours <= fresh_within_hours
+        return JSONResponse({"fresh": bool(fresh), "data_age_hours": round(age_hours, 1), "limit_hours": fresh_within_hours,
+                             "data_cutoff_boston_time": predictor.bundle.data_cutoff.strftime("%Y-%m-%dT%H:%M:%S")}, status_code=200 if fresh else 503)
+
     # -- public API -------------------------------------------------------------
     @app.get(f"{API}/options", tags=["estimates"], summary="Issue types and neighborhoods that can be asked about")
     async def options() -> Dict[str, Any]:
@@ -364,6 +417,9 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         neighborhood: Optional[str] = Query(None, description="Neighborhood, exactly as listed by /options. Leave out for a citywide estimate."),
         at: Optional[str] = Query(None, description="Boston local time of the request. Defaults to now."),
     ) -> Dict[str, Any]:
+        # How many addresses the proxies in front of the service reported. A count only, never an address. It shows
+        # whether B311_TRUSTED_PROXY_HOPS matches the host the service actually runs on.
+        metrics.count(f"forwarded_addresses_{min(len([p for p in request.headers.get('x-forwarded-for', '').split(',') if p.strip()]), 5)}")
         wait = limiter.allow(client_of(request, hops))
         if wait is not None:
             metrics.count("rate_limited")
@@ -408,6 +464,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             "created_at_utc": manifest["created_at_utc"], "data_cutoff_boston_time": manifest["data_cutoff"],
             "provenance": manifest.get("provenance", {}), "evaluation": predictor.bundle.evaluation,
             "horizons_days": manifest["horizons_days"], "support_rule": predictor.bundle.options.get("support_rule"),
+            # What the final evaluation allows to be shown: as the bundle carries it, and as this service enforces it on every bundle.
+            "release_policy": predictor.bundle.options.get("release_policy"), "enforced_floor": load_floor(),
             "official_311_url": OFFICIAL_311_URL,
         }
 
@@ -449,6 +507,13 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
     async def dashboard(x_admin_token: Optional[str] = Header(None)) -> Dict[str, Any]:
         require_admin(x_admin_token)
         from b311.ops.quality import RULES
+        if private_monitoring is not None and time.time() - monitoring_cache["read_at"] > 300:
+            monitoring_cache["read_at"] = time.time()
+            try:
+                monitoring_cache["summary"] = json.loads(private_monitoring("monitoring.json", 5 * 1024 * 1024).decode("utf-8"))
+                monitoring_cache["error"] = None
+            except Exception as exc:  # noqa: BLE001 - the page still shows what the service knows about itself
+                monitoring_cache["error"] = f"{type(exc).__name__}: the private monitoring summary could not be read"
         summary = monitoring_cache["summary"]
         path = monitoring_file or (Path(os.environ["B311_MONITORING_FILE"]) if os.environ.get("B311_MONITORING_FILE") else None)
         if summary is None and path is not None and Path(path).exists():
@@ -461,7 +526,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             "bundle": None if predictor is None else {"bundle_id": predictor.bundle.bundle_id, "model_version": predictor.bundle.model_version,
                                                       "recipe": predictor.bundle.recipe, "data_cutoff_boston_time": str(predictor.bundle.data_cutoff),
                                                       "data_age_hours": age, "loaded_at_unix": service.loaded_at},
-            "monitoring": summary, "alert_rules": RULES,
+            "monitoring": summary, "monitoring_error": monitoring_cache["error"], "alert_rules": RULES,
         }
 
     # -- pages --------------------------------------------------------------------

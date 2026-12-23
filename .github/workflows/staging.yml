@@ -1,12 +1,25 @@
 # A rehearsal of the whole hosted flow, on GitHub's machines, with the City's real files.
 #
-# It publishes nothing and stores nothing. Its keys are made up for the run and thrown away. It shows that:
-#   1. an empty machine can fetch every City file, train the released recipe and build the first bundle;
-#   2. the jobs' state survives being packed, encrypted, wiped, decrypted and unpacked on a "second machine";
-#   3. the daily job runs from that state;
-#   4. the service container, given only the published folder and the signing key, verifies the bundle,
-#      answers correctly and meets the serving budget with the real bundle;
-#   5. holding an issue type back and rolling back both reach the running service.
+# It publishes nothing. Its keys are made up for the run and thrown away. It runs the same commands as
+# the scheduled jobs (python -m b311.ops.hosted ...), and keeps its files on two releases of this
+# repository that are never published: GitHub shows an unpublished release only to people who can push
+# here. One stands in for the private state repository, the other for the public release. Both are
+# deleted at the end, whatever happened. It shows that:
+#   1. with nothing stored, only a first start may run;
+#   2. an empty machine can fetch every City file, train the released recipe and build the first bundle;
+#   3. the state is stored encrypted, the job cannot create the public release itself, and only the
+#      bundle and its pointer go to the public stand-in;
+#   4. a second, empty machine loads that state and runs the daily job from it;
+#   5. the service container, given only the published folder and the signing key, verifies the bundle,
+#      answers correctly, meets the serving budget with the real bundle, and shows the operator the
+#      monitoring summary it read from private storage;
+#   6. the front end, built as plain files and hosted apart from the API, works in a real browser, and
+#      still appears with a clear message while the API is stopped;
+#   7. holding an issue type back and rolling back both reach the running service, and a bundle signed
+#      with another key is refused.
+#
+# Every check is a script that raises when it does not hold. The log of this rehearsal is public. It shows
+# facts about a throwaway instance built that minute from public City data.
 #
 # It runs when this file changes on the working branch, or by hand.
 name: Staging rehearsal
@@ -18,7 +31,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # to make and delete the two unpublished releases. No commit is made.
+
+# "bash" here means bash with -e and pipefail, so a failing command in a pipe fails its step.
+defaults:
+  run:
+    shell: bash
 
 concurrency:
   group: staging
@@ -27,6 +45,11 @@ concurrency:
 env:
   B311_PUBLISH_DIR: published
   B311_TRIGGER: manual
+  B311_STATE_REPO: ${{ github.repository }}
+  B311_STATE_RELEASE: rehearsal-state-${{ github.run_id }}-${{ github.run_attempt }}
+  B311_STATE_DRAFT: "1"
+  B311_PUBLIC_RELEASE: rehearsal-public-${{ github.run_id }}-${{ github.run_attempt }}
+  B311_PUBLIC_DRAFT: "1"
 
 jobs:
   rehearse:
@@ -35,6 +58,8 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.11"
@@ -51,43 +76,89 @@ jobs:
             echo "$name=$value" >> "$GITHUB_ENV"
           done
 
+      - name: "Machine 1: with nothing stored, only a first start may run"
+        env:
+          B311_STATE_TOKEN: ${{ github.token }}
+        run: |
+          python -m b311.ops.hosted check-setup
+          if INPUT_COMMAND=daily python -m b311.ops.hosted load; then
+            echo "::error::the daily job was allowed to start with nothing stored"
+            exit 1
+          fi
+          INPUT_COMMAND=start python -m b311.ops.hosted load
+
       - name: "Machine 1: fetch every City file, train, register, build and sign the first bundle"
         env:
           INPUT_COMMAND: start
           INPUT_RECIPE: blend_slot_curve_joint_gbm
           INPUT_MODEL_VERSION: staging-1
         run: |
-          set -o pipefail
-          python -m b311.ops.hosted run 2>&1 | tee start.log
+          set +e
+          python -m b311.ops.hosted run
+          code=$?
+          set -e
+          echo "start ended with exit status $code"
+          if [ "$code" != "0" ] && [ "$code" != "2" ]; then exit 1; fi
           ls -la published
 
-      - name: Pack and encrypt the state, then wipe the machine
-        run: |
-          python -m b311.ops.hosted prune
-          python -m b311.ops.hosted pack state.tar.gz
-          gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 --output state.tar.gz.gpg state.tar.gz 3<<<"$B311_STORE_KEY"
-          ls -la state.tar.gz state.tar.gz.gpg
-          rm -rf data state.tar.gz
-
-      - name: "Machine 2: decrypt, unpack, run the daily job"
+      - name: "Machine 1: store the output and the state, then publish"
         env:
+          B311_STATE_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          INPUT_COMMAND: start
+        run: |
+          python -m b311.ops.hosted save-output
+          python -m b311.ops.hosted save
+          # Putting the model in public is the owner's decision. The job must refuse while the release is not there.
+          if python -m b311.ops.hosted publish; then
+            echo "::error::the job published although the public release had not been created by the owner"
+            exit 1
+          fi
+          python benchmarks/service/rehearsal_storage.py stand-in
+          python -m b311.ops.hosted publish
+
+      - name: Wipe the machine
+        run: rm -rf data published incoming outgoing job-output.txt
+
+      - name: "Machine 2: load the stored state and run the daily job"
+        env:
+          B311_STATE_TOKEN: ${{ github.token }}
           INPUT_COMMAND: daily
         run: |
-          gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 --decrypt --output state.tar.gz state.tar.gz.gpg 3<<<"$B311_STORE_KEY"
-          python -m b311.ops.hosted unpack state.tar.gz
+          python -m b311.ops.hosted load
           set +e
-          python -m b311.ops.hosted run 2>&1 | tee daily.log
-          code=${PIPESTATUS[0]}
+          python -m b311.ops.hosted run
+          code=$?
           set -e
           echo "the daily job ended with exit status $code"
-          echo "DAILY_EXIT=$code" >> "$GITHUB_ENV"
-          [ "$code" = "0" ] || [ "$code" = "2" ]
+          if [ "$code" != "0" ] && [ "$code" != "2" ]; then exit 1; fi
+
+      - name: "Machine 2: store the output and the state, publish, call the watchdog"
+        env:
+          B311_STATE_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          INPUT_COMMAND: daily
+        run: |
+          python -m b311.ops.hosted save-output
+          python -m b311.ops.hosted save
+          python -m b311.ops.hosted publish
+          python -m b311.ops.hosted publish     # again: nothing changed, so nothing is uploaded
+          python -m b311.ops.hosted heartbeat   # no watchdog is configured here: it says so and does not fail
+
+      - name: What is on the two releases, and what a visitor without a token gets
+        env:
+          B311_STATE_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python benchmarks/service/rehearsal_storage.py inspect --states 2 --outputs 2
 
       - name: Build the image and start the service on what was published
+        env:
+          B311_STATE_READ_TOKEN: ${{ github.token }}
         run: |
           docker build -q -t b311-service .
           docker run -d --name service --cpus 1 --memory 512m -p 7860:7860 -v "$PWD/published:/published:ro" \
-            -e B311_BUNDLE_FOLDER=/published -e B311_BUNDLE_KEY -e B311_ADMIN_TOKEN -e B311_REFRESH_SECONDS=5 -e B311_RATE_LIMIT=1000000 b311-service
+            -e B311_BUNDLE_FOLDER=/published -e B311_BUNDLE_KEY -e B311_ADMIN_TOKEN -e B311_REFRESH_SECONDS=5 -e B311_RATE_LIMIT=1000000 \
+            -e B311_STATE_REPO -e B311_STATE_RELEASE -e B311_STATE_READ_TOKEN b311-service
 
       - name: Check the service from outside, with the real bundle, on one CPU and 512 MB
         run: |
@@ -96,96 +167,37 @@ jobs:
           docker stats --no-stream --format '{{.MemUsage}}' service | tee memory.txt
 
       - name: What a resident and the operator would see
+        run: >
+          python benchmarks/service/rehearsal_facts.py --base http://127.0.0.1:7860 --check check.json --memory memory.txt
+          --private-summary --accuracy-section --title "Real bundle on one CPU and 512 MB (limits: ready in 15 s, 250 ms, 400 MB)"
+
+      - name: The front end, hosted apart from the API, in a real browser
         run: |
-          python - <<'PY'
-          import json, os, re, urllib.parse, urllib.request
+          B311_LOCAL_TEST=1 B311_API_BASE=http://127.0.0.1:7860 sh deploy/build_static_site.sh site
+          python -m http.server 8080 --bind 127.0.0.1 --directory site > front-end.log 2>&1 &
+          sleep 2
+          python benchmarks/service/check_front_end.py --page http://127.0.0.1:8080/ --api http://127.0.0.1:7860
 
-          def get(path, token=None):
-              request = urllib.request.Request("http://127.0.0.1:7860" + path, headers={"X-Admin-Token": token} if token else {})
-              with urllib.request.urlopen(request, timeout=30) as response:
-                  return json.loads(response.read().decode("utf-8"))
-
-          options = get("/api/v1/options")
-          by_status = {}
-          for service in options["services"]:
-              by_status.setdefault(service["status"], []).append(service["name"])
-          held = [s["name"] for s in options["services"] if s.get("held_back_by_policy")]
-          example = next(s["name"] for s in options["services"] if s["status"] == "supported" and 30 in s["horizons"])
-          answer = get("/api/v1/predictions?service=" + urllib.parse.quote(example) + "&neighborhood=" + urllib.parse.quote(options["neighborhoods"][0]))
-          graffiti = get("/api/v1/predictions?service=" + urllib.parse.quote("Illegal Graffiti"))
-          model = get("/api/v1/model")
-          board = get("/admin/dashboard", os.environ["B311_ADMIN_TOKEN"])
-          check = json.load(open("check.json"))
-          used, unit = re.match(r"([\d.]+)\s*([KMG]i?B)", open("memory.txt").read().strip()).groups()
-          megabytes = float(used) * {"KiB": 1 / 1024, "MiB": 1.0, "GiB": 1024.0}[unit]
-          facts = {
-              "issue types": {k: len(v) for k, v in sorted(by_status.items())},
-              "held back by the release policy": held,
-              "Illegal Graffiti": {"status": graffiti["status"], "forecast shown": graffiti["estimate"] is not None, "counts shown": bool(graffiti["what_happened_so_far"])},
-              "example": {"issue type": example, "neighborhood": options["neighborhoods"][0], "chances": [p["probability"] for p in answer["estimate"]["closed_within"]]},
-              "30-day figure labelled": any("20 January 2027" in note for note in answer["notes"]),
-              "model": {"recipe": model["recipe"], "version": model["model_version"], "data cutoff": model["data_cutoff_boston_time"],
-                        "accuracy section": (model.get("evaluation") or {}).get("summary", "")[:160]},
-              "operator page has the monitoring summary": board.get("monitoring") is not None,
-              "open alerts": [a["id"] for a in ((board.get("monitoring") or {}).get("alerts") or {}).get("open", [])],
-              "ready after seconds": check["ready_after_seconds"], "p95 ms at 20 at once": check["timing"]["ms"]["p95"], "memory MB": round(megabytes),
-              "data age hours": check["ready"]["data_age_hours"], "daily job exit status": os.environ.get("DAILY_EXIT"),
-          }
-          print(json.dumps(facts, indent=1))
-          line = (f"real bundle on one CPU and 512 MB: ready after {facts['ready after seconds']} s (limit 15), 95 in 100 answers within {facts['p95 ms at 20 at once']} ms "
-                  f"at 20 at once (limit 250), {facts['memory MB']} MB (limit 400); issue types {facts['issue types']}; held back {held}; "
-                  f"daily job exit status {facts['daily job exit status']}; open alerts {facts['open alerts']}")
-          print(f"::notice title=Staging rehearsal::{line}")
-          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("### Staging rehearsal\n\n```json\n" + json.dumps(facts, indent=1) + "\n```\n")
-          assert graffiti["estimate"] is None and graffiti["status"] != "supported", "Illegal Graffiti must not show a forecast"
-          assert facts["30-day figure labelled"], "the 30-day figure must say it is unchecked"
-          assert model["recipe"] == "blend_slot_curve_joint_gbm"
-          assert megabytes <= 400, f"{megabytes:.0f} MB in use, over the limit of 400 MB"
-          PY
-
-      - name: Hold an issue type back, publish, and watch the running service pick it up
+      - name: The same page while the API is stopped
         run: |
-          before=$(curl -s http://127.0.0.1:7860/readyz | python -c "import json,sys; print(json.load(sys.stdin)['bundle_id'])")
-          python -m b311.ops limit --service "Pothole" --reason "Staging rehearsal: checking that an operator edit reaches the service." --by "staging rehearsal"
-          python -m b311.ops daily --skip-refresh --publish published || [ "$?" = "2" ]
-          for i in $(seq 1 30); do
-            now=$(curl -s http://127.0.0.1:7860/readyz | python -c "import json,sys; print(json.load(sys.stdin)['bundle_id'])")
-            [ "$now" != "$before" ] && break
-            sleep 2
-          done
-          status=$(curl -s "http://127.0.0.1:7860/api/v1/predictions?service=Pothole" | python -c "import json,sys; print(json.load(sys.stdin)['status'])")
-          echo "bundle before: $before"; echo "bundle now:    $now"; echo "Pothole is now: $status"
-          [ "$now" != "$before" ] && [ "$status" = "limited" ]
-          echo "::notice title=Operator edit::holding Pothole back reached the running service: it now shows counts only"
-          echo "BUNDLE_BEFORE_EDIT=$before" >> "$GITHUB_ENV"
+          docker stop service
+          python benchmarks/service/check_front_end.py --page http://127.0.0.1:8080/ --api http://127.0.0.1:7860 --api-is-down
+          docker start service
+          python benchmarks/service/check_service.py --base http://127.0.0.1:7860 --wait-ready-seconds 120 --max-data-age-hours 48 --requests 50 --concurrency 5 --p95-ms 1000 > restart.json
+          python benchmarks/service/check_front_end.py --page http://127.0.0.1:8080/ --api http://127.0.0.1:7860
 
-      - name: Roll back, publish, and watch the service return to the earlier bundle
-        run: |
-          python -m b311.ops rollback --reason "Staging rehearsal: checking rollback." --publish published
-          for i in $(seq 1 30); do
-            now=$(curl -s http://127.0.0.1:7860/readyz | python -c "import json,sys; print(json.load(sys.stdin)['bundle_id'])")
-            [ "$now" = "$BUNDLE_BEFORE_EDIT" ] && break
-            sleep 2
-          done
-          status=$(curl -s "http://127.0.0.1:7860/api/v1/predictions?service=Pothole" | python -c "import json,sys; print(json.load(sys.stdin)['status'])")
-          echo "bundle now: $now"; echo "Pothole is now: $status"
-          [ "$now" = "$BUNDLE_BEFORE_EDIT" ] && [ "$status" = "supported" ]
-          echo "::notice title=Rollback::the service returned to the earlier bundle and Pothole has its forecast back"
+      - name: Hold an issue type back, roll back, and offer the running service a forged bundle
+        run: python benchmarks/service/check_operations.py --base http://127.0.0.1:7860 --publish-dir published
 
-      - name: A bundle signed with another key is refused and the service keeps answering
-        run: |
-          good=$(curl -s http://127.0.0.1:7860/readyz | python -c "import json,sys; print(json.load(sys.stdin)['bundle_id'])")
-          B311_BUNDLE_KEY=$(python -c "import secrets; print(secrets.token_hex(32))") python -m b311.ops daily --skip-refresh --publish published || [ "$?" = "2" ]
-          sleep 15
-          now=$(curl -s http://127.0.0.1:7860/readyz | python -c "import json,sys; print(json.load(sys.stdin)['bundle_id'])")
-          errors=$(curl -s -H "X-Admin-Token: $B311_ADMIN_TOKEN" http://127.0.0.1:7860/admin/metrics | python -c "import json,sys; d=json.load(sys.stdin); print(d.get('last_bundle_error'))")
-          echo "bundle still in service: $now"; echo "last bundle error: $errors"
-          [ "$now" = "$good" ]
-          echo "::notice title=Forged publication::a bundle signed with a different key was refused and the service kept its bundle"
+      - name: Delete the rehearsal's two releases
+        if: always()
+        env:
+          B311_STATE_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python benchmarks/service/rehearsal_storage.py cleanup
 
-      - name: Logs when something failed
+      - name: Output and logs when something failed
         if: failure()
         run: |
-          tail -40 start.log || true
-          tail -40 daily.log || true
+          tail -80 job-output.txt || true
           docker logs service 2>&1 | tail -60 || true

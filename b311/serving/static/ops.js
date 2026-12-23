@@ -46,7 +46,8 @@
     var m = data.monitoring || {}, service = data.service || {}, bundle = data.bundle || {};
 
     var alerts = byId("alerts"), open = (m.alerts && m.alerts.open) || [];
-    if (!data.monitoring) { alerts.appendChild(el("p", "No monitoring summary has been published yet.")); }
+    if (data.monitoring_error) { alerts.appendChild(el("p", "The monitoring summary could not be read from private storage. The read-only token may have expired. What is shown below may be out of date.", "banner banner-warn")); }
+    if (!data.monitoring) { alerts.appendChild(el("p", "No monitoring summary is available yet.")); }
     else if (!open.length) { alerts.appendChild(el("p", "None.")); }
     else {
       table(alerts, "Open alerts", [

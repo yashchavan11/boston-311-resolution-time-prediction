@@ -32,7 +32,8 @@
     return wrap;
   }
 
-  fetch("/api/v1/model", { headers: { Accept: "application/json" } })
+  var BASE = (window.B311_CONFIG && window.B311_CONFIG.apiBase) || "";
+  fetch(BASE + "/api/v1/model", { headers: { Accept: "application/json" } })
     .then(function (response) { if (!response.ok) { throw new Error("status " + response.status); } return response.json(); })
     .then(function (data) {
       var facts = document.getElementById("data-facts");

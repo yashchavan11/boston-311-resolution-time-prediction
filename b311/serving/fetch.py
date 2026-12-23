@@ -40,6 +40,26 @@ def http_reader(base_url: str, timeout: float = 30.0) -> Reader:
     return read
 
 
+def private_release_reader(repository: str, release: str, token: str, timeout: float = 30.0, opener=None, plain_opener=None) -> Reader:
+    """Read a file attached to a release of a PRIVATE GitHub repository, with a read-only token.
+
+    Used for the monitoring summary, which is kept out of public storage.
+    The token is sent to GitHub's API for that repository and nowhere else
+    (see b311/github_releases.py).
+    """
+    from b311.github_releases import NoSuchFile, ReleaseStore, StorageError
+    store = ReleaseStore(repository, release, token, timeout=timeout, opener=opener, plain_opener=plain_opener, user_agent="b311-service")
+
+    def read(name: str, limit: int) -> bytes:
+        try:
+            return store.read(name, limit)
+        except NoSuchFile as missing:
+            raise FileNotFoundError(str(missing)) from None
+        except StorageError as refused:
+            raise UntrustedBundle(str(refused)) from None
+    return read
+
+
 def folder_reader(folder: Path) -> Reader:
     def read(name: str, limit: int) -> bytes:
         data = (Path(folder) / name).read_bytes()
@@ -72,6 +92,7 @@ class Refresher:
                  interval_seconds: float = 600.0, on_error: Optional[Callable[[str], None]] = None):
         self.reader, self.key, self.work_dir, self.load, self.current_id = reader, key, Path(work_dir), load, current_id
         self.interval, self.on_error = interval_seconds, on_error or (lambda _message: None)
+        self.retry_seconds = 20.0
         self.stop = threading.Event()
         self.thread: Optional[threading.Thread] = None
         self.last_result: Dict[str, Any] = {"checked": 0, "loaded": 0, "last_error": None}
@@ -93,7 +114,8 @@ class Refresher:
 
     def start(self) -> None:
         def loop() -> None:
-            while not self.stop.wait(self.interval):
+            # With no bundle loaded yet (the first fetch failed), try again soon instead of waiting a whole interval.
+            while not self.stop.wait(self.interval if self.current_id() is not None else min(self.interval, self.retry_seconds)):
                 self.check()
         self.thread = threading.Thread(target=loop, name="bundle-refresher", daemon=True)
         self.thread.start()

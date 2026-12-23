@@ -52,6 +52,8 @@ def main(argv=None) -> int:
     parser.add_argument("--wait-ready-seconds", type=float, default=0.0, help="keep asking /readyz for this long before giving up (for a service that is starting)")
     parser.add_argument("--max-ready-seconds", type=float, default=None, help="fail if the service took longer than this to become ready (measured from the start of this script)")
     parser.add_argument("--max-data-age-hours", type=float, default=None)
+    parser.add_argument("--expect-bundle-from", default=None,
+                        help="path of a published ACTIVE.json: wait (within --wait-ready-seconds) until the service has loaded the bundle it names, and fail if it has not")
     parser.add_argument("--requests", type=int, default=1000, help="number of estimates to ask for in the timing test; 0 skips it")
     parser.add_argument("--concurrency", type=int, default=20)
     parser.add_argument("--p95-ms", type=float, default=250.0)
@@ -62,11 +64,15 @@ def main(argv=None) -> int:
     started = time.perf_counter()
 
     # -- up and ready -------------------------------------------------------------
+    expected = None
+    if args.expect_bundle_from:
+        with open(args.expect_bundle_from, encoding="utf-8") as handle:
+            expected = json.load(handle)["bundle_id"]
     ready, deadline = None, started + args.wait_ready_seconds
     while True:
         try:
-            status, ready = fetch(args.base, "/readyz", timeout=10)
-            if status == 200 and ready.get("status") == "ready":
+            status, ready = fetch(args.base, "/readyz", timeout=60 if expected else 10)   # a sleeping host may hold the first call while it wakes
+            if status == 200 and ready.get("status") == "ready" and (expected is None or ready.get("bundle_id") == expected):
                 break
         except Exception as error:  # noqa: BLE001 - a refused connection while starting is expected
             ready = {"error": f"{type(error).__name__}: {error}"}
@@ -77,6 +83,9 @@ def main(argv=None) -> int:
     report["ready"] = ready
     if not ready or ready.get("status") != "ready":
         print(json.dumps({**report, "problems": ["the service did not become ready"]}, indent=1))
+        return 1
+    if expected is not None and ready.get("bundle_id") != expected:
+        print(json.dumps({**report, "problems": [f"the service is serving {ready.get('bundle_id')}, not the published bundle {expected}"]}, indent=1))
         return 1
     if args.max_ready_seconds is not None and report["ready_after_seconds"] > args.max_ready_seconds:
         problems.append(f"ready after {report['ready_after_seconds']} s, over the limit of {args.max_ready_seconds} s")
