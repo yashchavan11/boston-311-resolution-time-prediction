@@ -233,7 +233,7 @@ COUNT_COLUMNS = frozenset({
     "requests_in_both", "requests_in_file", "requests_missing_from_file", "open311_only", "file_only", "in_both", "open311_requests", "open_today",
     "closed_today", "open311_only_with_trait", "phone_requests_in_file", "not_in_open311", "requests_checked", "cases_inside", "scored_requests",
     "scored_requests_8_hours", "still_open_after_5_days", "fell_back_for_a_tiny_denominator", "changed", "of_which_was_empty_before",
-    "file_only_requests", "in_either_source", "in_neither",
+    "file_only_requests", "in_either_source", "in_neither", "cases_in_the_smallest",
 })
 
 

@@ -59,7 +59,8 @@ QUANTILE_TABLES = {
 NOT_REQUESTS = {"hours", "horizon_days", "still_open_after_days", "closed_by_day", "folds_better", "vs_reference_folds_better", "vs_slot_and_neighborhood_folds_better",
                 "services", "service_count", "calls", "class", "development_days", "month_opened", "median_words", "test_days", "numbers_spanned",
                 "duplicates_across_pages", "outside_window", "within_1_second", "within_1_minute", "of_those_a_hand_off_in_the_file", "sampled_days",
-                "10%", "50%", "90%"}          # the last three are numbers of words
+                "10%", "50%", "90%",          # numbers of words
+                "values"}                     # how many districts or wards a map has
 
 
 # Counts that sit in a row beside values computed from other, larger groups: masking them blanks nothing else.
