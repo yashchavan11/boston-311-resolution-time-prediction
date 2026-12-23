@@ -1,0 +1,5 @@
+service,instruction_characters,schema_characters,tokens_low,tokens_expected,tokens_high,fields
+Illegal Parking,2070,1332,851,1134,1547,8
+Litter & Debris,1882,1085,742,989,1349,7
+Sidewalk Repair,1818,1111,733,977,1332,7
+Illegal Graffiti,1776,1115,723,964,1315,7

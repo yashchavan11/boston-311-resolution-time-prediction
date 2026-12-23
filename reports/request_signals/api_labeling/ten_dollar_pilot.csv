@@ -1,0 +1,15 @@
+prices_as_of,provider,model,batch,budget_dollars,sentences_in_the_expected_case,sentences_in_the_high_case,sentences_with_a_small_picture_in_the_expected_case,sentences_with_a_small_picture_in_the_high_case
+2026-12-23,anthropic,claude-opus-5-6,False,10.0,2049,708,1382,607
+2026-12-23,anthropic,claude-opus-5-6,True,10.0,4098,1417,2765,1214
+2026-12-23,anthropic,claude-sonnet-5-6,False,10.0,4098,1417,2765,1214
+2026-12-23,anthropic,claude-sonnet-5-6,True,10.0,8196,2834,5530,2429
+2026-12-23,anthropic,claude-haiku-5-5,False,10.0,78326,27735,53627,23846
+2026-12-23,anthropic,claude-haiku-5-5,True,10.0,156653,55471,107255,47693
+2026-12-23,openai,gpt-6.3-astra,False,10.0,1024,354,698,305
+2026-12-23,openai,gpt-6.3-astra,True,10.0,2049,708,1396,610
+2026-12-23,openai,gpt-6.2-sol,False,10.0,4098,1417,2793,1220
+2026-12-23,openai,gpt-6.2-sol,True,10.0,8196,2834,5586,2440
+2026-12-23,openai,gpt-6.1-terra,False,10.0,8196,2834,5586,2440
+2026-12-23,openai,gpt-6.1-terra,True,10.0,16392,5668,11172,4880
+2026-12-23,openai,gpt-6-luna,False,10.0,78326,27735,54150,23949
+2026-12-23,openai,gpt-6-luna,True,10.0,156653,55471,108301,47898
