@@ -1,0 +1,121 @@
+inputs,next_days,group,share_of_what_the_trees_learn
+age,1,the counting forecasts,0.5922652965900316
+age,1,age,0.04995808358631318
+age,1,service,0.14241048882263177
+age,1,neighborhood,0.05746624924634516
+age,1,clock of the asking moment,0.1578998817546783
+age,1,system state,0.0
+age,1,queue,0.0
+age,1,place and channel,0.0
+age,3,the counting forecasts,0.5827732806043326
+age,3,age,0.0460810799117561
+age,3,service,0.15821229368055367
+age,3,neighborhood,0.06411225793961937
+age,3,clock of the asking moment,0.1488210878637382
+age,3,system state,0.0
+age,3,queue,0.0
+age,3,place and channel,0.0
+age,7,the counting forecasts,0.5479745380460582
+age,7,age,0.050993254929249054
+age,7,service,0.1829149062066246
+age,7,neighborhood,0.08430734498197741
+age,7,clock of the asking moment,0.13380995583609068
+age,7,system state,0.0
+age,7,queue,0.0
+age,7,place and channel,0.0
+state,1,the counting forecasts,0.5523839366530864
+state,1,age,0.04238736031352859
+state,1,service,0.10458876601439247
+state,1,neighborhood,0.04785950197752406
+state,1,clock of the asking moment,0.0872149742525103
+state,1,system state,0.16556546078895815
+state,1,queue,0.0
+state,1,place and channel,0.0
+state,3,the counting forecasts,0.5485669758638074
+state,3,age,0.03631512680777168
+state,3,service,0.11843764137924494
+state,3,neighborhood,0.054716765053671484
+state,3,clock of the asking moment,0.07223955515756608
+state,3,system state,0.1697239357379384
+state,3,queue,0.0
+state,3,place and channel,0.0
+state,7,the counting forecasts,0.5082492822779707
+state,7,age,0.041934015252295995
+state,7,service,0.13432749243538675
+state,7,neighborhood,0.07334390991911964
+state,7,clock of the asking moment,0.0462653152981413
+state,7,system state,0.19587998481708557
+state,7,queue,0.0
+state,7,place and channel,0.0
+queue,1,the counting forecasts,0.5526644088067367
+queue,1,age,0.03952438115829615
+queue,1,service,0.09852744835877032
+queue,1,neighborhood,0.04538366264986335
+queue,1,clock of the asking moment,0.0835551160177403
+queue,1,system state,0.15597047292667798
+queue,1,queue,0.024374510081915185
+queue,1,place and channel,0.0
+queue,3,the counting forecasts,0.5497695141733913
+queue,3,age,0.033352853000263444
+queue,3,service,0.110143010192684
+queue,3,neighborhood,0.052782083568356244
+queue,3,clock of the asking moment,0.06948847975295046
+queue,3,system state,0.16291032954090395
+queue,3,queue,0.02155372977145068
+queue,3,place and channel,0.0
+queue,7,the counting forecasts,0.504798611887611
+queue,7,age,0.039639050791105135
+queue,7,service,0.12776572525285843
+queue,7,neighborhood,0.07073249979423105
+queue,7,clock of the asking moment,0.04533737360517196
+queue,7,system state,0.18880984928530947
+queue,7,queue,0.022916889383712995
+queue,7,place and channel,0.0
+place,1,the counting forecasts,0.5443277648275736
+place,1,age,0.040939948703178346
+place,1,service,0.10771875145192437
+place,1,neighborhood,0.04490330625015131
+place,1,clock of the asking moment,0.08442665815055451
+place,1,system state,0.15373893195911795
+place,1,queue,0.022587611276221272
+place,1,place and channel,0.0013570273812786467
+place,3,the counting forecasts,0.5416882138184081
+place,3,age,0.03420592917634615
+place,3,service,0.12053798467907156
+place,3,neighborhood,0.05148243493744157
+place,3,clock of the asking moment,0.06945744175972497
+place,3,system state,0.1590852746626227
+place,3,queue,0.020325016865154737
+place,3,place and channel,0.0032177041012300964
+place,7,the counting forecasts,0.4991674214982667
+place,7,age,0.04002381226870576
+place,7,service,0.135868794200149
+place,7,neighborhood,0.07006127971228679
+place,7,clock of the asking moment,0.043778514569313774
+place,7,system state,0.1862101309039716
+place,7,queue,0.020186794000831572
+place,7,place and channel,0.004703252846474834
+"queue, as corrections to the counting forecast",1,the counting forecasts,0.09963478025135206
+"queue, as corrections to the counting forecast",1,age,0.021651019121819107
+"queue, as corrections to the counting forecast",1,service,0.1571767519512519
+"queue, as corrections to the counting forecast",1,neighborhood,0.11533620637721229
+"queue, as corrections to the counting forecast",1,clock of the asking moment,0.16389394362932977
+"queue, as corrections to the counting forecast",1,system state,0.38654572005930377
+"queue, as corrections to the counting forecast",1,queue,0.05576157860973111
+"queue, as corrections to the counting forecast",1,place and channel,0.0
+"queue, as corrections to the counting forecast",3,the counting forecasts,0.06256800987942447
+"queue, as corrections to the counting forecast",3,age,0.01532353344998114
+"queue, as corrections to the counting forecast",3,service,0.17616944823000094
+"queue, as corrections to the counting forecast",3,neighborhood,0.12959767363981933
+"queue, as corrections to the counting forecast",3,clock of the asking moment,0.1378730390034721
+"queue, as corrections to the counting forecast",3,system state,0.43431234927758006
+"queue, as corrections to the counting forecast",3,queue,0.04415594651972197
+"queue, as corrections to the counting forecast",3,place and channel,0.0
+"queue, as corrections to the counting forecast",7,the counting forecasts,0.05118952416501669
+"queue, as corrections to the counting forecast",7,age,0.011085221195419277
+"queue, as corrections to the counting forecast",7,service,0.1758356439341151
+"queue, as corrections to the counting forecast",7,neighborhood,0.16110433232882532
+"queue, as corrections to the counting forecast",7,clock of the asking moment,0.09376683195415568
+"queue, as corrections to the counting forecast",7,system state,0.4600090876963118
+"queue, as corrections to the counting forecast",7,queue,0.047009358726156115
+"queue, as corrections to the counting forecast",7,place and channel,0.0
