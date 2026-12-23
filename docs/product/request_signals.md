@@ -4,16 +4,32 @@ This is the record of the request-signals research: what was asked, what was che
 
 **The question.** Two residents report the same kind of problem in the same area at a similar time. Can they get meaningfully different, more reliable forecasts because of the problem itself (what they wrote, a photo, a few answers) or because of what the City's operations were doing at the time? And what is the least a resident has to do to get that benefit?
 
-Everything can be regenerated. Tables are in [`reports/request_signals/`](../../reports/request_signals/), and every run is a line in `ledger.jsonl` there with the data version and the code revision.
+**The short version.**
+
+1. **No public operational source gives a substantial improvement.** Whether the problem is in a park is worth 0.4% on today's mix and 2% to 6% for three services. Collection days, rain (even with a perfect forecast) and the workload of the team behind a request add nothing: the release's inputs already tell 96% or more of the team's state. Everything that helped, given to the released model together, is worth 0.9%. The research target was 5%.
+2. **The file the product is built on leaves out requests that stay open.** On 14 sampled days it lacked one request in 25, and three in four of the Litter & Debris requests still open. Counting both of the City's sources, the 7-day closing share is 1.5 points lower than the file says, and 3 points lower for Litter & Debris. Every accuracy check of the product is computed from that file, so none of them can see it.
+3. **A request that is already open should not be shown the new-case number.** Of requests still open after 5 days, 5% are closed by day 7. The new-case forecast says 51%. A ratio on the curve the product already holds says 6%.
+4. **For a same-day answer a counting curve by hour of the week is as good as the trained model**, and 13% better than the per-service curve.
+5. **What residents wrote is on hold.** A pilot on 14 days was run before Yash's instruction to defer it arrived. Its result tables have been withdrawn and are used for nothing (section 10). One of them broke this project's own rule on small groups, and the audit that followed is in section 19.
+
+Everything can be regenerated. Tables are in [`reports/request_signals/`](../../reports/request_signals/), and every run is a line in `ledger.jsonl` there with the data version and the code revision. `paired_experiments.csv` gathers every paired comparison in one table, `source_inventory.csv` every source, and `feature_availability.csv` when each piece of information is known.
 
 ```bash
-python benchmarks/request_signals/field_audit.py plan       # the outcome-blind sample of opening days, no network
-python benchmarks/request_signals/field_audit.py collect    # reads those days through the City's Open311 interface (40 calls)
-python benchmarks/request_signals/field_audit.py report     # joins them to the City's file and writes aggregate tables
 python benchmarks/request_signals/reconcile.py              # the 3.5% and the 0.12%, on the same footing
-python benchmarks/request_signals/intake_watch.py watch     # records for 24 hours what is visible of a new request, and when
-python -m pytest tests/test_request_signals_sources.py tests/test_request_signals_counting.py -q
+python benchmarks/request_signals/baselines.py              # the simple model to beat, by a rule committed first
+python benchmarks/request_signals/place.py build            # is the request's point inside an open space?
+python benchmarks/request_signals/operations.py             # place, collection day, channel, repeats, the team as a ceiling
+python benchmarks/request_signals/weather.py                # rain, with two perfect-forecast ceilings
+python benchmarks/request_signals/department_state.py       # the team's and the department's workload against the 39 state numbers
+python benchmarks/request_signals/tree_challenger.py        # the same inputs given to the released model's trees (about an hour)
+python benchmarks/request_signals/missing_requests.py       # what each source leaves out, and bounds on the closing shares
+python benchmarks/request_signals/horizons.py               # the first hours, pooling, requests that are still open
+python benchmarks/request_signals/prototype/build.py        # the local prototype's numbers
+python benchmarks/request_signals/summary.py                # one table of every paired comparison
+python -m pytest tests/ -q -k request_signals
 ```
+
+Three scripts will refuse to run: `field_audit.py collect`, `intake_watch.py watch` and `text_pilot.py`. Reading through Open311 and fitting on what residents wrote are paused (`pause.py`, section 10).
 
 ## Terms used below
 
@@ -25,6 +41,9 @@ python -m pytest tests/test_request_signals_sources.py tests/test_request_signal
 - **Reference**: one closing curve per service, by counting, recounted daily. **Blend**: the released model, the average of a counting curve per service and time slot and trees trained on both systems.
 - **Primary metric**: the mean Brier score over the 1-, 3- and 7-day questions. The Brier score is the squared gap between a forecast chance and what happened (1 or 0). Lower is better.
 - **Interval**: a difference between two models is recomputed 2,000 times on resampled calendar weeks. The middle 95% of those values is the interval. If it includes zero the data cannot tell the two models apart.
+- **Answered, supportable, current mix**: three groups of development requests, defined in section 6. The current mix is the nearest thing development data has to the requests filed today.
+- **Locked comparator**: the strongest simple model, chosen by a rule committed before its scores were read (section 6). Every new idea is measured against it.
+- **Ceiling**: a number computed with information that is not available when a forecast is made, to bound what any real version of the idea could achieve. It is never an input.
 
 ## 1. What was found in the repository (23 December 2026)
 
@@ -49,19 +68,19 @@ Read in full before starting: the decision log (D1 to D83, C1 to C25, incident I
 
 **RS3. What a resident wrote never leaves this machine, and that includes the assistant doing this work.** The brief rules out uploads to third-party AI. A description printed to a terminal that an AI assistant reads is such an upload. So every script prints counts, shares, lengths and City-authored labels only, and the structure of a response was studied with resident-written values replaced by their type and length. The cost is real: no keyword rule in this study was designed by reading examples, and no label of mine can stand in for a human one. Rejected: reading "a few" examples to speed things up.
 
-**RS4. Redaction happens in memory, before anything is stored.** Phone numbers, e-mail and web addresses, plates, street addresses, unit numbers and cued names are replaced by placeholders (`redact.py`). The description as typed, the address, the coordinates, photo addresses, the request's token and the words of a status note are never written anywhere. Rejected: a local cache of raw responses. It would make reruns cheaper and would be exactly the "searchable database" the app's terms forbid. The redaction is a set of patterns and not a guarantee. A name written without any cue stays. Two further protections apply to every later analysis: models see only words that occur in many requests, and nothing is printed.
+**RS4. Redaction happens in memory, before anything is stored.** Phone numbers, e-mail and web addresses, plates, street addresses, unit numbers and cued names are replaced by placeholders (`redact.py`). The description as typed, the address, the coordinates, photo addresses, the request's token and the words of a status note are never written anywhere. Rejected: a local cache of raw responses. It would make reruns cheaper and would be exactly the searchable database that the app's terms forbid. The redaction is a set of patterns and not a guarantee. A name written without any cue stays. Two further protections apply to every later analysis: models see only words that occur in many requests, and nothing is printed.
 
 **RS5. A field that is true only after filing carries the prefix `post_`, and no feature may be built from it.** The status, the update time, whether a status note exists and photos added later are kept for the audit. An allow-list (`FILING_TIME_COLUMNS`) names what a filing-time forecast may use. A test rewrites the future of a request (it is closed, a note is written, two completion photos arrive) and requires every allow-listed field to stay the same.
 
 **RS6. The field sample is drawn by the calendar and a seed, and was committed before it was collected.** Fourteen opening days between 24 June and 22 November 2026: five weekdays and two weekend days in the period before Illegal Parking joined the new system, and the same in the period with it. Every request opened on those days is read, whatever its service, channel or outcome. Rejected: picking cases by number, one call each (six hundred calls for what forty can do, and heavier on the City's servers). Rejected: sampling by service, which cannot say what share of all requests carries a description.
 
-**RS7. The feasibility sample has a budget, and the larger collection waits.** At most 60 calls. It used 40. The brief asks for permission to be confirmed before substantial collection or reuse of resident content. Section 5 says what the terms allow and what they leave open, and a draft of the question to the City exists outside the repository. Until that is settled the text experiments run on this sample and are called pilots.
+**RS7. The feasibility sample has a budget, and the larger collection waits.** At most 60 calls. It used 40. The brief asks for permission to be confirmed before substantial collection or reuse of resident content. Section 5 says what the terms allow and what they leave open, and a draft of the question to the City exists outside the repository. Until that is settled the text experiments run on this sample and are called pilots. (Later the same day Yash put them on hold altogether: section 10.)
 
 **RS8. The next-model study's code was copied over unchanged, not merged.** `benchmarks/next_model/` and its tests are on this branch file for file as they are at `91a5292`. This research needs its fast replay, which recounts a counting curve for every morning from running totals. Identical files at identical paths leave nothing to resolve if the two branches are ever merged.
 
 **RS9. The reconciliation reads no reserved outcome.** Reserved figures are copied from the frozen result files. The one new number that involves the reserved period uses only the published count of answered requests per service.
 
-**RS10. A 24-hour watch records what cannot be reconstructed.** Which issue type a request was filed under, and when its text and photo became visible, are not in any file. `intake_watch.py` polls the request list every five minutes for a day, at most 320 calls, and keeps the issue type, the status, the presence and a salted fingerprint of the description and the photo timestamps. It keeps no words and no place, and it scores nothing: the requests it sees are fresh data, and no model is compared on fresh data before the protocol for that is committed.
+**RS10. A 24-hour watch records what cannot be reconstructed.** Which issue type a request was filed under, and when its text and photo became visible, are not in any file. `intake_watch.py` polls the request list every five minutes for a day, at most 320 calls, and keeps the issue type, the status, the presence and a salted fingerprint of the description and the photo timestamps. It keeps no words and no place, and it scores nothing: the requests it sees are fresh data, and no model is compared on fresh data before the protocol for that is committed. It was stopped after 77 minutes and 15 calls on Yash's instruction, and is not to be restarted while the pause is on.
 
 ## 3. The two numbers that looked as if they disagreed
 
@@ -107,7 +126,7 @@ So the two numbers describe two populations. Where Illegal Parking is absent, a 
 
 **What stays unknown, on purpose.** How the blend compares with the slot-and-neighborhood curve on the reserved requests. That would be a new comparison on a consumed holdout.
 
-**What follows for this research.** A comparator chosen on the 45,827 answered development requests is chosen on a mix that no longer exists. The simple baseline to beat has to be locked on a mix that looks like today's intake, and reported service by service. Section 6 of the plan below does that before any challenger is fitted.
+**What follows for this research.** A comparator chosen on the 45,827 answered development requests is chosen on a mix that no longer exists. The simple baseline to beat has to be locked on a mix that looks like today's intake, and reported service by service. Section 6 does that before any challenger is fitted.
 
 ## 4. What the original request holds
 
@@ -116,7 +135,7 @@ So the two numbers describe two populations. Where Illegal Parking is absent, a 
 | | City file (CSV) | Open311 |
 |---|---|---|
 | Case number | `BCS-` and eight digits | the same number, so the two join exactly |
-| When it shows a new request | once a day, about 20 hours after filing at the median | within minutes (the watch is measuring how many) |
+| When it shows a new request | once a day, a median of 18 hours after filing | within minutes: in a 77-minute watch, a median of four minutes with polls five minutes apart |
 | Opening time | digits labelled `+00` that are in fact Boston time | a true UTC instant |
 | Description as typed | no | yes |
 | Photos | two columns, both empty | a list, each with a timestamp and the title "Photo Added" |
@@ -172,28 +191,28 @@ The median difference under the product's reading is half a second, which is Ope
 - A second group arrives hours or days later: 25% of the photos on app requests and 97% of those on phone requests. Three quarters of them are stamped within five minutes of the closure. These are crews' photos of the result.
 - Every photo has the same title, "Photo Added". Nothing in a response says who supplied it.
 
-What this allows and what it does not. A photo stamped within two minutes of an app request, on a request that was still open, is consistent with the resident's own photo. It is not proof. Proof is only possible going forward, by seeing the photo already present at first sight of a new request, which is one of the things the 24-hour watch records. Until then every photo counts as unverified, and photo timestamps after filing are completion evidence that must never be an input.
+What this allows and what it does not. A photo stamped within two minutes of an app request, on a request that was still open, is consistent with the resident's own photo. It is not proof. Proof is only possible going forward, by seeing the photo already present at first sight of a new request. The intake watch did that for 77 minutes before it was stopped: of 67 requests filed in that time, 72% already carried a photo and 73% a description when first seen, a median of four minutes after filing. All 67 were open and none carried a status note. No description appeared or changed afterwards, and no photo was added in the first ten minutes. That is one weekday morning. It agrees with the timestamps and does not replace a longer watch. Photo timestamps after filing are completion evidence and must never be an input.
 
 ### The two sources do not hold the same requests
 
 - **Phone requests of some services are not in Open311 at all.** 501 of the 8,235 City-file cases were not found, every one of them phoned in: 297 of 417 phoned-in Missed Waste Pick-ups, 71 of 96 Utility Contractor Complaints, 41 of 66 Sticker Requests, and every General Emergency and most Inspectional Services complaints.
 - **The City file is missing requests that Open311 shows.** 314 of the 8,048 new-system requests read through Open311 (3.9%) are not in the City file, neither in the development view nor in the whole file of 22 December. They are spread evenly over the fourteen days. 54% of them are open today, against 11% of the requests that are in the file. By service: 35 Illegal Graffiti requests against 175 that are in the file (17% missing), 23 Pothole against 207 (10%), 17 Sidewalk Repair against 276 (6%), 45 Litter & Debris against 1,096 (4%), and 25 under a service name the file never uses, "External referral". Of the 45 Litter & Debris requests, 33 are still open months later, where 1.6% of the Litter & Debris requests in the file are.
 
-The second point is new and matters beyond this research. Every closing share the product computes comes from the City file. If the requests the file leaves out are disproportionately the ones that stay open, the file makes those services look faster than they are. I do not know why they are left out, and nothing published says. It is on the list of questions for the City.
+The second point is new and matters beyond this research. Every closing share the product computes comes from the City file. If the requests the file leaves out are disproportionately the ones that stay open, the file makes those services look faster than they are. Section 9 measures it: they are, and it does.
 
 ### The issue type
 
-For joined requests the City file of 22 December and Open311 today show the same service for 99.9%. Both are today's value, so this says the sources agree and nothing about what a request was filed as. The watch records the filed value.
+For joined requests the City file of 22 December and Open311 today show the same service for 99.9%. Both are today's value, so this says the sources agree and nothing about what a request was filed as. In the 77 minutes of the watch a few requests first seen as "Other" were moved to a specific service, fewer than 11, so recategorization after filing happens and its rate is not known.
 
 ## 5. What the terms allow
 
 Read on 23 December 2026. They can change.
 
-| Source | Says | Reading for this research |
+| Source | What it says, in my words | Reading for this research |
 |---|---|---|
 | Open311 documentation, 311.boston.gov/open311/docs | Read calls need no key. Ten calls a minute by default. A 429 answer carries Retry-After. At most 300 requests a page and 90 days a query | Access through these calls is offered. The client stays under the limit |
-| City terms for digital services (last updated 22 August 2025). Covers the 311 website and Analyze Boston | "If you are using an API ... we ask that you be mindful of excessive usage ... let us know if you plan to make heavy use of an API". No implied endorsement, no City seal, no misrepresenting City services. Whatever a person submits is a public record. This document "will be considered above any other agreements" | Using the interface is foreseen. Heavy use should be announced to digital@boston.gov |
-| BOS:311 app terms (last updated 30 October 2025), linked as "Terms" from 311.boston.gov | No "robot, spider ... or other automated device" to "access, retrieve, scrape, or index" the app or City content. No "searchable database of data collected by BOS:311". No "unauthorized reproduction, publication, further distribution". No commercial reuse. No release of "any performance or functional evaluation of BOS:311" without written approval | Written for the app. Read strictly it would forbid the documented interface itself, which cannot be the intent. It does rule out redistribution of what residents wrote and anything that amounts to a copy of the City's collection |
+| City terms for digital services (last updated 22 August 2025). Covers the 311 website and Analyze Boston | Asks people who use an API to avoid excessive use and to tell the City before heavy use. No implied endorsement, no City seal, no misrepresenting City services. Whatever a person submits is a public record. The document says it takes precedence over other agreements | Using the interface is foreseen. Heavy use should be announced |
+| BOS:311 app terms (last updated 30 October 2025), linked as "Terms" from 311.boston.gov | Forbids automated tools that access, retrieve, scrape or index the app or City content. Forbids building a searchable database of what the app collects, reproducing or redistributing content without permission, and commercial reuse. Asks for written approval before a performance or functional evaluation of the app is released | Written for the app. Read strictly it would forbid the documented interface itself, which cannot be the intent. It does rule out redistribution of what residents wrote and anything that amounts to a copy of the City's collection |
 | Analyze Boston 311 dataset | Open Data Commons Public Domain Dedication and License | No restriction on the City file |
 
 Separately for each use:
@@ -204,26 +223,463 @@ Separately for each use:
 | Keeping redacted text locally for the length of the study | Not addressed. Kept minimal: no raw text, a private folder, deleted when the text experiments end |
 | Training a model on what residents wrote | **Not addressed anywhere.** This is the open question |
 | Publishing descriptions, photos or a model's per-case representation of them | Not allowed. Nothing of the kind is in the repository or will be |
-| A performance evaluation "of BOS:311" | Needs written approval if it is one. This project evaluates forecasts of closure, not the app. Worth stating in the question to the City |
+| A performance evaluation of the app | Needs written approval if it is one. This project evaluates forecasts of closure, not the app. Worth stating in the question to the City |
 
-**Decision needed from Yash, with my recommendation.** Stay with the feasibility sample for now, run the text experiments on it as pilots, and send the City a short question before reading more. A draft is in the main checkout as `OPEN311_PERMISSION_REQUEST_DRAFT.md`, untracked and unsent. If the pilots show nothing, no further collection is needed and the question is moot.
+**Where this stands.** I recommended staying with the feasibility sample and asking the City before reading more. Yash has since written to the City himself and put all work on what residents wrote on hold until it answers. Nothing was sent by this work, and the draft question in the main checkout was never used.
 
-## 6. What comes next
+## 6. The simple model to beat, locked before any challenger
 
-In this order, each with its own commit:
+**RS11. The comparator was chosen by a written rule, and the rule was committed before the scores were read.** The rule (`baselines.py`, commit `10e8c52`, results in the next commit): among counting models, take the lowest score on supportable requests at today's mix of services. Models within 0.2% of the best count as tied, and among tied models the one with the fewest splits wins. Rejected: picking the comparator after looking at the table. A comparator chosen that way can always be made to look weak or strong.
 
-1. Lock the strongest simple baseline on development data, on today's mix of services and service by service: the reference, the time-slot curve, slot and neighborhood, an hour-of-week and holiday curve with partial pooling, the trees and the blend. The same replay scores every one of them at 4 and 8 hours as well as 1, 3 and 7 days.
-2. Commit the evaluation protocol for fresh data before any fresh outcome is scored.
-3. Operations, service by service, as cheap splits of the counting curve first: the graffiti team's winter pause, street sweeping and collection days, the planting windows, parking enforcement's stated priorities, workload over several windows.
-4. Text pilots on the sample: presence flags, keyword rules, TF-IDF, each against a shuffled control and against the channel alone.
-5. Short horizons and "still open after five days".
-6. The local prototype, the monitoring plan and a recommendation per service.
+**RS12. Three groups of requests, always side by side.**
 
-## 7. Mistakes and surprises so far
+| Group | What it is | Requests old enough for all three answers |
+|---|---|---|
+| Answered | The released support rule | 45,827 |
+| Supportable | The same rule without its requirement that 30 of the cases be a month old. That requirement is what kept Illegal Parking out | 52,139 |
+| Current mix | Supportable requests, with each service weighted to its share of the last 28 days of development. Illegal Parking is 35% | 51,987 |
+
+The current mix is the nearest thing development data has to the requests a visitor files today. It is the group the comparator is locked on.
+
+**The candidates** (`baselines/scores.csv`). "Two scales" means the curve is counted twice, once over all history and once with recent weeks counting more (a case 28 days old counts half), and the recent curve is pulled toward the all-history one as if 200 cases had been added. "Kind of day" is Monday to Thursday, Friday or the eve of a holiday, Saturday, Sunday or a holiday. "Part of day" is one of six blocks of hours.
+
+| Model | Primary metric, current mix | Against the reference | Brier at 8 hours, current mix | Against the reference |
+|---|---|---|---|---|
+| Reference: one curve per service | 0.0970 | | 0.1755 | |
+| Service and time slot (the released counting half) | 0.0973 | +0.4% | 0.1688 | −3.8% |
+| Service, time slot and neighborhood | 0.0971 | +0.1% | 0.1667 | −5.0% |
+| Service, kind of day and part of day | 0.0975 | +0.5% | 0.1546 | −11.9% |
+| Service, kind of day, part of day and neighborhood | 0.0973 | +0.3% | **0.1528** | **−13.0%** (−19.0 to −8.5) |
+| Service curve on two scales | **0.0965** | **−0.44%** (−0.73 to −0.06) | 0.1747 | −0.5% |
+| Trees alone | 0.0956 | −1.4% (−3.8 to +1.8) | 0.1512 | −13.9% (−20.5 to −7.9) |
+| Released blend | 0.0949 | −2.1% (−3.9 to +0.3) | 0.1530 | −12.8% (−17.7 to −9.1) |
+
+**Locked** (`baselines/selection.json`): for the 1-, 3- and 7-day answers the service curve on two scales. For 8 hours the curve by service, kind of day, part of day and neighborhood. For 4 hours the curve by service, time slot and part of day.
+
+What the table says:
+
+- **On today's mix no split by clock or neighborhood helps the 1-, 3- and 7-day answers.** Each makes them slightly worse. The neighborhood split that looked like the strong baseline on answered requests (−1.15%) is worth +0.1% here, because it makes Illegal Parking 5% worse. The one simple thing that helps is following the service's last few weeks.
+- **The released blend against the locked comparator: −1.7% at the current mix (−3.3 to +0.7), −1.3% on supportable requests (−1.8 to −0.7).** On supportable requests the blend is better and the interval excludes zero. At the current mix the estimate is larger and the interval includes zero: one service carries a third of the weight, so there is less independent information.
+- **For an 8-hour answer the simple curve is as good as the released blend** at the current mix (+0.1%, −3.5 to +3.3), and on supportable requests the blend is 2.0% worse than the simple curve (0.3 to 3.7). Service by service (`horizons/first_hours_service.csv`) the blend is 5% to 8% worse than the simple curve for Litter & Debris, Missed Waste Pick-up, Improper Trash Storage and Trash Placed Out Early, and 9% better for Needle Pickup and Sticker Request.
+
+So the research target of the brief, 5% better than the strongest simple method, is measured from here: 0.0965 for the three reported horizons and 0.1528 at 8 hours.
+
+## 7. What City operations add
+
+**RS13. Every new piece of information is tried first as one more split of the locked counting curve.** The curve is counted separately for each value of the new information, and a group with few cases is pulled toward the curve one level up (the formula is in the header of `counting.py`). This is the cheapest model that can use the information at all. If a split does nothing there, it is not handed to anything larger. If it does something, the same information is then given to the released model's trees, so that "what is the information worth" and "what is the bigger model worth" are two separate measurements.
+
+**RS14. The team the City assigned is used as a ceiling and never as an input.** Which crew gets a request is decided after filing. But it bounds what any question about "what is it and where is it" could deliver by predicting the routing. A question that recovers most of that ceiling for a service is nearly as good as knowing the crew.
+
+All figures are relative changes in the Brier score against the locked comparator of the question, with intervals from resampled calendar weeks (`operations/splits.csv`, `weather/splits.csv`).
+
+| Added information | Known at filing | Primary, supportable | Primary, current mix | 1 day, current mix | 8 hours, current mix |
+|---|---|---|---|---|---|
+| Inside a park or other open space | yes | **−0.53%** (−0.68 to −0.38) | **−0.43%** (−0.68 to −0.27) | −0.93% (−1.39 to −0.63) | −0.76% (−1.11 to −0.53) |
+| Channel: app or phone | yes, if the label is stable | −0.55% (−0.80 to −0.34) | −0.51% (−0.81 to −0.30) | −0.41% (−0.81 to −0.16) | 0.0% |
+| An earlier request of the same service within about 30 metres in the last 24 hours | only with a live feed | −0.41% (−0.69 to −0.18) | −0.44% (−0.71 to −0.21) | −0.17% | +0.3% |
+| Days until the next trash collection | yes | +0.16% | +0.31% | +0.28% | +2.1% (worse) |
+| Rain the day before | yes | +0.44% (−0.27 to +1.46) | +1.5% (−1.1 to +4.9) | +1.6% | +2.4% (worse) |
+| Rain on the day and the day after, as a perfect forecast | no: a ceiling | +0.07% (−0.43 to +0.47) | +0.20% | +0.28% | +2.5% (worse) |
+| Wet days in the week ahead, as a perfect forecast | no: a ceiling | +0.20% (+0.12 to +0.27) | 0.0% | −0.2% | +2.1% (worse) |
+| Team assigned | no: a ceiling | −3.4% (−4.5 to −2.5) | −2.5% (−4.2 to −1.6) | −2.7% | −1.2% |
+
+The team takes dozens of values, so at 8 hours it is compared with the 8-hour curve without the neighborhood on both sides.
+
+### Place: the one operational source that survives
+
+The City's Open Space layer has 560 polygons of parks, playgrounds, squares and cemeteries. `place.py` asks one thing of each request's point: is it inside one? A resident can answer the same thing with one tap and without giving an address.
+
+| Service | Primary | 1 day | 8 hours | Inside open space: handled by a parks team | Closed within a day, inside against outside |
+|---|---|---|---|---|---|
+| Dead Animal General | **−6.0%** (−8.0 to −3.9) | −10.8% | −17.2% | 90% | 58% against 96% |
+| Overflowing Trash | **−2.7%** (−4.7 to −1.0) | −5.1% | −5.2% | 97% | 66% against 88% |
+| Litter & Debris | **−1.8%** (−2.5 to −1.1) | −3.5% | −1.3% | 94% | 56% against 86% |
+
+For every other service the interval includes zero. The reason the split works is visible in the last two columns: inside a park the request goes to the parks department's crews, who close it more slowly than the street crews. The place question recovers 82% of the team ceiling for Dead Animal General (6.0 of 7.2 points) and a little over a third for the other two.
+
+**Place inside the released design** (`place_in_blend.py`). The released blend's counting half is split by service and time slot. Splitting it by service, place and time slot, and leaving the trees untouched, gives against the released blend: −0.39% on answered requests (−0.46 to −0.32), −0.37% on supportable, −0.30% at the current mix, and −0.86% at one day and −0.92% at 8 hours on answered requests. It is small, it is consistent, and it is far below the 2% the evaluation plan asks of a new recipe.
+
+### What did not help, and what cannot be used
+
+- **Collection day.** The Trash Collection Days layer gives each point its collection days. "Days until the next collection" was tried on every service. It improves nothing, including the sanitation services it should matter for, and makes the 8-hour answer 2% worse. Dropped.
+- **Rain.** NOAA's daily record for Logan Airport, 18 wet days among the 112 scored days. Rain the day before adds nothing. Nor do the two ceilings, which use the rain that actually fell on the following days as if it had been forecast perfectly: if a perfect forecast adds nothing, no forecast feed is worth building. The one service with a consistent sign is Fallen Tree or Branches (−0.5% from yesterday's rain, −1.0% with a perfect forecast), on 824 requests. Dropped for August to November. The scored months have no snow and no frost, so this says nothing about winter.
+- **Channel.** App against phone is worth about 0.5%, mostly through Domestic Animal Issue (−4.5%), Sidewalk Repair (−2.3%), Illegally Blocked Sidewalk (−2.3%) and Fallen Tree or Branches (−2.1%). It is held, not adopted: the label has been seen in one copy of the City's file, and a label that staff can change after the fact would leak the outcome. The first check is in section 14.
+- **Repeat incidents.** 13.2% of development requests have an earlier request of the same service within about 30 metres in the 24 hours before. As a split it is worth 0.4%, almost all of it in "Other" (−4.3%), Street Light Outage (−1.5%) and three tree and park services, and it makes the 8-hour answer worse for most sanitation services. It also cannot be computed from the daily file in time, because that file shows a request a median of 18 hours after filing. Sized, not adopted.
+- **Staffing.** The Streets budget presentation gives funded positions per department on 1 January of each year and a parking-enforcement vacancy rate of 20%. Nothing is published by date, shift or district. A draft public-records request for such aggregates exists, unsent.
+- **CityScore.** The two current files are 14 bytes each. The last full file is from April 2019.
+- **The parking enforcement dashboard** has no documented download. Not used.
+- **Not tested:** street sweeping schedules (they need a street name, which the product does not ask for, and the daytime program ended on 30 November), Public Works violations, work zones and permits, and public events. The source inventory says why for each.
+
+### Graffiti: the City's stated winter pause, checked
+
+The City's page says its removal team is inactive from mid-November to 1 April.
+
+- **In the legacy system it shows** (`operations/graffiti_legacy.csv`, 42,000 requests, 2016 to 2023). Requests opened from December to February were closed within 7 days 18% to 21% of the time, against 35% to 40% from May to October. Within 90 days: 32% to 46%, against 60% to 67% from May to September.
+- **In the new system the start of the pause does not show yet.** Requests opened in the weeks of 2 and 9 November were closed within 7 days 61% and 52% of the time, as often as in summer. Development data ends on 22 November, so this is one week of evidence. The window of the protocol covers January and February.
+- **Who gets the request matters more than the season** (`graffiti_by_team.csv`). Property Management, which gets 47% of graffiti requests, closes 60% within 7 days, and 58% of its graffiti requests end as "Noted", a closure with no work recorded. The transportation teams that handle signs, signals and their boxes close under 2% within 7 days. Parks closes 31%.
+
+Graffiti stays counts-only in the product. What this adds is context that could be shown beside the counts: the pause, and that what the graffiti is on decides who handles it.
+
+### The same information, given to the trees
+
+`tree_challenger.py` refits the released model's trees with the release settings (both systems, 400 rounds, the same seed) and extra columns. Legacy rows have none of the new columns and carry a missing value there. "Blend" is the refitted trees averaged with the released counting curve, which is left as it is.
+
+| Trees refitted with | Trees against the stored trees, primary, supportable | Blend against the released blend, primary, supportable | Blend against the released blend, primary, current mix | The same at 1 day, current mix |
+|---|---|---|---|---|
+| Place and channel | −0.87% (−1.40 to −0.36) | −0.53% (−0.76 to −0.29) | −0.29% (−0.81 to +0.24) | −0.14% (−1.21 to +0.75) |
+| Recent pace of the service, from the City's file | −0.37% (−1.38 to +0.46) | −0.20% (−0.67 to +0.21) | −0.59% (−1.56 to +0.11) | −1.10% (−2.83 to +0.04) |
+| Recent pace, as a live feed would show it | −0.43% (−1.15 to +0.09) | −0.22% (−0.54 to +0.01) | −0.32% (−0.61 to −0.05) | −0.67% (−1.12 to −0.24) |
+| Place, channel and City-file pace together | −1.33% (−2.35 to −0.58) | −0.81% (−1.25 to −0.47) | **−0.93% (−1.33 to −0.52)** | **−1.64% (−2.18 to −1.11)** |
+| The workload of the usual team and department (24 numbers, section 8) | +0.19% (−0.64 to +1.19) | −0.04% (−0.36 to +0.35) | −0.05% (−0.30 to +0.31) | −0.39% (−0.81 to +0.16) |
+| Place, channel, pace and those 24 numbers together | −0.64% (−1.23 to +0.15) | −0.58% (−0.82 to −0.30) | −0.79% (−1.20 to −0.29) | −1.49% (−2.00 to −0.82) |
+
+"Recent pace" is eight numbers about the service in the hours before the request: the share of yesterday's requests closed within 4, 8 and 24 hours, arrivals and closures in the last 24 hours, and three ratios (`pace.py`). Each is built with an explicit "known at" moment, and a test rewrites everything after that moment and requires the numbers to stay the same.
+
+**What the information is worth, and what the bigger model is worth** (`tree_challenger/two_by_two.csv`, primary metric on supportable requests, each against the locked counting curve):
+
+| | Without place and channel | With place and channel |
+|---|---|---|
+| Counting curve (the locked comparator) | 0 | −1.11% (−1.44 to −0.78) |
+| Trees | −0.51% (−1.30 to +0.43) | −1.37% (−2.11 to −0.59) |
+| Blend | −1.29% (−1.80 to −0.70) | −1.81% (−2.28 to −1.33) |
+
+- **Two facts in the simplest model are worth nearly as much as the trained model.** The counting curve with place and channel (−1.1%) is within reach of the released blend without them (−1.3%).
+- **The trees use the same facts and gain about the same from them** (−0.9% against the stored trees). The new columns carry 0.1% to 0.4% of what the trees learn, measured by split gain, and still move the score: they matter for a few services and nowhere else.
+- **Recent pace cannot be told from zero on its own.** From the City's file the interval includes zero. As a live feed it just excludes zero and the estimate is no larger. A fresher feed buys nothing here.
+- **Place, channel and pace together are the largest gain over the released model that this research found: 0.9% on today's mix, 1.6% at one day, 1.3% at 8 hours.** Adding the team's and the department's workload to them does not improve on it (last row). By service: Dead Animal General −3.7%, Domestic Animal Issue −2.5%, Overflowing Trash −1.9%, Fallen Tree or Branches −1.8%, Illegal Parking −1.8% (−3.6 to −0.2), Sidewalk Repair and Illegally Blocked Sidewalk −1.1%, Litter & Debris −0.9%. No service gets worse with an interval that excludes zero. It is under the 2% the evaluation plan asks of a new recipe.
+
+The six variants were fitted in two long runs. Their tables were then produced again from committed code, and for the first four the two sets were compared and are identical byte for byte. The ledger line is from that later scoring and says that it scored stored fits.
+
+## 8. The workload of the team and the department, against the 39 state numbers the release already has
+
+The released model is told the state of the system at three levels: the request's service, its neighborhood and the whole city. That is 39 numbers: requests open now, opened and closed in the last 7 and 28 days, how long closures took, and the share closed within 1, 3, 7, 14 and 30 days. Work is not shared out at any of those levels. It is shared out by team. Public Works Code Enforcement handles ten services, so a surge in one of them is more work for the same inspectors. The City's file names the department and the team of every case, so the same numbers can be counted at those two levels (`department_state.py`).
+
+**RS23. A new request is counted under the team that has handled its service so far, never under the team written on a case.** Which team a request will get is not known at filing. What is known is the team named on most of the service's first 30 requests, and it is used only for requests filed after those 30 were on record. The file shows only today's team for each case, so counting a case under its own team would let a later reassignment reach back into the past. Rejected: using the team column directly, which is what made the team a "ceiling" in section 7 and not an input.
+
+What the mapping gives. 99.6% of requests belong to a service with a usual team, and 82% of them were handled by that team in the end. For Code Enforcement and Parking the usual team handles 97% and 100%. For Urban Forestry, Parks Operations and graffiti it is about half.
+
+**How much do the existing inputs already tell?** (`department_state/redundancy.csv`.) A model is fitted to predict each new number from the inputs the release already has, on every other calendar week, and checked on the weeks in between.
+
+| New number | Explained by the 39 state numbers | Explained by all 51 inputs |
+|---|---|---|
+| 22 of the 24: the team's and the department's open requests, arrivals, closures, days to close and closing shares | 91% to 99% | 96% to 99.7% |
+| The team's days of backlog (open requests over closures per day) | 81% | 80% |
+| The department's 30-day closing share | 45% | 58% |
+
+So almost everything in the team and department state can be rebuilt from what the model already sees. That is not surprising once it is said: a team's total is a sum over its services, and the model knows the service, that service's own numbers and the city's totals.
+
+**As a simple split.** Splitting the locked curve by whether the usual team's intake this week is low, usual or high against its own last four weeks adds nothing to the 1-, 3- and 7-day answers (+0.2%, −0.0 to +0.5) and makes the 8-hour answer 3% to 4% worse (`department_state/load_split.csv`).
+
+**In the trees.** Refitted with the 24 numbers, the trees are no better than the stored trees: +0.2% on supportable requests (−0.6 to +1.2). The blend is unchanged: −0.05% at the current mix (−0.30 to +0.31). The trees do use the new inputs, which carry 0.7% of what they learn by split gain, more than place and channel do. They gain nothing from them. Added to place, channel and pace, the 24 numbers do not improve on those three (0.8% against 0.9% at the current mix).
+
+So the answer to "does the workload of the department add to the 39 state numbers" is no, by three routes that agree: the existing inputs rebuild it, a simple split does nothing, and the trees gain nothing. What would be new is a number the file does not hold: how many people were on duty. The City publishes that by year and not by date (section 7).
+
+## 9. Requests that one source leaves out, and what that does to every closing share
+
+The product counts closing shares from the City's file. The field audit found that the file and Open311 do not hold the same requests. `missing_requests.py` asks whether that flatters the shares. It uses only what the 14-day sample already holds for each request: its number, its service, when it was filed, and what Open311 showed on the day of collection (open or closed, and the time of the last update). It reads no description, fits nothing and makes no call.
+
+**RS24. Neither source is taken as complete, and no reserved outcome is read.** A request counts for a horizon only if the whole horizon lies in development, the product's own rule. What Open311 shows today is used only to decide whether the request had been closed by a moment inside development. Rejected: treating Open311 as the truth. It leaves out 501 phoned-in requests that the file has.
+
+### Who holds what (`overlap.csv`)
+
+| On the 14 sampled days | Requests |
+|---|---|
+| In both sources | 7,734 |
+| In the file only | 501, every one phoned in. 297 are Missed Waste Pick-ups (55% of that service's phone requests), 71 Utility Contractor Complaints, 41 Sticker Requests |
+| In Open311 only: the requests the product never sees | 314 |
+| The file holds | 96% of the requests that either source shows |
+| Open311 holds | 94% |
+
+Share of a service's Open311 requests that the file leaves out: Illegal Graffiti 17%, Pothole 10%, Sidewalk Repair 6%, Street Light Outage 5%, Litter & Debris 4%, Dead Animal General 3%. Illegal Parking, Domestic Animal Issue and Wild Animal Issue: none or nearly none. Services with fewer than 11 such requests are not listed.
+
+### Open requests are left out far more often (`open_or_closed.csv`)
+
+| | Open today: left out of the file | Closed today: left out of the file | Difference in points |
+|---|---|---|---|
+| Every service | 19.5% | 2.2% | 17 (14 to 20) |
+| Litter & Debris | **74%** | 1.2% | 73 (58 to 82) |
+| Pothole | 20% | 4.7% | 16 (2 to 30) |
+| Illegal Graffiti | 21% | 16% | 5 (−10 to +20) |
+| Sidewalk Repair | 5.5% | 5.6% | 0 (−5 to +5) |
+
+Three in four of the Litter & Debris requests that are still open are not in the file at all.
+
+### What the missing requests look like (`open311_only_traits.csv`, `open311_only_traits_by_service.csv`)
+
+- 86% carry a description, so they were filed in the app. It is not a phone problem.
+- 54% are open today, against 10% of the requests in both sources. They are spread evenly over weekdays, weekends and hours.
+- 25 of them carry a service name that the file never uses, "External referral". 97% of the requests with such a name are missing from the file.
+- **Two different things are going on.** For Litter & Debris and Pothole the missing requests are the ones that stay open: 75% and 60% are open today, against 1% and 22% of those in the file. For Illegal Graffiti half of the missing requests were closed within an hour of being filed, against 1% of the graffiti requests in the file. The City's page says that graffiti reports may be referred to other agencies, and a referral within the hour would look exactly like that. Nothing here proves it.
+- None of the 314 is in the City's file of 22 December either, one to five months after filing. It is not a delay.
+
+Why they are left out is not something public data can answer. The questions for the City are in section 15.
+
+### Does it flatter the closing shares? (`closing_share_bounds.csv`)
+
+For a request the file leaves out, Open311 gives three readings of "closed within h days": **optimistic** (closed today, so assume it was closed in time), **point** (closed today and last updated in time), **pessimistic** (assume it was not). The point reading was checked on the 7,734 requests in both sources, where the file gives the answer (`reading_check.csv`). It agrees for 88% to 92% of them and errs both ways: a request closed in time and touched again later reads as not closed (4% to 10% of requests, by horizon), and a hand-off, which the product counts as not closed, reads as closed (3% to 4%). So there is a fourth reading, **calibrated**: each missing request gets the share that the file reports for requests in both sources that look the same in Open311.
+
+Share closed within 7 days, and how far the file is above the share over both sources, in percentage points:
+
+| | File alone | Both sources, calibrated | The file is too high by | Under the most and the least favourable reading |
+|---|---|---|---|---|
+| Every service | 77.3% | 75.8% | **1.5** (1.2 to 1.8) | 1.4 to 3.3 |
+| Litter & Debris | 90.6% | 87.5% | **3.1** (1.8 to 4.4) | 3.1 to 4.3 |
+| Pothole | 55.8% | 53.8% | 2.0 (−0.2 to 4.3) | 1.6 to 4.6 |
+| Sidewalk Repair | 20.3% | 20.3% | 0.0 (−1.0 to 0.9) | −0.6 to 1.1 |
+| Illegal Graffiti | 43.2% | 46.6% | −3.5 (−7.7 to 0.0) | −4.4 to 7.3 |
+
+- **Overall the file is too high at every horizon and under every reading, including the most favourable one**: 1.3 points at one day, 1.5 at 7 days, 1.7 at 30 days.
+- **For Litter & Debris it is 3 points at every horizon.** Put the other way round: the file says 8.2% of litter requests are still not closed after 30 days. Counting both sources it is 11.7%, and 13.1% under the pessimistic reading. The file shows two thirds of the long tail.
+- **For Illegal Graffiti the sign depends on what a closure within the hour means.** If it is a real closure, the file is 3.5 points too low. If it is a referral, which the product counts as not closed, the file is up to 7 points too high. One in six graffiti requests is invisible to the product either way.
+- **Sidewalk Repair is not affected.** Its missing requests close like the rest.
+
+### What neither source shows
+
+- **A floor.** If being left out of the file had nothing to do with being left out of Open311, the two gaps imply about 12 more requests on the 14 days that neither source shows, all phoned in (0.1% of all requests). It is a floor. The same kind of request may be left out of both, and then no data here can show it.
+- **Case numbers do not settle it.** On the sampled days 47% of the numbers between a day's lowest and highest belong to no request in either source, usually more on working days than at weekends (`case_numbers.csv`). Internal records that share the numbering would look like that. So would requests that neither source shows.
+- **A what-if.** If a further 5% of all requests existed in neither source and never closed, the 7-day share would be 72.0% where the file says 77.3% (`what_if_neither.csv`).
+
+### What follows
+
+1. **Every accuracy check of the product is computed from the file, so none of them can see this.** A forecast can be perfectly calibrated against the file and still be 1.5 points too hopeful about requests as residents file them. The reserved evaluation shares the blind spot. It is not reopened.
+2. **The size is small against the product's tolerances and not small in the tail.** 1.5 points is inside the 5-point calibration tolerance. A third of the long-open litter requests missing is not a rounding matter for a page that tells a resident how long a request may stay open.
+3. **It cannot be fixed from the file.** A correction would need the missing requests, which means Open311, which is paused. What can be done now is to say it on the methods page, and to ask the City.
+4. **A quarterly check is cheap**: 40 calls for 14 days gave all of the above. It is in the monitoring plan, and it waits for the pause to be lifted.
+
+## 10. What the resident wrote: a pilot that was run, and withdrawn
+
+**What happened.** On 23 December, before Yash's instruction to defer all work on what residents wrote had reached this work, a pilot was run on the redacted descriptions of the 14 sampled days. It tried the simplest options first: flags for whether a description and a filing photo exist, keyword rules, and word counts, each added to the locked forecast by a small logistic regression, with a control in which every request was given another request's description. Its four result tables were committed and pushed to this branch.
+
+**Where it stands.**
+
+- **The results are withdrawn until the City has answered.** The four tables were removed from the branch in a normal commit, and a note stands in their place (`reports/request_signals/text_pilot/WITHDRAWN.md`). The branch's earlier history still holds them. It is not rewritten.
+- **They are not shown here and will not be used** for model selection or for any product decision. No comparator, no test of the protocol, no recommendation and no behaviour of the prototype rests on them.
+- **Nothing more was fitted.** A rerun was in flight when the instruction arrived. Its output was discarded unread.
+- **The sample is kept private and is not analysed further.** It is on one machine, in a folder that Git ignores.
+- **The code is kept, and cannot run.** `text_pilot.py` holds rules that I wrote and no text of any resident. `pause.py` is a switch that the Open311 client, the sample collection, the intake watch, the pilot and the prototype build all check before they read, fit or send anything. Ten tests pin it. Lifting it is Yash's decision.
+
+**RS15. It was a pilot.** Fourteen sampled days of one city cannot say how much a description is worth. That would have been true of any result it gave.
+
+**RS16. Its rules were written from word counts, and nothing was validated by a person.** No description was read by me, printed, or sent anywhere. The guides a person would need to check such rules are in `request_signals_labeling_guides.md`. They have never been applied.
+
+**A defect in what was published.** One of the four tables held five rows computed from groups of 3 to 7 requests. This project writes nothing for a group under 11. A review that Yash arranged found it. Section 19 has the cause, the fix, the audit of every other table and what else that audit found.
+
+**What was not run at all.** A compact text encoder and a vision encoder on photographs. No photograph was ever downloaded.
+
+**What would have to be true before any of this is taken up again.** Permission from the City. A person's labels on a sample. More than 14 days. A test on requests filed after a protocol for it is committed. None of the four exists.
+
+**What the pause does not stop.** The text and image steps can be built and checked on invented examples: the redaction (47 tests), the rule that a later photograph or a status note never becomes an input, the labeling guides, and a local text model run on made-up sentences. No model is fitted to anything a resident wrote in any of them.
+
+## 11. The first hours, how much to pool, and requests that are still open
+
+### The first hours (`horizons/first_hours.csv`)
+
+The brief asks for an 8-hour study with 4 hours secondary and 1, 2, 12 and 24 hours exploratory. Current mix, against the reference:
+
+| | 1 h | 2 h | 4 h | 8 h | 12 h | 24 h |
+|---|---|---|---|---|---|---|
+| Share closed | 20% | 33% | 45% | 54% | 60% | 75% |
+| Service and time slot | −0.6% | −1.3% | −2.8% | −3.8% | −1.6% | +0.8% |
+| Kind of day, part of day and neighborhood (locked) | −3.1% | −5.4% | −9.6% | **−13.0%** | −10.6% | +0.8% |
+| Trees | 0.0% | −5.8% | −11.8% | −13.9% | −10.9% | +0.3% |
+| Released blend | −2.1% | −6.4% | −11.0% | −12.8% | −9.9% | −1.3% |
+
+- **The clock matters for half a day and then stops mattering.** A request filed at 4 pm on a Friday and one filed at 9 am on a Tuesday have very different chances of being closed 8 hours later and nearly the same chance a day later.
+- **Illegal Parking is the exception.** Its hour-of-week curve gains nothing at 4 and 8 hours and is 11% worse at 24 hours (the interval is wide, −4 to +42). The blend is 4% to 6% better at 2 to 8 hours, with intervals that include zero. Parking is enforced around the clock, so the clock says little.
+- **Eight elapsed hours is not "by the end of the day".** The two answers differ for 3.7% of requests, and for 6.7% of those filed after 4 pm.
+
+### What an 8-hour answer can and cannot be (`daily_file_first_sight.csv`)
+
+| | All supportable | Illegal Parking | Litter & Debris | Sidewalk Repair |
+|---|---|---|---|---|
+| Median hours from filing until the City's file first shows the request | 18.2 | 17.5 | 18.4 | 19.1 |
+| First shown more than 8 hours after filing | 86% | 86% | 84% | 91% |
+| Already closed or handed off when first shown | 65% | 88% | 74% | 15% |
+
+With the daily file, an 8-hour forecast can only be given before filing, from the issue type, the place and the clock. For two requests in three the outcome is already recorded when the product first learns that the request exists. That is why no forecast here is described as a live early prediction, and why a live feed is a product decision and not a modeling one.
+
+### How much to pool (`pooling.csv`)
+
+| Supportable requests, primary metric | Score |
+|---|---|
+| A separate curve per service, no pull at all | 0.1105 |
+| The release setting: pulled toward all services as if 20 cases were added | 0.1105 |
+| Pulled as if 200 cases were added | 0.1135 (2.7% worse) |
+| One curve for everybody | 0.1819 (65% worse) |
+
+For services with enough history the pull does nothing, and more pull hurts. Including the 64 services with little history, no pull is 1.4% worse than the release setting with an interval that includes zero (−1.9 to +6.9). Partial pooling is insurance for small services. The release's setting stays.
+
+### Still open after five days (`still_open.csv`)
+
+The brief's benchmark is 1 − S(7)/S(5): of the requests still open after 5 days, the share the service curve says will be closed by day 7. Written out as it is computed here: (closed by day 7 − closed by day 5) / (still open at day 5), where "still open" also leaves out hand-offs.
+
+| Of 8,851 requests still open after 5 days | Average forecast of closing by day 7 | Brier score |
+|---|---|---|
+| What happened: 5.4% were closed by day 7 | | |
+| The new-case forecast, used as if the request had just been filed | 50.5% | 0.3201 |
+| The ratio, from the service curve as it stood at filing | 6.4% | 0.0506 |
+| The ratio, from the curve recounted on the day asked | 6.3% | 0.0505 (−0.3%) |
+| The ratio with the place split | 6.2% | 0.0504 (−0.3%) |
+| The ratio with the assigned team (ceiling) | 6.6% | 0.0502 (−0.7%) |
+| The ratio from the released blend | 5.9% | 0.0500 (−1.2%, −1.9 to −0.2) |
+
+- **Showing a resident whose request is five days old the new-case number is wrong by a factor of nine.** The request has already not been closed for five days, and that fact dominates everything else.
+- **The plain ratio is nearly all there is.** Recounting, place and even the assigned team each move it by under 1%.
+- The same holds at other ages. Still open after 1 day, closed by day 3: 25% happened, the ratio says 28%, the new-case forecast 51%. After 3 days, by day 7: 14%, 17%, 51%. After 7, by 14: 10%, 13%, 56%. After 14, by 30: 10%, 11%, 58%. The ratio is 1 to 3 points high at every age: requests that have waited are a slower kind than their service's average.
+
+## 12. The local prototype
+
+`benchmarks/request_signals/prototype/` is a page, a small server and a 33 KB file of numbers built from development data. It runs on this machine only and is not connected to the released service.
+
+```bash
+python benchmarks/request_signals/prototype/build.py        # the numbers, from development data
+python benchmarks/request_signals/prototype/app.py          # then open http://127.0.0.1:8311
+```
+
+- **One request, start to finish.** A resident picks Litter & Debris on a Tuesday at 2:10 pm. Kind of day: Monday to Thursday. Part of day: noon to 3 pm. The page shows 39% closed within 8 hours, 82% within a day, 91% within 3 days and 92% within 7. One optional question appears: "Where is it?" If the answer is "In a park or other open space" the numbers become 23%, 56%, 82% and 87%, from the 654 development requests of that service inside an open space. If it is "On a street or sidewalk": 40%, 84%, 91%, 92%. If the resident skips, nothing changes.
+- **The skip is exact.** A test requires the answer after a skip to equal the answer before the question, to the last digit, for every issue type.
+- **Questions exist only where development evidence does.** The place question for Dead Animal General, Litter & Debris and Overflowing Trash, the three services where the place split improved the locked forecast with an interval that excludes zero.
+- **The question that came from descriptions was taken out.** An earlier build offered one more question for Illegal Parking, with numbers from the description pilot. A question in a prototype is a choice, and the pilot is used for no choice, so the build skips it while `pause.py` is on. A test checks that.
+- **Rollback.** If a question's numbers are missing, empty or outside 0 to 1 when the file is built, the question is withdrawn and the issue type shows what it showed before (`withdraw_broken_questions`, three tests).
+- **Cost.** Loading takes 1.2 ms. An answer takes 0.3 ms in process and 1.1 ms over local HTTP at the median (1.7 ms at the 95th percentile). Memory 0.6 MB. The resident's extra effort is one tap on one of two choices, or none.
+- **Checked in a browser** at desktop width and at 375 by 812 with no console errors, before the parking question was taken out. After the rebuild the three place questions and the missing parking question were checked through the server's own answers.
+
+## 13. The protocol for new requests
+
+Everything above was scored on development requests, and several choices were made on those same requests. `request_signals_protocol.md` fixes what will be tested on requests that did not exist when it was written, and it was committed before any request of its window was filed.
+
+- **Window:** requests opened from Monday 28 December 2026 to Sunday 21 February 2027, eight whole weeks.
+- **First eligible evaluation date: Tuesday 2 March 2027.**
+- **Seven tests, nine comparisons,** corrected together: place against the locked curve, overall and for three services. Place inside the released blend against the released blend. The 8-hour curve against the reference. The released blend against each locked comparator. The released recipe with its trees refitted on place, channel and pace, against the same recipe refitted without them.
+- **What it can conclude.** Whether the place question is worth asking for a service. Whether a same-day answer needs the trained model. Whether a shadow run of a new recipe is justified. It cannot promote anything: the evaluation plan still requires eight weeks in shadow and Yash's approval.
+- **What it is.** A replay of frozen recipes on fresh requests, not a log of forecasts made live. The protocol says where the two can differ and how that is bounded.
+
+## 14. The City's file, one day apart
+
+Not done. The comparison needs the City's file of 23 December beside the file of 22 December. The City's catalog still showed the file of 22 December when this was written, at 10:15 am Boston time on the 23rd, half an hour after the time at which it had been replaced the day before. `city_file_changes.py fetch` keeps a copy and `compare` writes the tables as soon as a newer file exists. Until then the channel label and the team label have been seen in one copy only, and everything said about the channel in this document carries that caveat.
+
+## 15. What is still unverified, and the questions for the City
+
+| Open point | How it gets settled |
+|---|---|
+| Why does the file leave out one request in 25, and three in four of the open litter requests? | A question to the City. Nothing public answers it |
+| What is a graffiti request that is closed within the hour and absent from the file? | A question to the City |
+| What are the case numbers that belong to no request in either source? | A question to the City |
+| Why are more than half of the phoned-in Missed Waste Pick-ups absent from Open311? | A question to the City |
+| Is the channel label ever changed after filing? | Daily copies of the City's file, compared for cases open on the earlier day. No comparison exists yet (section 14) |
+| What was a request filed as, before any recategorization? And is a photo stamped at filing the resident's own? | The intake watch was meant to answer both over 24 hours. It was stopped after 77 minutes and 15 calls. In that time every new request was open when first seen, none carried a status note, and most already carried a description and a photo. The counts are too small to publish. It is not to be restarted while the pause is on |
+| May more descriptions be read, and may a model be trained on them? | Yash has asked the City. Until that is answered: section 10 |
+| Do the keyword rules mean what their names say? | A person applies the labeling guides to 200 requests per service. Not possible while the pause is on |
+| Winter | The protocol's window |
+| A compact text encoder, and anything about photographs | Not run |
+
+The questions for the City, in one place and in words that can be sent as they are. Nothing was sent by this work.
+
+1. The 311 file on Analyze Boston does not contain every request that the Open311 interface returns for the same days. On 14 sampled days in 2026 it lacked 314 of 8,048, and more than half of those were still open months later. Is a request held back from the file under some condition, such as a status, a referral outside the City, or a duplicate?
+2. For Illegal Graffiti, about one request in six is in Open311 and not in the file, and half of those were closed within an hour of being filed. Are these referrals to other agencies or to private owners?
+3. Some services' phoned-in requests are in the file and not in Open311, for example more than half of the Missed Waste Pick-ups. Is that intended?
+4. Case numbers are not consecutive among public requests. What else shares the numbering?
+5. Is the reporting channel of a case ever changed after it is filed? Is the assigned team?
+
+## 16. Recommendation, service by service
+
+Nothing here changes the release. These are the positions the evidence supports today, each to be confirmed or dropped by the protocol. **None of them rests on the description pilot.**
+
+| Service | What the evidence supports |
+|---|---|
+| **Every service: the methods page** | Say that closing shares are counted from the City's file, that the file leaves out about one request in 25, and that counting both sources the 7-day share is about 1.5 points lower. This needs no model change and no new data |
+| **Litter & Debris** | The same, with its own figure: about 3 points, and a third of the long-open requests are not in the file. Ask "Is it in a park or other open space?" (tests T1 to T3 of the protocol) |
+| **Dead Animal General, Overflowing Trash** | Ask "Is it in a park or other open space?" (T1 to T3) |
+| **Illegal Parking** (35% of today's requests) | Keep the released blend for 1, 3 and 7 days: it is the best model here (−2.6% against the reference, where the two-scale curve gets −1.1% and every split by clock or neighborhood is 4% to 6% worse). Nothing else is proposed |
+| **Missed Waste Pick-up, Improper Trash Storage, Trash Placed Out Early** | For a same-day answer the simple hour-of-week curve is 5% to 8% better than the released blend. Collection day adds nothing |
+| **Illegal Graffiti** | Stays counts-only. Show the City's stated winter pause beside the counts. One request in six is not in the file, and whether the file is too high or too low depends on what a closure within the hour means, so its counts deserve a caution of their own |
+| **Pothole** | No model change. The file is probably about 2 points too high at 7 days, and the interval touches zero |
+| **Sidewalk Repair** | Nothing found in the place, the weather or the missing requests. 5% are closed within 8 hours and about a fifth within a week. Keep as it is |
+| **Any request that is already open** | Do not show the new-case number. Show the ratio for a request of that age. This is the largest single improvement to what a resident is told that this research found, and it needs no new data |
+| **Every service, 8-hour answer** | The curve by kind of day, part of day and neighborhood, given before filing and labeled as such |
+| **A new recipe** | The released blend with its trees refitted on place, channel and recent pace is 0.9% better on today's mix and 1.6% better at one day. That is real and small, and it includes the channel, whose label is not yet shown to be stable. It is the one tree challenger worth a test on new requests (T7) |
+| **Everything else** | No change |
+
+**Against the research target.** The brief's target is 5% better than the strongest simple method. For the 1-, 3- and 7-day answers nothing reaches it. The released blend is 1.3% to 1.7% better than the locked comparator, and every operational input together adds 0.9% to the blend. Single services pass it with the place question (Dead Animal General, 6.0%). At 8 hours the locked simple curve is itself 13% better than the reference and the trained models do not beat it. I looked for a substantial improvement in public operational data and did not find one: the team's workload, collection days, rain and recent pace are either already told by what the model sees or tell nothing. What I found instead is a measurement problem that no model fixes: the file the product is built on leaves out requests that stay open.
+
+## 17. Decisions after the first findings
+
+**RS17. The protocol is committed before any request of its window exists.** The window starts on the first Monday after the commit. Requests of 23 to 27 December are left out, because the intake watch of this research saw some of them arrive.
+
+**RS18. The prototype is local, and a question a resident skips changes nothing.** Rejected: adding the question to the released page as an experiment. The release is frozen, and a question that silently moved the numbers for people who ignore it would be a change of the answering rules.
+
+**RS19. No photograph was downloaded.** The timestamps were enough to separate filing photos from completion photos. Reading the images would have been a larger collection of resident content than the brief allows without permission.
+
+**RS20. Weather was tested with a ceiling first.** Before building any forecast feed, the rain that actually fell was used as if it had been forecast perfectly. It added nothing, which settles the question for these months at the cost of one download.
+
+**RS21. A weather day the source does not have is its own class, never a dry day.** The same rule as for a request with no point and a skipped question: missing is a value of its own, and nothing is filled in.
+
+**RS22. The pause is a switch in the code and not a sentence in a document.** `pause.py`, checked before anything is read, fitted or sent, pinned by ten tests. A document would not stop a script run from the list of commands at the top of this page. Rejected: deleting the pilot's code. It is the record of how the pushed tables were made.
+
+**RS23, RS24.** In sections 8 and 9.
+
+**RS25. The pilot's tables were removed in a normal commit, on Yash's instruction, and the history was left alone.** I had first left them in place and asked. A withdrawal that rewrote history would also have rewritten the record of what was published and when, and force-pushing is not done here. The note that replaces the tables says what they were and why they are gone.
+
+**RS26. The watch's numbers are given in words and in no table.** It ran for 77 minutes and saw 67 new requests: enough to say what a new request looks like when first seen (sections 4 and 15), too few for a table by issue type, where almost every cell would be under 11. Its report now masks a share whose numerator is under 11, drops the largest delay, and keeps a percentile only with 11 requests on each side.
+
+**RS27. Each ledger line lists any code file that the commit does not hold.** The ledger's own "uncommitted changes" flag is also true while a report table or an earlier ledger line waits to be committed, which says nothing about the code. From the missing-requests study on, a line with an empty list was made by exactly the code of the commit it names.
+
+## 18. Mistakes and surprises
 
 - **I put a real request's timestamps into a test fixture.** The first draft of the fixture copied the opening time and photo time of a request I had just looked at, to the microsecond. A timestamp that precise points at one case. I found it while scanning the staged diff and replaced it with invented times before the commit.
 - **Two tests assumed something false about pooling.** I wrote that a cell holding exactly its parent's cases must forecast like its parent. It does not: the parent was itself pulled toward the service, so the cell sits between the parent and its own raw share. The tests now check the formula by hand against the release code.
 - **A report file carried opening times to the microsecond.** The first version of the matching checks printed the first and last opening time of the scored requests in full. It prints days now.
+- **I ran three studies from code that was not yet committed.** Their ledger lines would have named a commit that did not contain the code. I discarded the lines, committed, and ran again.
+- **I dropped a ledger line by restoring the whole ledger when I meant to drop one line.** The tree challenger's line went with it. I ran its scoring again, which takes 20 seconds, and the tables came out identical.
+- **I fetched "today's" City file more than an hour before the City publishes it** and got yesterday's. The comparison of two days would have compared a file with itself. I deleted it and fetched again after publication.
+- **A keyword rule's "not" reached across a comma.** Negation now stops at the end of its clause.
+- **I wrote that the new system had not seen a winter.** It was open through last winter at about a thousand requests a month. Too few and too early to score, but not none.
+- **I wrote the wrong command for starting the prototype** in a draft of this page, and found out by running it.
+- **My first check of whether the existing inputs already tell the team's state was a check of something else.** I fitted on the earlier half of the scored requests and checked on the later half. Departments took on new services in between, so the check measured that growth and several new inputs came out worse than a constant. Fitting on every other week and checking on the weeks in between gives 96% or more.
+- **I wrote that fewer than a third of the case numbers belong to a public request.** That was for the whole range of the development file. On the sampled days it is about half. The header and the commit message were corrected before they were pushed.
 - **I expected the service list to tell me which questions the app asks.** It publishes two services out of more than a hundred.
-- **I expected the neighborhood split to be the strong baseline everywhere.** It is 5% worse than the reference for Illegal Parking.
-- **I did not expect the City file to be incomplete.** 3.9% of the requests Open311 shows are not in it.
+- **I expected the neighborhood split to be the strong baseline everywhere.** It is 5% worse than the reference for Illegal Parking, and worth nothing on today's mix.
+- **I did not expect the City's file to be incomplete, and I did not expect it to matter.** It leaves out the requests that stay open, and every share counted from it is a little too high.
+- **I expected collection day to matter for trash services, rain to matter for outdoor work, and a team's workload to matter for everything it handles.** None of the three does, the first two even with a perfect forecast.
+- **I expected the trained model to win in the first hours.** For four sanitation services a counting curve by hour of the week is 5% to 8% better at 8 hours.
+- **I published a table with no suppression at all, and tables with statistics that rested on a handful of requests.** Section 19.
+
+## 19. The small-group rule: what was broken, what the audit found, what was done
+
+**The rule.** This project writes nothing for a group of fewer than 11 requests (`SMALL_GROUP` in `common.py`). It is there so that an aggregate cannot point at one resident's request.
+
+**What the review found.** The description pilot's `gains.csv` held five rows computed from groups of 3, 3, 6, 7 and 7 requests. Each carried the group's closing share and the model scores for it. An independent review that Yash arranged found it. I had not.
+
+**Why.** The script wrote that table exactly as it was computed. Its other three tables went through the suppression function and this one did not. The suppression was something each table had to remember to do, so one table could forget. The same script also printed two tables to its log before masking them.
+
+**What the audit found, beyond the review.** `suppression_audit.py scan` reads the published tables and reports each kind of breach by table and number of cells, never a value. Run on the tables as they stood (`suppression_audit/found_before_repair.csv`):
+
+| Where | What | Cells |
+|---|---|---|
+| Pilot, `gains.csv` (withdrawn) | Rows computed from 1 to 10 requests | 5 |
+| Pilot, `gains.csv` (withdrawn) | Pairs of rows, a service and its app requests, that give back a group of 8 by subtraction | 2 |
+| Field audit, by service and by service and channel | A value that may rest on fewer than 11 requests inside a row of 11 or more cases: the median length and English share of the described requests of a cell, and shares over the requests found in Open311 | 53 |
+| Field audit, by service and channel | A masked channel that the service's total and its other channel give back | 11 services |
+| Field audit, description lengths and photo delays | A percentile with fewer than 11 requests on one side of it | 65 |
+| Field audit, clock check | The largest gap, which is one request's own number | 2 |
+| Missing requests | A masked value that the cells beside it give back: a count from its row's other columns, a count from a share, a rate from its complement | 3 |
+| Horizons, still open | A count of 7 requests | 1 |
+
+All but the first two lines are in tables I had published before the review, and the three in the missing-requests tables in a study I wrote the same day. None of them holds text. The values concerned are shares of requests with a description or a photo, word counts, delays in seconds and counts.
+
+**What the rule is now.** It is stated once, in `common.py`, in three parts, each of which a table had broken:
+
+1. A count from 1 to 10 is not written. Zero is: it describes nobody.
+2. A value is not written if the requests it was computed from are fewer than 11. That is not always the count shown in its row. A percentile is written only with at least 11 requests on each side of it, and a maximum never.
+3. A value that was held back must not follow from what is written beside it. Where one part of a split is masked and the total is published, a second part is held back too.
+
+**How it is enforced.** `common.write` and `common.show` are the only two ways a table leaves a script, to a file or to the terminal. Both check every column that holds a number of requests and refuse a table with a small count in it. Forgetting to suppress is now an error and not a publication. A test fails if any script writes or prints a table another way, and another test runs the scan on the published tables.
+
+**What was repaired, and how.** The field-audit tables came from the 14-day sample, which holds what residents wrote and is not to be analysed again. So they were repaired from the published tables themselves, from the cautious side: a value is kept only if the smallest number of requests it can rest on, given its row and the range of the sample's weights, is 11 or more. Some values that would have been allowed are blank as well. Seconds are now rounded. The missing-requests and horizons tables were produced again from the corrected code. The scan finds nothing in the tables as they stand.
+
+**What could not be undone.**
+
+- **History.** Earlier commits on this branch still hold the tables as they were. Rewriting the branch's history would remove them and would need a force-push, which is not done here. It is Yash's decision.
+- **What reached the AI assistant used in this work.** The brief treats anything shown to such an assistant as leaving the machine (decision RS3). The pilot's gains table was printed in full in a working session with it, so the closing shares and scores of those groups of 3 to 7 requests were shown to it. So were unmasked counts under 11 from the first run of the missing-requests study and from one summary of the stopped watch. None of it was text, and none of it was used for anything. It cannot be taken back, and the record of that session on Yash's machine holds it.
+
+**One convention, stated so that it can be changed.** The rule is applied to the number of requests a value is computed from, its denominator. A share of 0.015 over 66 requests is written, although it is one request. The product's own reports follow the same convention. If the rule should also cover numerators, `common.py` is the one place to change.
