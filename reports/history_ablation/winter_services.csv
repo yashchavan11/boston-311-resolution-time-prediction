@@ -1,0 +1,4 @@
+service,legacy_cases_2015_2022,busiest_three_months_share,busiest_three_months_start,december_to_march_share
+Snow Plowing,43795,0.9409,1,0.9932
+Emergency Responder Snow Plowing,1227,0.9055,1,0.987
+Insufficient Heat,7933,0.5937,12,0.6773

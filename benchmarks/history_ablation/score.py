@@ -115,6 +115,7 @@ from benchmarks.history_ablation.study import OUTPUTS, REPORTS, data_root, load_
 REFERENCE = "from_2023"
 ALTERNATIVES = ["new_only", "from_2020", "from_2015", "all_years", "all_reliable", "all_reliable_decay_2y", "older_as_priors"]
 SENSITIVITY = ["from_2023_release", "all_reliable_decay_1y", "all_reliable_decay_4y", "older_as_priors_new_rows"]
+EXPLORATORY = ["all_reliable_age_input"]      # added after the comparison had been scored; reported, never judged by the rule
 SEEDS = (42, 43, 44)
 PRIMARY = (1, 3, 7)
 MIN_FOLDS_BETTER = 6
@@ -482,7 +483,7 @@ def main(argv=None) -> int:
                                                                         table_gb_last_fold=("table_gb", "max"))
         costs = raw.groupby("variant").agg(fits=("fold", "size"), threads=("threads", "max"), build_seconds_median=("build_seconds", "median"),
                                            train_seconds_median=("train_seconds", "median"), train_seconds_max=("train_seconds", "max"),
-                                           peak_memory_gb=("process_peak_memory_gb", "max"), model_megabytes=("model_megabytes", "mean"),
+                                           process_peak_memory_gb=("process_peak_memory_gb", "max"), model_megabytes=("model_megabytes", "mean"),
                                            predict_ms_per_1000_requests=("predict_ms_per_1000_requests", "median"),
                                            cpu_busy_pct_before_mean=("cpu_busy_pct_before", "mean"), free_memory_gb_before_min=("free_memory_gb_before", "min")).join(last).reset_index()
         costs.to_csv(reports / "costs.csv", index=False)
@@ -493,7 +494,7 @@ def main(argv=None) -> int:
     if reference_blend in scorer.curves and len(paired):
         cal_all = calibration[(calibration["scope"] == "all requests") & calibration["horizon_days"].isin(PRIMARY)]
         named = ["young services (under 30 days of history)", "rare services (30+ days of history, under 100 recent cases)", "seasonal services"]
-        for name in ALTERNATIVES + SENSITIVITY:
+        for name in ALTERNATIVES + SENSITIVITY + EXPLORATORY:
             blend = f"blend:{name}"
             if blend not in scorer.curves:
                 continue
@@ -516,11 +517,13 @@ def main(argv=None) -> int:
             improvement = all(checks.values())
             gain = -float(one["relative_change_pct"])
             decisions.append({
-                "window": name, "role": "alternative" if name in ALTERNATIVES else "sensitivity", "blend_primary_brier": float(one["brier"]),
+                "window": name, "role": "alternative" if name in ALTERNATIVES else ("sensitivity" if name in SENSITIVITY else "exploratory, added after scoring"),
+                "blend_primary_brier": float(one["brier"]),
                 "reference_primary_brier": float(one["reference_brier"]), "change_pct": float(one["relative_change_pct"]), "ci_low": float(one["ci_low"]),
                 "ci_high": float(one["ci_high"]), "folds_better_of_8": int(one["folds_better_of_8"]),
                 "replicated_with_three_seeds": bool(len(three)), "change_pct_three_seeds": float(three.iloc[0]["relative_change_pct"]) if len(three) else np.nan,
                 "ci_low_three_seeds": float(three.iloc[0]["ci_low"]) if len(three) else np.nan, "ci_high_three_seeds": float(three.iloc[0]["ci_high"]) if len(three) else np.nan,
+                "folds_better_of_8_three_seeds": int(three.iloc[0]["folds_better_of_8"]) if len(three) else np.nan,
                 "due_for_three_seeds": bool(gain >= REPLICATION_TRIGGER_PCT or one["ci_high"] < 0 or name == "new_only"), **checks,
                 "supported_improvement": improvement, "supported_loss": bool(one["ci_low"] > 0),
                 "5_gain_of_1pct_or_5pct_on_a_named_group": bool(gain >= MIN_GAIN_PCT or (len(group_gain) > 0 and len(group_loss) == 0 and one["ci_low"] <= 0)),

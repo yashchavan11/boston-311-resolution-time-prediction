@@ -1,0 +1,7 @@
+study_model,stored_model,largest_gap_in_any_forecast,primary_brier_study,primary_brier_stored
+trees:from_2023_release,gbm_joint_flag,0.0,0.11409625298520117,0.11409625298520117
+trees:new_only,gbm_new_only,0.0,0.12059134001296258,0.12059134001296258
+blend:from_2023_release,blend_slot_curve_joint_gbm,2.9802322387695312e-08,0.11336451100348009,0.11336451099154868
+slot_curve,curve_daily_time_slot,0.0,0.11561317513888707,0.11561317513888707
+service_curve,service_curve_daily,0.0,0.11672910713107258,0.11672910713107258
+slot_curve_prior_from_2023,curve_daily_slot_translated,0.0,0.11531387540432379,0.11531387540432379
