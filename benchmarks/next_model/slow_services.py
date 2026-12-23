@@ -40,6 +40,7 @@ from benchmarks.next_model.common import (
 
 FOLDER = REPORTS / "slow_services"
 SLOW_SHARE, SLOW_MIN_CASES = 0.60, 300
+MIN_CELL = 30                                    # no closing share is reported for fewer requests than this
 HORIZONS = (1, 7, 14, 30, 60, 90)
 EDGE = {h: list(BIN_EDGES_DAYS).index(float(h)) for h in HORIZONS}
 ROUND1 = {"hazard_gbm_no_calendar": "hour, weekday, holiday and season", "hazard_gbm_no_neighborhood": "neighborhood",
@@ -64,6 +65,8 @@ def main() -> int:
         pieces.append(table.rename(columns={"size": f"requests_{h}d", "mean": f"closed_{h}d"}))
     services = pd.concat(pieces, axis=1).reset_index()
     services = services[services["requests_30d"] >= SLOW_MIN_CASES].copy()
+    for h in (7, 30, 60, 90):                                             # a share of a handful of requests says what happened to single cases: leave it out
+        services.loc[services[f"requests_{h}d"] < MIN_CELL, f"closed_{h}d"] = np.nan
     services["slow"] = services["closed_30d"] < SLOW_SHARE
     services = services.sort_values("closed_30d").reset_index(drop=True)
     write(services, FOLDER, "services")
