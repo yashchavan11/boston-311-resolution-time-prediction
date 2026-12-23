@@ -371,6 +371,20 @@ def test_a_new_column_is_reported_and_not_kept(tmp_path, city):
     assert (tmp_path / "ATTENTION.txt").exists() and len(list((tmp_path / "quarantine").glob("*.csv"))) == 1
 
 
+def test_a_store_that_holds_no_full_files_records_the_columns_and_nothing_else(tmp_path, city):
+    """How a store on someone else's machines is run: a change in the City's columns leaves no full download anywhere."""
+    city.body = as_csv(invented_rows(), extra="brand_new_field")
+    clock = Clock(at(24, 11))
+    entry = collect.run(tmp_path, catalog_url=city.catalog_url, allowed_hosts=("127.0.0.1",), now=clock.now, sleep=clock.sleep, quarantine=False)
+    assert entry["outcome"] == "kept" and not (tmp_path / "quarantine").exists()
+    assert any("was not kept" in note and "brand_new_field" in note for note in entry["validation"]["notes"])
+    columns = [c for c in collect.EXPECTED_COLUMNS if c != "assigned_team"]
+    city.body, city.modified, city.name = as_csv(invented_rows(), columns=columns), "2026-12-25T15:00:00.000000", "tmp0002.csv"
+    clock = Clock(at(25, 11))
+    entry = collect.run(tmp_path, catalog_url=city.catalog_url, allowed_hosts=("127.0.0.1",), now=clock.now, sleep=clock.sleep, quarantine=False)
+    assert entry["outcome"] == "failed" and not (tmp_path / "quarantine").exists() and not list(tmp_path.rglob("*.csv"))
+
+
 def test_a_held_download_is_deleted_after_two_weeks(tmp_path, city):
     city.body = as_csv(invented_rows(), extra="brand_new_field")
     go(tmp_path, city, Clock(at(24, 11)))

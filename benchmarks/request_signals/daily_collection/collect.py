@@ -512,7 +512,7 @@ class Lock:
 
 
 def keep_copy(store: Path, raw: Path, got: Dict[str, Any], catalog: Dict[str, Any], retrieved: datetime, how: str, reference: bool = False,
-              note: Optional[str] = None) -> Dict[str, Any]:
+              note: Optional[str] = None, quarantine: bool = True) -> Dict[str, Any]:
     """Check a downloaded file, write its reduced copy, compare it with the copies before it, and add it to the manifest."""
     manifest = read_lines(store / "manifest.jsonl")
     previous = manifest[-1] if manifest else None
@@ -523,11 +523,13 @@ def keep_copy(store: Path, raw: Path, got: Dict[str, Any], catalog: Dict[str, An
     reduced.parent.mkdir(parents=True, exist_ok=True)
     facts = reduce_file(raw, reduced)
     problems, notes = validate(facts, previous, retrieved)
-    if facts.get("missing_columns") or facts.get("new_columns"):
+    if (facts.get("missing_columns") or facts.get("new_columns")) and quarantine:
         held = store / "quarantine" / f"{label}_{got['sha256'][:12]}.csv"
         held.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(raw, held)
         notes.append(f"the full download is held in quarantine/{held.name} for review")
+    elif facts.get("missing_columns") or facts.get("new_columns"):
+        notes.append("the full download was not kept: this store holds no full files. The City's columns that day: " + ", ".join(facts.get("columns", [])))
     if facts.get("missing_columns"):
         raise CollectionFailed("the City's file has lost columns the research reads: " + ", ".join(facts["missing_columns"]) + ". Nothing was kept as a copy.")
     record = {"collector_version": VERSION, "retrieved_at_utc": stamp(retrieved), "how": how, "reference": bool(reference), "note": note,
@@ -566,8 +568,13 @@ def clean_quarantine(store: Path, now: datetime) -> None:
 # ---------------------------------------------------------------------------
 
 def run(store: Path, catalog_url: str = CATALOG_URL, allowed_hosts: Iterable[str] = ALLOWED_HOSTS, now: Callable[[], datetime] = utc_now,
-        sleep: Callable[[float], None] = time.sleep, force_download: bool = False, storage_hosts: Iterable[str] = STORAGE_HOSTS) -> Dict[str, Any]:
-    """One collection. Returns the line written to the run log. Never raises for a failed collection: the failure is the outcome."""
+        sleep: Callable[[float], None] = time.sleep, force_download: bool = False, storage_hosts: Iterable[str] = STORAGE_HOSTS,
+        quarantine: bool = True) -> Dict[str, Any]:
+    """One collection. Returns the line written to the run log. Never raises for a failed collection: the failure is the outcome.
+
+    ``quarantine`` says whether a full download may be held for review when the City's columns change. A store on
+    someone else's machines sets it to False: no full file is ever kept there, only the names of the columns.
+    """
     store = Path(store)
     started = now()
     entry: Dict[str, Any] = {"started_at_utc": stamp(started), "boston_date": boston(started).date().isoformat(), "collector_version": VERSION, "network_errors": []}
@@ -596,7 +603,7 @@ def run(store: Path, catalog_url: str = CATALOG_URL, allowed_hosts: Iterable[str
                 if last is not None and got["sha256"] == last["full_file"]["sha256"]:
                     entry["outcome"] = "unchanged, checked by hash"
                 else:
-                    record = keep_copy(store, raw, got, catalog, now(), "collected")
+                    record = keep_copy(store, raw, got, catalog, now(), "collected", quarantine=quarantine)
                     entry["outcome"] = "kept"
                     entry["copy"] = record["copy"]["file"]
                     entry["validation"] = record["validation"]
@@ -663,7 +670,7 @@ def write_status(store: Path, moment: datetime) -> Dict[str, Any]:
             recent_failures += 1
         else:
             break
-    size = sum(p.stat().st_size for p in (store / "snapshots").glob("*.gz")) if (store / "snapshots").exists() else 0
+    size = sum(int(m["copy"]["size_bytes"]) for m in manifest)                   # from the manifest: a store need not hold every copy on this machine
     typical = (sum(m["copy"]["size_bytes"] for m in manifest[-7:]) / len(manifest[-7:])) if manifest else 0
     attention = []
     last_run = runs[-1] if runs else None
