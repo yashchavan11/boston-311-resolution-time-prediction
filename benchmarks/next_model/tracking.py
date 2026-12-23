@@ -37,14 +37,14 @@ UTC timeline and compared exactly. A first version kept them as fractions
 of a day and counted those two closures a morning early.
 
 A test checks the counts against the release code's own counting on the
-as-of view, morning by morning, and recency_candidate.py checks the curves
+as-of view, morning by morning, and counting_candidates.py checks the curves
 against the forecasts stored for the two released counting models.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -194,7 +194,8 @@ def group_chances(counts: Counts, prior_cases: float = 20.0, toward: Optional[Tu
     return closed, competing
 
 
-def scaled_start(counts: Counts, prior_events: float = 5.0, ceiling: float = 0.98) -> Tuple[np.ndarray, np.ndarray]:
+def scaled_start(counts: Counts, prior_events: float = 5.0, ceiling: float = 0.98,
+                 base: Optional[Tuple[np.ndarray, np.ndarray]] = None, blocks: Optional[Sequence[np.ndarray]] = None) -> Tuple[np.ndarray, np.ndarray]:
     """A starting point for each group: the all-groups chances, scaled to the group's own speed.
 
     The reference model pulls a small service toward the all-services
@@ -211,17 +212,69 @@ def scaled_start(counts: Counts, prior_events: float = 5.0, ceiling: float = 0.9
     added on both sides, so that a group with a handful of cases stays
     near 1. Hand-offs are scaled the same way, with their own number.
 
+    ``base`` replaces the all-groups chances by any other curve to scale:
+    a pair (closing chances, hand-off chances) of shape (mornings,
+    intervals), the same for every group, or (mornings, groups,
+    intervals), one per group. That is how a service can start from the
+    curve of the team that handles it, scaled to its own speed.
+
+    ``blocks`` splits the intervals into stretches that each get a speed
+    of their own: a list of yes/no masks over the intervals, every
+    interval in exactly one. With one speed for all intervals, what a
+    service did in its first days is assumed of the cases still open weeks
+    later. little_history_legacy.py measures how far that holds: in the
+    legacy system a type's first-day speed says almost nothing about its
+    speed after a week, and in the new system it points the other way.
+    Two blocks (up to three days, and later) keep the two apart, and a
+    service with no cases in the later block yet starts that block from
+    the unscaled curve.
+
     Returns (closing chances, hand-off chances), shape (mornings, groups, intervals), to pass as ``toward`` to ``group_chances``.
     """
-    closed0, competing0 = overall_chances(counts)
+    closed0, competing0 = overall_chances(counts) if base is None else base
+    blocks = [np.ones(N_BINS, dtype=bool)] if blocks is None else [np.asarray(block, dtype=bool) for block in blocks]
+    if not (np.sum(blocks, axis=0) == 1).all():
+        raise ValueError("every interval must be in exactly one block")
     parts = []
-    for seen, base in ((counts.closed, closed0), (counts.competing, competing0)):
-        expected = (counts.at_risk * base[:, None, :]).sum(axis=2)
-        speed = (seen.sum(axis=2) + prior_events) / (expected + prior_events)
-        parts.append(speed[:, :, None] * base[:, None, :])
+    for seen, chance in ((counts.closed, closed0), (counts.competing, competing0)):
+        chance = chance[:, None, :] if chance.ndim == 2 else chance
+        scaled = np.zeros(counts.at_risk.shape)
+        for block in blocks:
+            expected = (counts.at_risk[:, :, block] * chance[:, :, block]).sum(axis=2)
+            speed = (seen[:, :, block].sum(axis=2) + prior_events) / (expected + prior_events)
+            scaled[:, :, block] = speed[:, :, None] * chance[:, :, block]
+        parts.append(scaled)
     total = parts[0] + parts[1]
     shrink = np.where(total > ceiling, ceiling / np.maximum(total, 1e-12), 1.0)          # a chance of closing plus a chance of leaving cannot exceed 1
     return parts[0] * shrink, parts[1] * shrink
+
+
+def counts_at(opened_ns: np.ndarray, time_days: np.ndarray, state: np.ndarray, morning_ns: int, ended_ns: Optional[np.ndarray] = None) -> Counts:
+    """Interval counts of one set of cases as they stood at one morning, counted directly.
+
+    The slow and obvious way: hide what was not yet known at the morning,
+    then count interval by interval. It is used where the set of visible
+    cases changes from morning to morning (a service made to look younger
+    than it is), which running totals cannot do, and as an independent
+    check of ``CountingReplay``. Cases opened at or after the morning are
+    ignored. Returns counts of shape (1, 1, intervals).
+    """
+    opened = np.asarray(opened_ns, dtype="int64"); state = np.asarray(state)
+    ended = state != STILL_OPEN
+    end = opened + np.rint(np.asarray(time_days, dtype="float64") * DAY_NS).astype("int64")
+    if ended_ns is not None:
+        end = np.where(ended, np.maximum(np.asarray(ended_ns, dtype="int64"), opened), end)
+    exists = opened < morning_ns
+    known_end = ended & (end < morning_ns)                                 # a closure is known only if it was recorded strictly before the morning
+    watched = np.where(known_end, end, morning_ns) - opened               # how long the case had been watched, as known that morning
+    watched, known_end, state = watched[exists][:, None], known_end[exists][:, None], state[exists][:, None]
+    entered = np.concatenate([np.ones((len(watched), 1), dtype=bool), watched > STARTS_NS[None, 1:]], axis=1)
+    ended_here = entered & known_end & (watched <= EDGES_NS[None, :])
+    survived = entered & ((known_end & (watched > EDGES_NS[None, :])) | (~known_end & (watched >= EDGES_NS[None, :])))
+    closed = (ended_here & (state == CLOSED)).sum(axis=0).astype("float64")
+    competing = (ended_here & (state == COMPETING)).sum(axis=0).astype("float64")
+    at_risk = survived.sum(axis=0).astype("float64") + closed + competing
+    return Counts(at_risk[None, None, :], closed[None, None, :], competing[None, None, :])
 
 
 def curves(closed: np.ndarray, competing: np.ndarray) -> np.ndarray:

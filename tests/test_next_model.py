@@ -23,8 +23,10 @@ from b311.raw_schema import NEW_SYSTEM_COLUMNS
 from b311.target import CLOSED, COMPETING, STILL_OPEN, outcome_frame
 from benchmarks.next_model.common import ReservedDataFound, assert_development_only, murphy
 from benchmarks.next_model.tracking import (
-    DAY_NS, N_BINS, CountingReplay, Counts, curves, cutoffs_ns, group_chances, overall_chances, scaled_start, utc_ns, wall_days,
+    DAY_NS, N_BINS, CountingReplay, Counts, counts_at, curves, cutoffs_ns, group_chances, overall_chances, scaled_start, utc_ns, wall_days,
 )
+from benchmarks.next_model.little_history import BLOCKS, METHODS, made_new, one_group, pooled_by_group, starting_points, usual_group, window_counts
+from benchmarks.next_model.little_history_legacy import STRETCHES, carry_over, log_speeds
 from tests.test_adapters import new_row, write_csv
 from tests.test_target_and_features import history_rows, stamp
 
@@ -208,6 +210,173 @@ class TestScaledStart:
         at_risk[0, 1, :2] = 1000.0; closed[0, 1, :2] = 600.0; competing[0, 1, :2] = 390.0        # twice as fast as the other group in both ways
         start_closed, start_competing = scaled_start(Counts(at_risk, closed, competing), prior_events=1.0)
         assert (start_closed + start_competing <= 0.98 + 1e-9).all() and (start_closed >= 0).all()
+
+
+    def test_any_curve_can_be_the_one_that_is_scaled(self):
+        # The young group starts from a curve of its own choosing (a team's curve at 20% per interval), scaled to its speed.
+        # It closed 5% per interval where it has cases, a quarter of that curve, so it starts from 5% everywhere.
+        counts = self.counts()
+        team = np.full((1, 2, N_BINS), 0.20)
+        start_closed, start_competing = scaled_start(counts, prior_events=5.0, base=(team, np.zeros((1, 2, N_BINS))))
+        assert np.allclose(start_closed[0, 1], 0.05, atol=0.003) and (start_competing == 0).all()
+        # The same curve given once for all groups (mornings, intervals) is the same thing.
+        again, _ = scaled_start(counts, prior_events=5.0, base=(team[:, 0, :], np.zeros((1, N_BINS))))
+        assert np.allclose(again, start_closed)
+        # With no curve given, the all-groups chances are scaled, as before.
+        default, _ = scaled_start(counts, prior_events=5.0)
+        explicit, _ = scaled_start(counts, prior_events=5.0, base=overall_chances(counts))
+        assert np.allclose(default, explicit)
+
+
+    def test_a_speed_of_its_own_for_each_stretch_of_intervals(self):
+        # The young group has been watched for one day only: fast there (20% per interval against 10%), no cases later.
+        counts = self.counts()
+        counts.closed[0, 1, :6] = 0.20 * 400
+        early = np.arange(N_BINS) < 8
+        one_speed, _ = scaled_start(counts, prior_events=5.0)
+        two_speeds, _ = scaled_start(counts, prior_events=5.0, blocks=[early, ~early])
+        assert np.allclose(one_speed[0, 1, 8:], 0.20, atol=0.01)                        # one speed: twice as fast for ever
+        assert np.allclose(two_speeds[0, 1, :8], 0.20, atol=0.01)                       # two speeds: twice as fast where it was seen to be,
+        assert np.allclose(two_speeds[0, 1, 8:], 0.10, atol=0.001)                      # and the curve as it is where it was never seen
+        # Once it has cases in the later stretch, that stretch follows them: half as fast there.
+        counts.at_risk[0, 1, 8:] = 400.0; counts.closed[0, 1, 8:] = 0.05 * 400
+        later, _ = scaled_start(counts, prior_events=5.0, blocks=[early, ~early])
+        assert np.allclose(later[0, 1, 8:], 0.05, atol=0.01) and np.allclose(later[0, 1, :8], 0.20, atol=0.02)
+        with pytest.raises(ValueError):
+            scaled_start(counts, blocks=[early, early])
+
+
+class TestCountingDirectly:
+    """The slow counter and the replay are two independent ways to the same numbers."""
+
+    def test_it_counts_what_the_replay_counts_at_every_morning(self, prep, replay):
+        engine, names = replay
+        service = prep.cases["service_raw"].astype("object").to_numpy()
+        opened = utc_ns(prep.cases["opened_at_utc"]); ended = utc_ns(prep.cases["closed_at_utc"])
+        time_days = prep.outcomes["time_days"].to_numpy(); state = prep.outcomes["state"].to_numpy()
+        mornings = cutoffs_ns(MORNINGS)
+        fast = engine.counts(mornings)
+        assert fast.closed.sum() > 100 and fast.competing.sum() > 0                    # the made-up world has closures and hand-offs to count
+        for m, morning in enumerate(mornings):
+            for g, name in enumerate(names):
+                of = service == name
+                slow = counts_at(opened[of], time_days[of], state[of], int(morning), ended_ns=ended[of])
+                for part in ("at_risk", "closed", "competing"):
+                    assert np.array_equal(getattr(slow, part)[0, 0], getattr(fast, part)[m, g]), (name, MORNINGS[m], part)
+
+    def test_a_closure_recorded_exactly_at_the_morning_is_not_known_yet(self):
+        morning = 10 * DAY_NS
+        opened = np.array([morning - 3 * 3_600_000_000_000]); closed_at = np.array([morning])
+        then = counts_at(opened, np.array([0.125]), np.array([CLOSED]), morning, ended_ns=closed_at)
+        assert then.closed.sum() == 0 and then.at_risk[0, 0, :2].tolist() == [1.0, 1.0]            # still open, and through the first two hours
+        later = counts_at(opened, np.array([0.125]), np.array([CLOSED]), morning + 1, ended_ns=closed_at)
+        assert later.closed[0, 0, 2] == 1.0 and later.at_risk[0, 0, :3].tolist() == [1.0, 1.0, 1.0]
+
+    def test_a_case_opened_after_the_morning_does_not_exist(self):
+        counts = counts_at(np.array([5 * DAY_NS, 20 * DAY_NS]), np.array([40.0, 40.0]), np.array([STILL_OPEN, STILL_OPEN]), 10 * DAY_NS)
+        assert counts.at_risk[0, 0, 0] == 1.0 and counts.at_risk[0, 0].max() == 1.0
+
+
+class TestLittleHistory:
+    """A large service made to look new: what is visible, what is hidden, and what each starting point does with it."""
+
+    def test_the_usual_team_is_the_most_common_one_among_cases_opened_before_the_morning(self):
+        day = DAY_NS
+        #            service 0: two cases with team a, then three with team b      service 1: unlabelled only     service 2: nothing before day 9
+        labels = np.array(["a", "a", "b", "b", "b", "unknown", "unknown", "b"], dtype=object)
+        service = np.array([0, 0, 0, 0, 0, 1, 1, 2])
+        opened = np.array([1, 2, 4, 5, 6, 1, 2, 9]) * day
+        usual, names = usual_group(labels, service, opened, np.array([0, 3, 5, 8, 10]) * day, n_services=3)
+        assert names == ["a", "b"]
+        assert usual[:, 0].tolist() == [-1, 0, 0, 1, 1]          # nothing yet, then a, a (2 against 1), then b (3 against 2)
+        assert usual[:, 1].tolist() == [-1, -1, -1, -1, -1]      # cases without a label do not vote
+        assert usual[:, 2].tolist() == [-1, -1, -1, -1, 1]
+
+    def test_a_team_is_the_sum_of_the_services_it_usually_handles(self):
+        counts = Counts(np.arange(2 * 3 * N_BINS, dtype="float64").reshape(2, 3, N_BINS), np.ones((2, 3, N_BINS)), np.zeros((2, 3, N_BINS)))
+        usual = np.array([[0, 0, -1], [1, 0, 1]])
+        pooled = pooled_by_group(counts, usual, n_groups=2)
+        assert np.array_equal(pooled.at_risk[0, 0], counts.at_risk[0, 0] + counts.at_risk[0, 1]) and pooled.at_risk[0, 1].sum() == 0
+        assert np.array_equal(pooled.at_risk[1, 1], counts.at_risk[1, 0] + counts.at_risk[1, 2]) and np.array_equal(pooled.closed[1, 0], counts.closed[1, 1])
+
+    def test_only_the_cases_of_the_last_days_are_visible(self, prep, replay):
+        engine, names = replay
+        s = names.index("Needle Pickup")
+        of = (prep.cases["service_raw"].astype("object") == "Needle Pickup").to_numpy()
+        opened = utc_ns(prep.cases["opened_at_utc"])[of]; order = np.argsort(opened, kind="stable")
+        arrays = (opened[order], prep.outcomes["time_days"].to_numpy()[of][order], prep.outcomes["state"].to_numpy()[of][order], utc_ns(prep.cases["closed_at_utc"])[of][order])
+        mornings = cutoffs_ns(MORNINGS)
+        everything = window_counts(*arrays, mornings, days=10_000)
+        full = engine.counts(mornings)
+        assert np.array_equal(everything[0], full.at_risk[:, s]) and np.array_equal(everything[1], full.closed[:, s]) and np.array_equal(everything[2], full.competing[:, s])
+        week = window_counts(*arrays, mornings, days=7)
+        assert (week[0][:, 0] <= 7 * 5).all() and (week[0][:, 0] > 0).all()                     # five cases a day: at most 35 in a week
+        assert (week[0][:, -1] == 0).all()                                                       # nobody opened in the last week has been watched for 90 days
+        assert (week[0] <= everything[0]).all()
+
+    def test_with_nothing_hidden_the_released_rule_comes_back_and_hidden_cases_leave_every_pool(self, prep, replay):
+        engine, names = replay
+        s = names.index("Needle Pickup")
+        full = engine.counts(cutoffs_ns(MORNINGS))
+        everyone = Counts(*(part.sum(axis=1, keepdims=True) for part in (full.at_risk, full.closed, full.competing)))
+        mine = (full.at_risk[:, s], full.closed[:, s], full.competing[:, s])
+        whole = (everyone.at_risk[:, 0], everyone.closed[:, 0], everyone.competing[:, 0])
+        shown = made_new(mine, mine, everyone, whole)
+        assert set(shown) == set(METHODS)
+        assert np.allclose(shown["release_start"], curves(*group_chances(full, 20.0))[:, s])
+        # Hide every case of the service: it is then forecast from the others alone, whatever the starting point, and the others are the other service.
+        nothing = tuple(np.zeros_like(part) for part in mine)
+        hidden = made_new(nothing, mine, everyone, whole)
+        other = 1 - s
+        alone = curves(*overall_chances(Counts(full.at_risk[:, [other]], full.closed[:, [other]], full.competing[:, [other]])))
+        for method in METHODS:
+            assert np.allclose(hidden[method], alone), method
+
+    def test_two_speeds_leave_the_later_intervals_alone_for_a_service_seen_for_a_day(self):
+        # Everyone else closes 10% of those at risk in every interval. The new service closed 30% in each interval of its first day.
+        at_risk = np.full((1, N_BINS), 50_000.0); closed = 0.10 * at_risk
+        own_at_risk = np.zeros((1, N_BINS)); own_closed = np.zeros((1, N_BINS))
+        own_at_risk[0, :6] = 300.0; own_closed[0, :6] = 90.0
+        zero = np.zeros((1, N_BINS))
+        everyone = one_group(at_risk + own_at_risk, closed + own_closed, zero)
+        made = starting_points(one_group(own_at_risk, own_closed, zero), everyone, everyone)
+        late = int(np.flatnonzero(BLOCKS[1])[0])
+        step = lambda curve, j: (curve[0, j] - curve[0, j - 1]) / (1.0 - curve[0, j - 1])          # the chance of closing in interval j for a case still open
+        assert step(made["scaled_start"], late + 2) == pytest.approx(0.30, abs=0.02)             # one speed: three times as fast for ever
+        assert step(made["split_scaled"], late + 2) == pytest.approx(0.10, abs=0.005)            # two speeds: nothing is assumed about the later stretch
+        assert step(made["release_start"], late + 2) == pytest.approx(0.10, abs=0.005)
+        assert step(made["split_scaled"], 6) == pytest.approx(0.30, abs=0.02)                    # still within the first three days: the first-day speed applies
+
+
+class TestSpeedCarryOver:
+    @staticmethod
+    def counts(speed_early, speed_late):
+        groups = len(speed_early)
+        at_risk = np.full((1, groups + 1, N_BINS), 10_000.0); closed = np.zeros((1, groups + 1, N_BINS))
+        at_risk[0, groups] = 1e9; closed[0, groups] = 0.05 * 1e9                                   # one huge group fixes the all-groups chances at 5%
+        early = STRETCHES["first day"]; late = ~early
+        for g in range(groups):
+            closed[0, g, early] = 0.05 * speed_early[g] * 10_000.0
+            closed[0, g, late] = 0.05 * speed_late[g] * 10_000.0
+        return Counts(at_risk, closed, np.zeros_like(closed))
+
+    def test_a_speed_kept_for_ever_carries_over_in_full_and_an_unrelated_one_not_at_all(self):
+        rng = np.random.default_rng(3)
+        early = np.exp(rng.normal(0.0, 0.5, 40))
+        names = [f"s{i}" for i in range(40)]
+        kept = carry_over(log_speeds(self.counts(early, early), names + ["rest"], min_expected=30.0).loc[names], "made up")
+        first = kept[kept["speed_measured_in"] == "first day"]
+        assert len(first) == len(STRETCHES) - 1 and np.allclose(first["carried_over_slope"], 1.0, atol=0.02)
+        unrelated = carry_over(log_speeds(self.counts(early, np.exp(rng.normal(0.0, 0.5, 40))), names + ["rest"], min_expected=30.0).loc[names], "made up")
+        assert (unrelated[unrelated["speed_measured_in"] == "first day"]["carried_over_slope"].abs() < 0.4).all()
+        opposite = carry_over(log_speeds(self.counts(early, 1.0 / early), names + ["rest"], min_expected=30.0).loc[names], "made up")
+        assert np.allclose(opposite[opposite["speed_measured_in"] == "first day"]["carried_over_slope"], -1.0, atol=0.02)
+
+    def test_a_speed_is_not_measured_where_too_few_closures_were_expected(self):
+        counts = self.counts(np.array([1.0, 2.0]), np.array([1.0, 2.0]))
+        counts.at_risk[0, 0, :] = 10.0; counts.closed[0, 0, :] = 1.0                               # ten cases at 5%: half a closure expected per interval
+        speeds = log_speeds(counts, ["tiny", "large", "rest"], min_expected=30.0)
+        assert speeds.loc["tiny"].isna().all() and speeds.loc["large"].notna().all()
 
 
 class TestScoreDecomposition:

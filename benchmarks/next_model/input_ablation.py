@@ -16,6 +16,15 @@ This script refits the round-1 trees (new-system cases only, the same
 settings and seed) without each part, on the same eight development folds,
 and scores every point of the closing curve from one hour to thirty days.
 
+A second question came out of the first answer. Trees without the time of
+filing are about 10% worse at 7 days. A counting curve gains under 1% from
+the time slot at 7 days (horizon_gain.py). Both cannot be the worth of
+knowing when a request was filed. One reading: trees that cannot see the
+clock lean harder on their 39 state inputs, which change every morning and
+can be fitted to the luck of single days. So the time of filing is also
+removed from trees that have no state inputs. If the cost at 7 days
+shrinks there, the 10% was mostly the state inputs doing harm.
+
 Tables in reports/next_model/input_ablation/
 --------------------------------------------
 cost_by_horizon.csv        what removing each part costs at the reported horizons, with week-block intervals
@@ -47,11 +56,22 @@ FOLDER = REPORTS / "input_ablation"
 TIME_OF_FILING = ["hour", "day_of_week", "is_weekend", "is_holiday", "minute_of_day_sin", "minute_of_day_cos", "state_age_hours"]
 PLACE_IN_YEAR = ["month", "day_of_year_sin", "day_of_year_cos"]
 ALL = feature_names()
+WHAT_AND_WHEN = ["service", "neighborhood"] + [c for c in TIME_OF_FILING if c != "state_age_hours"] + PLACE_IN_YEAR      # no state inputs
 VARIANTS = {
     "every input": ALL,
     "without the time of filing": [c for c in ALL if c not in TIME_OF_FILING],
     "without the place in the year": [c for c in ALL if c not in PLACE_IN_YEAR],
     "without either": [c for c in ALL if c not in TIME_OF_FILING + PLACE_IN_YEAR],
+    "without the state": WHAT_AND_WHEN,
+    "without the state or the time of filing": [c for c in WHAT_AND_WHEN if c not in TIME_OF_FILING],
+}
+# What each variant is compared with, and how the comparison is named in the tables.
+COMPARED_WITH = {
+    "without the time of filing": ("every input", "the time of filing"),
+    "without the place in the year": ("every input", "the place in the year"),
+    "without either": ("every input", "either"),
+    "without the state": ("every input", "the state"),
+    "without the state or the time of filing": ("without the state", "the time of filing, from trees with no state inputs"),
 }
 HORIZONS = (1, 3, 7, 14, 30)
 
@@ -102,14 +122,12 @@ def main(argv=None) -> int:
                 j = edges.index(float(e))
                 use = mask & cohort_of(e)
                 done = (closed & (time_days <= e))[use].astype("float64")
-                full = (cif["every input"][use, j] - done) ** 2
-                for name in VARIANTS:
-                    if name == "every input":
-                        continue
-                    d = paired((cif[name][use, j] - done) ** 2, full, opened[use])
-                    out.append({"population": population, "days": float(e), "hours": float(e) * 24.0, "removed": name.replace("without ", ""), "cases": int(use.sum()),
-                                "share_closed": float(done.mean()), "brier_with_every_input": float(full.mean()), "cost_of_removing": d["difference"],
-                                "ci_low": d["ci_low"], "ci_high": d["ci_high"], "cost_pct": 100.0 * d["difference"] / float(full.mean())})
+                for name, (base, label) in COMPARED_WITH.items():
+                    before = (cif[base][use, j] - done) ** 2
+                    d = paired((cif[name][use, j] - done) ** 2, before, opened[use])
+                    out.append({"population": population, "days": float(e), "hours": float(e) * 24.0, "removed": label, "removed_from": base, "cases": int(use.sum()),
+                                "share_closed": float(done.mean()), "brier_before_removing": float(before.mean()), "cost_of_removing": d["difference"],
+                                "ci_low": d["ci_low"], "ci_high": d["ci_high"], "cost_pct": 100.0 * d["difference"] / float(before.mean())})
         return pd.DataFrame(out)
 
     seven = follow >= 7.0
@@ -122,10 +140,10 @@ def main(argv=None) -> int:
                                                      "time_of_filing": TIME_OF_FILING, "place_in_year": PLACE_IN_YEAR},
                    {"cost_of_removing_pct_all_requests": {removed: {f"{int(d)}d": round(float(v), 2) for d, v in cost.loc[removed].items()} for removed in cost.index}},
                    time.time() - started)
-    print("\nCOST OF REMOVING A PART OF THE CLOCK, BY HORIZON (percent of the Brier score with every input; positive = the input was worth that much)")
-    print(by_horizon.pivot_table(index=["population", "removed"], columns="days", values="cost_pct").round(2).to_string())
+    print("\nCOST OF REMOVING A GROUP OF INPUTS, BY HORIZON (percent of the Brier score before removing it; positive = the inputs were worth that much)")
+    print(by_horizon.pivot_table(index=["population", "removed"], columns="days", values="cost_pct", sort=False).round(2).to_string())
     print("\nALONG THE CURVE (requests watched for 30 days)")
-    print(along.pivot_table(index=["population", "removed"], columns="hours", values="cost_pct").round(1).to_string())
+    print(along.pivot_table(index=["population", "removed"], columns="hours", values="cost_pct", sort=False).round(1).to_string())
     print("\nabsolute cost at the reported horizons, with intervals")
     print(by_horizon[["population", "removed", "days", "cases", "cost_of_removing", "ci_low", "ci_high"]].round(4).to_string(index=False))
     print(f"\n{'TRIAL RUN, nothing written to reports' if trial else f'tables in {FOLDER}'}")
