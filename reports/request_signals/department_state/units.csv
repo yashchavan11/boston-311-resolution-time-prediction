@@ -1,0 +1,24 @@
+department,team,services,requests,share_of_cases_handled_by_the_usual_team
+Public Works Department (PWD),PWD Highway (BEAM),8,25109,0.755
+Public Works Department (PWD),PWD Code Enforcement (BEAM),10,16635,0.9686
+Boston Transportation Department (BTD),BTD Parking,2,8995,1.0
+Animal Care & Control,Animal control staff,3,8753,1.0
+Parks & Recreation,Urban Forestry,4,7697,0.501
+Public Works Department (PWD),PWD Street Lighting,3,6972,0.5997
+Public Works Department (PWD),PWD Waste Reduction,2,5954,0.9963
+Parks & Recreation,Parks Operations,11,5292,0.4726
+Boston Public Health Commission (BPHC),BPHC Recovery Services,1,2029,0.998
+Boston 311,311 Supervisors,2,2008,1.0
+City of Boston Property Management,Property Management,1,1461,0.473
+Public Works Department (PWD),Construction Inspection Unit (CIU),1,1391,0.9367
+Boston Transportation Department (BTD),BTD TMC (BEAM),2,715,0.9524
+Boston Transportation Department (BTD),BTD Traffic Investigation (BEAM),2,629,0.911
+Boston Transportation Department (BTD),BTD Neighborhood Safety (Engineering) (BEAM),3,531,0.2806
+Inspectional Services,ISD Environmental,1,440,1.0
+Inspectional Services,ISD Building,4,278,0.9245
+Inspectional Services,ISD Housing,3,264,0.9205
+Boston Transportation Department (BTD),BTD Markings Shop (BEAM),2,143,0.6993
+Public Works Department (PWD),PWD Street Lighting (BEAM),1,99,0.9596
+Boston Transportation Department (BTD),"BTD Signs, Signals and Pavement Markings (BEAM)",1,93,0.7419
+(no unit named),(no unit named),1,63,0.5079
+Inspectional Services,ISD Health,1,55,0.9818
