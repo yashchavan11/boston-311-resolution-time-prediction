@@ -327,3 +327,23 @@ Requested by Yash on 22 December after the hosting proposal: host the pages so t
 **C21. A button marked hidden was showing.** The example button is hidden until the list of issue types says the example is supported. A style rule for buttons set its display and won over the hidden mark. Found in a browser with the API switched off. One rule now makes the hidden mark win everywhere.
 
 **What this milestone has not shown.** The private repository, its tokens and the hosts do not exist yet. Everything above ran against a stand-in for GitHub in tests, with real encryption, and against a real local service. The rehearsal on GitHub uses unpublished releases of this repository in place of the private repository. A scheduled run cannot happen before the work is on the default branch.
+
+## Milestone 8: what the first runs on GitHub showed (23 December 2026)
+
+The push of 78378c5 started two runs on GitHub. Both failed. This is what they showed and what changed.
+
+**C22. CI had been failing since commit 6ac257f, and I reported it as passing.** That commit made the service refuse any bundle that shows more than the final evaluation allows. CI starts the real container on a bundle made from invented cases, and that bundle was built without the release policy, so the service refused it and never became ready. The refusal is the rule working. The fault was in how the test bundle was made, and in my not reading the runs after pushing: the last run I had read was the one for 5950193, which passed. `make_fixture_bundle.py` now builds its bundle under the policy, as every real bundle is, and a test builds it and holds it to the floor. The test suite itself had passed throughout because it switches the floor off for unrelated tests.
+
+**C23. The rehearsal failed at its first step that writes to GitHub, and I could not read why.** GitHub shows a step's log only to a signed-in user. What can be read by anyone who can see the run is its annotations, and the failing step had written none. The same commands, run here through the command line against a stand-in for GitHub with a real 18 MB state, pass. The reading half passes against GitHub itself. So the fault is in writing to the real GitHub. The cause is recorded below once the next run has named it.
+
+**D72. Every step says why it failed where it can be read.** Each command of the jobs and each check of the rehearsal now writes its reason as an annotation as well as to the log. The texts come from this project's own errors, which hold no key, no token and not the name of the private repository.
+
+**D73. Every run writes to the private storage before it does any work.** A token that can read and not write would pass the loading of the state and fail only when the state is saved, after the whole command has run. The first step now writes a small file, reads it back and removes it.
+
+**D74. An expected refusal counts only when it is the expected one.** The rehearsal checks that the daily job refuses to run with nothing stored, and that publishing refuses while the owner has not created the public release. Written as "this command must fail", any failure passed, which could hide a real fault behind an expected one. The check now requires the refusal's own words.
+
+**D75. A storage self-test opens the rehearsal.** It creates an unpublished release, fills it from memory and from disk, reads both back, replaces, removes, checks that a visitor without a token gets nothing, and deletes it by its id. It runs before the training, so a storage fault shows in the first minute and names its stage.
+
+**D76. Staging is a whole copy that publishes nothing.** `staging-site.yml` trains with the real keys and stores the state and the signed bundle on the private repository under names of their own. The staging services on Render (`deploy/render.staging.yaml`) read the bundle from there with the read-only token, say "Staging copy" on the page, and ask search engines not to list them. This gives a real address to try the product on, and to measure a cold start from, before the model is public. The workflow does nothing until the owner has set the keys.
+
+**D77. Hosting details fixed in the blueprints.** Region Virginia, the nearest to Boston, since Render does not allow a region to be changed later. A service is redeployed only after the branch's checks have passed on GitHub, and only when its own files changed. The API's host asks not to be listed by search engines, because its pages duplicate the front end's.

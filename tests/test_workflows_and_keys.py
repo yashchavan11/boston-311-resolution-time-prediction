@@ -107,7 +107,8 @@ class TestTheScheduledJobs:
     TEXT = (ROOT / ".github" / "workflows" / "jobs.yml").read_text(encoding="utf-8")
 
     def test_no_rehearsal_switch_reaches_them(self):
-        for switch in ("B311_STATE_DRAFT", "B311_PUBLIC_DRAFT", "B311_LOCAL_TEST", "B311_STATE_RELEASE", "B311_PUBLIC_RELEASE", "--skip-refresh", "rehearsal"):
+        for switch in ("B311_STATE_DRAFT", "B311_PUBLIC_DRAFT", "B311_LOCAL_TEST", "B311_STATE_RELEASE", "B311_PUBLIC_RELEASE", "B311_PUBLIC_REPO", "B311_PUBLIC_TOKEN",
+                       "--skip-refresh", "rehearsal", "staging"):
             assert switch not in self.TEXT, f"{switch} is for rehearsals only"
 
     def test_the_command_runs_without_the_storage_token_and_without_the_store_key(self):
@@ -195,3 +196,29 @@ class TestNoKeyInGitOrInTheImage:
             text = path.read_text(encoding="utf-8")
             assert not re.search(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])", text), f"{path.name} holds something that looks like a key"
             assert not re.search(r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}", text), f"{path.name} holds something that looks like a GitHub token"
+
+
+class TestTheStagingSite:
+    """A real copy on real hosts, before anything is announced. It must not be able to touch what is public or what is real."""
+
+    TEXT = (ROOT / ".github" / "workflows" / "staging-site.yml").read_text(encoding="utf-8")
+    BLUEPRINT = (ROOT / "deploy" / "render.staging.yaml").read_text(encoding="utf-8")
+
+    def test_it_writes_only_to_staging_names_on_the_private_repository(self):
+        assert "B311_STATE_RELEASE: staging-state" in self.TEXT and "B311_PUBLIC_RELEASE: staging-data" in self.TEXT
+        assert "B311_PUBLIC_REPO: ${{ vars.B311_STATE_REPO }}" in self.TEXT, "the bundle goes to the private repository, not to this one"
+        assert "github.token" not in self.TEXT and "contents: read" in self.TEXT, "the run holds no permission to write to the public repository"
+        assert "service-state" not in self.TEXT.split("jobs:", 1)[1] and "service-data" not in self.TEXT.split("jobs:", 1)[1]
+
+    def test_it_does_nothing_until_the_owner_has_set_the_keys(self):
+        steps = self.TEXT.split("      - name: ")[1:]
+        guarded = [step for step in steps if not step.startswith(("Install the pinned packages", "Has the owner set the keys"))]
+        assert len(guarded) >= 8 and all("if: steps.setup.outputs.configured == 'true'" in step for step in guarded)
+
+    def test_the_staging_services_read_the_private_bundle_and_stay_out_of_search_engines(self):
+        assert "B311_BUNDLE_RELEASE\n        value: staging-data" in self.BLUEPRINT and "B311_STATE_RELEASE\n        value: staging-state" in self.BLUEPRINT
+        assert "B311_BUNDLE_URL" not in self.BLUEPRINT, "staging never reads the public release"
+        assert self.BLUEPRINT.count('B311_NOINDEX\n        value: "1"') == 2 and "X-Robots-Tag" in self.BLUEPRINT
+        assert "Staging copy. Not the public site." in self.BLUEPRINT and self.BLUEPRINT.count("plan: free") == 1
+        for key in ("B311_BUNDLE_KEY", "B311_ADMIN_TOKEN", "B311_STATE_READ_TOKEN", "B311_STATE_REPO"):
+            assert re.search(rf"- key: {key}\n\s+sync: false", self.BLUEPRINT)
