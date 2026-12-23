@@ -1,0 +1,249 @@
+{
+ "candidate": "blend_slot_curve_joint_gbm",
+ "reference": "service_curve_daily",
+ "no_skill_baseline": "overall_curve",
+ "snapshot_id": "20261222T165551Z",
+ "snapshot_content_hash": "43de3fae260fbbf4de843dc702b3c3b5748ccb36f3225f46c37091f10f7ec494",
+ "records_hash": "9cc3726424ab571fb0b8408f5a69a6b8103aae343e782869e65375dc146b612b",
+ "code": {
+  "commit": "1bc08c433ed9fd5f126a1347aaa4db035fbeb537",
+  "uncommitted_changes_to_tracked_files": false
+ },
+ "run_at_utc": "2026-12-23T02:37:25Z",
+ "mode": "final evaluation",
+ "run_number": 1,
+ "reserved_start": "2026-11-23 00:00:00",
+ "data_end": "2026-12-22 08:31:00",
+ "cohorts": {
+  "1": {
+   "requests": 16985,
+   "answered": 15314,
+   "opening_days": 29
+  },
+  "3": {
+   "requests": 16053,
+   "answered": 14427,
+   "opening_days": 27
+  },
+  "7": {
+   "requests": 13411,
+   "answered": 11905,
+   "opening_days": 23
+  },
+  "14": {
+   "requests": 8995,
+   "answered": 7870,
+   "opening_days": 16
+  },
+  "30": {
+   "requests": 0,
+   "answered": 0,
+   "opening_days": 0
+  }
+ },
+ "requests_by_status": {
+  "supported": 15838,
+  "limited": 1428,
+  "unsupported": 269
+ },
+ "summary": {
+  "blend_slot_curve_joint_gbm": {
+   "primary_all_requests": 0.11819274223124396,
+   "primary_answered": 0.1104743839225544,
+   "requests_scored": 13411,
+   "answered_scored": 11905,
+   "range_coverage": 0.8314993700125998,
+   "range_claimed": 0.8324317513649729,
+   "range_mean_width_days": 3.2077310514885164
+  },
+  "service_curve_daily": {
+   "primary_all_requests": 0.12334032775433289,
+   "primary_answered": 0.11446357918903281,
+   "requests_scored": 13411,
+   "answered_scored": 11905,
+   "range_coverage": 0.8150356992860143,
+   "range_claimed": 0.8291642167156659,
+   "range_mean_width_days": 2.9955755774239794
+  },
+  "overall_curve": {
+   "primary_all_requests": 0.19725661463311417,
+   "primary_answered": 0.18546139238688578,
+   "requests_scored": 13411,
+   "answered_scored": 11905,
+   "range_coverage": 0.8614867702645947,
+   "range_claimed": 0.9000000000000004,
+   "range_mean_width_days": 6.9694956503042995
+  }
+ },
+ "criteria": {
+  "blend_slot_curve_joint_gbm": {
+   "R1": {
+    "value": 0.4043,
+    "limit": ">= 0.2",
+    "passed": true
+   },
+   "R3": {
+    "value": {
+     "largest_average_gap": 0.0198,
+     "largest_calibration_gap": 0.03
+    },
+    "limit": "<= 0.05 and <= 0.06",
+    "passed": true
+   },
+   "R4": {
+    "value": -0.0009,
+    "limit": "within 0.06",
+    "passed": true
+   },
+   "R5": {
+    "value": {
+     "services_checked": 18,
+     "largest_gap": 0.164,
+     "services_over_limit": [
+      "Illegal Graffiti"
+     ],
+     "share_of_answered_requests_in_them": 0.0202
+    },
+    "limit": "<= 0.1 per service",
+    "passed": false,
+    "blocks_release": false
+   },
+   "R6": {
+    "value": 0.9032,
+    "limit": ">= 0.85",
+    "passed": true
+   },
+   "fourteen_day_check": {
+    "value": -0.0025,
+    "limit": "within 0.05",
+    "scored": 7870,
+    "passed": true
+   },
+   "R2": {
+    "value": {
+     "relative_difference": -0.0349,
+     "interval": [
+      -0.00719,
+      -0.0013
+     ]
+    },
+    "limit": "not worse by more than 0.02 and interval not entirely above zero",
+    "passed": true
+   }
+  },
+  "service_curve_daily": {
+   "R1": {
+    "value": 0.3828,
+    "limit": ">= 0.2",
+    "passed": true
+   },
+   "R3": {
+    "value": {
+     "largest_average_gap": 0.0262,
+     "largest_calibration_gap": 0.0374
+    },
+    "limit": "<= 0.05 and <= 0.06",
+    "passed": true
+   },
+   "R4": {
+    "value": -0.0141,
+    "limit": "within 0.06",
+    "passed": true
+   },
+   "R5": {
+    "value": {
+     "services_checked": 18,
+     "largest_gap": 0.1475,
+     "services_over_limit": [
+      "Illegal Graffiti",
+      "Abandoned Vehicles"
+     ],
+     "share_of_answered_requests_in_them": 0.0402
+    },
+    "limit": "<= 0.1 per service",
+    "passed": false,
+    "blocks_release": false
+   },
+   "R6": {
+    "value": 0.9032,
+    "limit": ">= 0.85",
+    "passed": true
+   },
+   "fourteen_day_check": {
+    "value": -0.0035,
+    "limit": "within 0.05",
+    "scored": 7870,
+    "passed": true
+   }
+  }
+ },
+ "candidate_against_reference": {
+  "difference": -0.00398919526647841,
+  "ci_low": -0.0071927353667440306,
+  "ci_high": -0.0013029462051682484,
+  "relative": -0.0348512190055702,
+  "opening_days": 23,
+  "note": "resampled over opening days, which are not fully independent, so the interval is somewhat too narrow"
+ },
+ "decision": {
+  "release": "blend_slot_curve_joint_gbm",
+  "why": "the candidate meets every release criterion",
+  "services_released_as_limited": [
+   "Illegal Graffiti"
+  ],
+  "show_14_and_30_day_figures": true
+ },
+ "limits": {
+  "R1_gain_over_no_skill": 0.2,
+  "R2_tolerance_vs_reference": 0.02,
+  "R3_average_gap": 0.05,
+  "R3_calibration_gap": 0.06,
+  "R4_range": 0.06,
+  "R5_service_gap": 0.1,
+  "R5_service_min_requests": 200,
+  "R5_share_in_failing_services": 0.25,
+  "R6_supported_share": 0.85,
+  "fourteen_day_gap": 0.05
+ },
+ "training": {
+  "blend_slot_curve_joint_gbm": {
+   "recipe": "blend_slot_curve_joint_gbm",
+   "trained_as_of": "2026-11-23 00:00:00",
+   "seed": 42,
+   "new_system_cases": 95983,
+   "legacy_cases": 568271,
+   "left_out": {
+    "no_mapping": 358850,
+    "opened_after_recording_became_unreliable_or_before_start": 237529
+   },
+   "fit_seconds": 60.5
+  },
+  "service_curve_daily": null
+ },
+ "stored_forecasts": {
+  "file": "stored_forecasts.parquet",
+  "sha256": "38d753bb6d00baf74925cb1fda587d43db01cd1529825953f08ceb30ab276c3c",
+  "rows": 17535,
+  "columns": [
+   "match_key",
+   "status",
+   "blend_slot_curve_joint_gbm__closed_within_1d",
+   "blend_slot_curve_joint_gbm__closed_within_3d",
+   "blend_slot_curve_joint_gbm__closed_within_7d",
+   "blend_slot_curve_joint_gbm__closed_within_14d",
+   "blend_slot_curve_joint_gbm__closed_within_30d",
+   "service_curve_daily__closed_within_1d",
+   "service_curve_daily__closed_within_3d",
+   "service_curve_daily__closed_within_7d",
+   "service_curve_daily__closed_within_14d",
+   "service_curve_daily__closed_within_30d",
+   "overall_curve__closed_within_1d",
+   "overall_curve__closed_within_3d",
+   "overall_curve__closed_within_7d",
+   "overall_curve__closed_within_14d",
+   "overall_curve__closed_within_30d"
+  ],
+  "note": "one row per reserved request under a keyed hash. No case number, service, place or time is stored"
+ },
+ "seconds": 128.9
+}
