@@ -39,9 +39,9 @@ def artifact():
             },
             "Illegal Parking": {
                 "status": "supported", "base": block(0.90, 0.92, 0.93, 0.78, 8000),
-                "question": {"id": "blocked", "text": "What is the vehicle blocking?", "pilot": True, "basis": "invented",
-                             "choices": {"bike_lane": {"label": "A bike lane", "requests": 390, "closed_within_8_hours": 0.92, "log_odds_8h": 1.2},
-                                         "resident_permit": {"label": "A resident-permit space", "requests": 126, "closed_within_8_hours": 0.60, "log_odds_8h": -0.9}}},
+                "question": {"id": "blocked", "text": "An invented second question?", "pilot": True, "basis": "invented",
+                             "choices": {"first": {"label": "An invented first choice", "requests": 500, "closed_within_8_hours": 0.85, "log_odds_8h": 1.0},
+                                         "second": {"label": "An invented second choice", "requests": 200, "closed_within_8_hours": 0.55, "log_odds_8h": -1.0}}},
             },
             "Pothole": {"status": "supported", "base": block(0.27, 0.45, 0.62, 0.10, 2500), "question": None},
             "Odd Curve": {"status": "supported", "base": block(0.30, 0.25, 0.60, 0.50, 500), "question": None},
@@ -54,6 +54,14 @@ def artifact():
 @pytest.fixture()
 def prototype():
     return engine.Prototype(artifact())
+
+
+@pytest.fixture()
+def pause_lifted(monkeypatch):
+    """The second kind of question is switched off while the pause is on. Its mechanism is still tested, with the pause lifted for the test."""
+    from benchmarks.request_signals import pause
+
+    monkeypatch.setattr(pause, "RESIDENT_CONTENT_PAUSED", False)
 
 
 def test_skipping_the_question_gives_exactly_the_answer_without_it(prototype):
@@ -73,15 +81,25 @@ def test_an_answer_changes_the_estimate_and_says_what_it_rests_on(prototype):
     assert street["chances"]["1 day"] == 0.84 and street["chances"]["8 hours"] == 0.57
 
 
-def test_the_pilot_answer_moves_the_eight_hour_figure_only_and_is_labelled(prototype):
+def test_a_question_built_from_descriptions_is_switched_off_while_the_pause_is_on(prototype):
+    assert any("Illegal Parking" in line and "paused" in line for line in prototype.withdrawn)
+    offered = {o["service"]: o["question"] for o in prototype.options()}
+    assert offered["Illegal Parking"] is None and offered["Litter & Debris"] is not None          # the place question is untouched
+    plain = prototype.estimate("Illegal Parking", TUESDAY_10AM)
+    assert plain["chances"] == plain["without_your_answer"] and plain["answer_used"] is None and plain["note"] is None
+    assert prototype.estimate("Illegal Parking", TUESDAY_10AM, answer="first")["status"] == "invalid"
+
+
+def test_with_the_pause_lifted_that_kind_of_answer_moves_the_eight_hour_figure_only_and_is_labelled(pause_lifted):
+    prototype = engine.Prototype(artifact())
     base = prototype.estimate("Illegal Parking", TUESDAY_10AM)
-    lane = prototype.estimate("Illegal Parking", TUESDAY_10AM, answer="bike_lane")
-    permit = prototype.estimate("Illegal Parking", TUESDAY_10AM, answer="resident_permit")
-    assert lane["chances"]["8 hours"] > base["chances"]["8 hours"] > permit["chances"]["8 hours"]
-    assert lane["answer_used"]["pilot"] and "pilot" in lane["note"].lower() and lane["answer_used"]["requests_behind_it"] == 390
-    assert permit["chances"]["1 day"] == base["chances"]["1 day"] and permit["chances"]["7 days"] == base["chances"]["7 days"]
-    # the bike-lane figure pushes the 8-hour chance above the stored 1-day chance of 0.90: the later horizons are lifted to it, never shown below
-    assert lane["chances"]["1 day"] >= lane["chances"]["8 hours"] and lane["chances"]["7 days"] >= lane["chances"]["3 days"] >= lane["chances"]["1 day"]
+    up = prototype.estimate("Illegal Parking", TUESDAY_10AM, answer="first")
+    down = prototype.estimate("Illegal Parking", TUESDAY_10AM, answer="second")
+    assert up["chances"]["8 hours"] > base["chances"]["8 hours"] > down["chances"]["8 hours"]
+    assert up["answer_used"]["pilot"] and "pilot" in up["note"].lower() and up["answer_used"]["requests_behind_it"] == 500
+    assert down["chances"]["1 day"] == base["chances"]["1 day"] and down["chances"]["7 days"] == base["chances"]["7 days"]
+    # the first choice pushes the 8-hour chance above the stored 1-day chance of 0.90: the later horizons are lifted to it, never shown below
+    assert up["chances"]["1 day"] >= up["chances"]["8 hours"] and up["chances"]["7 days"] >= up["chances"]["3 days"] >= up["chances"]["1 day"]
 
 
 def test_chances_never_fall_as_the_horizon_grows(prototype):
@@ -96,7 +114,7 @@ def test_what_is_not_supported_gets_no_number(prototype):
     assert none["status"] == "unsupported" and "chances" not in none
     unknown = prototype.estimate("Not A Service", TUESDAY_10AM)
     assert unknown["status"] == "unknown" and "chances" not in unknown
-    wrong = prototype.estimate("Litter & Debris", TUESDAY_10AM, answer="bike_lane")
+    wrong = prototype.estimate("Litter & Debris", TUESDAY_10AM, answer="first")
     assert wrong["status"] == "invalid" and "chances" not in wrong
     no_question = prototype.estimate("Pothole", TUESDAY_10AM, answer="park")
     assert no_question["status"] == "invalid"
@@ -154,7 +172,7 @@ def test_the_routes_answer_and_store_nothing(client):
     assert plain.status_code == park.status_code == 200 and park.json()["chances"]["1 day"] == 0.56
     assert plain.json()["answer_used"] is None and plain.headers["cache-control"] == "no-store"
     assert client.get("/api/estimate", params={"service": "Not A Service"}).status_code == 404
-    assert client.get("/api/estimate", params={"service": "Litter & Debris", "answer": "bike_lane"}).status_code == 422
+    assert client.get("/api/estimate", params={"service": "Litter & Debris", "answer": "first"}).status_code == 422
     assert client.get("/api/estimate").status_code == 422                                     # the issue type is required
     assert client.get("/api/estimate", params={"service": "x" * 500}).status_code == 422       # and bounded
     assert client.post("/api/estimate", json={"service": "Pothole"}).status_code == 405        # nothing can be sent to it
@@ -178,7 +196,7 @@ def test_the_page_loads_nothing_from_elsewhere_and_labels_its_fields(client):
 # Rollback: a question whose numbers are missing is withdrawn, and the answer is the one from before the question existed
 # ---------------------------------------------------------------------------
 
-def test_a_question_without_usable_numbers_is_withdrawn_and_the_old_answer_returns():
+def test_a_question_without_usable_numbers_is_withdrawn_and_the_old_answer_returns(pause_lifted):
     whole = engine.Prototype(artifact())
     before = whole.estimate("Litter & Debris", TUESDAY_10AM)["without_your_answer"]
     for damage in ("missing cells", "empty cell", "impossible chance"):
@@ -200,9 +218,9 @@ def test_a_question_without_usable_numbers_is_withdrawn_and_the_old_answer_retur
     assert whole.withdrawn == []
 
 
-def test_a_broken_pilot_adjustment_is_withdrawn_too():
+def test_a_broken_adjustment_of_the_second_kind_is_withdrawn_too(pause_lifted):
     broken = artifact()
-    broken["services"]["Illegal Parking"]["question"]["choices"]["bike_lane"]["log_odds_8h"] = float("nan")
+    broken["services"]["Illegal Parking"]["question"]["choices"]["first"]["log_odds_8h"] = float("nan")
     prototype = engine.Prototype(broken)
     assert any("Illegal Parking" in line for line in prototype.withdrawn)
     assert prototype.estimate("Illegal Parking", TUESDAY_10AM)["chances"] == engine.Prototype(artifact()).estimate("Illegal Parking", TUESDAY_10AM)["without_your_answer"]

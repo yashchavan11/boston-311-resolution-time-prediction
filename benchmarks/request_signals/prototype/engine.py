@@ -10,10 +10,15 @@ What it asks
 For three services, "Where is it?" with the choices street or sidewalk,
 park, and skip. The development data show that the place decides which
 crew gets the request, and that the answer changes the one-day chance by
-tens of points (operations.py). For Illegal Parking, "What is the vehicle
-blocking?", which the description pilot suggests matters in the first
-eight hours. That adjustment rests on fourteen sampled days and is
-labelled as a pilot wherever it is shown.
+tens of points (operations.py).
+
+A second kind of question exists in this code and is switched off: an
+adjustment to the 8-hour figure from a choice the resident makes, with
+numbers that would come from what residents wrote. It was built from a
+description pilot whose results have been withdrawn. While work on what
+residents wrote is paused (``pause.py``), the engine removes any such
+question from whatever file it is given, so no number of that kind can
+be shown.
 
 What it never asks
 ------------------
@@ -26,8 +31,7 @@ How an answer is put together
 1, 3 and 7 days   the service curve on two scales (the locked simple comparator), or the same curve
                   for the chosen kind of place
 8 hours           the hour-of-week curve for the service at the current Boston time, or the same
-                  for the chosen kind of place. For Illegal Parking a pilot adjustment for what is
-                  blocked is added on the log-odds scale
+                  for the chosen kind of place
 The four chances are then made non-decreasing: the chance of being closed within a day can never
 be shown below the chance of being closed within eight hours.
 
@@ -45,6 +49,8 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 from pandas.tseries.holiday import USFederalHolidayCalendar
+
+from benchmarks.request_signals import pause
 
 BOSTON = ZoneInfo("America/New_York")
 HORIZONS = ("8 hours", "1 day", "3 days", "7 days")
@@ -93,7 +99,9 @@ def withdraw_broken_questions(artifact: Dict[str, Any]) -> List[str]:
         if not question:
             continue
         problem = None
-        if question.get("id") == "place":
+        if question.get("pilot") and pause.paused():
+            problem = "a question built from what residents wrote is switched off while that work is paused"
+        elif question.get("id") == "place":
             cells = entry.get("place") or {}
             for key in question.get("choices", {}):
                 cell = cells.get(key)
@@ -104,7 +112,7 @@ def withdraw_broken_questions(artifact: Dict[str, Any]) -> List[str]:
                 problem = "an adjustment is missing or not a number"
         else:
             problem = f"unknown kind of question {question.get('id')!r}"
-        if not question.get("choices"):
+        if not question.get("choices") and problem is None:
             problem = "no choices"
         if problem:
             entry["question"] = None
