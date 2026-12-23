@@ -1,0 +1,14 @@
+check,value,passed
+"the stored reference, time-slot curve, trees and blend forecast the same requests, in the same order",63012,True
+requests forecast in the eight development folds,63012,True
+"of which old enough for a 1-, 3- and 7-day answer (the 7-day cohort)",57721,True
+of which the product would have answered on the day (status supported),45827,True
+eligibility uses opening times only: the same status rule gives the published split,"10038 limited, 1856 unsupported",True
+first and last opening day of a scored answered request,2026-08-03 to 2026-11-15,True
+no forecast request was opened in the reserved period: last opening day,2026-11-22,True
+the time-slot curve rebuilt by the replay equals the stored one (largest difference at any point of any curve),2.98e-08,True
+the service curve rebuilt by the replay equals the stored reference,2.98e-08,True
+the stored blend is the plain average of the stored time-slot curve and the stored trees,2.98e-08,True
+"slot-and-neighborhood curve, answered requests: this script against the published 0.115121",0.115121083603,True
+"blend, answered requests: this script against the published 0.114986",0.114986007795,True
+"weights: every request counts once; each request's loss is the plain mean of its 1-, 3- and 7-day squared gaps",0.114986007795,True

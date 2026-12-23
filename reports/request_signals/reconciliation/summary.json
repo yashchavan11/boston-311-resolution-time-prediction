@@ -1,0 +1,66 @@
+{
+ "reserved_period_published": {
+  "requests": 11905,
+  "reference": 0.11446357918903281,
+  "blend": 0.1104743839225544,
+  "blend_vs_reference_pct": -3.48512190055702,
+  "note": "copied from reports/final_evaluation/summary.json; not recomputed, and no other comparison is made on reserved requests"
+ },
+ "development_answered": {
+  "requests": 45827,
+  "reference": 0.11645532906408668,
+  "time_slot": 0.11592479007049557,
+  "slot_and_neighborhood": 0.1151210836032162,
+  "trees": 0.11592253963177375,
+  "blend": 0.11498600779500372,
+  "blend_vs_reference": {
+   "difference": -0.00146932126908296,
+   "ci_low": -0.0019623685882206253,
+   "ci_high": -0.0009206843217585309,
+   "difference_pct": -1.2617037630578296,
+   "ci_low_pct": -1.685082687062532,
+   "ci_high_pct": -0.7905901165346139,
+   "folds_better": 8,
+   "weeks": 15
+  },
+  "blend_vs_slot_and_neighborhood": {
+   "difference": -0.00013507580821248144,
+   "ci_low": -0.0005952284181129316,
+   "ci_high": 0.0004027637707996933,
+   "difference_pct": -0.11733368379161761,
+   "ci_low_pct": -0.5170455310901038,
+   "ci_high_pct": 0.34986099695507134,
+   "folds_better": 5,
+   "weeks": 15
+  },
+  "slot_and_neighborhood_vs_reference": {
+   "difference": -0.0013342454608704785,
+   "ci_low": -0.0016865863077187866,
+   "ci_high": -0.000956635187658626,
+   "difference_pct": -1.145714388163575,
+   "ci_low_pct": -1.4482688952693947,
+   "ci_high_pct": -0.821461066098726,
+   "folds_better": 8,
+   "weeks": 15
+  }
+ },
+ "development_scores_at_the_reserved_mix_of_services": {
+  "share_of_reserved_answered_requests_covered": 0.977152456950861,
+  "reference": 0.09922248832517092,
+  "slot_and_neighborhood": 0.09922319289553926,
+  "blend": 0.09709883457548722,
+  "blend_vs_reference_pct": -2.140294791563861,
+  "slot_and_neighborhood_vs_reference_pct": 0.0007100914119700666,
+  "blend_vs_slot_and_neighborhood_pct": -2.1409896799919825
+ },
+ "development_scores_at_the_development_mix_same_services": {
+  "reference": 0.11529852485036321,
+  "slot_and_neighborhood": 0.11402002071807557,
+  "blend": 0.1138730653002909,
+  "blend_vs_reference_pct": -1.2363207178255764
+ },
+ "illegal_parking_share": {
+  "reserved_answered": 0.324317513649727,
+  "development_answered": 0.00560804765749449
+ }
+}

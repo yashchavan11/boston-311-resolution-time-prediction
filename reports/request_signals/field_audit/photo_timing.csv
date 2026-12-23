@@ -1,0 +1,21 @@
+channel,bucket,photos,share_of_channel
+BOS311,before the request,under 11,
+BOS311,0 to 30 s,under 11,
+BOS311,30 to 60 s,4819,0.5359
+BOS311,60 to 90 s,1856,0.2064
+BOS311,90 to 120 s,44,0.0049
+BOS311,2 to 5 min,under 11,
+BOS311,5 to 10 min,under 11,
+BOS311,10 min to 1 h,200,0.0222
+BOS311,1 h to 1 day,1668,0.1855
+BOS311,over 1 day,396,0.044
+Call,before the request,under 11,
+Call,0 to 30 s,under 11,
+Call,30 to 60 s,under 11,
+Call,60 to 90 s,under 11,
+Call,90 to 120 s,under 11,
+Call,2 to 5 min,27,0.0265
+Call,5 to 10 min,under 11,
+Call,10 min to 1 h,80,0.0787
+Call,1 h to 1 day,719,0.707
+Call,over 1 day,182,0.179
