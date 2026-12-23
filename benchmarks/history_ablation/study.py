@@ -648,6 +648,9 @@ def fit_trees(new: Inputs, new_rows: np.ndarray, new_outcomes: pd.DataFrame,
 
     waited = time.time()
     with (lock if lock is not None else _NoLock()):
+        if lock is not None:
+            # Two 8-byte copies never exist at once, so the table plus the case matrix is what has to fit.
+            wait_for_memory((len(rows) + len(both)) * (len(columns) + 1) * np.dtype(dtype).itemsize / 1e9)
         started = time.time()
         blocks = [_matrix(new, new_rows, categories, 0.0 if with_flag else None, dtype)]
         if has_legacy:
@@ -667,16 +670,35 @@ def fit_trees(new: Inputs, new_rows: np.ndarray, new_outcomes: pd.DataFrame,
                            params=dict(params), free_raw_data=True)
         data.construct()
         table_bytes = int(design.nbytes)
+        # The table and LightGBM's own binned copy are both in memory here. This is the fit's high-water mark, and unlike the
+        # process peak it belongs to this fit alone when several are run one after another in one process.
+        memory_with_table = process_memory_gb()
         del design
-        memory_after_build = process_memory_gb()
     built = time.time()
     model.booster = lgb.train(params, data, num_boost_round=n_rounds)
     finished = time.time()
     info = {"training_cases": int(n_cases), "training_rows": int(len(rows)), "inputs": int(len(columns) + 1), "table_gb": table_bytes / 1e9,
             "wait_for_lock_seconds": started - waited, "build_seconds": built - started, "train_seconds": finished - built,
             "fit_seconds": finished - started, "threads": int(params.get("num_threads", 0)), "trees": int(model.booster.num_trees()),
-            "peak_memory_gb_after_build": memory_after_build["peak_gb"]}
+            "memory_with_table_gb": memory_with_table["now_gb"]}
     return model, info
+
+
+def wait_for_memory(needed_gb: float, margin_gb: float = 2.0, timeout_seconds: float = 1800.0, poll_seconds: float = 5.0) -> float:
+    """Wait until the machine has room for a training table. Returns the seconds waited.
+
+    The PC is shared. Building a table when memory is short does not fail,
+    it pushes every process on the machine into swapping, which is worse.
+    After the timeout the build goes ahead anyway: a slow run beats a
+    stalled one.
+    """
+    started = time.time()
+    while time.time() - started < timeout_seconds:
+        free = machine_load()["free_memory_gb"]
+        if not np.isfinite(free) or free >= needed_gb + margin_gb:
+            break
+        time.sleep(poll_seconds)
+    return time.time() - started
 
 
 class _NoLock:

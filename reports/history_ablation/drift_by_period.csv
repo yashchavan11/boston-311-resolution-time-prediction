@@ -1,0 +1,5 @@
+period,usable_legacy_cases,services_compared,services_compared_1d,share_of_test_requests_covered_1d,mean_absolute_gap_1d,mean_signed_gap_1d,services_compared_7d,share_of_test_requests_covered_7d,mean_absolute_gap_7d,mean_signed_gap_7d,services_compared_30d,share_of_test_requests_covered_30d,mean_absolute_gap_30d,mean_signed_gap_30d
+2011-2014,245283,23,24,0.6319,0.1068,-0.0225,23,0.6298,0.0711,0.0279,22,0.6228,0.0676,0.0416
+2015-2019,777627,30,31,0.738,0.0722,-0.0202,30,0.736,0.0536,0.016,29,0.729,0.0478,0.0202
+2020-2022,547925,30,31,0.738,0.0763,-0.0327,30,0.736,0.0503,-0.0128,29,0.729,0.0535,-0.0254
+2023 on (release window),568271,30,31,0.738,0.1111,-0.058,30,0.736,0.0509,-0.0142,29,0.729,0.0355,-0.0069
