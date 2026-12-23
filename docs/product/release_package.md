@@ -112,16 +112,30 @@ What is not covered, and should be known:
 | Claim | Evidence | Kind |
 |---|---|---|
 | The model meets its release criteria | `final_evaluation.md`, run once on reserved cases | measured |
-| The tests pass on Linux with the pinned packages | CI on GitHub, commit `c07686c` | observed |
-| The container builds, starts and answers within the serving budget on one CPU and 512 MB | CI: ready in 1.0 s, 95 in 100 answers within 19 ms at 20 at once, 95 MB | observed, synthetic bundle |
-| The same with the real bundle | an earlier rehearsal on GitHub (run 51234761226): ready in 3.0 s, 31 ms, 102 MB | observed |
+| The tests pass on Linux with the pinned packages | CI on GitHub, on every push. 689 tests | observed |
+| The container builds, starts and answers within the serving budget on one CPU and 512 MB | CI: ready in 1.5 s, 95 in 100 answers within 31 ms at 20 at once, 95 MB (limits 15 s, 250 ms, 400 MB) | observed, synthetic bundle |
+| The same with the real bundle | the rehearsal below: ready in 3.3 s, 95 in 100 answers within 20 ms, 102 MB | observed |
 | The service refuses a bundle that shows more than the evaluation allows | 19 tests. CI failed for exactly this reason until its test bundle was built under the policy | observed |
-| The separately hosted page works across origins in a real browser, and still appears while the API is down | headless Chrome on the owner's PC | observed locally |
-| Holding an issue type back, rolling back, and refusing a forged bundle all reach a running service | the three checks passed against a real local service with the real bundle | observed locally |
-| State survives the trip to a second machine, encrypted, and the wrong key cannot open it | tests with real encryption, on Windows and on Linux | observed in tests |
-| The whole hosted flow, storage included, works on GitHub with the City's real files | the rehearsal, see below | **pending** |
+| The whole hosted flow works on GitHub's machines with the City's real files, storage included | the rehearsal of 23 December 2026 (run 51278936916, commit `778906f`), nothing published. Details below | observed in a rehearsal |
+| The separately hosted page works across origins in a real browser, and still appears while the API is down | Chrome on GitHub's machine in that rehearsal, and Chrome on the owner's PC | observed |
+| Holding an issue type back, rolling back, and refusing a forged bundle all reach a running service | that rehearsal, and the same three checks against a local service | observed |
+| State survives the trip to a second machine, encrypted, and the wrong key cannot open it | that rehearsal, and tests with real encryption on Windows and on Linux | observed |
 | The staging copy works on Render, and a cold start measured from a real browser | | **not yet: needs the owner's steps 1 to 6** |
 | A scheduled run has happened, an alarm has reached the owner, the watchdog has been called | | **not yet: possible only after the merge** |
+
+**What the rehearsal did.** It used the same commands as the scheduled jobs. In place of the private repository and the public release it used two releases of this repository that were never published, which GitHub shows to the owner only, and it deleted both at the end.
+
+1. A storage self-test created such a release, filled it from memory and from disk, read both back, replaced and removed a file, checked that a visitor without a token got nothing, and deleted it. GitHub's list showed the new release 2 seconds after it was created.
+2. With nothing stored, the daily job was refused, for the stated reason. A first start was allowed.
+3. An empty machine fetched every City file, trained the released recipe, registered every published case and built and signed the first bundle, in under 8 minutes.
+4. The state was stored encrypted. Publishing was refused until the stand-in for the owner's public release existed. Then only the bundle and its pointer were uploaded there.
+5. The machine was wiped. It loaded the stored state and ran the daily job from it.
+6. On the two releases there were two encrypted states, the monitoring summary and two outputs on the private side, and the bundle and its pointer on the public side. The newest state opened with the store key and with no other. A visitor without a token got "not found" for every file.
+7. The service container, on one CPU and 512 MB, given only the published folder and the signing key: ready in 3.3 seconds, 95 in 100 answers within 20 ms at 20 requests at once, 102 MB. 40 issue types with a forecast, 21 with counts only, 44 without. Illegal Graffiti held back. The 30-day figure labelled. The operator page showed the monitoring summary it had read from the private side with a read-only token.
+8. In Chrome, the pages built as plain files and served from another address loaded their list from the API, under a policy that allows that one address. With the API stopped, the page still appeared, said the service was waking up, and kept the link to the City's own service.
+9. Holding Pothole back reached the running service, which then showed counts only. A rollback brought the earlier bundle and the forecast back. A bundle signed with another key was refused, and the service kept answering.
+
+What a rehearsal cannot show: a schedule firing, an alarm reaching an inbox, a token made by the owner, and Render's hosts.
 
 ## 10. What approval sets in motion
 

@@ -523,7 +523,7 @@ def annotate(title: str, problem: BaseException) -> None:
     if os.environ.get("GITHUB_ACTIONS") != "true":
         return
     text = str(problem.code) if isinstance(problem, SystemExit) else f"{type(problem).__name__}: {problem}"
-    print(f"::error title={title}::" + text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")[:1500], flush=True)
+    print(f"::error title={title}::" + text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")[:1500], file=sys.stderr, flush=True)
 
 
 def main(argv: Optional[List[str]] = None) -> int:

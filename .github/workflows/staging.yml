@@ -80,7 +80,8 @@ jobs:
 
       - name: "Storage self-test: create, fill, read back and delete an unpublished release"
         # Before the long steps, so a storage problem shows in the first minute. First it removes what an earlier,
-        # failed rehearsal may have left behind.
+        # failed rehearsal may have left behind. This step is what found, on 23 December 2026, that GitHub's list
+        # of releases can be a couple of seconds behind a release that was just created.
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |

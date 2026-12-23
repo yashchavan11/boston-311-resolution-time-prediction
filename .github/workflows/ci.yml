@@ -106,6 +106,8 @@ jobs:
       - name: The same check with a tenth of a CPU, for information only
         if: always()
         continue-on-error: true
+        env:
+          B311_NO_ANNOTATIONS: "1"   # going over the limit here is expected and is reported as a notice, not as an error
         run: |
           docker rm -f service || true
           docker run -d --name service-small --cpus 0.1 --memory 512m -p 7861:7860 \

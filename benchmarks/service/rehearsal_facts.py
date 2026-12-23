@@ -102,7 +102,8 @@ def main(argv=None) -> int:
             f"issue types {facts['issue types']}; held back {held}; data {fresh['data_age_hours']} hours old; open alerts {facts['open alerts']}; "
             f"operator page has the summary from private storage: {facts['operator page has the monitoring summary']}; "
             f"addresses reported by the proxies in front: {facts['forwarded addresses seen by the service']}")
-    print(f"::notice title={args.title}::{line}")
+    import _annotate
+    _annotate.note(args.title, line)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
             handle.write(f"### {args.title}\n\n```json\n" + json.dumps(facts, indent=1) + "\n```\n")

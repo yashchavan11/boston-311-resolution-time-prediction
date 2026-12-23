@@ -237,6 +237,11 @@ class ReleaseStore:
         found: List[Dict[str, Any]] = []
         for page in range(1, 11):
             status, body, _ = self._call("GET", f"{API}/repos/{self.repository}/releases/{int(release['id'])}/assets?per_page=100&page={page}")
+            if status == 404 and page == 1 and release is self._known:
+                # The release this object remembered is gone. A process that lives for days (the web service) must notice
+                # when a release was deleted and made again under the same name, so it forgets and looks once more.
+                self._known, self._mine, self._gone = None, {}, set()
+                return self._all()
             if status != 200:
                 raise self._fail("listing the files", status, body)
             batch = json.loads(body.decode("utf-8"))

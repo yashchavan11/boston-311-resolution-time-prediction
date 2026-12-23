@@ -132,6 +132,19 @@ class TestTheReleaseClient:
         store.delete("state-1.bin")
         assert store.names() == ["state-2.bin", "state-3.bin"]
 
+    def test_a_long_lived_reader_notices_a_release_that_was_deleted_and_made_again(self, tmp_path):
+        """The web service keeps one reader for days. A staging run deletes its releases and makes them again under the same names."""
+        github = FakeGitHub()
+        first = github.new_release("staging-data"); github.put("staging-data", "ACTIVE.json", b'{"bundle_id": "one"}')
+        reader = client(github, release="staging-data")
+        assert reader.read("ACTIVE.json", 1000, work_dir=tmp_path) == b'{"bundle_id": "one"}'
+        del github.releases[first]
+        github.new_release("staging-data"); github.put("staging-data", "ACTIVE.json", b'{"bundle_id": "two"}')
+        assert reader.read("ACTIVE.json", 1000, work_dir=tmp_path) == b'{"bundle_id": "two"}'
+        github.releases.clear()
+        with pytest.raises(FileNotFoundError):
+            reader.read("ACTIVE.json", 1000, work_dir=tmp_path)
+
     def test_a_refusal_says_which_field_github_objected_to(self):
         github = FakeGitHub()
         store = client(github)
@@ -683,12 +696,15 @@ class TestSayingWhyAStepFailed:
     def test_the_reason_is_shown_on_github_and_nowhere_else(self, capsys, monkeypatch):
         monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
         hosted.annotate("A step failed", SystemExit("save failed: the state could not be uploaded"))
-        assert capsys.readouterr().out == ""
+        shown = capsys.readouterr()
+        assert shown.out == "" and shown.err == ""
         monkeypatch.setenv("GITHUB_ACTIONS", "true")
         hosted.annotate("A step failed", SystemExit("save failed: 100% sure\nsecond line"))
-        assert capsys.readouterr().out == "::error title=A step failed::save failed: 100%25 sure%0Asecond line\n"
+        shown = capsys.readouterr()
+        assert shown.err == "::error title=A step failed::save failed: 100%25 sure%0Asecond line\n"
+        assert shown.out == "", "standard output is left alone: the next step may read a report from it"
         hosted.annotate("A step failed", KeyError("upload_url"))
-        assert capsys.readouterr().out == "::error title=A step failed::KeyError: 'upload_url'\n"
+        assert capsys.readouterr().err == "::error title=A step failed::KeyError: 'upload_url'\n"
 
     def test_a_storage_error_never_carries_the_token_or_the_repository_into_it(self, capsys, monkeypatch):
         monkeypatch.setenv("GITHUB_ACTIONS", "true")
@@ -697,7 +713,7 @@ class TestSayingWhyAStepFailed:
         with pytest.raises(NotReachable) as refused:
             store.names()
         hosted.annotate("A step failed", SystemExit(f"load failed: {refused.value}"))
-        shown = capsys.readouterr().out
+        shown = capsys.readouterr().err
         assert "ghp_A-TOKEN" not in shown and "someone/state" not in shown and "has not expired" in shown
 
 
@@ -760,6 +776,27 @@ class TestTheRehearsalsOwnChecks:
             rehearsal.main(["cleanup"])
         with pytest.raises(SystemExit, match="Refusing to create the release 'service-data'"):
             rehearsal.main(["stand-in"])
+
+    def test_a_title_with_a_comma_or_a_colon_is_not_cut_short(self, capsys, monkeypatch):
+        """Seen on GitHub: a notice titled "... (limits: ready in 15 s, 250 ms, 400 MB)" was cut at its first comma."""
+        notes = self.load("_annotate")
+        monkeypatch.setenv("GITHUB_ACTIONS", "true")
+        notes.note("Real bundle (limits: 15 s, 250 ms)", "ready after 3.28 s, 95 in 100 answers within 19.8 ms")
+        assert capsys.readouterr().out == "::notice title=Real bundle (limits%3A 15 s%2C 250 ms)::ready after 3.28 s, 95 in 100 answers within 19.8 ms\n"
+        monkeypatch.delenv("GITHUB_ACTIONS")
+        notes.note("A title", "a result")
+        assert capsys.readouterr().out == "A title: a result\n"
+
+    def test_a_failed_check_leaves_its_report_readable_as_json(self, tmp_path):
+        """CI pipes a check's report into a file that the next step reads. The reason for a failure must not land in that file."""
+        import os
+        done = subprocess.run([sys.executable, str(ROOT / "benchmarks" / "service" / "check_service.py"), "--base", "http://127.0.0.1:9", "--wait-ready-seconds", "0", "--requests", "0"],
+                              capture_output=True, text=True, env={**os.environ, "GITHUB_ACTIONS": "true"})
+        assert done.returncode == 1 and json.loads(done.stdout)["problems"] == ["the service did not become ready"]
+        assert done.stderr.startswith("::error title=Service check::The service at http://127.0.0.1:9 did not become ready")
+        quiet = subprocess.run([sys.executable, str(ROOT / "benchmarks" / "service" / "check_service.py"), "--base", "http://127.0.0.1:9", "--wait-ready-seconds", "0", "--requests", "0"],
+                               capture_output=True, text=True, env={**os.environ, "GITHUB_ACTIONS": "true", "B311_NO_ANNOTATIONS": "1"})
+        assert quiet.returncode == 1 and "::error" not in quiet.stderr + quiet.stdout
 
     @pytest.mark.parametrize("child, passes, says", [
         ("import sys; sys.exit('refusing: the owner has not agreed')", True, "refused as expected"),
