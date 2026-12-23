@@ -14,6 +14,8 @@ public City map layers, read once and reduced to a few labels per case:
                       (parks, playgrounds, cemeteries, reservations, whoever owns them)
 ``open_space_type``   the layer's own type of that open space
 ``trash_day``         the collection day or days of the City's Trash Collection Days layer at that point
+``repeat_within_a_day``  an earlier request of the same service came from about the same spot (30 metres)
+                      in the 24 hours before
 
 The coordinates are read from the City's file in memory and are not kept:
 the table this module writes holds the case number and the labels only,
@@ -138,6 +140,33 @@ def locate(lon: np.ndarray, lat: np.ndarray, features: Sequence[Dict], label_of)
     return out
 
 
+def repeats(service: np.ndarray, opened_ns: np.ndarray, lon: np.ndarray, lat: np.ndarray, within_hours: float = 24.0, cell_degrees: float = 0.0003) -> np.ndarray:
+    """Is each request a repeat: did an earlier request of the same service come from about the same spot in the hours before?
+
+    "About the same spot" is the same or a neighbouring square of a grid about 30 metres wide. Two residents reporting
+    the same car, or one resident reporting it twice, give two requests that are not independent. The flag lets an
+    analysis be rerun without them. It is computed from coordinates in memory and only the yes or no is kept.
+    """
+    out = np.zeros(len(service), dtype=bool)
+    valid = ~(np.isnan(lon) | np.isnan(lat))
+    gx = np.floor(np.where(valid, lon, 0.0) / cell_degrees).astype("int64"); gy = np.floor(np.where(valid, lat, 0.0) / cell_degrees).astype("int64")
+    window = int(within_hours * 3_600_000_000_000)
+    last_seen: Dict[tuple, int] = {}
+    for i in np.argsort(opened_ns, kind="stable"):
+        if not valid[i]:
+            continue
+        key_service = service[i]
+        hit = False
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                seen = last_seen.get((key_service, gx[i] + dx, gy[i] + dy))
+                if seen is not None and opened_ns[i] - seen <= window:
+                    hit = True
+        out[i] = hit
+        last_seen[(key_service, gx[i], gy[i])] = int(opened_ns[i])
+    return out
+
+
 def _first_property(feature: Dict, names: Sequence[str]) -> Optional[str]:
     properties = {str(k).lower(): v for k, v in (feature.get("properties") or {}).items()}
     for name in names:
@@ -151,10 +180,13 @@ def build(log=print) -> pd.DataFrame:
     """Labels per new-system development case. Coordinates are read, used and dropped."""
     store = SnapshotStore(common.data_root() / "snapshots")
     path = store.resource_path(store.load_manifest(DEVELOPMENT_SNAPSHOT), "new_system")
-    raw = pd.read_csv(path, dtype=str, usecols=lambda c: c.strip().lower() in ("case_id", "open_date", "latitude", "longitude"), encoding="utf-8-sig")
+    raw = pd.read_csv(path, dtype=str, usecols=lambda c: c.strip().lower() in ("case_id", "open_date", "latitude", "longitude", "service_name"),
+                      encoding="utf-8-sig")
     raw.columns = [c.strip().lower() for c in raw.columns]
     opened = pd.to_datetime(raw["open_date"].str.slice(0, 19), errors="coerce")
-    raw = raw[opened < FINAL_HOLDOUT_START].reset_index(drop=True)            # development cases only
+    keep = (opened < FINAL_HOLDOUT_START).to_numpy()
+    raw = raw[keep].reset_index(drop=True)                                    # development cases only
+    opened = opened[keep].reset_index(drop=True)
     lon = pd.to_numeric(raw["longitude"], errors="coerce").to_numpy(); lat = pd.to_numeric(raw["latitude"], errors="coerce").to_numpy()
     spaces = json.loads((FOLDER / "open_space.geojson").read_text(encoding="utf-8"))["features"]
     days = json.loads((FOLDER / "trash_collection_days.geojson").read_text(encoding="utf-8"))["features"]
@@ -163,13 +195,15 @@ def build(log=print) -> pd.DataFrame:
     space_type = locate(lon, lat, spaces, lambda f: _first_property(f, ["TypeLong", "TYPELONG", "Type", "TYPE"]) or "open space")
     space_owner = locate(lon, lat, spaces, lambda f: _first_property(f, ["OWNERSHIP", "Ownership", "OWNER", "AgncyJuris", "MANAGER"]) or "unknown")
     trash_day = locate(lon, lat, days, lambda f: _first_property(f, ["TRASHDAY", "TrashDay", "TRASH", "DAY", "PWD_DAY", "Trash_Day"]) or "unknown")
-    table = pd.DataFrame({"case_id": raw["case_id"].str.strip(), "has_point": ~(np.isnan(lon) | np.isnan(lat)),
+    repeat = repeats(raw["service_name"].fillna("unknown").to_numpy(dtype=object), opened.to_numpy(dtype="datetime64[ns]").astype("int64"), lon, lat)
+    table = pd.DataFrame({"case_id": raw["case_id"].str.strip(), "has_point": ~(np.isnan(lon) | np.isnan(lat)), "repeat_within_a_day": repeat,
                           "in_open_space": pd.notna(pd.Series(space_type)).to_numpy(), "open_space_type": space_type, "open_space_owner": space_owner,
                           "trash_day": trash_day})
     LABELS.parent.mkdir(parents=True, exist_ok=True)
     table.to_parquet(LABELS, index=False)
     log(f"{len(table):,} development cases; with a point {table['has_point'].mean():.3f}; in an open space {table['in_open_space'].mean():.4f}; "
         f"with a trash day {table['trash_day'].notna().mean():.3f}")
+    log(f"repeats (an earlier request of the same service within about 30 metres in the 24 hours before): {table['repeat_within_a_day'].mean():.3f}")
     log("open space types: " + str(table["open_space_type"].value_counts().head(12).to_dict()))
     log("open space owners: " + str(table["open_space_owner"].value_counts().head(8).to_dict()))
     log("trash days: " + str(table["trash_day"].value_counts().head(12).to_dict()))

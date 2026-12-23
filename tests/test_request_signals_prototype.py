@@ -172,3 +172,37 @@ def test_the_page_loads_nothing_from_elsewhere_and_labels_its_fields(client):
     assert '<label for="service">' in html and 'aria-live="polite"' in html and "Skip this question" in html
     assert "innerHTML" not in html                                                             # what the API returns is only ever set as text
     assert "not a City of Boston service" in html
+
+
+# ---------------------------------------------------------------------------
+# Rollback: a question whose numbers are missing is withdrawn, and the answer is the one from before the question existed
+# ---------------------------------------------------------------------------
+
+def test_a_question_without_usable_numbers_is_withdrawn_and_the_old_answer_returns():
+    whole = engine.Prototype(artifact())
+    before = whole.estimate("Litter & Debris", TUESDAY_10AM)["without_your_answer"]
+    for damage in ("missing cells", "empty cell", "impossible chance"):
+        broken = artifact()
+        entry = broken["services"]["Litter & Debris"]
+        if damage == "missing cells":
+            del entry["place"]                                  # the place layer was not available when the artifact was built
+        elif damage == "empty cell":
+            entry["place"]["park"]["cases"] = 0
+        else:
+            entry["place"]["park"]["1 day"] = 1.7
+        prototype = engine.Prototype(broken)
+        assert prototype.withdrawn and "Litter & Debris" in prototype.withdrawn[0]
+        offered = {o["service"]: o["question"] for o in prototype.options()}
+        assert offered["Litter & Debris"] is None and offered["Illegal Parking"] is not None      # the other question is untouched
+        plain = prototype.estimate("Litter & Debris", TUESDAY_10AM)
+        assert plain["chances"] == before and plain["answer_used"] is None
+        assert prototype.estimate("Litter & Debris", TUESDAY_10AM, answer="park")["status"] == "invalid"   # the answer can no longer be given
+    assert whole.withdrawn == []
+
+
+def test_a_broken_pilot_adjustment_is_withdrawn_too():
+    broken = artifact()
+    broken["services"]["Illegal Parking"]["question"]["choices"]["bike_lane"]["log_odds_8h"] = float("nan")
+    prototype = engine.Prototype(broken)
+    assert any("Illegal Parking" in line for line in prototype.withdrawn)
+    assert prototype.estimate("Illegal Parking", TUESDAY_10AM)["chances"] == engine.Prototype(artifact()).estimate("Illegal Parking", TUESDAY_10AM)["without_your_answer"]

@@ -17,6 +17,11 @@ team (oracle)  The team the City assigned. This is NOT available when a request 
                where" could deliver through routing.
 channel        App or phone. Known at filing. The next-model research found a signal and held it back
                until the label is shown to be stable.
+repeat         Did an earlier request of the same service come from about the same spot (30 metres) in
+               the 24 hours before? Nearby related incidents, in the simplest form. The City's daily
+               file shows a request about 18 hours after filing, so most of these earlier requests would
+               not be visible in time: this split needs a live feed and a point, and is here to size
+               what one could add.
 
 Each split is added below the locked comparator of its question:
 
@@ -112,7 +117,9 @@ def main() -> int:
     team_level = replay.column_level("team", cases["team_raw"])
     channel_level = replay.column_level("channel", cases["channel_raw"])
 
-    splits = {"place": place_level, "collection": collection_level, "channel": channel_level, "team (oracle, not known at filing)": team_level}
+    repeat_level = Level("repeat", labels["repeat_within_a_day"].fillna(False).to_numpy(dtype="int64"), 2)
+    splits = {"place": place_level, "collection": collection_level, "channel": channel_level, "repeat (needs a live feed)": repeat_level,
+              "team (oracle, not known at filing)": team_level}
     base = {"primary": replay.nested([], recent_half_life=28.0, recent_strength=200.0),
             "short": replay.nested([kind, part, hood])}
     base_no_neighborhood = {"primary": base["primary"], "short": replay.nested([kind, part])}
@@ -158,7 +165,7 @@ def main() -> int:
     common.write(split_table, FOLDER, "splits")
     common.write(service_table, FOLDER, "splits_by_service")
     print(split_table.round(3).to_string(index=False), flush=True)
-    for name in ("place", "collection", "channel", "team (oracle, not known at filing)"):
+    for name in ("place", "collection", "channel", "repeat (needs a live feed)", "team (oracle, not known at filing)"):
         view = service_table[service_table["split"] == name].pivot(index="service", columns="question", values="difference_pct")
         low = service_table[(service_table["split"] == name) & (service_table["question"] == "primary")].set_index("service")[["requests", "ci_low_pct", "ci_high_pct"]]
         print(f"\n{name}: % against the same curve without the split, by service")

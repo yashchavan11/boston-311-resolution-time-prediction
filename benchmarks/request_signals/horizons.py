@@ -66,6 +66,20 @@ PUBLISHED_AT = pd.Timedelta(hours=9, minutes=48)       # the City's file of 22 D
 CUTOFF_AT = pd.Timedelta(hours=8, minutes=30)
 
 
+def hours_to_first_sight(opened: pd.Series) -> np.ndarray:
+    """Hours from filing until the City's daily file first shows a request.
+
+    The file written at 09:48 holds requests opened up to 08:30 that morning. A request opened at 08:29 is in
+    that day's file, 1.3 hours later. One opened at 08:31 waits for the next day's, 25.3 hours later. Measured
+    on the Boston wall clock, which is how the publication runs: on the two days a year when the clocks change
+    the true wait is an hour longer or shorter.
+    """
+    opened = pd.to_datetime(pd.Series(opened)).reset_index(drop=True)
+    day = opened.dt.normalize()
+    cutoff = (day + CUTOFF_AT).where(opened < day + CUTOFF_AT, day + pd.Timedelta(days=1) + CUTOFF_AT)
+    return ((cutoff + (PUBLISHED_AT - CUTOFF_AT)) - opened).dt.total_seconds().to_numpy() / 3600.0
+
+
 def main() -> int:
     pd.set_option("display.width", 250); pd.set_option("display.max_columns", 40); pd.set_option("display.max_rows", 400)
     started = time.time()
@@ -122,9 +136,7 @@ def main() -> int:
 
     # When does the City's daily file first show a request, and what has happened to it by then?
     day = opened.dt.normalize()
-    next_cutoff = np.where(opened < day + CUTOFF_AT, day + CUTOFF_AT, day + pd.Timedelta(days=1) + CUTOFF_AT)
-    first_sight = pd.to_datetime(next_cutoff) + (PUBLISHED_AT - CUTOFF_AT)
-    wait_hours = (first_sight - opened).dt.total_seconds().to_numpy() / 3600.0
+    wait_hours = hours_to_first_sight(opened)
     state = outcomes["state"].to_numpy(); lasted_hours = outcomes["time_days"].to_numpy() * 24
     ended_before = (state != STILL_OPEN) & (lasted_hours < wait_hours)
     sight_rows = []

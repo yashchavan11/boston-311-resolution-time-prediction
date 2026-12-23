@@ -25,7 +25,10 @@ shuffled      the description-derived columns are permuted among requests of the
               channel and day, on both sides of the split. A gain that survives shuffling is not
               about the content.
 no templates  requests whose description is shared by 20 or more requests are left out. About a
-              third of Illegal Parking descriptions are one stock sentence from a reporting tool.
+              quarter of Illegal Parking descriptions are stock text.
+no repeats    requests are left out when an earlier request of the same service came from about the
+              same spot (30 metres) in the 24 hours before. Two reports of one car are not two
+              independent cases, and one of them in training and one in testing would flatter the text.
 
 Splits
 ------
@@ -67,7 +70,7 @@ from sklearn.linear_model import LogisticRegression
 from scipy import sparse
 
 from b311.features import daily_cutoffs
-from benchmarks.request_signals import common, field_audit
+from benchmarks.request_signals import common, field_audit, place
 from benchmarks.request_signals.counting import EDGES, Replay, labels_at
 
 FOLDER = common.REPORTS / "text_pilot"
@@ -208,6 +211,7 @@ def main() -> int:
         "n_words": info["n_words"].fillna(0).to_numpy(dtype=float),
         "text": info["description_redacted"].fillna("").to_numpy(),
     })
+    frame["repeat"] = place.load_labels(cases["case_id"].iloc[rows])["repeat_within_a_day"].fillna(False).to_numpy(dtype=bool)
     frame["norm"] = normalise(frame["text"])
     shared = frame.loc[frame["has_description"], "norm"].value_counts()
     frame["stock_text"] = frame["norm"].map(shared).fillna(0).to_numpy() >= TEMPLATE_MIN
@@ -229,7 +233,7 @@ def main() -> int:
             continue
         stock.append({"service": svc, "descriptions": len(part), "share_stock_text": float(part["stock_text"].mean()),
                       "share_reporting_tool_sentence": float(part["stock_report"].mean()), "share_auto_translated": float(part["auto_translated"].mean()),
-                      "share_unique": float((part["norm"].map(shared) == 1).mean())})
+                      "share_unique": float((part["norm"].map(shared) == 1).mean()), "share_repeat_of_a_request_nearby_within_a_day": float(part["repeat"].mean())})
     stock = pd.DataFrame(stock).sort_values("descriptions", ascending=False)
     FOLDER.mkdir(parents=True, exist_ok=True)
     common.write(stock.round(4), FOLDER, "templates")
@@ -334,6 +338,9 @@ def main() -> int:
         groups.append((f"{svc}, app requests only", part[part["app"]], flags[svc]))
     groups.append(("Illegal Parking, app requests, no stock text", frame[(frame["service"] == "Illegal Parking") & frame["app"] & ~frame["stock_text"] & ~frame["stock_report"]],
                    flags["Illegal Parking"]))
+    groups.append(("Illegal Parking, app requests, no repeats", frame[(frame["service"] == "Illegal Parking") & frame["app"] & ~frame["repeat"]], flags["Illegal Parking"]))
+    groups.append(("Illegal Parking, app requests, no stock text and no repeats",
+                   frame[(frame["service"] == "Illegal Parking") & frame["app"] & ~frame["repeat"] & ~frame["stock_text"]], flags["Illegal Parking"]))
     for name, part, rule_table in groups:
         for label, _h in HORIZONS:
             for split in ("forward", "leave a day out"):

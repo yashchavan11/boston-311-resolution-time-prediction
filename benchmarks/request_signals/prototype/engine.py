@@ -80,11 +80,45 @@ def _expit(x: float) -> float:
     return 1.0 / (1.0 + math.exp(-x))
 
 
+def withdraw_broken_questions(artifact: Dict[str, Any]) -> List[str]:
+    """Take a question away from any issue type whose numbers for it are missing or impossible. Returns what was withdrawn and why.
+
+    This is the prototype's rollback: when the place layer was not available at build time, or a cell came out
+    empty or outside 0 to 1, the issue type goes back to exactly what it showed before the question existed.
+    A missing input never becomes a guessed number.
+    """
+    withdrawn = []
+    for name, entry in artifact.get("services", {}).items():
+        question = entry.get("question")
+        if not question:
+            continue
+        problem = None
+        if question.get("id") == "place":
+            cells = entry.get("place") or {}
+            for key in question.get("choices", {}):
+                cell = cells.get(key)
+                if not cell or not cell.get("cases") or any(not (0.0 <= float(cell.get(h, -1)) <= 1.0) for h in ("1 day", "3 days", "7 days", "hours8_any")):
+                    problem = f"no usable numbers for the answer {key!r}"
+        elif question.get("id") == "blocked":
+            if any("log_odds_8h" not in c or not math.isfinite(float(c["log_odds_8h"])) for c in question.get("choices", {}).values()):
+                problem = "an adjustment is missing or not a number"
+        else:
+            problem = f"unknown kind of question {question.get('id')!r}"
+        if not question.get("choices"):
+            problem = "no choices"
+        if problem:
+            entry["question"] = None
+            entry.pop("place", None)
+            withdrawn.append(f"{name}: {problem}")
+    return withdrawn
+
+
 class Prototype:
     def __init__(self, artifact: Dict[str, Any]):
         for key in ("services", "data_as_of", "label"):
             if key not in artifact:
                 raise ValueError(f"the artifact has no {key!r}")
+        self.withdrawn = withdraw_broken_questions(artifact)
         self.artifact = artifact
         self.services = artifact["services"]
 

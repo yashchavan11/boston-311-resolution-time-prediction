@@ -243,3 +243,36 @@ def test_the_day_block_interval_resamples_days_not_requests():
     naive = 1.96 * diff.std() / np.sqrt(len(diff))
     assert (high - low) / 2 > 3 * naive                       # far wider than an interval that treats 400 requests as independent
     assert np.isnan(text_pilot.day_block_interval(diff[:100], day[:100])[0])     # two days are too few to resample
+
+
+# ---------------------------------------------------------------------------
+# Repeat incidents, requests with no point, and when the daily file first shows a request
+# ---------------------------------------------------------------------------
+
+from benchmarks.request_signals import horizons
+
+
+def test_a_second_report_of_the_same_spot_within_a_day_is_a_repeat():
+    hour = 3_600_000_000_000
+    service = np.array(["Illegal Parking", "Illegal Parking", "Illegal Parking", "Litter & Debris", "Illegal Parking", "Illegal Parking", "Illegal Parking"], dtype=object)
+    opened = np.array([0, 2, 30, 3, 31, 4, 5]) * hour
+    lon = np.array([-71.0600, -71.0601, -71.0600, -71.0600, -71.0600, -71.0700, np.nan])
+    lat = np.array([42.3600, 42.3600, 42.3600, 42.3600, 42.3600, 42.3600, 42.3600])
+    got = place.repeats(service, opened, lon, lat)
+    # the first report is never a repeat; 10 metres away two hours later is; the same spot 30 hours later is not (but an hour after that it is);
+    # another service at the same spot is not; 800 metres away is not; a request with no point is never one
+    assert got.tolist() == [False, True, False, False, True, False, False]
+
+
+def test_requests_are_judged_in_time_order_whatever_order_they_come_in():
+    hour = 3_600_000_000_000
+    service = np.array(["A", "A"], dtype=object)
+    lon = np.array([-71.06, -71.06]); lat = np.array([42.36, 42.36])
+    assert place.repeats(service, np.array([5, 1]) * hour, lon, lat).tolist() == [True, False]      # the later one is the repeat, though it is listed first
+
+
+def test_the_daily_file_shows_a_request_at_the_next_publication_after_its_cutoff():
+    opened = pd.Series(pd.to_datetime(["2026-11-17 08:29", "2026-11-17 08:31", "2026-11-17 23:00", "2026-11-18 00:10", "2026-11-17 09:48"]))
+    got = horizons.hours_to_first_sight(opened)
+    assert got == pytest.approx([1 + 19 / 60, 25 + 17 / 60, 10.8, 9 + 38 / 60, 24.0])
+    assert (got > 0).all() and got.max() < 25.5                                                   # never before it was filed, never more than a day and a half
