@@ -813,3 +813,79 @@ What it showed about the protocol, which stays as written:
 **RS41. Collection goes on after 2 March until the evaluation is complete.** The private workflow used to switch itself off on 3 March whatever had happened. It now continues while no completed evaluation is on record, with an alert on every check, and ends by itself after 30 April at the latest. The evaluation has a workflow of its own.
 
 **RS42. When the City adds a column, the copy of the 22 kept columns is still made.** Yash's decision of 23 December. The added column is ignored completely, only the number of added columns is recorded, and the run reports the change after the copy is stored. A missing or renamed expected column still keeps nothing.
+
+## 21. A request that is already open
+
+The product answers at the moment of filing. A resident who comes back on day five asks something else: mine is still open, what now? `still_open.py` measures how well that can be answered. Development requests only, tables in `reports/request_signals/still_open/`.
+
+**Who is asked about.** Every supportable request of the scored period that was still open 1, 2, 3, 5, 7, 10, 14, 21 or 30 days after filing: 72,426 such moments. The question is asked at the same clock time as the filing, that many days later, and the answer wanted is whether the City records it closed within the next 1, 3 and 7 days. The score is the product's primary score moved to this question. Intervals resample calendar weeks of filing, so the several ages of one request are always drawn together.
+
+**RS43. One request is asked about at every age it reaches open.** A request open for 30 days appears nine times. That is the population a returning resident comes from, and it is why the weeks of filing are resampled and not the rows.
+
+### The forecast for a new request is the wrong answer
+
+| Still open after (days) | Requests | Closed within the next day | 3 days | 7 days | The comparator says, for 7 days | A new request is told, for 7 days |
+|---|---|---|---|---|---|---|
+| 1 | 13,205 | 18.3% | 29.2% | 36.9% | 38.9% | 57.9% |
+| 2 | 10,550 | 8.4% | 16.6% | 24.4% | 27.0% | 53.0% |
+| 3 | 9,488 | 5.2% | 11.7% | 18.6% | 20.6% | 51.3% |
+| 5 | 8,420 | 3.1% | 7.5% | 13.0% | 14.3% | 50.4% |
+| 7 | 7,739 | 2.2% | 5.4% | 9.9% | 11.8% | 50.3% |
+| 10 | 7,114 | 1.4% | 3.7% | 7.6% | 8.2% | 50.5% |
+| 14 | 6,288 | 1.1% | 2.9% | 5.5% | 5.8% | 50.5% |
+| 21 | 5,237 | 0.6% | 1.6% | 3.5% | 3.7% | 49.6% |
+| 30 | 4,385 | 0.3% | 0.9% | 2.4% | 2.7% | 48.7% |
+
+A request that has been open for a day is no longer a typical request: the quick ones are gone. Showing it the forecast for a new request is wrong by a factor of 3.2 in squared error. This is the finding that matters for the product: whatever is shown to a returning resident must be conditioned on the request still being open.
+
+### What answers the question best
+
+| Forecast | Score | Against the comparator |
+|---|---|---|
+| The forecast for a new request, shown again | 0.2609 | +220.9% (+174.0 to +269.1) |
+| The forecast made at filing, for the same calendar day | 0.3212 | +295.1% (+250.0 to +342.4) |
+| Counting, per service, given still open | 0.0836 | +2.8% (+1.7 to +3.8) |
+| Counting, per service and weekday of filing, given still open | 0.0820 | +0.9% (+0.1 to +1.8) |
+| The same, rescaled to what the last eight weeks showed (the comparator) | 0.0813 | the comparator |
+| The released blend made at filing, given still open | 0.0832 | +2.3% (+0.6 to +4.2) |
+| Trees: age, clock and the counting forecasts | 0.0813 | +0.0% (−1.5 to +1.5) |
+| Trees: plus the system state at the moment of asking | 0.0807 | −0.7% (−2.1 to +0.6) |
+| Trees: plus the place in the service's queue | 0.0806 | −0.8% (−2.1 to +0.5) |
+| Trees: plus park or street, and app or phone | 0.0806 | −0.9% (−2.2 to +0.4) |
+| Trees that only correct the counting forecast | 0.0814 | +0.2% (−1.0 to +1.4) |
+| The average of the queue trees and the comparator | 0.0802 | −1.4% (−2.0 to −0.7) |
+
+Mean squared gap over the next 1, 3 and 7 days, all nine ages. A positive difference is worse than the comparator.
+
+- **The counting forecast, given still open, is hard to beat.** (closed by then − closed by now) / (still open now), from the closing curve and the hand-off curve counted on the morning of asking. Splitting by the weekday of filing helps a little.
+- **It says too much, and a single ratio fixes most of that.** Unrescaled, the weekday forecast averages 7.1%, 13.4% and 19.6% for the next 1, 3 and 7 days where 6.1%, 11.5% and 16.9% were closed. Multiplied by what happened over what was forecast in the eight weeks before, it averages 6.9%, 12.7% and 18.4%. It is still a little high at every age.
+- **The released blend made at filing is worse** than the counting forecast of the morning of asking: its trees know nothing newer than the filing.
+- **Trees fitted to the question itself do not earn their place.** With the queue inputs they are −0.8% against the comparator with an interval that includes zero. Averaged with the comparator they are −1.4% (−2.0 to −0.7): a gain that is clear of zero and small, a quarter of what the research target asks. At 7 days 50% of what the queue trees learn comes from the counting forecasts they were handed, and 2% from the queue.
+- **App and phone are alike.** The comparator scores 0.0786 on requests filed in the app and 0.0883 on the others, and the queue trees are −0.8% and −0.9% against it, neither clear of zero.
+
+**RS44. The comparator rule was amended after a trial, and says so.** A trial with 30 rounds showed the counting forecasts running high. The rescaled forecast was added then, with its place in rule 1, and so were the weekday forecast as a tree input and the correcting trees. They were chosen on the requests they are scored on. Nothing here is a result until it has been checked on requests that did not exist when it was chosen.
+
+**RS45. The recommendation is the counting forecast, not the trees.** Research target: 5% over the strongest simple method. The best anything does is −1.4%. A counting forecast can be read off the curves the product already recounts every morning, for any number of further days, and explained in one sentence.
+
+### The next two days, and how much longer
+
+The example question behind this study was a request open for five days and the next two. Of 8,851 such moments, 5.4% were closed within two more days, and the weekday counting forecast (not rescaled) said 6.3%.
+
+| Still open after (days) | Moments watched 30 more days | Closed within 7 more days | Within 30 more days | The curve names a middle within 30 days | Of those, closed by that middle |
+|---|---|---|---|---|---|
+| 1 | 9,747 | 38% | 49% | 53% | 45% |
+| 2 | 7,668 | 25% | 37% | 36% | 44% |
+| 3 | 6,836 | 19% | 31% | 23% | 47% |
+| 5 | 5,952 | 14% | 25% | 12% | 47% |
+| 7 | 5,514 | 11% | 21% | 8% | 46% |
+| 10 | 4,949 | 8% | 18% | 3% | 50% |
+
+"How much longer" has an honest answer only sometimes. The middle of the remaining time is the number of further days after which half of such requests are closed. After the first days, fewer than half of the requests still open are closed even 30 days later, so for most of them the honest answer is "more likely than not, still open in a month", and no number of days. Where the curve does name a middle within 30 days, 44% to 50% were closed by it, where exactly half would be right: it names the middle a little early, which is the same running high seen above.
+
+**RS46. A remaining time is given only where the curve reaches one half, and otherwise the page says that it does not.** Rejected: a mean remaining time, which the longest cases dominate and which cannot be checked on requests that are still open.
+
+### What follows
+
+1. A returning resident should get an answer for a request that is still open, and it should come from the counting forecast given still open. The local prototype is where it is built first.
+2. It carries the same label the 30-day figure carries: checked on development requests only.
+3. It belongs in the next prospective check. The protocol of section 13 already scores still-open cohorts from the service curve, and its rehearsal found the same thing this study did: that forecast runs high (section 20).
