@@ -16,7 +16,10 @@ This script reads that folder. It downloads nothing.
 by-day     what the collector recorded when it stored each copy: cases added, gone, closed, reopened, and how many
            had each compared field changed. One row per copy.
 compare    the first and the latest copy read through the product's own adapter and compared case by case, by the
-           age of the case on the earlier day.
+           age of the case on the earlier day. The three lists of kinds (which service became which, which team
+           handed to which, which services arrived late) name a kind only if at least 11 cases are behind it. A
+           list of kinds that each rest on a handful of cases would say little and point at those cases, so only
+           the number of such kinds is kept, in summary.json.
 
 Counts and shares only are written, under the small-group rule, to
 reports/request_signals/city_file_changes/.
@@ -152,13 +155,21 @@ def compare(store: Path = STORE, log=print) -> None:
         earlier, _ = data.new_system_cases(copies, first, Path(scratch) / "earlier")
         later, _ = data.new_system_cases(copies, latest, Path(scratch) / "later")
     tables = changes(earlier, later)
+    kinds_held_back = {}
+    for key in ("service_moves", "team_moves", "late_by_service"):                   # a kind is named only with 11 or more cases behind it
+        named = tables[key]["cases"] >= common.SMALL_GROUP
+        kinds_held_back[key] = int((~named).sum())
+        tables[key] = tables[key][named].reset_index(drop=True)
     REPORT.mkdir(parents=True, exist_ok=True)
     written = {name: common.write(tables[key], REPORT, name) for key, name in (("fields", "fields_changed"), ("presence", "presence"), ("service_moves", "service_changes"),
                                                                              ("team_moves", "team_changes_of_open_cases"), ("late_by_service", "late_arrivals_by_service"),
                                                                              ("late_summary", "late_arrivals"))}
     summary = common.write_json({"earlier_copy_published": str(first["published_boston_date"]), "earlier_copy_ends": str(earlier["file_last_event_at"].iloc[0])[:16],
                                  "later_copy_published": str(latest["published_boston_date"]), "later_copy_ends": str(later["file_last_event_at"].iloc[0])[:16],
-                                 "later_copy_sha256": str(latest["copy"]["sha256"])}, REPORT, "summary")
+                                 "later_copy_sha256": str(latest["copy"]["sha256"]),
+                                 "kinds_of_service_change_not_named_for_fewer_than_11_cases": str(kinds_held_back["service_moves"]),
+                                 "kinds_of_team_change_not_named_for_fewer_than_11_cases": str(kinds_held_back["team_moves"]),
+                                 "services_with_late_arrivals_not_named_for_fewer_than_11_cases": str(kinds_held_back["late_by_service"])}, REPORT, "summary")
     pd.set_option("display.width", 220); pd.set_option("display.max_rows", 200)
     log(json.dumps(summary, indent=1))                                                # safe: two dates, two times to the minute of a whole file, and a file's hash
     key = lambda name: common.report_name(REPORT, name)
@@ -166,9 +177,9 @@ def compare(store: Path = STORE, log=print) -> None:
     shown = written["fields_changed"]
     common.show(shown[shown["cases"].isin(["all cases", "open on the earlier day", "open, under 1 day", "open, 1 to 3 days"])], view_of=key("fields_changed"), log=log)
     common.show(written["late_arrivals"], view_of=key("late_arrivals"), log=log)
-    common.show(written["late_arrivals_by_service"].head(12), view_of=key("late_arrivals_by_service"), log=log)
-    common.show(written["service_changes"].head(12), view_of=key("service_changes"), log=log)
-    common.show(written["team_changes_of_open_cases"].head(15), view_of=key("team_changes_of_open_cases"), log=log)
+    for name in ("late_arrivals_by_service", "service_changes", "team_changes_of_open_cases"):
+        if len(written[name]):
+            common.show(written[name].head(15), view_of=key(name), log=log)
     common.record_run("city_file_changes", {"copies_in_the_folder": str(len(copies.manifest))}, {"command": "compare"},
                       {"earlier_copy_published": str(first["published_boston_date"]), "later_copy_published": str(latest["published_boston_date"])}, time.time() - started)
 
