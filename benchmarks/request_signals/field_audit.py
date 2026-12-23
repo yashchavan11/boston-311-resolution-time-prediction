@@ -256,13 +256,26 @@ def collect(log=print) -> None:
     log(f"calls used by this collection: {spent} of {CALL_BUDGET}")
 
 
-def load_sample() -> pd.DataFrame:
-    """Every reduced request collected so far, with its sampled day and weight."""
+# Columns of the sample that hold, or were computed from, what a resident wrote. The presence flags are not among them:
+# whether a request has a description or a photo says nothing about what is in it.
+TEXT_COLUMNS = ("description_redacted", "language", "redactions", "n_chars", "n_words", "n_digits", "share_upper", "n_exclaim", "n_lines")
+
+
+def load_sample(with_text: bool = False) -> pd.DataFrame:
+    """Every reduced request collected so far, with its sampled day and weight.
+
+    Without ``with_text`` the columns that hold or describe what a resident wrote are not returned at all, so a study of
+    which requests exist where cannot touch them even by accident. Asking for them is refused while the pause is on.
+    """
+    if with_text:
+        pause.require_not_paused("Loading what residents wrote")
     days = sample_days().set_index("day")
     parts = []
     for path in sorted(FOLDER.glob("requests_*.parquet")):
         day = path.stem.split("_", 1)[1]
         part = pd.read_parquet(path)
+        if not with_text:
+            part = part.drop(columns=[c for c in TEXT_COLUMNS if c in part.columns])
         part["sample_day"] = day
         part["period"] = days.loc[day, "period"]
         part["weight"] = float(days.loc[day, "weight"])
@@ -297,7 +310,7 @@ def city_cases_for_days(days: Iterable[str]) -> pd.DataFrame:
 
 
 def report(log=print) -> None:
-    sample = load_sample()
+    sample = load_sample(with_text=True)          # the audit counts lengths, languages and removed identifiers: refused while the pause is on
     collection = json.loads((FOLDER / "collection.json").read_text())
     days = sample_days()
     collected_days = sorted(sample["sample_day"].unique())

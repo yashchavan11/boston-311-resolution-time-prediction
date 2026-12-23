@@ -253,7 +253,7 @@ def main() -> int:
     pause.require_not_paused("Fitting on what residents wrote")
     pd.set_option("display.width", 250); pd.set_option("display.max_columns", 40); pd.set_option("display.max_rows", 500)
     started = time.time()
-    sample = field_audit.load_sample()
+    sample = field_audit.load_sample(with_text=True)
     sample = sample[sample["id_format_ok"]].drop_duplicates("case_id")
     prep = common.load_new_system(log=lambda m: print(m, flush=True))
     cases = prep.cases

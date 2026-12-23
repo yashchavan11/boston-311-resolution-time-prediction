@@ -89,3 +89,34 @@ def test_the_prototype_is_built_without_the_question_that_came_from_descriptions
     monkeypatch.setattr(field_audit, "load_sample", lambda *a, **k: pytest.fail("the descriptions were loaded"))
     with pytest.raises(pause.Paused):
         build.blocked_adjustments(prep=None)
+
+
+def invented_sample(folder):
+    import pandas as pd
+
+    day = field_audit.sample_days()["day"].iloc[0]
+    rows = pd.DataFrame({"case_id": ["BCS-00000001", "BCS-00000002"], "id_format_ok": [True, True], "service_name": ["Pothole", "Pothole"],
+                         "has_description": [True, False], "description_redacted": ["an invented sentence about a hole", ""], "language": ["en", "empty"],
+                         "redactions": ["{}", "{}"], "n_chars": [33.0, 0.0], "n_words": [6.0, 0.0], "n_digits": [0.0, 0.0], "share_upper": [0.0, 0.0],
+                         "n_exclaim": [0.0, 0.0], "n_lines": [1.0, 0.0], "n_photos_at_filing": [1, 0], "post_status": ["closed", "open"]})
+    rows.to_parquet(folder / f"requests_{day}.parquet", index=False)
+
+
+def test_the_sample_is_loaded_without_anything_a_resident_wrote_unless_asked(tmp_path, monkeypatch):
+    invented_sample(tmp_path)
+    monkeypatch.setattr(field_audit, "FOLDER", tmp_path)
+    sample = field_audit.load_sample()
+    assert not set(field_audit.TEXT_COLUMNS) & set(sample.columns)
+    assert {"case_id", "has_description", "n_photos_at_filing", "post_status", "sample_day", "weight"} <= set(sample.columns)
+    assert len(sample) == 2
+
+
+def test_asking_for_what_residents_wrote_is_refused_while_the_pause_is_on(tmp_path, monkeypatch):
+    invented_sample(tmp_path)
+    monkeypatch.setattr(field_audit, "FOLDER", tmp_path)
+    with pytest.raises(pause.Paused):
+        field_audit.load_sample(with_text=True)
+    with pytest.raises(pause.Paused):
+        field_audit.report(log=lambda message: None)           # the field audit counts words and languages: it cannot be run again either
+    monkeypatch.setattr(pause, "RESIDENT_CONTENT_PAUSED", False)
+    assert "description_redacted" in field_audit.load_sample(with_text=True).columns

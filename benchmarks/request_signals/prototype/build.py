@@ -71,7 +71,7 @@ def pilot_question_allowed() -> bool:
 def blocked_adjustments(prep) -> dict:
     """Pilot: for sampled app-filed parking requests, the log-odds of closing within 8 hours by what the description says is blocked."""
     pause.require_not_paused("Building a question from what residents wrote")
-    sample = field_audit.load_sample()
+    sample = field_audit.load_sample(with_text=True)
     sample = sample[sample["id_format_ok"]].drop_duplicates("case_id").set_index("case_id")
     cases = prep.cases
     mine = np.flatnonzero((cases["service_raw"].astype(str) == "Illegal Parking").to_numpy() & cases["case_id"].astype(str).isin(sample.index).to_numpy())
