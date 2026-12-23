@@ -4,6 +4,8 @@ all nine ages,1,"counting: service and weekday of filing, given still open",7242
 all nine ages,1,mistake: the new-request forecast shown again,72426,0.06140060199375915,0.3623436179383098
 all nine ages,1,mistake: the original forecast for the same day,72426,0.06140060199375915,0.5024040540058914
 all nine ages,1,"counting: service and weekday, rescaled to the last eight weeks",72426,0.06140060199375915,0.06866665532997973
+all nine ages,1,"counting: service and neighborhood, given still open",72426,0.06140060199375915,0.07164601407627637
+all nine ages,1,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",72426,0.06140060199375915,0.06881973540231034
 all nine ages,1,"released blend as of filing, given still open",72426,0.06140060199375915,0.07297057075763921
 all nine ages,1,landmark trees: age,72426,0.06140060199375915,0.07086887036467408
 all nine ages,1,landmark trees: state,72426,0.06140060199375915,0.06961133722201432
@@ -16,6 +18,8 @@ all nine ages,3,"counting: service and weekday of filing, given still open",7242
 all nine ages,3,mistake: the new-request forecast shown again,72426,0.11502775246458455,0.4544981984459678
 all nine ages,3,mistake: the original forecast for the same day,72426,0.11502775246458455,0.5308840568066385
 all nine ages,3,"counting: service and weekday, rescaled to the last eight weeks",72426,0.11502775246458455,0.12720760472312514
+all nine ages,3,"counting: service and neighborhood, given still open",72426,0.11502775246458455,0.1352040422679962
+all nine ages,3,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",72426,0.11502775246458455,0.1273189353892632
 all nine ages,3,"released blend as of filing, given still open",72426,0.11502775246458455,0.13907666671117652
 all nine ages,3,landmark trees: age,72426,0.11502775246458455,0.13303722939431578
 all nine ages,3,landmark trees: state,72426,0.11502775246458455,0.12989013465351393
@@ -28,6 +32,8 @@ all nine ages,7,"counting: service and weekday of filing, given still open",7242
 all nine ages,7,mistake: the new-request forecast shown again,72426,0.1691105404136636,0.5211289312263353
 all nine ages,7,mistake: the original forecast for the same day,72426,0.1691105404136636,0.5632615934479044
 all nine ages,7,"counting: service and weekday, rescaled to the last eight weeks",72426,0.1691105404136636,0.18392367419781905
+all nine ages,7,"counting: service and neighborhood, given still open",72426,0.1691105404136636,0.19611392167131936
+all nine ages,7,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",72426,0.1691105404136636,0.18388597386384484
 all nine ages,7,"released blend as of filing, given still open",72426,0.1691105404136636,0.20197027439151397
 all nine ages,7,landmark trees: age,72426,0.1691105404136636,0.1960273529147991
 all nine ages,7,landmark trees: state,72426,0.1691105404136636,0.1857981471461132
@@ -40,6 +46,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 1 days,1,mistake: the new-request forecast shown again,13205,0.18326391518364257,0.4145279064220195
 1 days,1,mistake: the original forecast for the same day,13205,0.18326391518364257,0.47610725344454563
 1 days,1,"counting: service and weekday, rescaled to the last eight weeks",13205,0.18326391518364257,0.19374287177913907
+1 days,1,"counting: service and neighborhood, given still open",13205,0.18326391518364257,0.19918949421280355
+1 days,1,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",13205,0.18326391518364257,0.19397754181573076
 1 days,1,"released blend as of filing, given still open",13205,0.18326391518364257,0.20010504406641005
 1 days,1,landmark trees: age,13205,0.18326391518364257,0.18887315757926432
 1 days,1,landmark trees: state,13205,0.18326391518364257,0.18548462811677482
@@ -52,6 +60,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 1 days,3,mistake: the new-request forecast shown again,13205,0.29163195759182126,0.5115352233215535
 1 days,3,mistake: the original forecast for the same day,13205,0.29163195759182126,0.5359379679884034
 1 days,3,"counting: service and weekday, rescaled to the last eight weeks",13205,0.29163195759182126,0.3164117818336304
+1 days,3,"counting: service and neighborhood, given still open",13205,0.29163195759182126,0.33395277089044373
+1 days,3,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",13205,0.29163195759182126,0.3171522783135896
 1 days,3,"released blend as of filing, given still open",13205,0.29163195759182126,0.33623829664591104
 1 days,3,landmark trees: age,13205,0.29163195759182126,0.31554384594806245
 1 days,3,landmark trees: state,13205,0.29163195759182126,0.3074217822689995
@@ -64,6 +74,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 1 days,7,mistake: the new-request forecast shown again,13205,0.3691783415372965,0.5788834512893817
 1 days,7,mistake: the original forecast for the same day,13205,0.3691783415372965,0.5880248803728991
 1 days,7,"counting: service and weekday, rescaled to the last eight weeks",13205,0.3691783415372965,0.38870939475739974
+1 days,7,"counting: service and neighborhood, given still open",13205,0.3691783415372965,0.41474514699694004
+1 days,7,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",13205,0.3691783415372965,0.38958198536887434
 1 days,7,"released blend as of filing, given still open",13205,0.3691783415372965,0.4203175785679197
 1 days,7,landmark trees: age,13205,0.3691783415372965,0.40584651899166196
 1 days,7,landmark trees: state,13205,0.3691783415372965,0.3884585441578931
@@ -76,6 +88,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 2 days,1,mistake: the new-request forecast shown again,10550,0.08398104265402843,0.36085652183325534
 2 days,1,mistake: the original forecast for the same day,10550,0.08398104265402843,0.45783522198734616
 2 days,1,"counting: service and weekday, rescaled to the last eight weeks",10550,0.08398104265402843,0.10722608187096894
+2 days,1,"counting: service and neighborhood, given still open",10550,0.08398104265402843,0.11468367916231757
+2 days,1,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",10550,0.08398104265402843,0.10814775425256376
 2 days,1,"released blend as of filing, given still open",10550,0.08398104265402843,0.11370425644843443
 2 days,1,landmark trees: age,10550,0.08398104265402843,0.1065070411737218
 2 days,1,landmark trees: state,10550,0.08398104265402843,0.10468756017240288
@@ -88,6 +102,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 2 days,3,mistake: the new-request forecast shown again,10550,0.16635071090047393,0.45783522198734616
 2 days,3,mistake: the original forecast for the same day,10550,0.16635071090047393,0.501622017135422
 2 days,3,"counting: service and weekday, rescaled to the last eight weeks",10550,0.16635071090047393,0.19421332460681331
+2 days,3,"counting: service and neighborhood, given still open",10550,0.16635071090047393,0.20888570682681387
+2 days,3,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",10550,0.16635071090047393,0.19488006889248466
 2 days,3,"released blend as of filing, given still open",10550,0.16635071090047393,0.21247676951878752
 2 days,3,landmark trees: age,10550,0.16635071090047393,0.19748286391631956
 2 days,3,landmark trees: state,10550,0.16635071090047393,0.19251302326164216
@@ -100,6 +116,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 2 days,7,mistake: the new-request forecast shown again,10550,0.24388625592417063,0.5301530518501651
 2 days,7,mistake: the original forecast for the same day,10550,0.24388625592417063,0.5497530562872155
 2 days,7,"counting: service and weekday, rescaled to the last eight weeks",10550,0.24388625592417063,0.27034754533645644
+2 days,7,"counting: service and neighborhood, given still open",10550,0.24388625592417063,0.2914298622585721
+2 days,7,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",10550,0.24388625592417063,0.27094356690350535
 2 days,7,"released blend as of filing, given still open",10550,0.24388625592417063,0.2966755341812042
 2 days,7,landmark trees: age,10550,0.24388625592417063,0.28427099533778494
 2 days,7,landmark trees: state,10550,0.24388625592417063,0.2665206216908292
@@ -112,6 +130,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 3 days,1,mistake: the new-request forecast shown again,9488,0.05227655986509275,0.3453560143758536
 3 days,1,mistake: the original forecast for the same day,9488,0.05227655986509275,0.46647278570754575
 3 days,1,"counting: service and weekday, rescaled to the last eight weeks",9488,0.05227655986509275,0.06676253179392007
+3 days,1,"counting: service and neighborhood, given still open",9488,0.05227655986509275,0.07000023336154329
+3 days,1,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",9488,0.05227655986509275,0.0667715448453202
 3 days,1,"released blend as of filing, given still open",9488,0.05227655986509275,0.07348493419671513
 3 days,1,landmark trees: age,9488,0.05227655986509275,0.07156852666271717
 3 days,1,landmark trees: state,9488,0.05227655986509275,0.0696142593150292
@@ -124,6 +144,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 3 days,3,mistake: the new-request forecast shown again,9488,0.11677908937605397,0.44085722971202446
 3 days,3,mistake: the original forecast for the same day,9488,0.11677908937605397,0.5001297356565052
 3 days,3,"counting: service and weekday, rescaled to the last eight weeks",9488,0.11677908937605397,0.13067978175814413
+3 days,3,"counting: service and neighborhood, given still open",9488,0.11677908937605397,0.14056572228970826
+3 days,3,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",9488,0.11677908937605397,0.13070567873081418
 3 days,3,"released blend as of filing, given still open",9488,0.11677908937605397,0.14854038589713767
 3 days,3,landmark trees: age,9488,0.11677908937605397,0.1408357913234702
 3 days,3,landmark trees: state,9488,0.11677908937605397,0.1360271717469912
@@ -136,6 +158,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 3 days,7,mistake: the new-request forecast shown again,9488,0.18634064080944351,0.5134933538984764
 3 days,7,mistake: the original forecast for the same day,9488,0.18634064080944351,0.5426002470554349
 3 days,7,"counting: service and weekday, rescaled to the last eight weeks",9488,0.18634064080944351,0.20649017529276292
+3 days,7,"counting: service and neighborhood, given still open",9488,0.18634064080944351,0.21957158877420105
+3 days,7,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",9488,0.18634064080944351,0.20609776600045526
 3 days,7,"released blend as of filing, given still open",9488,0.18634064080944351,0.22854609532789957
 3 days,7,landmark trees: age,9488,0.18634064080944351,0.22028964489014996
 3 days,7,landmark trees: state,9488,0.18634064080944351,0.20490849030046485
@@ -148,6 +172,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 5 days,1,mistake: the new-request forecast shown again,8420,0.030641330166270783,0.34251624893842453
 5 days,1,mistake: the original forecast for the same day,8420,0.030641330166270783,0.491121950885798
 5 days,1,"counting: service and weekday, rescaled to the last eight weeks",8420,0.030641330166270783,0.032369871262892674
+5 days,1,"counting: service and neighborhood, given still open",8420,0.030641330166270783,0.034699850704266934
+5 days,1,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",8420,0.030641330166270783,0.03246988986964142
 5 days,1,"released blend as of filing, given still open",8420,0.030641330166270783,0.03759699778709197
 5 days,1,landmark trees: age,8420,0.030641330166270783,0.03727805749967132
 5 days,1,landmark trees: state,8420,0.030641330166270783,0.036694079324362305
@@ -160,6 +186,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 5 days,3,mistake: the new-request forecast shown again,8420,0.07482185273159145,0.43436102956508027
 5 days,3,mistake: the original forecast for the same day,8420,0.07482185273159145,0.5137528637672737
 5 days,3,"counting: service and weekday, rescaled to the last eight weeks",8420,0.07482185273159145,0.07874859382264537
+5 days,3,"counting: service and neighborhood, given still open",8420,0.07482185273159145,0.08362835868424626
+5 days,3,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",8420,0.07482185273159145,0.07860287478125802
 5 days,3,"released blend as of filing, given still open",8420,0.07482185273159145,0.08998654026551535
 5 days,3,landmark trees: age,8420,0.07482185273159145,0.09003066461751674
 5 days,3,landmark trees: state,8420,0.07482185273159145,0.08738056649732336
@@ -172,6 +200,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 5 days,7,mistake: the new-request forecast shown again,8420,0.12969121140142517,0.5039958788814581
 5 days,7,mistake: the original forecast for the same day,8420,0.12969121140142517,0.5466017220352745
 5 days,7,"counting: service and weekday, rescaled to the last eight weeks",8420,0.12969121140142517,0.14262493607425433
+5 days,7,"counting: service and neighborhood, given still open",8420,0.12969121140142517,0.15204910604142244
+5 days,7,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",8420,0.12969121140142517,0.14247237486182276
 5 days,7,"released blend as of filing, given still open",8420,0.12969121140142517,0.15851381376556856
 5 days,7,landmark trees: age,8420,0.12969121140142517,0.15520769645875912
 5 days,7,landmark trees: state,8420,0.12969121140142517,0.1447203339249454
@@ -184,6 +214,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 7 days,1,mistake: the new-request forecast shown again,7739,0.022354309342292288,0.3466843902626145
 7 days,1,mistake: the original forecast for the same day,7739,0.022354309342292288,0.5125535166581461
 7 days,1,"counting: service and weekday, rescaled to the last eight weeks",7739,0.022354309342292288,0.02126850928782559
+7 days,1,"counting: service and neighborhood, given still open",7739,0.022354309342292288,0.02202956578940003
+7 days,1,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",7739,0.022354309342292288,0.021147924070187916
 7 days,1,"released blend as of filing, given still open",7739,0.022354309342292288,0.022875741711588977
 7 days,1,landmark trees: age,7739,0.022354309342292288,0.029351177696452423
 7 days,1,landmark trees: state,7739,0.022354309342292288,0.028611105331955104
@@ -196,6 +228,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 7 days,3,mistake: the new-request forecast shown again,7739,0.053624499289313864,0.4365918418272164
 7 days,3,mistake: the original forecast for the same day,7739,0.053624499289313864,0.5301963413443842
 7 days,3,"counting: service and weekday, rescaled to the last eight weeks",7739,0.053624499289313864,0.06040933362990468
+7 days,3,"counting: service and neighborhood, given still open",7739,0.053624499289313864,0.06346607153864953
+7 days,3,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",7739,0.053624499289313864,0.06005050704708318
 7 days,3,"released blend as of filing, given still open",7739,0.053624499289313864,0.06552625365437123
 7 days,3,landmark trees: age,7739,0.053624499289313864,0.06774032554368199
 7 days,3,landmark trees: state,7739,0.053624499289313864,0.06632106012366963
@@ -208,6 +242,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 7 days,7,mistake: the new-request forecast shown again,7739,0.09936684326140328,0.5032047790090622
 7 days,7,mistake: the original forecast for the same day,7739,0.09936684326140328,0.5569820138150737
 7 days,7,"counting: service and weekday, rescaled to the last eight weeks",7739,0.09936684326140328,0.11806550563877312
+7 days,7,"counting: service and neighborhood, given still open",7739,0.09936684326140328,0.12351349135026343
+7 days,7,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",7739,0.09936684326140328,0.11748081544588912
 7 days,7,"released blend as of filing, given still open",7739,0.09936684326140328,0.12593623798798614
 7 days,7,landmark trees: age,7739,0.09936684326140328,0.12562954551057956
 7 days,7,landmark trees: state,7739,0.09936684326140328,0.11819502883793041
@@ -220,6 +256,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 10 days,1,mistake: the new-request forecast shown again,7114,0.013635085746415518,0.35339953736077506
 10 days,1,mistake: the original forecast for the same day,7114,0.013635085746415518,0.5366610270787064
 10 days,1,"counting: service and weekday, rescaled to the last eight weeks",7114,0.013635085746415518,0.015480097335875565
+10 days,1,"counting: service and neighborhood, given still open",7114,0.013635085746415518,0.01639698258277534
+10 days,1,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",7114,0.013635085746415518,0.015447102974872009
 10 days,1,"released blend as of filing, given still open",7114,0.013635085746415518,0.017478486717180525
 10 days,1,landmark trees: age,7114,0.013635085746415518,0.018185108360564604
 10 days,1,landmark trees: state,7114,0.013635085746415518,0.018477255721974884
@@ -232,6 +270,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 10 days,3,mistake: the new-request forecast shown again,7114,0.03739105988192297,0.44132659207543024
 10 days,3,mistake: the original forecast for the same day,7114,0.03739105988192297,0.5491904504246528
 10 days,3,"counting: service and weekday, rescaled to the last eight weeks",7114,0.03739105988192297,0.04432011404974611
+10 days,3,"counting: service and neighborhood, given still open",7114,0.03739105988192297,0.047502026454535606
+10 days,3,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",7114,0.03739105988192297,0.044220610725674306
 10 days,3,"released blend as of filing, given still open",7114,0.03739105988192297,0.04955515163297993
 10 days,3,landmark trees: age,7114,0.03739105988192297,0.05011809334544721
 10 days,3,landmark trees: state,7114,0.03739105988192297,0.05076915382665248
@@ -244,6 +284,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 10 days,7,mistake: the new-request forecast shown again,7114,0.07590666291818948,0.5045610973662683
 10 days,7,mistake: the original forecast for the same day,7114,0.07590666291818948,0.5657965167960188
 10 days,7,"counting: service and weekday, rescaled to the last eight weeks",7114,0.07590666291818948,0.08192477091864969
+10 days,7,"counting: service and neighborhood, given still open",7114,0.07590666291818948,0.08782983712754926
+10 days,7,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",7114,0.07590666291818948,0.08161470450530485
 10 days,7,"released blend as of filing, given still open",7114,0.07590666291818948,0.09151142628194979
 10 days,7,landmark trees: age,7114,0.07590666291818948,0.09564330140954728
 10 days,7,landmark trees: state,7114,0.07590666291818948,0.09139252251956403
@@ -256,6 +298,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 14 days,1,mistake: the new-request forecast shown again,6288,0.01097328244274809,0.35843237081568563
 14 days,1,mistake: the original forecast for the same day,6288,0.01097328244274809,0.554785912137954
 14 days,1,"counting: service and weekday, rescaled to the last eight weeks",6288,0.01097328244274809,0.00883228048173287
+14 days,1,"counting: service and neighborhood, given still open",6288,0.01097328244274809,0.00895157088582715
+14 days,1,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",6288,0.01097328244274809,0.00869122577506147
 14 days,1,"released blend as of filing, given still open",6288,0.01097328244274809,0.010218454796548588
 14 days,1,landmark trees: age,6288,0.01097328244274809,0.014240710621377118
 14 days,1,landmark trees: state,6288,0.01097328244274809,0.014090299016980995
@@ -268,6 +312,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 14 days,3,mistake: the new-request forecast shown again,6288,0.028944020356234095,0.44495504150511583
 14 days,3,mistake: the original forecast for the same day,6288,0.028944020356234095,0.5613544183925655
 14 days,3,"counting: service and weekday, rescaled to the last eight weeks",6288,0.028944020356234095,0.025712277215186933
+14 days,3,"counting: service and neighborhood, given still open",6288,0.028944020356234095,0.026418464648235492
+14 days,3,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",6288,0.028944020356234095,0.025308715510774737
 14 days,3,"released blend as of filing, given still open",6288,0.028944020356234095,0.02921496547764644
 14 days,3,landmark trees: age,6288,0.028944020356234095,0.03525464670134657
 14 days,3,landmark trees: state,6288,0.028944020356234095,0.03510804474531021
@@ -280,6 +326,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 14 days,7,mistake: the new-request forecast shown again,6288,0.05486641221374046,0.5050620478774918
 14 days,7,mistake: the original forecast for the same day,6288,0.05486641221374046,0.5738942647206661
 14 days,7,"counting: service and weekday, rescaled to the last eight weeks",6288,0.05486641221374046,0.057759539905647896
+14 days,7,"counting: service and neighborhood, given still open",6288,0.05486641221374046,0.05970012176530399
+14 days,7,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",6288,0.05486641221374046,0.0569263142078553
 14 days,7,"released blend as of filing, given still open",6288,0.05486641221374046,0.06542727018001615
 14 days,7,landmark trees: age,6288,0.05486641221374046,0.06540961779832848
 14 days,7,landmark trees: state,6288,0.05486641221374046,0.06433446605180534
@@ -292,6 +340,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 21 days,1,mistake: the new-request forecast shown again,5237,0.006301317548214626,0.3516914468488986
 21 days,1,mistake: the original forecast for the same day,5237,0.006301317548214626,0.563651953260783
 21 days,1,"counting: service and weekday, rescaled to the last eight weeks",5237,0.006301317548214626,0.005624178672162656
+21 days,1,"counting: service and neighborhood, given still open",5237,0.006301317548214626,0.005826779202289014
+21 days,1,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",5237,0.006301317548214626,0.005548886106236601
 21 days,1,"released blend as of filing, given still open",5237,0.006301317548214626,0.007300892357236656
 21 days,1,landmark trees: age,5237,0.006301317548214626,0.008943974928662815
 21 days,1,landmark trees: state,5237,0.006301317548214626,0.008944259469062452
@@ -304,6 +354,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 21 days,3,mistake: the new-request forecast shown again,5237,0.01584876837884285,0.4374952423102763
 21 days,3,mistake: the original forecast for the same day,5237,0.01584876837884285,0.5676759612035188
 21 days,3,"counting: service and weekday, rescaled to the last eight weeks",5237,0.01584876837884285,0.01642848026024002
+21 days,3,"counting: service and neighborhood, given still open",5237,0.01584876837884285,0.01727214286014379
+21 days,3,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",5237,0.01584876837884285,0.016212861052686267
 21 days,3,"released blend as of filing, given still open",5237,0.01584876837884285,0.020875755077502535
 21 days,3,landmark trees: age,5237,0.01584876837884285,0.02284264885478156
 21 days,3,landmark trees: state,5237,0.01584876837884285,0.02337069402105969
@@ -316,6 +368,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 21 days,7,mistake: the new-request forecast shown again,5237,0.03475272102348673,0.49585032251224714
 21 days,7,mistake: the original forecast for the same day,5237,0.03475272102348673,0.5754425892508843
 21 days,7,"counting: service and weekday, rescaled to the last eight weeks",5237,0.03475272102348673,0.03733300247235677
+21 days,7,"counting: service and neighborhood, given still open",5237,0.03475272102348673,0.03936364614530361
+21 days,7,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",5237,0.03475272102348673,0.03688921994901202
 21 days,7,"released blend as of filing, given still open",5237,0.03475272102348673,0.047053460807523574
 21 days,7,landmark trees: age,5237,0.03475272102348673,0.04467440623183691
 21 days,7,landmark trees: state,5237,0.03475272102348673,0.044895117546075836
@@ -328,6 +382,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 30 days,1,mistake: the new-request forecast shown again,4385,0.0034207525655644243,0.3440800964271706
 30 days,1,mistake: the original forecast for the same day,4385,0.0034207525655644243,0.5664812355009962
 30 days,1,"counting: service and weekday, rescaled to the last eight weeks",4385,0.0034207525655644243,0.004089068746051272
+30 days,1,"counting: service and neighborhood, given still open",4385,0.0034207525655644243,0.004230765799571447
+30 days,1,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",4385,0.0034207525655644243,0.004040273627664305
 30 days,1,"released blend as of filing, given still open",4385,0.0034207525655644243,0.0057792546388933845
 30 days,1,landmark trees: age,4385,0.0034207525655644243,0.006659803770425115
 30 days,1,landmark trees: state,4385,0.0034207525655644243,0.006868589924796694
@@ -340,6 +396,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 30 days,3,mistake: the new-request forecast shown again,4385,0.009350057012542759,0.42985348127385453
 30 days,3,mistake: the original forecast for the same day,4385,0.009350057012542759,0.5693864455466856
 30 days,3,"counting: service and weekday, rescaled to the last eight weeks",4385,0.009350057012542759,0.011972867067376927
+30 days,3,"counting: service and neighborhood, given still open",4385,0.009350057012542759,0.012586591508036475
+30 days,3,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",4385,0.009350057012542759,0.01183231742199858
 30 days,3,"released blend as of filing, given still open",4385,0.009350057012542759,0.01628258361482478
 30 days,3,landmark trees: age,4385,0.009350057012542759,0.015679549815776073
 30 days,3,landmark trees: state,4385,0.009350057012542759,0.016637065480806096
@@ -352,6 +410,8 @@ all nine ages,7,average of the queue trees and the comparator,72426,0.1691105404
 30 days,7,mistake: the new-request forecast shown again,4385,0.02371721778791334,0.4866580005170675
 30 days,7,mistake: the original forecast for the same day,4385,0.02371721778791334,0.5750611248420816
 30 days,7,"counting: service and weekday, rescaled to the last eight weeks",4385,0.02371721778791334,0.027474214852684708
+30 days,7,"counting: service and neighborhood, given still open",4385,0.02371721778791334,0.028886959972129974
+30 days,7,"counting: service, weekday and neighborhood, rescaled to the last eight weeks",4385,0.02371721778791334,0.02719161872007903
 30 days,7,"released blend as of filing, given still open",4385,0.02371721778791334,0.03673624551921335
 30 days,7,landmark trees: age,4385,0.02371721778791334,0.03291876445206461
 30 days,7,landmark trees: state,4385,0.02371721778791334,0.033747643475221405
