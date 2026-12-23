@@ -39,8 +39,12 @@ team_days_of_backlog      the team's open requests divided by its closures per d
 
 Three questions
 ---------------
-already told?     how well the 39 existing numbers predict each new one (``redundancy.csv``). A new
-                  number that the old ones predict almost exactly can add little.
+already told?     how well the existing inputs predict each new one (``redundancy.csv``). A new number
+                  that the old ones predict almost exactly can add little. A model is fitted on the
+                  requests of every other calendar week and checked on the weeks in between, so that it
+                  is asked about the same months it learned from and not about a later, busier period.
+                  Twice: from the 39 state numbers alone, and from all 51 inputs of the release, which
+                  add the service, the neighborhood and the clock.
 a simple split    the locked counting curve split by whether the usual team's intake this week is
                   low, usual or high against its own last four weeks (``load_split.csv``)
 the trees         refitted with the new inputs: ``tree_challenger.py``, variants ``unit_state`` and
@@ -49,7 +53,7 @@ the trees         refitted with the new inputs: ``tree_challenger.py``, variants
 Tables in reports/request_signals/department_state/
 ---------------------------------------------------
 units.csv          every usual team with its department, its services and its requests
-redundancy.csv     for each new input, the share of its variation the existing 39 already explain
+redundancy.csv     for each new input, the share of its variation that the existing inputs already explain
 load_split.csv     the counting split by the usual team's load, against the locked comparator
 
 Run:  python benchmarks/request_signals/department_state.py
@@ -173,22 +177,27 @@ def main() -> int:
     rows = stored[REFERENCE].index.to_numpy()
     opened = cases["opened_at"].iloc[rows].reset_index(drop=True)
     existing = state_feature_names()
-    x = prep.features.iloc[rows][existing].reset_index(drop=True)
-    half = opened < opened.sort_values().iloc[len(opened) // 2]                 # fit on the earlier half of the scored requests, check on the later half
+    everything = prep.features.iloc[rows].reset_index(drop=True).copy()
+    for column in ("service", "neighborhood"):
+        everything[column] = everything[column].astype("category")
+    inputs = {"explained_by_the_existing_39": everything[existing], "explained_by_all_51_inputs": everything}
+    odd_week = (opened.dt.isocalendar().week.to_numpy() % 2 == 1)               # fit on every other calendar week, check on the weeks in between
     red = []
     for column in NEW_COLUMNS:
         y = extra[column].iloc[rows].reset_index(drop=True)
         ok = y.notna().to_numpy()
-        train, test = ok & half.to_numpy(), ok & ~half.to_numpy()
+        train, test = ok & odd_week, ok & ~odd_week
         if train.sum() < 500 or test.sum() < 500:
             continue
-        model = lgb.LGBMRegressor(n_estimators=200, learning_rate=0.1, num_leaves=31, min_child_samples=50, subsample=0.8, subsample_freq=1,
-                                  colsample_bytree=0.8, random_state=42, n_jobs=8, verbose=-1).fit(x[train], y[train])
-        predicted = model.predict(x[test])
-        residual = float(np.sum((y[test] - predicted) ** 2)); total = float(np.sum((y[test] - y[test].mean()) ** 2))
-        red.append({"new_input": column, "requests_checked": int(test.sum()), "explained_by_the_existing_39": 1.0 - residual / total if total > 0 else np.nan,
-                    "missing_share": float(1.0 - ok.mean())})
-    redundancy = pd.DataFrame(red).sort_values("explained_by_the_existing_39")
+        row = {"new_input": column, "requests_checked": int(test.sum()), "missing_share": float(1.0 - ok.mean())}
+        for label, x in inputs.items():
+            model = lgb.LGBMRegressor(n_estimators=200, learning_rate=0.1, num_leaves=31, min_child_samples=50, subsample=0.8, subsample_freq=1,
+                                      colsample_bytree=0.8, random_state=42, n_jobs=8, verbose=-1).fit(x[train], y[train])
+            predicted = model.predict(x[test])
+            residual = float(np.sum((y[test] - predicted) ** 2)); total = float(np.sum((y[test] - y[test].mean()) ** 2))
+            row[label] = 1.0 - residual / total if total > 0 else np.nan
+        red.append(row)
+    redundancy = pd.DataFrame(red).sort_values("explained_by_all_51_inputs")
     common.write(redundancy.round(4), FOLDER, "redundancy")
     print(redundancy.round(3).to_string(index=False), flush=True)
 
@@ -223,7 +232,8 @@ def main() -> int:
 
     best = load_table[(load_table["question"] == "primary")].set_index("population")["difference_pct"].to_dict()
     common.record_run("department_state", prep.snapshot, {"first_cases": FIRST_CASES, "levels": [c for _, c in LEVELS], "new_inputs": len(NEW_COLUMNS)},
-                      {"load_split_primary_pct": best, "median_explained_by_the_existing_39": float(redundancy["explained_by_the_existing_39"].median())},
+                      {"load_split_primary_pct": best, "median_explained_by_the_existing_39": float(redundancy["explained_by_the_existing_39"].median()),
+                       "median_explained_by_all_51_inputs": float(redundancy["explained_by_all_51_inputs"].median())},
                       time.time() - started)
     print(f"done in {time.time() - started:.0f} s")
     return 0
