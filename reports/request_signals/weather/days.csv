@@ -1,0 +1,8 @@
+split,class,development_days,requests
+wet yesterday,0,95,54100
+wet yesterday,1,17,8912
+"wet next day (oracle, not known at filing)",0,82,47433
+"wet next day (oracle, not known at filing)",1,30,15579
+"wet week ahead (oracle, not known at filing)",0,76,42170
+"wet week ahead (oracle, not known at filing)",1,34,19679
+"wet week ahead (oracle, not known at filing)",2,2,1163
