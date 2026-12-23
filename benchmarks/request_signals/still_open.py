@@ -80,10 +80,22 @@ The prototype also showed that a middle of the remaining time read off the unres
 rescaled chances shown beside it. remaining_time.csv therefore reports a second middle, read off the rescaled
 forecast: each fold's ratios for 1, 3 and 7 days, joined by straight lines and held constant beyond 7 days.
 
+Three more questions from the owner's list were then added, all reported and none a candidate under rule 1:
+
+the department    a fifth set of tree inputs, "department": the queue inputs plus the state of the service's usual
+                  team and usual department as of the asking moment (22 numbers, built as department_state.py builds
+                  them for the moment of filing). Whether the people behind a request are busier now.
+unusual delays    delayed.csv: the same scores by how unusual the wait is for its service, measured by the share of
+                  the service's requests that are still open this long. A request among the last one in twenty of
+                  its service is an unusually delayed one.
+how much history  support.csv: the same scores by how many earlier requests of the service had stayed open this long
+                  when the question was asked. With each band the comparator is set against a forecast that ignores
+                  the service altogether, to see from how much history on the service's own curve starts to pay.
+
 Tables in reports/request_signals/still_open/
 ---------------------------------------------
 cohorts.csv, scores.csv, by_horizon.csv, calibration.csv, by_service.csv, by_channel.csv, other_horizons.csv,
-remaining_time.csv, inputs.csv
+remaining_time.csv, inputs.csv, delayed.csv, support.csv
 
 Run:  python benchmarks/request_signals/still_open.py
 """
@@ -102,11 +114,11 @@ import pandas as pd
 
 from b311.config import FINAL_HOLDOUT_START
 from b311.experiments import make_folds
-from b311.features import build_features, build_state, daily_cutoffs, information_cutoff
+from b311.features import build_features, build_state, daily_cutoffs, effective_cutoff, information_cutoff
 from b311.models import CAREFUL_GBM
 from b311.target import CLOSED, STILL_OPEN
 from benchmarks.next_model.tracking import cutoffs_ns, utc_ns
-from benchmarks.request_signals import common, place, report_fields
+from benchmarks.request_signals import common, department_state, place, report_fields
 from benchmarks.request_signals.baselines import supportable_status
 from benchmarks.request_signals.common import REFERENCE, RELEASED
 from benchmarks.request_signals.counting import EDGES, Level, Replay, stack
@@ -123,6 +135,11 @@ NO_END = np.iinfo("int64").min          # how a missing moment is stored
 DAY_NS = 86_400_000_000_000
 QUEUE = ["q_open_on_record", "q_filed_before_and_open", "q_share_filed_before", "q_closed_this_old_7d", "q_closed_this_old_28d", "q_weekly_rate_this_old"]
 PLACE = ["in_open_space", "filed_in_app"]
+UNIT = [f"{prefix}_{column}" for prefix, _ in department_state.LEVELS for column in department_state.UNIT_COLUMNS]
+DELAY_BANDS = ((0.5, 1.01, "more than half of its service is still open this long"), (0.2, 0.5, "a fifth to a half"), (0.05, 0.2, "one in twenty to a fifth"),
+               (-0.01, 0.05, "fewer than one in twenty"))
+SUPPORT_BANDS = ((0, 30, "under 30"), (30, 100, "30 to 99"), (100, 300, "100 to 299"), (300, 1000, "300 to 999"), (1000, float("inf"), "1,000 or more"))
+EVERY_SERVICE = "counting: every service together, given still open"
 
 
 # ---------------------------------------------------------------------------
@@ -265,6 +282,44 @@ def queue_features(service: np.ndarray, opened_ns: np.ndarray, ended_ns: np.ndar
                          "q_share_filed_before": before_open / np.maximum(on_record, 1.0),
                          "q_closed_this_old_7d": old7, "q_closed_this_old_28d": old28,
                          "q_weekly_rate_this_old": old7 / np.maximum(old7 + before_open, 1.0)})
+
+
+def old_enough(service: np.ndarray, opened_ns: np.ndarray, q_case: np.ndarray, q_age: np.ndarray, q_cutoff_ns: np.ndarray) -> np.ndarray:
+    """For each query: how many requests of the same service had been filed at least ``age`` days before the cutoff.
+
+    Those are the requests that could have been seen reaching this age by then. Times the share of the service still
+    open at this age, it is how many earlier requests stand behind the forecast for a request this old.
+    """
+    service = np.asarray(service); q_case = np.asarray(q_case)
+    reach = np.asarray(q_cutoff_ns, dtype="int64") - np.rint(np.asarray(q_age, dtype="float64") * DAY_NS).astype("int64")
+    out = np.zeros(len(q_case))
+    q_service = service[q_case]
+    for s in np.unique(q_service):
+        filed = np.sort(opened_ns[service == s])
+        queries = np.flatnonzero(q_service == s)
+        out[queries] = np.searchsorted(filed, reach[queries], side="right")
+    return out
+
+
+def unit_state_at(cases: pd.DataFrame, development_end: pd.Timestamp, q_case: np.ndarray, asked: pd.Series, column: str, prefix: str) -> pd.DataFrame:
+    """The state of the usual team or department of each asked-about request, as of the asking moment.
+
+    The same arithmetic as ``department_state.unit_features``, read at the cutoff of the asking moment and not of
+    the filing. A request counts on its service's usual unit only once the service's first cases were on record.
+    """
+    cases = cases.reset_index(drop=True)
+    service = cases["service_raw"].astype("object").fillna("unknown")
+    units = department_state.usual_unit(cases, column)
+    unit_of_case = service.map(units["unit"]).fillna(department_state.UNKNOWN_UNIT)
+    cutoffs = daily_cutoffs(cases["opened_at"].min(), development_end)
+    state = build_state(cases.assign(neighborhood=unit_of_case.to_numpy()), cutoffs, valid_until=development_end)
+    cutoff = effective_cutoff(pd.Series(pd.to_datetime(asked)).reset_index(drop=True), state)
+    picked = state.neighborhood.reindex(pd.MultiIndex.from_arrays([cutoff, unit_of_case.iloc[q_case].to_numpy()]))
+    out = pd.DataFrame({f"{prefix}_{c}": picked[c].to_numpy() for c in department_state.UNIT_COLUMNS})
+    known_from = service.iloc[q_case].map(units["known_from"])
+    not_yet = (known_from.isna().to_numpy() | (cutoff.to_numpy() <= known_from.to_numpy()))
+    out.loc[not_yet, :] = np.nan
+    return out
 
 
 def fold_of(asked: pd.Series, folds) -> np.ndarray:
@@ -417,6 +472,7 @@ def main(argv=None) -> int:
             m = np.flatnonzero(age == a)
             middle[m] = median_more_days(c[m], x[m], a)
         medians[names[key]] = middle
+    forecasts[EVERY_SERVICE] = monotone([conditional(closed_e, exit_e, h) for h in HORIZONS])
     as_new, original, still_share = [], [], np.full(len(table), np.nan)
     for h in HORIZONS:
         fresh = np.full(len(table), np.nan); first = np.full(len(table), np.nan)
@@ -512,12 +568,15 @@ def main(argv=None) -> int:
     has_point = labels["has_point"].fillna(False).to_numpy(dtype=bool); inside = labels["in_open_space"].fillna(False).to_numpy(dtype=bool)
     where = np.where(~has_point, np.nan, inside.astype("float64"))
     in_app = (cases["channel_raw"].astype(str) == "BOS311").to_numpy(dtype="float64")       # the label the City's file gives to requests filed in its app
-    features = pd.concat([features, queue], axis=1)
+    unit = pd.concat([unit_state_at(cases, FINAL_HOLDOUT_START, row, asked, column, prefix) for prefix, column in department_state.LEVELS], axis=1)
+    features = pd.concat([features, queue, unit], axis=1)
     features["in_open_space"] = where[row]; features["filed_in_app"] = in_app[row]
+    seen_this_old = old_enough(service_code, utc_ns(cases["opened_at_utc"]), row, age, cutoff_ns) * still_share
     base_inputs = ["service", "neighborhood", "age_days", "share_still_open_at_this_age"] + clock_columns
     input_sets = {"age": base_inputs, "state": base_inputs + state_columns, "queue": base_inputs + state_columns + QUEUE,
-                  "place": base_inputs + state_columns + QUEUE + PLACE}
-    print(f"  inputs built in {time.time() - t:.0f} s: {len(clock_columns)} clock, {len(state_columns)} state, {len(QUEUE)} queue, {len(PLACE)} place", flush=True)
+                  "place": base_inputs + state_columns + QUEUE + PLACE, "department": base_inputs + state_columns + QUEUE + UNIT}
+    print(f"  inputs built in {time.time() - t:.0f} s: {len(clock_columns)} clock, {len(state_columns)} state, {len(QUEUE)} queue, {len(PLACE)} place, {len(UNIT)} team and department",
+          flush=True)
 
     # ---- landmark trees ------------------------------------------------------------------------------------------------
     params = dict(objective="binary", verbose=-1, num_threads=args.threads, seed=42, max_cat_to_onehot=4, cat_smooth=20.0, min_data_per_group=50, **CAREFUL_GBM)
@@ -622,6 +681,27 @@ def main(argv=None) -> int:
             channel_rows.append(entry)
     by_channel = pd.DataFrame(channel_rows)
 
+    # ---- unusually delayed requests, and how much history stands behind an answer -------------------------------------------------
+    def banded(bands, value: np.ndarray, column: str, pooled: bool) -> pd.DataFrame:
+        out_rows = []
+        for low, high, label in bands:
+            m = evaluate & (value > low) & (value <= high) if not pooled else evaluate & (value >= low) & (value < high)
+            entry = {column: label, "rows": int(m.sum())}
+            if m.sum() >= common.SMALL_GROUP:
+                entry.update({"closed_within_next_7_days": float(y[m, 2].mean()), "comparator_forecast_for_7_days": float(forecasts[comparator][2][m].mean()),
+                              "comparator_score": float(loss_of(comparator)[m].mean())})
+                found = against(best_trees, m)
+                entry.update({"queue_trees_vs_comparator_pct": found["vs_comparator_pct"], "trees_ci_low_pct": found["ci_low_pct"], "trees_ci_high_pct": found["ci_high_pct"]})
+                if pooled:                       # is the service's own curve better than one curve for every service, with this much history behind it?
+                    versus = common.paired_weighted(loss_of(comparator)[m], loss_of(EVERY_SERVICE)[m], np.ones(int(m.sum())), opened_of_row[m])
+                    entry.update({"every_service_score": versus["reference"], "comparator_vs_every_service_pct": versus["difference_pct"],
+                                  "pooled_ci_low_pct": versus["ci_low_pct"], "pooled_ci_high_pct": versus["ci_high_pct"]})
+            out_rows.append(entry)
+        return pd.DataFrame(out_rows)
+
+    delayed = banded(DELAY_BANDS, still_share, "how_unusual_the_wait_is", pooled=False)
+    support = banded(SUPPORT_BANDS, seen_this_old, "earlier_requests_still_open_this_long", pooled=True)
+
     # ---- the horizons that are reported and not scored: the next 2, 14 and 30 days ---------------------------------------------
     extra = answers(table, time_days, state, follow, OTHER_HORIZONS)
     could_be_scored = in_scored & supportable[row] & (fold_index >= 0)
@@ -670,7 +750,7 @@ def main(argv=None) -> int:
     input_rows = []
     groups = {"the counting forecasts": [f"counting_logit_{int(h)}d" for h in HORIZONS] + [f"weekday_logit_{int(h)}d" for h in HORIZONS] + ["share_still_open_at_this_age"],
               "age": ["age_days"], "service": ["service"], "neighborhood": ["neighborhood"], "clock of the asking moment": clock_columns, "system state": state_columns,
-              "queue": QUEUE, "place and channel": PLACE}
+              "queue": QUEUE, "place and channel": PLACE, "usual team and department": UNIT}
     for (set_name, h), gain in gains.items():
         total = float(gain.sum())
         for group, members in groups.items():
@@ -690,6 +770,7 @@ def main(argv=None) -> int:
     scores = put(scores, "scores"); by_horizon = put(by_horizon, "by_horizon"); calibration = put(calibration, "calibration"); cohorts = put(cohorts, "cohorts")
     by_service = put(by_service, "by_service"); by_channel = put(by_channel, "by_channel"); other_horizons = put(other_horizons, "other_horizons")
     remaining_time = put(remaining_time, "remaining_time"); inputs_table = put(inputs_table, "inputs")
+    delayed = put(delayed, "delayed"); support = put(support, "support")
 
     view = scores[scores["still_open_after"] == "all nine ages"][["forecast", "rows", "score", "vs_comparator_pct", "ci_low_pct", "ci_high_pct"]]
     print("\nall nine ages, mean squared gap over the next 1, 3 and 7 days"); common.show(view, view_of=key("scores"))
@@ -703,6 +784,8 @@ def main(argv=None) -> int:
     common.show(everyone.drop_duplicates("next_days")[["next_days", "rows", "share_closed"]], view_of=key("calibration"))
     print("\nby service"); common.show(by_service, view_of=key("by_service"))
     print("\nby channel"); common.show(by_channel, view_of=key("by_channel"))
+    print("\nby how unusual the wait is for its service"); common.show(delayed, view_of=key("delayed"))
+    print("\nby how many earlier requests of the service had stayed open this long"); common.show(support, view_of=key("support"))
     print("\nthe next 2, 14 and 30 days"); common.show(other_horizons, view_of=key("other_horizons"))
     print("\nhow much longer, every service"); common.show(remaining_time[remaining_time["service"] == "every service"], view_of=key("remaining_time"))
     print("\nwhat the queue trees learn from")

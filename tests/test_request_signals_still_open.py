@@ -247,3 +247,22 @@ def test_the_middle_read_off_a_rescaled_forecast_comes_later_and_can_disappear()
     two = np.vstack([closed, closed]), np.vstack([exits, exits])
     each = still_open.median_more_days(*two, 3.0, scale=np.vstack([np.ones(len(still_open.MEDIAN_GRID)), still_open.ratio_on(still_open.MEDIAN_GRID, [0.8, 0.8, 0.8])]))
     assert each[0] == plain and each[1] == later                              # one row of ratios per request
+
+
+def test_the_history_behind_an_answer_counts_requests_filed_long_enough_before_the_cutoff():
+    day = still_open.DAY_NS
+    service = np.array([0, 0, 0, 0, 1, 1])
+    opened = np.array([0, 1, 2, 10, 0, 5]) * day                                        # days on which each request was filed
+    queries, ages, cutoffs = np.array([3, 3, 5, 0]), np.array([1.0, 7.0, 1.0, 3.0]), np.array([11, 11, 11, 2]) * day
+    found = still_open.old_enough(service, opened, queries, ages, cutoffs)
+    # asked on day 11: three requests of service 0 were filed at least a day earlier besides the one of day 10 itself, and three at least seven days earlier
+    assert found.tolist() == [4.0, 3.0, 2.0, 0.0]                                        # the last: nothing was three days old on day 2
+    late = still_open.old_enough(service, opened, np.array([1]), np.array([1.0]), np.array([1]) * day)
+    assert late.tolist() == [1.0]                                                        # only the request of day 0 was a day old by day 1: what comes later is never counted
+
+
+def test_the_bands_of_delay_and_of_history_cover_every_value_once():
+    for value in (0.0, 0.03, 0.05, 0.051, 0.2, 0.21, 0.5, 0.51, 1.0):
+        assert sum(1 for low, high, _ in still_open.DELAY_BANDS if low < value <= high) == 1, value
+    for value in (0, 29.9, 30, 99, 100, 299.5, 300, 999, 1000, 250000):
+        assert sum(1 for low, high, _ in still_open.SUPPORT_BANDS if low <= value < high) == 1, value

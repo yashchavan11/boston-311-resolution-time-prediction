@@ -591,6 +591,8 @@ REGISTRY: Dict[str, Table] = {
                                              "share_closed_by_the_rescaled_middle": share("_with_rescaled_middle", k="_closed_by_the_rescaled_middle"),
                                              "typical_rescaled_middle_more_days": stat("_with_rescaled_middle")}),
     "still_open/inputs.csv": _table({"inputs": KEY, "next_days": SETTING, "group": KEY, "share_of_what_the_trees_learn": OTHER}),
+    "still_open/delayed.csv": _table({"how_unusual_the_wait_is": KEY, "rows": COUNT, "closed_within_next_7_days": share("rows"), "*": stat("rows")}),
+    "still_open/support.csv": _table({"earlier_requests_still_open_this_long": KEY, "rows": COUNT, "closed_within_next_7_days": share("rows"), "*": stat("rows")}),
     # ---- operations -------------------------------------------------------------------------------------------------------------------
     "operations/graffiti_by_team.csv": _table({"team": KEY, "requests": COUNT, "closed_within_7_days": share("requests"), "closed_within_30_days": share("requests"),
                                                "share_noted_of_all": share("requests"), "inside_open_space": share("requests")}),
