@@ -24,6 +24,9 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
+import secrets
+from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
@@ -45,6 +48,27 @@ def match_keys(case_keys: pd.Series, salt: bytes) -> pd.Series:
     if not salt:
         raise ValueError("a salt is required for match keys")
     return case_keys.astype(str).map(lambda value: hmac.new(salt, value.encode("utf-8"), hashlib.sha256).hexdigest()[:32])
+
+
+def load_or_create_salt(path: Path, environment_variable: str = "B311_MATCH_SALT") -> bytes:
+    """The key behind ``match_keys``: from the environment if set, otherwise from a file that is created once.
+
+    The key is kept as text. The file made on one machine can then be
+    copied into a host's secret store, and jobs running there give every
+    case the same key as before. Losing the key means stored forecasts can
+    no longer be matched to later outcomes, so the file must be kept.
+    """
+    value = os.environ.get(environment_variable, "").strip()
+    if value:
+        return value.encode("utf-8")
+    path = Path(path)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(secrets.token_hex(32), encoding="ascii")
+    text = path.read_text(encoding="ascii").strip()
+    if len(text) < 32:
+        raise ValueError(f"{path} does not hold a usable key")
+    return text.encode("utf-8")
 
 
 def empty_registry() -> pd.DataFrame:

@@ -228,3 +228,39 @@ This is a simulation at high speed. It shows that the code path works on real hi
 - The source's publication time has been observed on one day. The daily job records the delay on every run, and the schedule should be set from a week of those records.
 - Nothing is deployed. No scheduled job is registered. Alerts have been delivered to a local outbox only.
 
+## Milestone 4: making the final evaluation safe to run once (22 December 2026, evening)
+
+Code: `b311/holdout.py`, `benchmarks/new_system/final_evaluation.py`, `b311/ops/registry.py`, `b311/pooled.py`, `tests/test_holdout_lock.py`, `tests/test_final_evaluation.py`, `tests/test_recipes_and_training.py`, `tests/worlds.py`.
+
+### Decisions
+
+**D49. The lock opens on a finished and verified evaluation, never on a started one (required by Yash).** The first lock (incident I1) opened as soon as the evaluation had written its first log line. Had the evaluation then crashed, production could have trained on reserved data with no result to show for it. Now the evaluation writes `started` before it reads a reserved outcome, `failed` if it stops with an error or is interrupted, and `completed` only after it has written its report and forecasts, read them back from disk and checked them. The lock opens when the latest run is `completed` and every file that run recorded is still present with the same content. A missing report, an edited forecast file, or a later run that has not finished shuts it again. Any run after the first needs a written reason, whatever became of the earlier ones. Tests were written first.
+
+**D50. "Verified" means four checks on what was read back from disk.** One row per reserved request, under keyed hashes only. Scoring the saved forecasts again reproduces the reported primary score of every model, on all requests and on answered requests, to twelve decimals. The report on disk states the decision, the criteria and the scores that were computed and names the forecast file by its hash. The tables by horizon and by service have the rows that were computed. Why the second check: it is the one that proves the file kept for the 30-day check holds the forecasts that were actually scored.
+
+**D51. The saved forecasts go into Git, and carry nothing that points back to a case.** Each row is a keyed hash, the status the product would have given the request, and each model's chance of closure at each horizon. No case number, service, neighborhood or time. Why in Git: the lock can then be checked on any machine, including the one that will run scheduled jobs, and the push gives the 30-day forecasts a public date before any 30-day outcome exists. The first version of the script kept service, neighborhood and opening time in the file and kept the file out of Git, which made neither possible. The script refuses to record a run as finished if an identifying column is present. Cost: about 1.6 MB in the repository. Risk: the key behind the hashes (`data/ops/match_salt`, never in Git) must not be lost, or the stored forecasts cannot be matched to later outcomes. It is now kept as text so that the same value can be placed in a host's secret store.
+
+**D52. Text result files are hashed with line endings made uniform.** Git on Windows checks text files out with Windows line endings and on Linux with Unix ones. A byte-for-byte hash would have locked the reserved period on one machine and opened it on another.
+
+### Corrections to my own earlier work
+
+**C14. The calibration criterion was computed on the wrong requests.** The plan says "answered requests" means supported requests in the 7-day cohort, and states R3 on answered requests. The script judged each horizon on its own cohort: every answered request a day old for the 1-day forecast, and so on. Those are larger and different sets. Found by reading the plan against the script line by line before the run. R3 now uses the 7-day cohort at all three horizons, a test pins it, and the report shows both groupings side by side.
+
+**C15. The path that trains the chosen model had no tests.** `fit_recipe`, the trained trees, a bundle that contains trees and the daily carry-over were exercised only by experiments on real data. They now have 14 tests on a synthetic world with both source systems (`tests/worlds.py`), including the brief's leakage test for the trained model: every case open at the cutoff is rewritten to close a minute after it and a burst of new cases is added, and the refitted model's forecasts must be identical. Writing them found C16.
+
+**C16. Legacy preparation crashed when no legacy request type was flagged as unreliable.** A column of missing values is not a column of dates, and the row-wise minimum failed. It could not happen on the real legacy files, where several types are flagged, so no result is affected. Fixed and tested.
+
+**C17. The per-fold table in the strategy comparison uses a slightly different definition from the headline.** `primary_metric_by_fold.csv` averages each horizon's score on its own cohort. The headline number, the paired intervals and the selection rule's first check use requests whose three answers are all known. The two agree in seven folds. In the last one (9 to 22 November) they differ: 0.1050 against 0.1113 for the chosen model, and 0.1097 against 0.1167 for the reference. The chosen model is better under both, so "better in all eight folds" stands. Noted in `experiments.md`.
+
+### What replaced the independent review
+
+Four separate reviewers were started on the evaluation code (conformance with the plan, future information, whether the evaluated model is the selected model, statistics). A usage limit stopped all four before any of them reported, so there is no independent review of this code. What was done instead, by me:
+
+- The last development fold was run through the final evaluation code and compared with the forecasts the strategy experiment had stored: 9,812 requests, both models, five horizons, largest difference under 0.000001. Repeated after the changes of this milestone with the same result.
+- The plan was read against the script criterion by criterion. That found C14. The other criteria, the cohorts, the day-block interval and the decision rule match the plan, and the decision rule now has a test for each line of "What follows from each outcome".
+- The whole procedure was rehearsed on development data with the chosen model, including the new start, failure and completion record.
+
+### Known looseness, left as planned
+
+- The plan fits the trees "as of 23 November", meaning midnight. Requests opened before noon on 23 November are forecast from the file published on 22 November, so for those twelve hours the trees have seen about fifteen hours of records that had not been published yet. The counting part and every model input are strict about publication. The same convention was used in every development fold, so the evaluation is consistent with the selection. The effect is on the order of a thousandth of the training rows.
+

@@ -67,15 +67,9 @@ def trigger() -> str:
 
 
 def salt(store: OpsStore) -> bytes:
-    value = os.environ.get("B311_MATCH_SALT", "")
-    if value:
-        return value.encode("utf-8")
-    # No secret configured: a key kept beside the store, for a private store on one machine.
-    path = store.path("match_salt")
-    if not path.exists():
-        import secrets
-        path.write_bytes(secrets.token_bytes(32))
-    return path.read_bytes()
+    # From B311_MATCH_SALT if set. Otherwise a key kept beside the store, for a private store on one machine.
+    from b311.ops.registry import load_or_create_salt
+    return load_or_create_salt(store.path("match_salt"))
 
 
 def now_utc() -> pd.Timestamp:

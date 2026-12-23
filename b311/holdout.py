@@ -1,4 +1,4 @@
-"""The reserved period stays shut until the final evaluation has been run.
+"""The reserved period stays shut until the final evaluation has finished and its saved results check out.
 
 Cases opened on or after ``FINAL_HOLDOUT_START`` are reserved for one final
 evaluation (docs/product/evaluation_plan.md). Reading a file that contains
@@ -6,21 +6,41 @@ them is fine: checking that a download arrived whole is ingestion. Fitting a
 model on them, counting how fast they closed or scoring forecasts against
 them is not, until that evaluation has been carried out.
 
-The evaluation script writes a line to an unlock log before it reads any
-reserved outcome. The commands that fit or score look for that log and refuse
-to work on data that reaches past the reserved start without it. Once the log
-exists, the service is expected to use everything the City has published.
+What opens the lock
+-------------------
+Not the start of an evaluation. The evaluation script writes three kinds of
+record to one append-only log, ``reports/final_evaluation/unlock_log.jsonl``:
 
-The lock is on the command-line entry points, where a person or a scheduled
-job starts work on a real file. Library functions stay free of it so that
-tests and the evaluation itself can use any dates.
+``started``    before it reads any reserved outcome;
+``failed``     if it stops with an error;
+``completed``  only after it has written its report and its saved forecasts,
+               read them back from disk and checked them, with a hash of
+               every file.
+
+The lock opens when the latest run is ``completed`` AND every file that run
+recorded is still on disk with the same content. A run that started and
+died, a failed run, a missing report or an edited forecast file all leave
+it shut. The files live in Git next to the log, so the check gives the same
+answer on any checkout.
+
+Where the lock sits
+-------------------
+On the command-line entry points that fit, forecast or score real data
+(``python -m b311.ops``, ``python -m b311.release``), where a person or a
+scheduled job starts work on a real file. Library functions stay free of it
+so that tests and the evaluation itself can use any dates.
 
 It exists because the rule was once broken by hand (DECISIONS.md, incident
 I1): a trial of the operator commands built a bundle from the whole file.
 """
 
+from __future__ import annotations
+
+import hashlib
+import json
+import os
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 import pandas as pd
 
@@ -29,27 +49,154 @@ from b311.snapshot import PROJECT_ROOT
 
 UNLOCK_LOG = PROJECT_ROOT / "reports" / "final_evaluation" / "unlock_log.jsonl"
 
+# Git may give a text file Windows line endings on one machine and Unix ones on another. The words are the
+# same, so text files are compared with line endings made uniform. Anything else is compared byte for byte.
+TEXT_SUFFIXES = {".json", ".jsonl", ".csv", ".txt", ".md"}
+
 
 class HoldoutLocked(RuntimeError):
-    """Work was asked for on reserved data before the final evaluation was run."""
+    """Work was asked for on reserved data before the final evaluation finished and was verified."""
 
 
-def is_unlocked(log_path: Optional[Path] = None) -> bool:
-    """True once the final evaluation has recorded that it started."""
-    path = Path(log_path) if log_path is not None else UNLOCK_LOG
-    return path.exists() and path.read_text(encoding="utf-8").strip() != ""
+def _log(log_path: Optional[Path]) -> Path:
+    return Path(log_path) if log_path is not None else UNLOCK_LOG
 
 
-def require_unlocked(data_end: pd.Timestamp, what: str, log_path: Optional[Path] = None) -> None:
-    """Refuse ``what`` if the data reach into the reserved period and the evaluation has not been run.
+def _root(root: Optional[Path]) -> Path:
+    return Path(root) if root is not None else PROJECT_ROOT
+
+
+def _now() -> str:
+    return pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def file_digest(path: Path) -> str:
+    """SHA-256 of a file's content, with line endings of text files made uniform first."""
+    data = Path(path).read_bytes()
+    if Path(path).suffix.lower() in TEXT_SUFFIXES:
+        data = data.replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_log(log_path: Optional[Path] = None) -> List[Dict[str, Any]]:
+    path = _log(log_path)
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def _append(record: Dict[str, Any], log_path: Optional[Path]) -> None:
+    path = _log(log_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(record, default=str) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+def evaluation_state(log_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Where the final evaluation stands: not_started, started, failed or completed (always of the latest run)."""
+    records = read_log(log_path)
+    if not records:
+        return {"state": "not_started", "run_number": 0, "record": None}
+    latest = max(int(r.get("run_number", 0)) for r in records)
+    last = [r for r in records if int(r.get("run_number", 0)) == latest][-1]
+    state = last.get("event") if last.get("event") in ("started", "failed", "completed") else "started"
+    return {"state": state, "run_number": latest, "record": last}
+
+
+def record_started(header: Dict[str, Any], rerun_reason: Optional[str] = None, log_path: Optional[Path] = None) -> int:
+    """Write the line that says an evaluation is about to read reserved outcomes. Returns the run number.
+
+    Any run after the first needs a written reason, whatever became of the
+    earlier ones, so that a repeat can never happen quietly.
+    """
+    state = evaluation_state(log_path)
+    if state["run_number"] > 0 and not (rerun_reason and rerun_reason.strip()):
+        raise ValueError(f"run {state['run_number']} of the final evaluation is already on record ({state['state']}). Another run needs a written reason.")
+    run_number = state["run_number"] + 1
+    _append({"event": "started", "run_number": run_number, "started_at_utc": _now(), "rerun_reason": rerun_reason, **header}, log_path)
+    return run_number
+
+
+def _require_in_progress(run_number: int, log_path: Optional[Path]) -> None:
+    state = evaluation_state(log_path)
+    if state["run_number"] != run_number or state["state"] != "started":
+        raise ValueError(f"run {run_number} is not the evaluation in progress (the log shows run {state['run_number']}, {state['state']})")
+
+
+def record_failed(run_number: int, error: BaseException, log_path: Optional[Path] = None) -> None:
+    """Write down that the run in progress stopped with an error. The lock stays shut."""
+    _require_in_progress(run_number, log_path)
+    _append({"event": "failed", "run_number": run_number, "failed_at_utc": _now(), "error": f"{type(error).__name__}: {error}"[:500]}, log_path)
+
+
+def record_completed(run_number: int, files: Iterable[str], *, decision: Dict[str, Any], checks: Iterable[str],
+                     log_path: Optional[Path] = None, root: Optional[Path] = None) -> Dict[str, Any]:
+    """Write down that the run in progress finished, with a hash of every result file.
+
+    ``files`` are paths relative to the repository root, with forward
+    slashes. Call this only after the files have been read back and
+    checked: ``checks`` names what was checked.
+    """
+    _require_in_progress(run_number, log_path)
+    base = _root(root)
+    digests = {}
+    for name in files:
+        path = base / name
+        if not path.is_file():
+            raise FileNotFoundError(f"{name} does not exist, so the evaluation cannot be recorded as finished")
+        digests[str(name).replace("\\", "/")] = file_digest(path)
+    record = {"event": "completed", "run_number": run_number, "completed_at_utc": _now(), "files": digests, "decision": decision, "checks": list(checks)}
+    _append(record, log_path)
+    return record
+
+
+def verify_completion(log_path: Optional[Path] = None, root: Optional[Path] = None) -> Dict[str, Any]:
+    """The completion record of the latest run, if that run finished and its files are intact. Raises HoldoutLocked otherwise."""
+    state = evaluation_state(log_path)
+    record = state["record"]
+    if state["state"] == "not_started":
+        raise HoldoutLocked("The final evaluation has not been run.")
+    if state["state"] == "started":
+        raise HoldoutLocked(f"The final evaluation was started on {record.get('started_at_utc', 'an unrecorded date')} (run {state['run_number']}) and did not finish.")
+    if state["state"] == "failed":
+        raise HoldoutLocked(f"The final evaluation failed on {record.get('failed_at_utc', 'an unrecorded date')} (run {state['run_number']}): {record.get('error', 'no error recorded')}")
+    base = _root(root)
+    files = record.get("files") or {}
+    if not files:
+        raise HoldoutLocked("The final evaluation is recorded as finished but names no result files.")
+    for name, digest in files.items():
+        path = base / name
+        if not path.is_file():
+            raise HoldoutLocked(f"The final evaluation finished, but its result file {name} is missing.")
+        if file_digest(path) != digest:
+            raise HoldoutLocked(f"The final evaluation finished, but its result file {name} has changed since it was recorded.")
+    return record
+
+
+def is_unlocked(log_path: Optional[Path] = None, root: Optional[Path] = None) -> bool:
+    """True once the final evaluation has finished and its saved results are intact."""
+    try:
+        verify_completion(log_path, root)
+    except HoldoutLocked:
+        return False
+    return True
+
+
+def require_unlocked(data_end: pd.Timestamp, what: str, log_path: Optional[Path] = None, root: Optional[Path] = None) -> None:
+    """Refuse ``what`` if the data reach into the reserved period and the evaluation has not finished.
 
     ``data_end`` is the moment the data describe (``release.data_cutoff``).
     Data that end at or before the reserved start hold no reserved case.
     """
-    if pd.Timestamp(data_end) <= FINAL_HOLDOUT_START or is_unlocked(log_path):
+    if pd.Timestamp(data_end) <= FINAL_HOLDOUT_START:
         return
-    raise HoldoutLocked(
-        f"{what} would use records up to {pd.Timestamp(data_end):%d %b %Y %H:%M}, inside the period reserved for the final evaluation "
-        f"(cases opened from {FINAL_HOLDOUT_START:%d %b %Y}). That evaluation has not been run. "
-        "Run benchmarks/new_system/final_evaluation.py --unlock first, or work on data that end before the reserved period."
-    )
+    try:
+        verify_completion(log_path, root)
+    except HoldoutLocked as reason:
+        raise HoldoutLocked(
+            f"{what} would use records up to {pd.Timestamp(data_end):%d %b %Y %H:%M}, inside the period reserved for the final evaluation "
+            f"(cases opened from {FINAL_HOLDOUT_START:%d %b %Y}). {reason} "
+            "Run benchmarks/new_system/final_evaluation.py --unlock to the end first, or work on data that end before the reserved period."
+        ) from None

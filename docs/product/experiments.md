@@ -290,5 +290,6 @@ The first version of the quantile model reported "30 days" as the upper estimate
 ### Limits of this round
 
 - One seed per tree model. Round 1 found seed-to-seed differences of 0.0004 for this model family, small against the 0.0034 gain of the chosen model.
+- `primary_metric_by_fold.csv` averages each horizon's score on its own cohort, while the headline number and the intervals use requests whose 1-, 3- and 7-day answers are all known. The two agree in every fold but the last, whose requests are too young for some horizons. On the stricter definition the last fold reads 0.1113 for the chosen model against 0.1167 for the reference, so the count of folds won does not change.
 - The reliability rule that dates when a legacy request type stopped recording closures uses all development data. Checked fold by fold, one request type in one fold is dated with hindsight.
 - The ledger marks these runs as having uncommitted changes in the checkout. The experiment code itself was committed in `b654ea5` before the first result. The uncommitted files were the web service, which the experiments do not import.

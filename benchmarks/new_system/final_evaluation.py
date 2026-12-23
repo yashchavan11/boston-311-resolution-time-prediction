@@ -19,14 +19,27 @@ What it does
 4. Scores each horizon on its own calendar cohort and applies criteria
    R1 to R6.
 5. Stores every forecast, including the 30-day ones that cannot be scored
-   yet, and records the file's hash.
+   yet, under keyed hashes only, and records the file's hash.
+6. Reads the report and the stored forecasts back from disk and checks
+   them against what was computed, and only then records the run as
+   finished.
+
+Start, failure and completion
+-----------------------------
+The run writes ``started`` to the unlock log before it reads a reserved
+outcome, ``failed`` if it stops with an error, and ``completed`` only
+after step 6, with a hash of every result file. The lock on the reserved
+period (``b311/holdout.py``) opens on a verified ``completed`` record and
+on nothing less, so a run that started and died does not let production
+train on reserved data.
 
 Running it
 ----------
   --rehearse    run the whole procedure on development data only, with a
                 pretend reserved period. Reads no reserved outcome.
-  --unlock      the real thing. Refuses to run twice (--rerun-reason to
-                override, recorded), and refuses uncommitted code.
+  --unlock      the real thing. Refuses to run a second time without
+                --rerun-reason (recorded), whatever became of the first
+                run, and refuses uncommitted code.
 """
 import argparse
 import hashlib
@@ -45,11 +58,11 @@ import pandas as pd
 
 from b311.asof import as_of
 from b311.config import FINAL_HOLDOUT_START, HEADLINE_HORIZONS, HORIZON_DAYS
+from b311 import holdout
 from b311.dataset import build_cases
-from b311.holdout import UNLOCK_LOG
 from b311.evaluate import ece, interval_scores
 from b311.ops.pipeline import Snapshot, replay_forecasts
-from b311.ops.registry import match_keys
+from b311.ops.registry import load_or_create_salt, match_keys
 from b311.recipes import RECIPES
 from b311.release import data_cutoff
 from b311.schema import NEW_SYSTEM
@@ -59,6 +72,10 @@ from b311.target import horizon_labels, outcome_frame
 from b311.training import fit_recipe
 
 REFERENCE, NO_SKILL = "service_curve_daily", "overall_curve"
+STORED_NAME = "stored_forecasts.parquet"
+COHORT_GROUP = "answered requests, 7-day cohort"
+# Nothing that could point back to a case may be saved with the forecasts: the keyed hash is the only link.
+IDENTIFYING_COLUMNS = {"case_id", "case_key", "service", "service_raw", "neighborhood", "opened_at", "closed_at", "address", "latitude", "longitude", "zip_code"}
 LIMITS = {"R1_gain_over_no_skill": 0.20, "R2_tolerance_vs_reference": 0.02, "R3_average_gap": 0.05, "R3_calibration_gap": 0.06, "R4_range": 0.06,
           "R5_service_gap": 0.10, "R5_service_min_requests": 200, "R5_share_in_failing_services": 0.25, "R6_supported_share": 0.85, "fourteen_day_gap": 0.05}
 
@@ -71,6 +88,36 @@ def git_state() -> dict:
 
 def per_case_loss(table: pd.DataFrame, labels: pd.DataFrame, horizons) -> np.ndarray:
     return np.mean([(table[f"closed_within_{int(h)}d"].to_numpy(dtype="float64") - labels[f"closed_within_{int(h)}d"].to_numpy(dtype="float64")) ** 2 for h in horizons], axis=0)
+
+
+def decide(criteria: dict, candidate: str) -> dict:
+    """What is released, from the pass and fail of each criterion (plan, section 5, "What follows from each outcome").
+
+    A model can be released when it passes R1, R3, R4 and R6 and its
+    failing services (R5) hold no more than a quarter of answered
+    requests. The candidate must also pass R2. If the candidate cannot be
+    released and the reference can, the reference is. Otherwise no
+    forecast is released. Services that fail R5 under the released model
+    are shown as "limited", and the 14- and 30-day figures are shown only
+    if the 14-day check passed.
+    """
+    def releasable(name: str, need_r2: bool) -> bool:
+        r = criteria[name]
+        core = r["R1"]["passed"] and r["R3"]["passed"] and r["R4"]["passed"] and r["R6"]["passed"] and not r["R5"]["blocks_release"]
+        return bool(core and (r.get("R2", {"passed": True})["passed"] if need_r2 else True))
+
+    if releasable(candidate, need_r2=True):
+        decision = {"release": candidate, "why": "the candidate meets every release criterion"}
+    elif candidate != REFERENCE and releasable(REFERENCE, need_r2=False):
+        decision = {"release": REFERENCE, "why": "the candidate did not meet the criteria and the reference does"}
+    else:
+        decision = {"release": None, "why": "neither model meets the criteria: recorded history is shown without a forecast"}
+    released = decision["release"]
+    if released:
+        decision["services_released_as_limited"] = list(criteria[released]["R5"]["value"]["services_over_limit"])
+        fourteen = criteria[released].get("fourteen_day_check")
+        decision["show_14_and_30_day_figures"] = bool(fourteen["passed"]) if fourteen else False
+    return decision
 
 
 def evaluate(cases: pd.DataFrame, *, candidate: str, reserved_start: pd.Timestamp, data_end: pd.Timestamp, scratch: Path, salt: bytes, log=print) -> dict:
@@ -118,7 +165,13 @@ def evaluate(cases: pd.DataFrame, *, candidate: str, reserved_start: pd.Timestam
                          "requests_scored": int(seven.sum()), "answered_scored": int((seven & answered).sum())}
         for h in HORIZON_DAYS:
             y = labels[f"closed_within_{int(h)}d"].to_numpy(dtype="float64"); p = table[f"closed_within_{int(h)}d"].to_numpy(dtype="float64")
-            for group, mask in (("all requests", ~np.isnan(y)), ("answered requests", ~np.isnan(y) & answered)):
+            # Two ways of grouping answered requests, and they are not the same thing. "Own cohort" is every answered
+            # request old enough for this horizon: the fullest picture of the horizon. "7-day cohort" is the plan's
+            # definition of "answered requests" for the release criteria: the same requests at 1, 3 and 7 days.
+            groups = [("all requests", ~np.isnan(y)), ("answered requests", ~np.isnan(y) & answered)]
+            if h in HEADLINE_HORIZONS:
+                groups.append((COHORT_GROUP, seven & answered))
+            for group, mask in groups:
                 row = {"model": name, "horizon_days": int(h), "group": group, "scored": int(mask.sum())}
                 if mask.sum():
                     row.update(share_closed=float(y[mask].mean()), average_forecast=float(p[mask].mean()), gap=float(p[mask].mean() - y[mask].mean()),
@@ -143,10 +196,12 @@ def evaluate(cases: pd.DataFrame, *, candidate: str, reserved_start: pd.Timestam
     def criteria(name):
         s = summary[name]
         h = by_horizon[(by_horizon["model"] == name) & (by_horizon["group"] == "answered requests")].set_index("horizon_days")
+        c = by_horizon[(by_horizon["model"] == name) & (by_horizon["group"] == COHORT_GROUP)].set_index("horizon_days")
         big = services[(services["model"] == name) & (services["answered_requests"] >= LIMITS["R5_service_min_requests"])]
         failing = big[big["gap"].abs() > LIMITS["R5_service_gap"]]
         gain = 1.0 - s["primary_answered"] / summary[NO_SKILL]["primary_answered"]
-        worst_gap = float(h.loc[list(HEADLINE_HORIZONS), "gap"].abs().max()); worst_cal = float(h.loc[list(HEADLINE_HORIZONS), "calibration_gap"].max())
+        # R3 is judged on "answered requests", which the plan defines as supported requests in the 7-day cohort.
+        worst_gap = float(c.loc[list(HEADLINE_HORIZONS), "gap"].abs().max()); worst_cal = float(c.loc[list(HEADLINE_HORIZONS), "calibration_gap"].max())
         share_failing = float(failing["answered_requests"].sum() / max(int((seven & answered).sum()), 1))
         out = {
             "R1": {"value": round(gain, 4), "limit": f">= {LIMITS['R1_gain_over_no_skill']}", "passed": bool(gain >= LIMITS["R1_gain_over_no_skill"])},
@@ -178,47 +233,114 @@ def evaluate(cases: pd.DataFrame, *, candidate: str, reserved_start: pd.Timestam
                                     "limit": f"not worse by more than {LIMITS['R2_tolerance_vs_reference']} and interval not entirely above zero",
                                     "passed": bool(relative <= LIMITS["R2_tolerance_vs_reference"] and boot["ci_low"] <= 0)}
 
-    def releasable(name, need_r2):
-        r = results[name]
-        core = r["R1"]["passed"] and r["R3"]["passed"] and r["R4"]["passed"] and r["R6"]["passed"] and not r["R5"]["blocks_release"]
-        return bool(core and (r.get("R2", {"passed": True})["passed"] if need_r2 else True))
+    decision = decide(results, candidate)
 
-    if releasable(candidate, need_r2=True):
-        decision = {"release": candidate, "why": "the candidate meets every release criterion"}
-    elif candidate != REFERENCE and releasable(REFERENCE, need_r2=False):
-        decision = {"release": REFERENCE, "why": "the candidate did not meet the criteria and the reference does"}
-    else:
-        decision = {"release": None, "why": "neither model meets the criteria: recorded history is shown without a forecast"}
-    released = decision["release"]
-    if released:
-        decision["services_released_as_limited"] = results[released]["R5"]["value"]["services_over_limit"]
-        fourteen = results[released].get("fourteen_day_check")
-        decision["show_14_and_30_day_figures"] = bool(fourteen["passed"]) if fourteen else False
-
-    stored = requests[["match_key", "service", "neighborhood", "opened_at"]].copy()
+    # What is saved: one row per reserved request under its keyed hash, what the product would have done with it,
+    # and every model's chance of closure at every horizon. No case number, service, place or time.
+    stored = requests[["match_key"]].copy()
     stored["status"] = status
-    for name in names:
+    for name in models:
         for h in HORIZON_DAYS:
-            stored[f"{name}__closed_within_{int(h)}d"] = models[name]["table"][f"closed_within_{int(h)}d"].to_numpy()
-    return {"summary": summary, "cohorts": cohorts, "by_horizon": by_horizon, "by_service": services, "criteria": results, "comparison": comparison, "decision": decision,
-            "stored_forecasts": stored, "status_counts": {str(k): int(v) for k, v in pd.Series(status).value_counts().items()},
-            "training": {name: models[name]["training"] for name in names}, "seconds": round(time.time() - started, 1)}
+            stored[f"{name}__closed_within_{int(h)}d"] = models[name]["table"][f"closed_within_{int(h)}d"].to_numpy(dtype="float64")
+    return {"candidate": candidate, "summary": summary, "cohorts": cohorts, "by_horizon": by_horizon, "by_service": services, "criteria": results, "comparison": comparison,
+            "decision": decision, "stored_forecasts": stored, "status_counts": {str(k): int(v) for k, v in pd.Series(status).value_counts().items()},
+            "training": {name: models[name]["training"] for name in names}, "seconds": round(time.time() - started, 1),
+            # kept in memory only, for the read-back check of what was saved
+            "labels": labels, "seven_day_cohort": seven, "answered": answered}
 
 
-def write_report(result: dict, folder: Path, forecasts_folder: Path, header: dict) -> dict:
-    folder.mkdir(parents=True, exist_ok=True); forecasts_folder.mkdir(parents=True, exist_ok=True)
-    forecasts_path = forecasts_folder / "stored_forecasts.parquet"
+def write_report(result: dict, folder: Path, forecasts_path: Path, header: dict) -> dict:
+    """Write the report tables and the stored forecasts. Text files get Unix line endings on every machine."""
+    folder.mkdir(parents=True, exist_ok=True); forecasts_path.parent.mkdir(parents=True, exist_ok=True)
     result["stored_forecasts"].to_parquet(forecasts_path, index=False)
     digest = hashlib.sha256(forecasts_path.read_bytes()).hexdigest()
-    result["by_horizon"].round(5).to_csv(folder / "by_horizon.csv", index=False)
-    result["by_service"].round(5).to_csv(folder / "by_service.csv", index=False)
+    result["by_horizon"].round(5).to_csv(folder / "by_horizon.csv", index=False, lineterminator="\n")
+    result["by_service"].round(5).to_csv(folder / "by_service.csv", index=False, lineterminator="\n")
     report = {**header, "cohorts": result["cohorts"], "requests_by_status": result["status_counts"], "summary": result["summary"], "criteria": result["criteria"],
               "candidate_against_reference": result["comparison"], "decision": result["decision"], "limits": LIMITS, "training": result["training"],
               "stored_forecasts": {"file": forecasts_path.name, "sha256": digest, "rows": int(len(result["stored_forecasts"])),
-                                   "note": "kept outside Git; cases are identified by a keyed hash, not by case number"},
+                                   "columns": list(result["stored_forecasts"].columns),
+                                   "note": "one row per reserved request under a keyed hash. No case number, service, place or time is stored"},
               "seconds": result["seconds"]}
-    (folder / "summary.json").write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
+    with open(folder / "summary.json", "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(report, indent=1, default=str) + "\n")
     return report
+
+
+class SavedResultsDoNotMatch(RuntimeError):
+    """What was read back from disk is not what the evaluation computed."""
+
+
+def verify_saved(result: dict, folder: Path, forecasts_path: Path) -> list:
+    """Read the saved forecasts and the report back from disk and check them against what was computed.
+
+    Returns the list of checks that passed. Raises ``SavedResultsDoNotMatch``
+    on the first one that does not. The run is recorded as finished only
+    after this returns, so "finished" always means "saved and verified".
+    """
+    checks = []
+    expected = result["stored_forecasts"]
+    saved = pd.read_parquet(forecasts_path)
+    if list(saved.columns) != list(expected.columns) or len(saved) != len(expected):
+        raise SavedResultsDoNotMatch(f"the saved forecasts have {len(saved)} rows and columns {list(saved.columns)[:4]}..., not what was computed")
+    leaked = IDENTIFYING_COLUMNS & set(saved.columns)
+    if leaked:
+        raise SavedResultsDoNotMatch(f"the saved forecasts carry identifying columns: {sorted(leaked)}")
+    if saved["match_key"].isna().any() or not saved["match_key"].is_unique or not (saved["match_key"].astype(str).str.len() == 32).all():
+        raise SavedResultsDoNotMatch("the saved forecasts do not hold exactly one keyed hash per request")
+    if not (saved["match_key"].to_numpy() == expected["match_key"].to_numpy()).all() or not (saved["status"].to_numpy() == expected["status"].to_numpy()).all():
+        raise SavedResultsDoNotMatch("the saved requests are not the requests that were scored")
+    checks.append(f"the saved forecasts hold one row for each of the {len(saved):,} reserved requests, under keyed hashes only")
+
+    labels, cohort, answered = result["labels"], result["seven_day_cohort"], result["answered"]
+    for name, numbers in result["summary"].items():
+        table = saved[[f"{name}__closed_within_{int(h)}d" for h in HORIZON_DAYS]].to_numpy(dtype="float64")
+        if not np.isfinite(table).all() or (table < -1e-9).any() or (table > 1 + 1e-9).any() or (np.diff(table, axis=1) < -1e-9).any():
+            raise SavedResultsDoNotMatch(f"the saved forecasts of {name} are not valid chances that never decrease with the horizon")
+        loss = np.mean([(saved[f"{name}__closed_within_{int(h)}d"].to_numpy(dtype="float64") - labels[f"closed_within_{int(h)}d"].to_numpy(dtype="float64")) ** 2
+                        for h in HEADLINE_HORIZONS], axis=0)
+        for mask, key in ((cohort, "primary_all_requests"), (cohort & answered, "primary_answered")):
+            if not abs(float(loss[mask].mean()) - numbers[key]) <= 1e-12:
+                raise SavedResultsDoNotMatch(f"scoring the saved forecasts of {name} gives {float(loss[mask].mean())!r}, the report says {numbers[key]!r} ({key})")
+    checks.append("scoring the saved forecasts again gives the reported primary score of every model, on all requests and on answered requests")
+
+    report = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    digest = hashlib.sha256(forecasts_path.read_bytes()).hexdigest()
+    if report.get("stored_forecasts", {}).get("sha256") != digest or report["stored_forecasts"].get("rows") != len(saved):
+        raise SavedResultsDoNotMatch("the report does not name the saved forecasts by their hash and row count")
+    if "release" not in report.get("decision", {}) or result["candidate"] not in report.get("criteria", {}) or report.get("summary") != json.loads(json.dumps(result["summary"])):
+        raise SavedResultsDoNotMatch("the report on disk does not state the decision, the criteria and the scores that were computed")
+    checks.append("the report on disk states the decision, the criteria and the scores that were computed, and names the saved forecasts by their hash")
+
+    for name, frame in (("by_horizon.csv", result["by_horizon"]), ("by_service.csv", result["by_service"])):
+        table = pd.read_csv(folder / name)
+        if len(table) != len(frame) or list(table.columns) != list(frame.columns):
+            raise SavedResultsDoNotMatch(f"{name} on disk is not the table that was computed")
+    checks.append("the tables by horizon and by service can be read back and have the rows that were computed")
+    return checks
+
+
+def run_evaluation(cases: pd.DataFrame, header: dict, *, candidate: str, reserved_start: pd.Timestamp, data_end: pd.Timestamp, salt: bytes,
+                   report_dir: Path, forecasts_path: Path, log_path: Path, root: Path, scratch: Path, rerun_reason=None, log=print) -> tuple:
+    """One evaluation from start to verified finish, with every step on the record.
+
+    ``started`` is written before a reserved outcome is read. Whatever goes
+    wrong after that is written as ``failed`` and raised. ``completed`` is
+    written last, after the saved results have been read back and checked.
+    """
+    run = holdout.record_started({**header, "reserved_start": str(reserved_start), "data_end": str(data_end)}, rerun_reason=rerun_reason, log_path=log_path)
+    try:
+        result = evaluate(cases, candidate=candidate, reserved_start=reserved_start, data_end=data_end, scratch=scratch, salt=salt, log=log)
+        report = write_report(result, report_dir, forecasts_path, {**header, "run_number": run, "reserved_start": str(reserved_start), "data_end": str(data_end)})
+        checks = verify_saved(result, report_dir, forecasts_path)
+        files = [path.resolve().relative_to(Path(root).resolve()).as_posix()
+                 for path in (report_dir / "summary.json", report_dir / "by_horizon.csv", report_dir / "by_service.csv", forecasts_path)]
+        holdout.record_completed(run, files, decision=report["decision"], checks=checks, log_path=log_path, root=root)
+    except BaseException as error:  # noqa: BLE001 - an interrupted run is a failed run too, and must be on the record
+        holdout.record_failed(run, error, log_path=log_path)
+        raise
+    log(f"run {run} finished and verified: {len(checks)} checks on the saved results passed")
+    return result, report
 
 
 def main(argv=None) -> int:
@@ -245,32 +367,31 @@ def main(argv=None) -> int:
     if args.rehearse:
         # Development data only: everything recorded on or after the real reserved period is hidden first.
         cases = pd.concat([as_of(cases[cases["source_system"] == system], FINAL_HOLDOUT_START) for system in cases["source_system"].unique()], ignore_index=True)
-        header.update(mode="rehearsal on development data", reserved_start=args.rehearsal_start, data_end=str(FINAL_HOLDOUT_START))
-        result = evaluate(cases, candidate=args.candidate, reserved_start=pd.Timestamp(args.rehearsal_start), data_end=FINAL_HOLDOUT_START, scratch=scratch, salt=b"rehearsal")
-        report = write_report(result, ROOT / "reports" / "final_evaluation_rehearsal", ROOT / "outputs" / "final_evaluation_rehearsal", header)
+        header.update(mode="rehearsal on development data")
+        outside_git = ROOT / "outputs" / "final_evaluation_rehearsal"
+        rehearsal_log = outside_git / "unlock_log.jsonl"
+        rehearsal_log.unlink(missing_ok=True)                    # a rehearsal keeps no history; the real log is never touched here
+        result, report = run_evaluation(cases, header, candidate=args.candidate, reserved_start=pd.Timestamp(args.rehearsal_start), data_end=FINAL_HOLDOUT_START,
+                                        salt=b"rehearsal", report_dir=ROOT / "reports" / "final_evaluation_rehearsal", forecasts_path=outside_git / STORED_NAME,
+                                        log_path=rehearsal_log, root=ROOT, scratch=scratch)
     else:
-        log_path = UNLOCK_LOG   # the same file the command-line lock looks for (b311/holdout.py)
-        earlier = log_path.read_text(encoding="utf-8").splitlines() if log_path.exists() else []
-        if earlier and not args.rerun_reason:
-            raise SystemExit("The reserved outcomes have already been read once. A second run needs --rerun-reason, which is recorded.")
+        state = holdout.evaluation_state()
+        if state["run_number"] > 0 and not args.rerun_reason:
+            raise SystemExit(f"Run {state['run_number']} of the final evaluation is already on record ({state['state']}). The reserved outcomes may have been read. "
+                             "Another run needs --rerun-reason, which is recorded.")
         if code["uncommitted_changes_to_tracked_files"]:
             raise SystemExit("Tracked files have uncommitted changes. Commit first, so the evaluation can be tied to a code version.")
-        salt_path = ROOT / "data" / "ops" / "match_salt"
-        if not salt_path.exists():
-            salt_path.parent.mkdir(parents=True, exist_ok=True)
-            import secrets
-            salt_path.write_bytes(secrets.token_bytes(32))
+        salt = load_or_create_salt(ROOT / "data" / "ops" / "match_salt")     # the key the monitoring jobs use too, so stored forecasts can meet later outcomes
         end = data_cutoff(cases)
-        header.update(mode="final evaluation", reserved_start=str(FINAL_HOLDOUT_START), data_end=str(end))
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(log_path, "a", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps({**header, "run_number": len(earlier) + 1, "rerun_reason": args.rerun_reason}) + "\n")
-        result = evaluate(cases, candidate=args.candidate, reserved_start=FINAL_HOLDOUT_START, data_end=end, scratch=scratch, salt=salt_path.read_bytes())
-        report = write_report(result, ROOT / "reports" / "final_evaluation", ROOT / "outputs" / "final_evaluation", header)
+        header.update(mode="final evaluation")
+        report_dir = holdout.UNLOCK_LOG.parent
+        result, report = run_evaluation(cases, header, candidate=args.candidate, reserved_start=FINAL_HOLDOUT_START, data_end=end, salt=salt,
+                                        report_dir=report_dir, forecasts_path=report_dir / STORED_NAME, log_path=holdout.UNLOCK_LOG, root=ROOT, scratch=scratch,
+                                        rerun_reason=args.rerun_reason)
     shutil.rmtree(scratch, ignore_errors=True)
 
     print(json.dumps({k: report[k] for k in ("mode", "reserved_start", "data_end", "cohorts", "requests_by_status", "summary")}, indent=1, default=str))
-    print(result["by_horizon"][result["by_horizon"]["group"] == "answered requests"].round(4).to_string(index=False))
+    print(result["by_horizon"][result["by_horizon"]["group"] != "all requests"].round(4).to_string(index=False))
     print(json.dumps({"criteria": report["criteria"], "candidate_against_reference": report["candidate_against_reference"], "decision": report["decision"]}, indent=1, default=str))
     return 0
 

@@ -6,12 +6,13 @@
  "snapshot_content_hash": "43de3fae260fbbf4de843dc702b3c3b5748ccb36f3225f46c37091f10f7ec494",
  "records_hash": "9cc3726424ab571fb0b8408f5a69a6b8103aae343e782869e65375dc146b612b",
  "code": {
-  "commit": "f610240b1cb1f7b7ee588995eb987b0b46c07e72",
-  "uncommitted_changes_to_tracked_files": false
+  "commit": "df048b7fd89852d9b16a643953cc5772313b3d80",
+  "uncommitted_changes_to_tracked_files": true
  },
- "run_at_utc": "2026-12-22T21:46:46Z",
+ "run_at_utc": "2026-12-23T02:33:30Z",
  "mode": "rehearsal on development data",
- "reserved_start": "2026-10-26",
+ "run_number": 1,
+ "reserved_start": "2026-10-26 00:00:00",
  "data_end": "2026-11-23 00:00:00",
  "cohorts": {
   "1": {
@@ -83,8 +84,8 @@
    },
    "R3": {
     "value": {
-     "largest_average_gap": 0.0151,
-     "largest_calibration_gap": 0.0297
+     "largest_average_gap": 0.0105,
+     "largest_calibration_gap": 0.0353
     },
     "limit": "<= 0.05 and <= 0.06",
     "passed": true
@@ -136,8 +137,8 @@
    },
    "R3": {
     "value": {
-     "largest_average_gap": 0.0153,
-     "largest_calibration_gap": 0.0322
+     "largest_average_gap": 0.0213,
+     "largest_calibration_gap": 0.0361
     },
     "limit": "<= 0.05 and <= 0.06",
     "passed": true
@@ -208,15 +209,34 @@
     "no_mapping": 358660,
     "opened_after_recording_became_unreliable_or_before_start": 237270
    },
-   "fit_seconds": 63.3
+   "fit_seconds": 60.2
   },
   "service_curve_daily": null
  },
  "stored_forecasts": {
   "file": "stored_forecasts.parquet",
-  "sha256": "45ae3d92166a7830fef97e4c8b594080c4f3c29307d4615b37ceb0404d1f7f64",
+  "sha256": "fdca39d36e741f376baad5e32c355f14b7ece3ecac9c1b8704decb47cf955f59",
   "rows": 19296,
-  "note": "kept outside Git; cases are identified by a keyed hash, not by case number"
+  "columns": [
+   "match_key",
+   "status",
+   "blend_slot_curve_joint_gbm__closed_within_1d",
+   "blend_slot_curve_joint_gbm__closed_within_3d",
+   "blend_slot_curve_joint_gbm__closed_within_7d",
+   "blend_slot_curve_joint_gbm__closed_within_14d",
+   "blend_slot_curve_joint_gbm__closed_within_30d",
+   "service_curve_daily__closed_within_1d",
+   "service_curve_daily__closed_within_3d",
+   "service_curve_daily__closed_within_7d",
+   "service_curve_daily__closed_within_14d",
+   "service_curve_daily__closed_within_30d",
+   "overall_curve__closed_within_1d",
+   "overall_curve__closed_within_3d",
+   "overall_curve__closed_within_7d",
+   "overall_curve__closed_within_14d",
+   "overall_curve__closed_within_30d"
+  ],
+  "note": "one row per reserved request under a keyed hash. No case number, service, place or time is stored"
  },
- "seconds": 123.6
+ "seconds": 119.3
 }

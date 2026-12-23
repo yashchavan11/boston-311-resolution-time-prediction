@@ -117,9 +117,11 @@ def prepare_legacy(cases: pd.DataFrame, new_cases: pd.DataFrame, development_end
     legacy_type = legacy_type[mapped.notna().to_numpy()]
     legacy["service_raw"] = mapped[mapped.notna()].to_numpy()
 
-    migration = legacy["service_raw"].map(starts)
-    unreliable = legacy_type.map(broken)
-    file_end = legacy["file_last_event_at"]
+    # Each of the three can be entirely missing (no service started yet, no type flagged). A column of
+    # missing values is not a column of dates until it is made one, and the row-wise minimum needs dates.
+    migration = pd.to_datetime(legacy["service_raw"].map(starts))
+    unreliable = pd.to_datetime(legacy_type.map(broken))
+    file_end = pd.to_datetime(legacy["file_last_event_at"])
     trusted = pd.concat([migration, unreliable, file_end], axis=1).min(axis=1)
 
     # State is computed from every mapped legacy case (arrivals count whatever happened later).
