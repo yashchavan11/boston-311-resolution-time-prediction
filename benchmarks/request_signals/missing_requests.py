@@ -17,9 +17,13 @@ Neither source is taken as complete
 file only        in the City's file, not in Open311
 Open311 only     in Open311, not in the City's file: the requests the product never sees
 both             in both
-neither          cannot be seen at all. Case numbers do not help: fewer than a third of the numbers in the
-                 file's range belong to a public request (``case_numbers.csv``), so a gap in the numbering
-                 is not a missing request. Their possible effect is shown as a what-if.
+neither          cannot be seen at all. Case numbers do not settle it: on the sampled days 47% of the numbers
+                 between a day's lowest and highest belong to no request in either source, usually more on
+                 working days than at weekends (``case_numbers.csv``). Internal records that share the
+                 numbering would look like that, and so would requests that neither source shows. Nothing
+                 here can tell the two apart, so a gap in the numbering is not counted as a missing request.
+                 What unseen requests could do to the shares is shown as a what-if, and a floor for their
+                 number is in ``neither_floor.csv``.
 
 What can be known about a request the file leaves out
 ------------------------------------------------------
