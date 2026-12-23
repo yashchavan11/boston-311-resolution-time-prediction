@@ -1,0 +1,7 @@
+# The image needs the b311 package and its pinned requirements. Everything else stays out,
+# above all data, model files, local configuration and the instruction file.
+*
+!b311/
+!requirements/
+b311/**/__pycache__/
+**/*.pyc

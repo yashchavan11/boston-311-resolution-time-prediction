@@ -1,0 +1,124 @@
+# Runs on every push to the working branch and to main, and on pull requests.
+#
+# Two jobs.
+#   tests      the whole test suite on Linux with the pinned packages, and a check that the reserved
+#              period is open only because a finished, verified final evaluation is on record.
+#   container  builds the service image, starts it on a bundle made from synthetic cases, and checks
+#              from outside that it answers correctly and within the serving budget of
+#              docs/product/evaluation_plan.md (ready in 15 s, 95 in 100 answers within 250 ms at
+#              20 requests at once, 400 MB of memory), on one CPU and 512 MB.
+#
+# Nothing here reads City data, needs a secret or writes to the repository.
+name: CI
+
+on:
+  push:
+    branches: [main, product/boston-311]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+      - name: Install the pinned packages
+        run: |
+          python -m pip install -r requirements/dev.txt
+          python -m pip check
+      - name: Run the tests
+        run: python -m pytest tests/ -q
+      - name: The reserved period is open only on a finished, verified evaluation
+        run: |
+          python - <<'PY'
+          from b311 import holdout
+          state = holdout.evaluation_state()
+          print("final evaluation:", state["state"], "run", state["run_number"])
+          record = holdout.verify_completion()   # raises if a result file is missing or changed
+          print("verified files:", ", ".join(sorted(record["files"])))
+          PY
+
+  container:
+    name: Container (build, start, answer, speed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+      - name: Install the pinned packages
+        run: python -m pip install -r requirements/dev.txt
+      - name: Build a bundle from synthetic cases
+        run: python benchmarks/service/make_fixture_bundle.py fixture/bundle
+      - name: Build the image
+        run: |
+          docker build -t b311-service .
+          docker image inspect b311-service --format 'image size: {{.Size}} bytes'
+      - name: Start the service with one CPU and 512 MB
+        run: >
+          docker run -d --name service --cpus 1 --memory 512m -p 7860:7860
+          -v "$PWD/fixture/bundle:/bundle:ro" -e B311_BUNDLE_DIR=/bundle -e B311_RATE_LIMIT=1000000 b311-service
+      - name: Check answers, start-up time and answer time
+        run: |
+          python benchmarks/service/check_service.py --base http://127.0.0.1:7860 --wait-ready-seconds 120 --max-ready-seconds 15 \
+            --requests 2000 --concurrency 20 --p95-ms 250 | tee check.json
+      - name: Check memory
+        run: |
+          docker stats --no-stream --format '{{.MemUsage}}' service | tee memory.txt
+          python - <<'PY'
+          import json, re
+          used, unit = re.match(r"([\d.]+)\s*([KMG]i?B)", open("memory.txt").read().strip()).groups()
+          megabytes = float(used) * {"KiB": 1 / 1024, "MiB": 1.0, "GiB": 1024.0, "KB": 1 / 1000, "MB": 1.0, "GB": 1000.0}[unit]
+          check = json.load(open("check.json"))
+          timing = check["timing"]["ms"]
+          line = (f"one CPU, 512 MB: ready after {check['ready_after_seconds']} s (limit 15), 95 in 100 answers within {timing['p95']} ms "
+                  f"at 20 at once (limit 250), {megabytes:.0f} MB in use (limit 400)")
+          print(f"::notice title=Serving budget::{line}")
+          open("summary.md", "w").write(f"### Serving budget\n\n- {line}\n")
+          assert megabytes <= 400, f"{megabytes:.0f} MB in use, over the limit of 400 MB"
+          PY
+      - name: The same check with a tenth of a CPU, for information only
+        if: always()
+        continue-on-error: true
+        run: |
+          docker rm -f service || true
+          docker run -d --name service-small --cpus 0.1 --memory 512m -p 7861:7860 \
+            -v "$PWD/fixture/bundle:/bundle:ro" -e B311_BUNDLE_DIR=/bundle -e B311_RATE_LIMIT=1000000 b311-service
+          python benchmarks/service/check_service.py --base http://127.0.0.1:7861 --wait-ready-seconds 600 --requests 400 --concurrency 20 --p95-ms 250 > check-small.json || true
+          python benchmarks/service/check_service.py --base http://127.0.0.1:7861 --wait-ready-seconds 60 --requests 100 --concurrency 2 --p95-ms 250 > check-small-light.json || true
+          docker stats --no-stream --format '{{.MemUsage}}' service-small | tee memory-small.txt
+          python - <<'PY'
+          import json
+          heavy, light = json.load(open("check-small.json")), json.load(open("check-small-light.json"))
+          line = (f"a tenth of a CPU, 512 MB: ready after {heavy.get('ready_after_seconds')} s, 95 in 100 answers within "
+                  f"{heavy.get('timing', {}).get('ms', {}).get('p95')} ms at 20 at once and within {light.get('timing', {}).get('ms', {}).get('p95')} ms at 2 at once, "
+                  f"memory {open('memory-small.txt').read().strip()}")
+          print(f"::notice title=On a tenth of a CPU (information)::{line}")
+          open("summary.md", "a").write(f"- {line}\n")
+          PY
+      - name: Write the summary
+        if: always()
+        run: |
+          if [ -f summary.md ]; then cat summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Container log when something failed
+        if: failure()
+        run: |
+          docker logs service 2>&1 | tail -80 || true
+          docker logs service-small 2>&1 | tail -40 || true
