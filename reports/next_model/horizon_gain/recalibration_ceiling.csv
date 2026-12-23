@@ -1,0 +1,41 @@
+population,horizon_days,model,name,brier,brier_if_perfectly_recalibrated,lost_to_miscalibration
+all requests,1,service_curve_daily,"Reference: service curve, recounted daily",0.13015898159285122,0.1286010842351575,0.0015578973576937105
+all requests,1,curve_daily_time_slot,Time-slot curve (counting half of the released model),0.12835713023027398,0.12752547431763858,0.0008316559126353984
+all requests,1,gbm_joint_flag,Survival trees on both systems (trained half of the released model),0.12572094024999772,0.1243460411092431,0.0013748991407546152
+all requests,1,blend_slot_curve_joint_gbm,Released model: the average of the two halves,0.12501667944241956,0.12434006687776195,0.0006766125646576193
+all requests,3,service_curve_daily,"Reference: service curve, recounted daily",0.11149807087200198,0.11059442014031749,0.0009036507316844827
+all requests,3,curve_daily_time_slot,Time-slot curve (counting half of the released model),0.11064435234799556,0.10994465502949606,0.0006996973184995037
+all requests,3,gbm_joint_flag,Survival trees on both systems (trained half of the released model),0.10889069743766425,0.10824447655716979,0.000646220880494458
+all requests,3,blend_slot_curve_joint_gbm,Released model: the average of the two halves,0.10842205256511901,0.10788016490225451,0.0005418876628645042
+all requests,7,service_curve_daily,"Reference: service curve, recounted daily",0.10853026888272368,0.10762885462604846,0.0009014142566752259
+all requests,7,curve_daily_time_slot,Time-slot curve (counting half of the released model),0.10783804294482155,0.10702609391180588,0.0008119490330156659
+all requests,7,gbm_joint_flag,Survival trees on both systems (trained half of the released model),0.10767712133124116,0.10655831955762615,0.001118801773615008
+all requests,7,blend_slot_curve_joint_gbm,Released model: the average of the two halves,0.10665480096710749,0.10604489019803531,0.0006099107690721722
+all requests,14,service_curve_daily,"Reference: service curve, recounted daily",0.10688932977804855,0.1059214648455836,0.0009678649324649513
+all requests,14,curve_daily_time_slot,Time-slot curve (counting half of the released model),0.10629470539801111,0.10546297417331521,0.000831731224695903
+all requests,14,gbm_joint_flag,Survival trees on both systems (trained half of the released model),0.10650222671563736,0.10515511048507435,0.0013471162305630086
+all requests,14,blend_slot_curve_joint_gbm,Released model: the average of the two halves,0.10535040101076482,0.104705835185984,0.0006445658247808128
+all requests,30,service_curve_daily,"Reference: service curve, recounted daily",0.10313925662317923,0.10192661378821155,0.0012126428349676782
+all requests,30,curve_daily_time_slot,Time-slot curve (counting half of the released model),0.10268538002294257,0.10157544734979658,0.0011099326731459913
+all requests,30,gbm_joint_flag,Survival trees on both systems (trained half of the released model),0.10295862166578505,0.1014308102643096,0.001527811401475454
+all requests,30,blend_slot_curve_joint_gbm,Released model: the average of the two halves,0.10190854651523082,0.10101398031488946,0.000894566200341354
+answered requests,1,service_curve_daily,"Reference: service curve, recounted daily",0.1324972438739684,0.1320128176114341,0.00048442626253430987
+answered requests,1,curve_daily_time_slot,Time-slot curve (counting half of the released model),0.13102523037970124,0.13028647923283226,0.0007387511468689711
+answered requests,1,gbm_joint_flag,Survival trees on both systems (trained half of the released model),0.13075819287169635,0.12949346301927225,0.0012647298524240957
+answered requests,1,blend_slot_curve_joint_gbm,Released model: the average of the two halves,0.12954304613940792,0.12902928394412416,0.0005137621952837623
+answered requests,3,service_curve_daily,"Reference: service curve, recounted daily",0.10945282913303503,0.10878620749557762,0.0006666216374574124
+answered requests,3,curve_daily_time_slot,Time-slot curve (counting half of the released model),0.10936341070536477,0.10854347953525584,0.0008199311701089368
+answered requests,3,gbm_joint_flag,Survival trees on both systems (trained half of the released model),0.10931163922493602,0.10857345911143923,0.0007381801134967864
+answered requests,3,blend_slot_curve_joint_gbm,Released model: the average of the two halves,0.10855137241340652,0.10779102613794003,0.0007603462754664919
+answered requests,7,service_curve_daily,"Reference: service curve, recounted daily",0.10741591421169402,0.1066272350779207,0.0007886791337733262
+answered requests,7,curve_daily_time_slot,Time-slot curve (counting half of the released model),0.10738572926186528,0.10646730227762684,0.0009184269842384407
+answered requests,7,gbm_joint_flag,Survival trees on both systems (trained half of the released model),0.10769778689772797,0.10681184584286124,0.0008859410548667235
+answered requests,7,blend_slot_curve_joint_gbm,Released model: the average of the two halves,0.10686360483219666,0.10609423842527302,0.0007693664069236411
+answered requests,14,service_curve_daily,"Reference: service curve, recounted daily",0.10697111045194051,0.10605498180841379,0.0009161286435267202
+answered requests,14,curve_daily_time_slot,Time-slot curve (counting half of the released model),0.10696201162469418,0.1059203889759876,0.0010416226487065805
+answered requests,14,gbm_joint_flag,Survival trees on both systems (trained half of the released model),0.10738427060465514,0.10624857891482008,0.0011356916898350583
+answered requests,14,blend_slot_curve_joint_gbm,Released model: the average of the two halves,0.10648856603366944,0.10566009360951176,0.000828472424157678
+answered requests,30,service_curve_daily,"Reference: service curve, recounted daily",0.10026583664288352,0.09910730172692697,0.0011585349159565494
+answered requests,30,curve_daily_time_slot,Time-slot curve (counting half of the released model),0.10028361521440864,0.09907557421371968,0.0012080410006889558
+answered requests,30,gbm_joint_flag,Survival trees on both systems (trained half of the released model),0.10066993927974376,0.09935524056137464,0.0013146987183691172
+answered requests,30,blend_slot_curve_joint_gbm,Released model: the average of the two halves,0.09976649976622301,0.09885647606739846,0.0009100236988245497
