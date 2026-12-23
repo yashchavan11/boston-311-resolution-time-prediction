@@ -95,10 +95,89 @@ def service_options(state: StateTable, cutoff: pd.Timestamp) -> List[Dict[str, A
         services.append({
             "name": str(name), "status": status, "horizons": horizons, "reason": reason, "what_happened_so_far": seen,
             "recent_cases_old_enough": {str(h): n for h, n in support.items()},
+            "recent_cases_closed": {str(h): k for h, k in closed.items()},
             "days_of_history": None if pd.isna(row["history_days"]) else int(row["history_days"]),
         })
     order = {SUPPORTED: 0, LIMITED: 1, UNSUPPORTED: 2}
     return sorted(services, key=lambda s: (order[s["status"]], s["name"]))
+
+
+LIMITED_BY_CHECK = "In the last accuracy check, forecasts for this issue type were too far from what happened."
+NO_FORECAST_RELEASED = "No forecast is shown yet, because the model did not pass its accuracy check."
+
+
+def apply_policy(services: List[Dict[str, Any]], policy: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Apply what the final evaluation and the operator decided to the list of issue types.
+
+    The support rule says which issue types have enough history. The
+    policy can only take forecasts away, never add them:
+
+    ``forecasts_released``    false means no issue type gets a forecast;
+    ``limited_services``      issue types that get counts instead of a forecast, with the reason shown;
+    ``longest_horizon_days``  horizons beyond it are not shown.
+
+    An issue type the support rule already holds back is left as it is.
+    """
+    if not policy:
+        return services
+    released = bool(policy.get("forecasts_released", True))
+    held_back = dict(policy.get("limited_services") or {})
+    longest = int(policy.get("longest_horizon_days") or max(int(h) for h in HORIZON_DAYS))
+    out = []
+    for entry in services:
+        entry = dict(entry)
+        if entry["status"] == SUPPORTED and (not released or entry["name"] in held_back):
+            support = {int(h): int(n) for h, n in entry["recent_cases_old_enough"].items()}
+            closed = {int(h): int(k) for h, k in entry["recent_cases_closed"].items()}
+            entry.update(status=LIMITED, horizons=[], reason=(held_back.get(entry["name"]) or LIMITED_BY_CHECK) if released else NO_FORECAST_RELEASED,
+                         what_happened_so_far=[{"days": h, "closed": closed[h], "of": support[h]} for h in sorted(support) if support[h] >= SUPPORT_MIN_CASES],
+                         held_back_by_policy=True)
+        elif entry["status"] == SUPPORTED:
+            entry["horizons"] = [h for h in entry["horizons"] if int(h) <= longest]
+        out.append(entry)
+    order = {SUPPORTED: 0, LIMITED: 1, UNSUPPORTED: 2}
+    return sorted(out, key=lambda s: (order[s["status"]], s["name"]))
+
+
+def evaluation_summary(report: Dict[str, Any], by_horizon: pd.DataFrame, policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """What the methodology page shows about accuracy, built from the final evaluation's own report."""
+    chosen, reference, baseline = report["candidate"], report["reference"], report["no_skill_baseline"]
+    released = report["decision"].get("release")
+    cohort = report["cohorts"]["7"] if "7" in report["cohorts"] else report["cohorts"][7]
+    numbers = report["summary"]
+    answered = by_horizon[by_horizon["group"] == "answered requests"]
+
+    def cell(model: str, days: int, column: str):
+        rows = answered[(answered["model"] == model) & (answered["horizon_days"] == days)]
+        return None if rows.empty or pd.isna(rows[column].iloc[0]) else float(rows[column].iloc[0])
+
+    horizons = []
+    for days in (1, 3, 7, 14):
+        scored = cell(chosen, days, "scored")
+        if scored:
+            horizons.append({"h": f"{days} day" + ("" if days == 1 else "s"), "n": f"{int(scored):,}", "closed": f"{100 * cell(chosen, days, 'share_closed'):.1f}%",
+                             "said": f"{100 * cell(chosen, days, 'average_forecast'):.1f}%", "score": f"{cell(chosen, days, 'brier'):.3f}",
+                             "simple": f"{cell(reference, days, 'brier'):.3f}", "nothing": f"{cell(baseline, days, 'brier'):.3f}"})
+    held_back = sorted((policy or {}).get("limited_services") or report["decision"].get("services_released_as_limited") or [])
+    limits = [f"Checked once, on {cohort['requests']:,} requests opened from {str(report['reserved_start'])[:10]} that were never used to build or choose the model. "
+              "It is one month of the year, around Thanksgiving."]
+    if held_back:
+        limits.append("Held back after the check, because the forecasts were more than 10 points from what happened: " + ", ".join(held_back) + ". These show counts only.")
+    limits.append("The 30-day figure could not be checked on those requests, because none was 30 days old. It is checked on 20 January 2027.")
+    limits.append("Issue types with fewer than 200 requests in the check were not judged one by one.")
+    return {
+        "summary": (f"Accuracy was measured once, on requests set aside in advance. On the {numbers[chosen]['answered_scored']:,} requests the site would have answered, "
+                    f"the released model scored {numbers[released or chosen]['primary_answered']:.3f}, a simple count per issue type {numbers[reference]['primary_answered']:.3f}, "
+                    f"and a forecast that knows nothing about the request {numbers[baseline]['primary_answered']:.3f}. Lower is better."),
+        "tables": [{"caption": "Forecast against what happened, by horizon (requests the site answers)",
+                    "columns": [{"key": "h", "label": "Closed within"}, {"key": "n", "label": "Requests", "num": True}, {"key": "closed", "label": "Share that closed", "num": True},
+                                {"key": "said", "label": "Average forecast", "num": True}, {"key": "score", "label": "Score: this model", "num": True},
+                                {"key": "simple", "label": "Simple count", "num": True}, {"key": "nothing", "label": "Knows nothing", "num": True}],
+                    "rows": horizons}],
+        "known_limits": limits,
+        "evaluated": {"run_number": report.get("run_number"), "code_commit": (report.get("code") or {}).get("commit"), "snapshot_id": report.get("snapshot_id"),
+                      "released": released, "share_of_requests_answered": round(float(report["criteria"][chosen]["R6"]["value"]), 4)},
+    }
 
 
 def closure_kinds(view: pd.DataFrame, cutoff: pd.Timestamp) -> Dict[str, Dict[str, Any]]:
@@ -165,8 +244,13 @@ def build_bundle(
     evaluation: Optional[Dict[str, Any]] = None,
     provenance: Optional[Dict[str, Any]] = None,
     created_at_utc: Optional[str] = None,
+    policy: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Build a bundle from a normalised case table (new-system rows are used).
+
+    ``policy`` is what the final evaluation and the operator decided about
+    what may be shown (see ``apply_policy``). A daily build that is given
+    none keeps the policy of the bundle it continues.
 
     Without ``as_of_time`` the bundle describes the data in hand, up to
     just after its newest event (never later than ``retrieved_at``, Boston
@@ -222,13 +306,18 @@ def build_bundle(
         curves = FittedModel(spec, counting, None).counting_payload()
 
     neighborhoods = sorted(n for n in view["neighborhood"].dropna().astype(str).unique() if n != UNSPECIFIED_NEIGHBORHOOD)
-    services = service_options(state, cutoff)
+    if policy is None and carry_from is not None:
+        policy = carry_from.options.get("release_policy")
+    if policy and policy.get("released_recipe") and policy["released_recipe"] != recipe:
+        raise ValueError(f"the release policy is for recipe {policy['released_recipe']!r}, and this bundle would be {recipe!r}")
+    services = apply_policy(service_options(state, cutoff), policy)
     kinds = closure_kinds(view, cutoff)
     for entry in services:
         entry["closure_kinds"] = kinds.get(entry["name"])
     options = {"services": services, "neighborhoods": neighborhoods, "horizons_days": [int(h) for h in HORIZON_DAYS],
                "support_rule": {"cases_for_a_forecast": SUPPORT_FULL_CASES, "cases_for_a_count": SUPPORT_MIN_CASES,
-                                "month_old_cases": SUPPORT_MONTH_OLD_CASES, "window_days": SUPPORT_WINDOW_DAYS}}
+                                "month_old_cases": SUPPORT_MONTH_OLD_CASES, "window_days": SUPPORT_WINDOW_DAYS},
+               "release_policy": policy}
     provenance = dict(provenance or {})
     if carry_from is not None and trained is None:
         for key in ("trained_as_of", "training", "legacy_cases"):

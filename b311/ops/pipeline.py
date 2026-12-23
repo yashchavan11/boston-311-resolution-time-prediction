@@ -153,14 +153,15 @@ def bundle_live_at(store: OpsStore, moment_utc: pd.Timestamp) -> Optional[Dict[s
 
 
 def _build_and_check(store: OpsStore, snapshot: Snapshot, *, model_version: str, trained: Optional[FittedModel], carry_from: Optional[Bundle],
-                     recipe: Optional[str], now_utc: pd.Timestamp, evaluation: Optional[Dict[str, Any]] = None, area: str = "bundles") -> tuple:
+                     recipe: Optional[str], now_utc: pd.Timestamp, evaluation: Optional[Dict[str, Any]] = None, area: str = "bundles",
+                     policy: Optional[Dict[str, Any]] = None) -> tuple:
     """Build a bundle into the store under a temporary name, verify it, then give it its final name."""
     staging = store.path(area, f".staging-{pd.Timestamp(now_utc):%Y%m%dT%H%M%S}")
     if staging.exists():
         shutil.rmtree(staging)
     build_bundle(snapshot.cases, staging, model_version=model_version, recipe=recipe, trained=trained, carry_from=carry_from, evaluation=evaluation,
                  retrieved_at=snapshot.retrieved_local, provenance={"snapshot_id": snapshot.snapshot_id, "snapshot_content_hash": snapshot.content_hash},
-                 created_at_utc=iso(pd.Timestamp(now_utc).tz_localize("UTC")))
+                 created_at_utc=iso(pd.Timestamp(now_utc).tz_localize("UTC")), policy=policy)
     bundle = load_bundle(staging)
     release_check(Predictor(bundle))
     folder = bundle.bundle_id.replace("+", "_")
@@ -173,11 +174,68 @@ def _build_and_check(store: OpsStore, snapshot: Snapshot, *, model_version: str,
 
 
 # ---------------------------------------------------------------------------
+# What may be shown: the evaluation's decision plus the operator's own edits
+# ---------------------------------------------------------------------------
+
+OPERATOR_POLICY = "policy/operator.json"
+POLICY_HISTORY = "policy/history.jsonl"
+
+
+def operator_policy(store: OpsStore) -> Dict[str, Dict[str, str]]:
+    edits = store.read_json(OPERATOR_POLICY, None) or {}
+    return {"limited": dict(edits.get("limited") or {}), "restored": dict(edits.get("restored") or {})}
+
+
+def _edit_policy(store: OpsStore, kind: str, service: str, reason: str, by: str, now_utc: pd.Timestamp) -> Dict[str, Any]:
+    if not reason.strip() or not by.strip():
+        raise ValueError("a change to what residents are shown needs a reason and a name")
+    edits = operator_policy(store)
+    other = "restored" if kind == "limited" else "limited"
+    edits[other].pop(service, None)
+    edits[kind][service] = reason.strip()
+    store.write_json(OPERATOR_POLICY, edits)
+    record = {"at_utc": iso(pd.Timestamp(_naive_utc(now_utc)).tz_localize("UTC")), "change": kind, "service": service, "reason": reason.strip(), "by": by.strip()}
+    store.append_line(POLICY_HISTORY, record)
+    return record
+
+
+def limit_service(store: OpsStore, service: str, *, reason: str, by: str, now_utc: pd.Timestamp) -> Dict[str, Any]:
+    """Show counts instead of a forecast for one issue type, from the next bundle on."""
+    return _edit_policy(store, "limited", service, reason, by, now_utc)
+
+
+def restore_service(store: OpsStore, service: str, *, reason: str, by: str, now_utc: pd.Timestamp) -> Dict[str, Any]:
+    """Give an issue type its forecast back, from the next bundle on. The support rule still applies."""
+    return _edit_policy(store, "restored", service, reason, by, now_utc)
+
+
+def merged_policy(store: OpsStore, base: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The evaluation's policy with the operator's edits applied on top.
+
+    The operator can hold an issue type back (an alert said its forecasts
+    are off) or restore one, each with a written reason. The operator
+    cannot release forecasts the evaluation did not release.
+    """
+    edits = operator_policy(store)
+    if base is None and not edits["limited"] and not edits["restored"]:
+        return None
+    policy = dict(base or {"forecasts_released": True, "released_recipe": None, "limited_services": {}, "longest_horizon_days": 30, "horizon_notes": {}, "basis": "operator"})
+    limited = dict(policy.get("limited_services") or {})
+    limited.update(edits["limited"])
+    for name in edits["restored"]:
+        limited.pop(name, None)
+    policy["limited_services"] = limited
+    policy["operator_edits"] = {"limited": sorted(edits["limited"]), "restored": sorted(edits["restored"])}
+    return policy
+
+
+# ---------------------------------------------------------------------------
 # Jobs
 # ---------------------------------------------------------------------------
 
 def bootstrap(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Timestamp, model_version: str, recipe: Optional[str] = None,
-              trained: Optional[FittedModel] = None, evaluation: Optional[Dict[str, Any]] = None, trigger: str = "manual") -> Dict[str, Any]:
+              trained: Optional[FittedModel] = None, evaluation: Optional[Dict[str, Any]] = None, trigger: str = "manual",
+              policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Start monitoring: register every case already published and put the first bundle in service.
 
     Cases already in the file get no forecast: no bundle was in service
@@ -190,7 +248,8 @@ def bootstrap(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.T
         registry, events, _ = reconcile(None, snapshot.new_system, snapshot.snapshot_id, snapshot.retrieved_at_utc, salt)
         registry.to_parquet(store.path(REGISTRY), index=False)
         store.write_json(APPLIED, {"snapshots": [{"snapshot_id": snapshot.snapshot_id, "content_hash": snapshot.content_hash, "applied_at_utc": iso(pd.Timestamp(now_utc).tz_localize("UTC"))}]})
-        folder, bundle = _build_and_check(store, snapshot, model_version=model_version, trained=trained, carry_from=None, recipe=recipe, now_utc=now_utc, evaluation=evaluation)
+        folder, bundle = _build_and_check(store, snapshot, model_version=model_version, trained=trained, carry_from=None, recipe=recipe, now_utc=now_utc,
+                                          evaluation=evaluation, policy=policy)
         entry = activate(store, folder, bundle, now_utc, "first bundle")
         run["steps"] += [{"step": "registry", **events}, {"step": "activate", **entry}]
         run["result"] = {"cases_registered_without_forecast": events["new_cases"], "bundle_id": bundle.bundle_id}
@@ -198,8 +257,13 @@ def bootstrap(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.T
 
 
 def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Timestamp, trigger: str = "manual",
-          service_probe: Optional[Callable[[], Dict[str, Any]]] = None, webhook_url: Optional[str] = None) -> Dict[str, Any]:
-    """The daily refresh. Returns the operator summary it wrote."""
+          service_probe: Optional[Callable[[], Dict[str, Any]]] = None, webhook_url: Optional[str] = None,
+          policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """The daily refresh. Returns the operator summary it wrote.
+
+    ``policy`` is what may be shown (``release.apply_policy``). Given none,
+    the new bundle keeps the policy of the bundle it continues.
+    """
     now_utc = _naive_utc(now_utc)
     with store.run("daily_refresh", trigger) as run:
         champion = load_active(store)
@@ -243,7 +307,8 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
 
             # 3. new daily state, same model
             try:
-                folder, bundle = _build_and_check(store, snapshot, model_version=champion.model_version, trained=None, carry_from=champion, recipe=None, now_utc=now_utc)
+                folder, bundle = _build_and_check(store, snapshot, model_version=champion.model_version, trained=None, carry_from=champion, recipe=None, now_utc=now_utc,
+                                                  policy=policy)
                 if bundle.manifest_sha256 != champion.manifest_sha256:
                     entry = activate(store, folder, bundle, now_utc, "daily state refresh")
                     run["steps"].append({"step": "activate", **entry})
@@ -393,7 +458,8 @@ def _window_metrics(frame: pd.DataFrame, labels: pd.DataFrame) -> Dict[str, Any]
 
 
 def train_candidate(store: OpsStore, snapshot: Snapshot, *, name: str, recipe: str, now_utc: pd.Timestamp, trigger: str = "manual",
-                    fit: Optional[Callable[[str, pd.DataFrame, pd.Timestamp], tuple]] = None, data_checks_passed: bool = True) -> Dict[str, Any]:
+                    fit: Optional[Callable[[str, pd.DataFrame, pd.Timestamp], tuple]] = None, data_checks_passed: bool = True,
+                    policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Train a challenger, compare it with the champion and a simple baseline on fresh mature requests, and write a report.
 
     The challenger is fitted as of the start of the comparison window, so
@@ -443,7 +509,8 @@ def train_candidate(store: OpsStore, snapshot: Snapshot, *, name: str, recipe: s
         bundle_checks_ok, bundle_error, candidate_id = True, None, None
         try:
             _, bundle = _build_and_check(store, snapshot, model_version=name, trained=challenger_now, carry_from=None, recipe=None, now_utc=now_utc,
-                                         evaluation=champion.evaluation, area=folder)
+                                         evaluation=champion.evaluation, area=folder,
+                                         policy=policy if policy is not None else champion.options.get("release_policy"))
             candidate_id = bundle.bundle_id
         except Exception as exc:  # noqa: BLE001
             bundle_checks_ok, bundle_error = False, f"{type(exc).__name__}: {exc}"

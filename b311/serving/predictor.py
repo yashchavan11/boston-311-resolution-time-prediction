@@ -202,6 +202,10 @@ class Predictor:
         }
         if np.isnan(typical):
             result["notes"].append(f"Fewer than half of similar cases were closed within {longest} days, so no typical duration is shown.")
+        horizon_notes = (self.bundle.options.get("release_policy") or {}).get("horizon_notes") or {}
+        for h in horizons:
+            if horizon_notes.get(str(h)):
+                result["notes"].append(horizon_notes[str(h)])
         if result["data_is_stale"]:
             result["notes"].append("The City's data behind this estimate is older than usual.")
         if neighborhood is None:
@@ -217,6 +221,16 @@ def release_check(predictor: Predictor) -> Dict[str, Any]:
     and by the daily job before it publishes one.
     """
     supported = [s["name"] for s in predictor.bundle.options["services"] if s.get("status") == SUPPORTED]
+    policy = predictor.bundle.options.get("release_policy") or {}
+    if not supported and policy.get("forecasts_released") is False:
+        # The evaluation released no forecast. The bundle then serves counts only, and that is what is checked.
+        limited = [s["name"] for s in predictor.bundle.options["services"] if s.get("status") == LIMITED]
+        if not limited:
+            raise BundleError("the bundle has nothing to show: no forecast is released and no service has counts")
+        answer = predictor.predict(limited[0], None, predictor.bundle.data_cutoff + pd.Timedelta(hours=4))
+        if answer["estimate"] is not None or not answer["what_happened_so_far"]:
+            raise BundleError("a service held back by the release policy did not return counts only")
+        return {"services_checked": 0, "counts_only": len(limited)}
     if not supported:
         raise BundleError("the bundle supports no service")
     moment = predictor.bundle.data_cutoff + pd.Timedelta(hours=4)

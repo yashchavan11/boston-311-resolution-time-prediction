@@ -72,6 +72,25 @@ def salt(store: OpsStore) -> bytes:
     return load_or_create_salt(store.path("match_salt"))
 
 
+def shown_policy(store: OpsStore) -> Optional[Dict[str, Any]]:
+    """What residents may be shown: the finished final evaluation's decision, with the operator's edits on top."""
+    try:
+        base = holdout.release_policy()
+    except holdout.HoldoutLocked:
+        base = None                      # no finished evaluation: only possible on data that end before the reserved period
+    return pipeline.merged_policy(store, base)
+
+
+def evaluation_for_the_page(policy: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The accuracy section of the methodology page, built from the final evaluation's own report."""
+    from b311.release import evaluation_summary
+    folder = holdout.UNLOCK_LOG.parent
+    if not holdout.is_unlocked() or not (folder / "summary.json").exists():
+        return None
+    report = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    return evaluation_summary(report, pd.read_csv(folder / "by_horizon.csv"), policy)
+
+
 def now_utc() -> pd.Timestamp:
     return pd.Timestamp.now(tz="UTC").tz_localize(None)
 
@@ -122,15 +141,21 @@ def do_publish(store: OpsStore, folder: Path) -> Dict[str, Any]:
 
 def cmd_start(args) -> int:
     store, snapshots = ops_store(), snapshot_store()
+    policy = shown_policy(store)
+    if policy and policy.get("released_recipe") and policy["released_recipe"] != args.recipe:
+        raise SystemExit(f"The final evaluation released the recipe {policy['released_recipe']!r}. Starting the service with {args.recipe!r} would show "
+                         "residents a model that was never evaluated. Use --recipe " + policy["released_recipe"] + ".")
+    if policy and not policy.get("forecasts_released", True):
+        print("The final evaluation released no forecast. The service will show counts of recent cases only.")
     needs_legacy = RECIPES[args.recipe].needs_legacy
     snapshot = load_snapshot(snapshots, args.snapshot, None if needs_legacy else ["new_system"])
     trained, provenance = None, {}
     if needs_legacy:
         trained, info = fit_recipe(args.recipe, snapshot.cases, data_cutoff(snapshot.cases, snapshot.retrieved_local))
         provenance = info
-    evaluation = json.loads(Path(args.evaluation).read_text(encoding="utf-8")) if args.evaluation else None
+    evaluation = json.loads(Path(args.evaluation).read_text(encoding="utf-8")) if args.evaluation else evaluation_for_the_page(policy)
     out = pipeline.bootstrap(store, snapshot, salt=salt(store), now_utc=now_utc(), model_version=args.model_version or f"{args.recipe}-1", recipe=args.recipe,
-                             trained=trained, evaluation=evaluation, trigger=trigger())
+                             trained=trained, evaluation=evaluation, trigger=trigger(), policy=policy)
     print(json.dumps({**out, "training": provenance}, indent=1, default=str))
     if args.publish:
         print(json.dumps(do_publish(store, Path(args.publish)), indent=1))
@@ -160,7 +185,7 @@ def cmd_daily(args) -> int:
     snapshot = load_snapshot(snapshots, snapshot_id, ["new_system"])
     url = os.environ.get("B311_SERVICE_URL")
     summary = pipeline.daily(store, snapshot, salt=salt(store), now_utc=now_utc(), trigger=trigger(), webhook_url=webhook,
-                             service_probe=(lambda: probe(url, os.environ.get("B311_ADMIN_TOKEN"))) if url else None)
+                             service_probe=(lambda: probe(url, os.environ.get("B311_ADMIN_TOKEN"))) if url else None, policy=shown_policy(store))
     if args.publish:
         pointer = do_publish(store, Path(args.publish))
         print(f"published {pointer['bundle_id']}")
@@ -216,7 +241,7 @@ def cmd_weekly(args) -> int:
 def cmd_train(args) -> int:
     store, snapshots = ops_store(), snapshot_store()
     snapshot = load_snapshot(snapshots, args.snapshot, None if RECIPES[args.recipe].needs_legacy else ["new_system"])
-    report = pipeline.train_candidate(store, snapshot, name=args.name, recipe=args.recipe, now_utc=now_utc(), trigger=trigger())
+    report = pipeline.train_candidate(store, snapshot, name=args.name, recipe=args.recipe, now_utc=now_utc(), trigger=trigger(), policy=shown_policy(store))
     print(json.dumps({k: report.get(k) for k in ("name", "recipe", "status", "recommendation", "reason", "requests_in_window", "gates", "metrics")}, indent=1, default=str))
     print("Nothing was promoted. To promote: python -m b311.ops approve --name", args.name, '--by "<your name>"')
     return 0
@@ -280,6 +305,20 @@ def cmd_backfill(args) -> int:
     return 0
 
 
+def cmd_limit(args) -> int:
+    record = pipeline.limit_service(ops_store(), args.service, reason=args.reason, by=args.by, now_utc=now_utc())
+    print(json.dumps(record, indent=1))
+    print("From the next daily run this issue type shows counts and no forecast. To apply it now: python -m b311.ops daily --skip-refresh")
+    return 0
+
+
+def cmd_restore(args) -> int:
+    record = pipeline.restore_service(ops_store(), args.service, reason=args.reason, by=args.by, now_utc=now_utc())
+    print(json.dumps(record, indent=1))
+    print("From the next daily run this issue type gets a forecast again, if it has enough history.")
+    return 0
+
+
 def cmd_pause(args) -> int:
     ops_store().pause(args.reason)
     print("paused")
@@ -326,6 +365,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("rollback"); p.add_argument("--reason", required=True); p.set_defaults(run=cmd_rollback)
     p = sub.add_parser("activate"); p.add_argument("--bundle-id", required=True); p.add_argument("--reason", required=True); p.set_defaults(run=cmd_activate)
     p = sub.add_parser("backfill"); p.add_argument("--from", dest="since", required=True); p.add_argument("--snapshot"); p.set_defaults(run=cmd_backfill)
+    p = sub.add_parser("limit"); p.add_argument("--service", required=True); p.add_argument("--reason", required=True); p.add_argument("--by", required=True); p.set_defaults(run=cmd_limit)
+    p = sub.add_parser("restore"); p.add_argument("--service", required=True); p.add_argument("--reason", required=True); p.add_argument("--by", required=True); p.set_defaults(run=cmd_restore)
     p = sub.add_parser("pause"); p.add_argument("--reason", required=True); p.set_defaults(run=cmd_pause)
     p = sub.add_parser("resume"); p.set_defaults(run=cmd_resume)
     p = sub.add_parser("test-alert"); p.set_defaults(run=cmd_test_alert)

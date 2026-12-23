@@ -175,6 +175,33 @@ def verify_completion(log_path: Optional[Path] = None, root: Optional[Path] = No
     return record
 
 
+THIRTY_DAY_NOTE = ("The 30-day figure has been checked on earlier data only. No case in the final check was 30 days old. "
+                   "It is checked again on 20 January 2027.")
+
+
+def release_policy(log_path: Optional[Path] = None, root: Optional[Path] = None) -> Dict[str, Any]:
+    """What the finished final evaluation allows the product to show.
+
+    Read from the verified completion record, so the product cannot show
+    more than the evaluation decided: which recipe is released, which
+    issue types are held back, and whether the 14- and 30-day figures
+    appear. Raises ``HoldoutLocked`` if no finished, intact evaluation is
+    on record.
+    """
+    record = verify_completion(log_path, root)
+    decision = record.get("decision") or {}
+    released = decision.get("release")
+    long_horizons = bool(decision.get("show_14_and_30_day_figures"))
+    return {
+        "forecasts_released": released is not None,
+        "released_recipe": released,
+        "limited_services": {name: None for name in decision.get("services_released_as_limited", [])},
+        "longest_horizon_days": 30 if long_horizons else 7,
+        "horizon_notes": {"30": THIRTY_DAY_NOTE} if long_horizons else {},
+        "basis": f"final evaluation, run {record['run_number']}, completed {record['completed_at_utc']}",
+    }
+
+
 def is_unlocked(log_path: Optional[Path] = None, root: Optional[Path] = None) -> bool:
     """True once the final evaluation has finished and its saved results are intact."""
     try:
