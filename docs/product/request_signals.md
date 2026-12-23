@@ -524,20 +524,21 @@ The brief's benchmark is 1 − S(7)/S(5): of the requests still open after 5 day
 
 ## 12. The local prototype
 
-`benchmarks/request_signals/prototype/` is a page, a small server and a 33 KB file of numbers built from development data. It runs on this machine only and is not connected to the released service.
+`benchmarks/request_signals/prototype/` is a page, a small server and a file of numbers built from development data. It runs on this machine only and is not connected to the released service. The file was 33 KB at first and is 508 KB since the page also answers for a request that is already open (section 21).
 
 ```bash
 python benchmarks/request_signals/prototype/build.py        # the numbers, from development data
 python benchmarks/request_signals/prototype/app.py          # then open http://127.0.0.1:8311
 ```
 
+- **Two answers, kept apart.** The page first asks which describes you: about to report something, or already reported something that is still open. What follows in this section is the answer for a new request. The other one is in section 21.
 - **One request, start to finish.** A resident picks Litter & Debris on a Tuesday at 2:10 pm. Kind of day: Monday to Thursday. Part of day: noon to 3 pm. The page shows 39% closed within 8 hours, 82% within a day, 91% within 3 days and 92% within 7. One optional question appears: "Where is it?" If the answer is "In a park or other open space" the numbers become 23%, 56%, 82% and 87%, from the 654 development requests of that service inside an open space. If it is "On a street or sidewalk": 40%, 84%, 91%, 92%. If the resident skips, nothing changes.
 - **The skip is exact.** A test requires the answer after a skip to equal the answer before the question, to the last digit, for every issue type.
 - **Questions exist only where development evidence does.** The place question for Dead Animal General, Litter & Debris and Overflowing Trash, the three services where the place split improved the locked forecast with an interval that excludes zero.
 - **The question that came from descriptions was taken out.** An earlier build offered one more question for Illegal Parking, with numbers from the description pilot. A question in a prototype is a choice, and the pilot is used for no choice, so the build skips it while `pause.py` is on. A test checks that.
 - **Rollback.** If a question's numbers are missing, empty or outside 0 to 1 when the file is built, the question is withdrawn and the issue type shows what it showed before (`withdraw_broken_questions`, three tests).
-- **Cost.** Loading takes 1.2 ms. An answer takes 0.3 ms in process and 1.1 ms over local HTTP at the median (1.7 ms at the 95th percentile). Memory 0.6 MB. The resident's extra effort is one tap on one of two choices, or none.
-- **Checked in a browser** at desktop width and at 375 by 812 with no console errors, before the parking question was taken out. After the rebuild the three place questions and the missing parking question were checked through the server's own answers.
+- **Cost.** Measured again on 23 December with the larger file: loading takes 29 ms. An answer for a new request takes 0.3 ms in process and 1.0 ms over local HTTP at the median (1.7 ms at the 95th percentile). Memory 1.7 MB. The resident's extra effort is one tap on one of two choices, or none.
+- **Checked in a browser** at desktop width and at 375 by 812 with no console errors, before the parking question was taken out. After the rebuild the three place questions and the missing parking question were checked through the server's own answers. The answer for an already-open request was tried in a browser on 23 December at desktop width only.
 
 ## 13. The protocol for new requests
 
@@ -666,6 +667,9 @@ Nothing here changes the release. These are the positions the evidence supports 
 - **The City's server answers "502" to any client whose name contains the word "collector",** whatever it asks for, and its download address redirects to a signed address that the standard library breaks by adding the default port. Both were found on the first real collection and are handled in the collector.
 - **The City replaces its Open Space layer every week.** I had recorded the layer's hash in the protocol as if the file were stable. It was last replaced on Sunday 20 December. The copy of 23 December is now kept, and the evaluation refuses any other.
 - **My own guard caught my own code.** The first version of the step-by-step runner handed two private tables from one step to the next as CSV. The test that lets tables leave a script only through the two guarded functions failed, and they are handed on as parquet now.
+- **The prototype's page contradicted itself for half an hour.** For an already-open request it took the percentages from the rescaled forecast and the middle of the remaining time from the unrescaled curve. One row of the example table I was writing said 49% closed within 3 days and "half are closed within about a day". Both now come from one forecast, and the study checks the middle that forecast names (section 21, RS47).
+- **Python subtracted two Boston times as if no clock had changed between them.** Two moments in the same time zone are subtracted as wall-clock readings. A request filed two days before the clocks went back came out as open for exactly three days where three days and an hour had passed. A test written for that night caught it before the first build (section 21, RS50).
+- **I expected the neighborhood to matter for a request that is already open.** As one more split it improves the answer by 0.17%. Alone it improves nothing.
 
 ## 19. The small-group rule: what was broken, what the audit found, what was done
 
@@ -847,6 +851,8 @@ A request that has been open for a day is no longer a typical request: the quick
 | Counting, per service, given still open | 0.0836 | +2.8% (+1.7 to +3.8) |
 | Counting, per service and weekday of filing, given still open | 0.0820 | +0.9% (+0.1 to +1.8) |
 | The same, rescaled to what the last eight weeks showed (the comparator) | 0.0813 | the comparator |
+| Counting, per service and neighborhood, given still open (added later) | 0.0837 | +2.9% (+1.6 to +4.2) |
+| The comparator's recipe with the neighborhood as one more split (added later) | 0.0812 | −0.17% (−0.29 to −0.07) |
 | The released blend made at filing, given still open | 0.0832 | +2.3% (+0.6 to +4.2) |
 | Trees: age, clock and the counting forecasts | 0.0813 | +0.0% (−1.5 to +1.5) |
 | Trees: plus the system state at the moment of asking | 0.0807 | −0.7% (−2.1 to +0.6) |
@@ -862,6 +868,7 @@ Mean squared gap over the next 1, 3 and 7 days, all nine ages. A positive differ
 - **The released blend made at filing is worse** than the counting forecast of the morning of asking: its trees know nothing newer than the filing.
 - **Trees fitted to the question itself do not earn their place.** With the queue inputs they are −0.8% against the comparator with an interval that includes zero. Averaged with the comparator they are −1.4% (−2.0 to −0.7): a gain that is clear of zero and small, a quarter of what the research target asks. At 7 days 50% of what the queue trees learn comes from the counting forecasts they were handed, and 2% from the queue.
 - **App and phone are alike.** The comparator scores 0.0786 on requests filed in the app and 0.0883 on the others, and the queue trees are −0.8% and −0.9% against it, neither clear of zero.
+- **The neighborhood is worth almost nothing.** Splitting the service curve by neighborhood alone scores 0.0837, no better than the plain service curve at 0.0836. As one more split below the weekday of filing, rescaled like the comparator, it is −0.17% against the comparator (−0.29 to −0.07): clear of zero, and about a thirtieth of the research target.
 
 **RS44. The comparator rule was amended after a trial, and says so.** A trial with 30 rounds showed the counting forecasts running high. The rescaled forecast was added then, with its place in rule 1, and so were the weekday forecast as a tree input and the correcting trees. They were chosen on the requests they are scored on. Nothing here is a result until it has been checked on requests that did not exist when it was chosen.
 
@@ -871,21 +878,57 @@ Mean squared gap over the next 1, 3 and 7 days, all nine ages. A positive differ
 
 The example question behind this study was a request open for five days and the next two. Of 8,851 such moments, 5.4% were closed within two more days, and the weekday counting forecast (not rescaled) said 6.3%.
 
-| Still open after (days) | Moments watched 30 more days | Closed within 7 more days | Within 30 more days | The curve names a middle within 30 days | Of those, closed by that middle |
-|---|---|---|---|---|---|
-| 1 | 9,747 | 38% | 49% | 53% | 45% |
-| 2 | 7,668 | 25% | 37% | 36% | 44% |
-| 3 | 6,836 | 19% | 31% | 23% | 47% |
-| 5 | 5,952 | 14% | 25% | 12% | 47% |
-| 7 | 5,514 | 11% | 21% | 8% | 46% |
-| 10 | 4,949 | 8% | 18% | 3% | 50% |
+| Still open after (days) | Moments watched 30 more days | Closed within 7 more days | Within 30 more days | The rescaled forecast names a middle within 30 days | Of those, closed by that middle | By the middle of the unrescaled curve |
+|---|---|---|---|---|---|---|
+| 1 | 9,747 | 38% | 49% | 50% | 47% | 45% |
+| 2 | 7,668 | 25% | 37% | 33% | 46% | 44% |
+| 3 | 6,836 | 19% | 31% | 20% | 50% | 47% |
+| 5 | 5,952 | 14% | 25% | 10% | 50% | 47% |
+| 7 | 5,514 | 11% | 21% | 6% | 49% | 46% |
+| 10 | 4,949 | 8% | 18% | 2% | 51% | 50% |
 
-"How much longer" has an honest answer only sometimes. The middle of the remaining time is the number of further days after which half of such requests are closed. After the first days, fewer than half of the requests still open are closed even 30 days later, so for most of them the honest answer is "more likely than not, still open in a month", and no number of days. Where the curve does name a middle within 30 days, 44% to 50% were closed by it, where exactly half would be right: it names the middle a little early, which is the same running high seen above.
+"How much longer" has an honest answer only sometimes. The middle of the remaining time is the number of further days after which half of such requests are closed. After the first days, fewer than half of the requests still open are closed even 30 days later, so for most of them the honest answer is "more likely than not, still open in a month", and no number of days.
+
+Where a middle within 30 days is named, exactly half should be closed by it. Read off the unrescaled curve, 44% to 50% were: it names the middle a little early, which is the same running high seen above. Read off the rescaled forecast, 46% to 51% were.
 
 **RS46. A remaining time is given only where the curve reaches one half, and otherwise the page says that it does not.** Rejected: a mean remaining time, which the longest cases dominate and which cannot be checked on requests that are still open.
 
+**RS47. The middle is read off the rescaled forecast.** The ratios for 1, 3 and 7 days are joined by straight lines and the 7-day ratio is held beyond 7 days. The first version of the prototype took the middle from the unrescaled curve and the percentages from the rescaled one. Writing the example table for this section showed what that does: a row said 49% are closed within 3 days and, beside it, that half are closed within about a day. Now every figure on the page comes from one forecast, and the table above checks the middle it names.
+
+### In the local prototype
+
+The prototype of section 12 now gives two answers and keeps them apart. The first question on the page is which describes you: about to report something, or already reported something that is still open.
+
+For a request that is already open the resident gives the issue type, the day and time of filing and, if they wish, a neighborhood from a list of 21. No address, case number or description is asked for, the route accepts nothing typed freely, and nothing is stored. The answer is the comparator of this section: the curves by issue type and weekday of filing as counted on the build morning, read at the request's age, times the ratios of the eight weeks before the build (0.7925, 0.8053 and 0.813 for 1, 3 and 7 days).
+
+With the file built on 22 November 2026, 08:30, for requests filed on a Friday at noon:
+
+| Issue type | Open for (days) | Closed within the next day | 3 days | 7 days | A new request is told, for 7 days | How much longer |
+|---|---|---|---|---|---|---|
+| Pothole | 1 | 3% | 28% | 45% | 60% | half are closed within about 11 more days |
+| Pothole | 5 | 10% | 16% | 25% | 60% | more likely than not still open a month on (38% closed within 30 more days) |
+| Street Light Outage | 5 | 3% | 6% | 11% | 28% | more likely than not still open a month on (27% closed within 30 more days) |
+| Sidewalk Repair | 5 | 1% | 2% | 2% | 20% | more likely than not still open a month on (5% closed within 30 more days) |
+| Litter & Debris | 2 | 35% | 49% | 53% | 92% | half are closed within about 4 more days |
+
+What the page does with that:
+
+- It shows the answer for a new request only as the figure that does not apply, with the reason: the requests the City closes quickly are already closed.
+- It says what share of requests of the type are still open after the same wait.
+- It gives a middle of the remaining time where the rescaled forecast reaches one half, and otherwise says "more likely than not, still open a month from now" with the share closed within 30 more days.
+- A neighborhood changes the answer only where at least 50 requests of that type, weekday and neighborhood stand behind its curve: 377 such cells exist across 32 issue types. Where it does, the page shows the answer with and without it and says that naming the neighborhood made past estimates 0.17% more accurate. Where it does not, the page says so and gives the city-wide answer.
+- Requests open for less than an hour are sent to the answer for a new request. Beyond 83 days no number is given. Between 30 and 83 days the answer carries a note that it is outside the range that was checked.
+
+The file of numbers grew from 33 KB to 508 KB. An already-open answer takes 2.9 ms at the median in process and 1.7 ms over local HTTP (`reports/request_signals/prototype/measurements.json`).
+
+**RS48. The two forecasts split by neighborhood were added after the first full run, and are no candidates for the comparator.** They exist because the prototype lets a resident name a neighborhood, and the page has to say what that is worth. Every row that was in the tables before they were added came out unchanged.
+
+**RS49. The neighborhood is offered, used where it has support, and priced on the page.** Yash asked that a resident be able to name it. The evidence says it is worth 0.17%. Rejected: hiding the question, which would hide a real if tiny signal, and using thin cells, which would show differences that are mostly noise.
+
+**RS50. Elapsed time is measured on the clock that never jumps.** The page takes Boston wall-clock time and the engine converts to UTC before subtracting. A test with a filing two days before the clocks went back caught the first version counting three days where three days and an hour had passed.
+
 ### What follows
 
-1. A returning resident should get an answer for a request that is still open, and it should come from the counting forecast given still open. The local prototype is where it is built first.
+1. A returning resident should get an answer for a request that is still open, and it should come from the counting forecast given still open. The local prototype does this now. The released service does not, and changing it is a product decision that waits for Yash.
 2. It carries the same label the 30-day figure carries: checked on development requests only.
 3. It belongs in the next prospective check. The protocol of section 13 already scores still-open cohorts from the service curve, and its rehearsal found the same thing this study did: that forecast runs high (section 20).
