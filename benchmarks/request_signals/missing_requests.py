@@ -184,6 +184,20 @@ def in_neither_if_independent(only_first: int, only_second: int, in_both: int) -
     return float(only_first) * float(only_second) / float(in_both) if in_both > 0 else float("nan")
 
 
+def mask_small_counts(table: pd.DataFrame, pairs: dict, minimum: int = common.SMALL_GROUP) -> pd.DataFrame:
+    """Write "under 11" for a count from 1 to 10 and blank the share that was computed from it. Zero stays zero: it describes nobody.
+
+    ``pairs`` maps each count column to the share columns that depend on it.
+    """
+    out = table.copy()
+    for count_column, share_columns in pairs.items():
+        small = (table[count_column] > 0) & (table[count_column] < minimum)
+        out[count_column] = table[count_column].astype("object").where(~small, f"under {minimum}")
+        for column in share_columns:
+            out[column] = table[column].where(~small, np.nan)
+    return out
+
+
 def number_usage(file_numbers: np.ndarray, open311_numbers: np.ndarray) -> dict:
     """How the case numbers between a day's lowest and highest are used. Numbers are counted, never listed."""
     in_file, in_open311 = set(int(x) for x in file_numbers), set(int(x) for x in open311_numbers)
@@ -255,7 +269,7 @@ def main() -> int:
         rows.append({"service": name, "focus": name in FOCUS, "in_both": both, "file_only": only_f, "open311_only": only_o,
                      "share_of_file_not_in_open311": only_f / max(both + only_f, 1), "share_of_open311_not_in_file": only_o / max(both + only_o, 1)})
     overlap = pd.DataFrame(rows)
-    common.write(overlap.round(4), FOLDER, "overlap")
+    common.write(mask_small_counts(overlap.round(4), {"file_only": ["share_of_file_not_in_open311"], "open311_only": ["share_of_open311_not_in_file"]}), FOLDER, "overlap")
     print(overlap.round(3).to_string(index=False), flush=True)
 
     # ------------------------------------------------------------------ 2. are open requests missing more often?
@@ -441,7 +455,7 @@ def main() -> int:
         row.update(number_usage(number_c[day_c == d], number_o[day_o == d]))
         rows.append(row)
     numbers = pd.DataFrame(rows)
-    common.write(numbers.round(4), FOLDER, "case_numbers")
+    common.write(mask_small_counts(numbers.round(4), {"in_open311_only": []}), FOLDER, "case_numbers")
     print(numbers.round(3).to_string(index=False), flush=True)
 
     seven = bounds[(bounds["horizon_days"] == 7.0)].set_index("service")
