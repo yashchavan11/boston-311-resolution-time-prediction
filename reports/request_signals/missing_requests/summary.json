@@ -1,0 +1,38 @@
+{
+ "sampled_days": 14,
+ "file_requests": 8235,
+ "open311_requests": 8048,
+ "in_both": 7734,
+ "open311_only": 314,
+ "file_only": 501,
+ "gap_points_7_days_point": {
+  "(every service)": 1.5,
+  "Illegal Graffiti": -4.17,
+  "Pothole": 1.8,
+  "Sidewalk Repair": -0.28,
+  "Litter & Debris": 3.12
+ },
+ "gap_points_7_days_calibrated": {
+  "(every service)": 1.5,
+  "Illegal Graffiti": -3.47,
+  "Pothole": 2.01,
+  "Sidewalk Repair": -0.04,
+  "Litter & Debris": 3.1
+ },
+ "gap_points_7_days_optimistic": {
+  "(every service)": 1.37,
+  "Illegal Graffiti": -4.4,
+  "Pothole": 1.58,
+  "Sidewalk Repair": -0.64,
+  "Litter & Debris": 3.12
+ },
+ "gap_points_7_days_pessimistic": {
+  "(every service)": 3.27,
+  "Illegal Graffiti": 7.33,
+  "Pothole": 4.6,
+  "Sidewalk Repair": 1.13,
+  "Litter & Debris": 4.35
+ },
+ "share_of_case_numbers_in_neither_source": 0.465,
+ "requests_in_neither_source_if_independent": 11.6
+}

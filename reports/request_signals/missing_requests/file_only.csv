@@ -1,0 +1,5 @@
+service,phone_requests_in_file,not_in_open311,share_not_in_open311,closed_1d_not_in_open311,closed_1d_in_open311,closed_7d_not_in_open311,closed_7d_in_open311
+(every phone request),2362,501,0.1665,0.6558,0.6773,0.7748,0.7766
+Missed Waste Pick-up,417,297,0.5538,0.7905,0.9167,0.8604,1.0
+Utility Contractor Complaints,96,71,0.6068,0.1802,0.12,0.3301,0.36
+Sticker Request,66,41,0.4395,0.7921,0.96,0.7967,0.96

@@ -1,0 +1,12 @@
+trait,share_among_open311_only,share_among_in_both,open311_only_with_trait,missing_from_file_if_trait,missing_from_file_if_not
+has a description (filed in the app),0.8629,0.741,270,0.0501,0.0234
+has a photo stamped at filing,0.7437,0.6681,230,0.048,0.0338
+neither description nor photo (phone-like),0.1356,0.2464,43,0.0243,0.0494
+filed on a weekend,0.2389,0.2363,73,0.0438,0.0432
+filed outside 7 am to 7 pm,0.1516,0.1802,51,0.0367,0.0448
+open today,0.5438,0.1018,169,0.1949,0.0225
+"closed, last update within an hour of filing",0.1811,0.1321,53,0.0584,0.041
+"closed, last update within a day of filing",0.3188,0.6071,103,0.0232,0.0728
+"closed, last update more than 30 days after filing",,0.083,under 11,,0.0467
+carries a status note,0.4816,0.8786,150,0.0242,0.162
+service name the file never uses,0.1012,0.0001,25,0.9687,0.0391

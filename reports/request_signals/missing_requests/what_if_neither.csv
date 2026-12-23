@@ -1,0 +1,16 @@
+service,horizon_days,unseen_share_of_all_requests,closed_share_file,closed_share_both_calibrated,if_unseen_close_like_the_file,if_unseen_close_like_the_missing,if_unseen_never_close
+(every service),7.0,0.01,0.7732,0.7582,0.7583,0.7548,0.7506
+(every service),7.0,0.02,0.7732,0.7582,0.7585,0.7514,0.743
+(every service),7.0,0.05,0.7732,0.7582,0.7589,0.7412,0.7203
+Illegal Graffiti,7.0,0.01,0.4315,0.4662,0.4659,0.4679,0.4615
+Illegal Graffiti,7.0,0.02,0.4315,0.4662,0.4655,0.4696,0.4569
+Illegal Graffiti,7.0,0.05,0.4315,0.4662,0.4645,0.4747,0.4429
+Pothole,7.0,0.01,0.5584,0.5383,0.5385,0.536,0.5329
+Pothole,7.0,0.02,0.5584,0.5383,0.5387,0.5338,0.5275
+Pothole,7.0,0.05,0.5584,0.5383,0.5393,0.5271,0.5114
+Sidewalk Repair,7.0,0.01,0.2026,0.203,0.203,0.2031,0.201
+Sidewalk Repair,7.0,0.02,0.2026,0.203,0.203,0.2032,0.199
+Sidewalk Repair,7.0,0.05,0.2026,0.203,0.203,0.2034,0.1929
+Litter & Debris,7.0,0.01,0.9065,0.8755,0.8758,0.8693,0.8667
+Litter & Debris,7.0,0.02,0.9065,0.8755,0.8761,0.8632,0.858
+Litter & Debris,7.0,0.05,0.9065,0.8755,0.877,0.8448,0.8317

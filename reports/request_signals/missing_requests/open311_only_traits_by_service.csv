@@ -1,0 +1,5 @@
+service,open311_only,in_both,open_today_open311_only,open_today_in_both,closed_within_an_hour_open311_only,closed_within_an_hour_in_both,closed_within_a_day_open311_only,closed_within_a_day_in_both,has_description_open311_only,has_description_in_both,has_status_note_open311_only,has_status_note_in_both
+Illegal Graffiti,35,175,0.3103,0.2431,0.4947,0.011,0.5716,0.1742,1.0,0.9005,0.6897,0.7649
+Pothole,23,207,0.5984,0.2228,0.0,0.0211,0.2,0.2536,0.6262,0.7339,0.4016,0.6582
+Sidewalk Repair,17,276,0.6615,0.6649,0.0,0.0232,0.0312,0.1743,0.9109,0.735,0.3385,0.3299
+Litter & Debris,45,1096,0.7475,0.0131,0.0913,0.1025,0.1719,0.7225,0.8643,0.8837,0.2794,0.9814

@@ -1,0 +1,23 @@
+service,focus,in_both,file_only,open311_only,share_of_file_not_in_open311,share_of_open311_not_in_file
+(every service),False,7734,501,314,0.0608,0.039
+Illegal Parking,False,1456,under 11,under 11,,
+Litter & Debris,True,1096,0,45,0.0,0.0394
+Missed Waste Pick-up,False,218,297,0,0.5767,0.0
+Dead Animal General,False,339,0,11,0.0,0.0314
+Improper Trash Storage,False,328,0,under 11,0.0,
+Needle Pickup,False,326,under 11,under 11,,
+Trash Placed Out Early,False,325,0,under 11,0.0,
+Illegal Dumping or Disposal,False,301,0,under 11,0.0,
+Sidewalk Repair,True,276,0,17,0.0,0.058
+Street Light Outage,False,275,0,13,0.0,0.0451
+Overflowing Trash,False,225,0,under 11,0.0,
+Pothole,True,205,0,23,0.0,0.1009
+Illegal Graffiti,True,175,0,35,0.0,0.1667
+Illegally Blocked Sidewalk,False,184,0,under 11,0.0,
+Other,False,176,0,under 11,0.0,
+Utility Contractor Complaints,False,92,71,under 11,0.4356,
+Domestic Animal Issue,False,151,0,0,0.0,0.0
+Wild Animal Issue,False,142,0,0,0.0,0.0
+Pruning Request,False,127,0,under 11,0.0,
+Missing / Knocked Down Sign,False,110,0,under 11,0.0,
+Park Groundskeeping,False,105,under 11,under 11,,
