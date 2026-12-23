@@ -1,23 +1,40 @@
 {
- "artifact_kb": 33.0,
- "load_ms": 1.15,
+ "artifact_kb": 508.0,
+ "load_ms": 28.74,
  "answers_timed": 1520,
  "answer_in_process": {
-  "median_ms": 0.3181,
-  "p95_ms": 0.3468,
-  "worst_ms": 41.5859
+  "median_ms": 0.3197,
+  "p95_ms": 0.3433,
+  "worst_ms": 41.2016
  },
- "python_memory_peak_mb": 0.6,
+ "python_memory_peak_mb": 1.69,
  "questions": {
   "Dead Animal General": "place",
   "Litter & Debris": "place",
   "Overflowing Trash": "place"
  },
  "extra_effort_for_a_resident": "one tap on one of 2 choices, or none: the question has a skip",
+ "already_open": {
+  "answers_timed": 2880,
+  "of_which_gave_an_estimate": 2880,
+  "answer_in_process": {
+   "median_ms": 2.9181,
+   "p95_ms": 3.8113,
+   "worst_ms": 6.2857
+  },
+  "neighborhoods_offered": 21,
+  "what_a_resident_enters": "the issue type, the day and time of filing, and a neighborhood from a list or a skip",
+  "answer_over_local_http": {
+   "median_ms": 1.6545,
+   "p95_ms": 2.4782,
+   "worst_ms": 3.3088
+  },
+  "http_requests_timed": 300
+ },
  "answer_over_local_http": {
-  "median_ms": 1.0654,
-  "p95_ms": 1.663,
-  "worst_ms": 12.1413
+  "median_ms": 1.0443,
+  "p95_ms": 1.6817,
+  "worst_ms": 13.0118
  },
  "http_requests_timed": 300
 }
