@@ -178,11 +178,27 @@ def paired_weighted(loss_a: np.ndarray, loss_b: np.ndarray, weights: np.ndarray,
             "ci_high_pct": 100 * float(high) / reference}
 
 
+def code_files_not_in_the_commit() -> List[str]:
+    """Code files in this working copy that differ from the commit or are not in it at all.
+
+    The ledger's own ``uncommitted_changes`` flag is true whenever any tracked file differs, which includes a report
+    table or the ledger itself while an earlier line waits to be committed. That says nothing about the code. This
+    list does: a run whose list is empty was made by exactly the code of the commit the line names.
+    """
+    try:
+        out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all", "--", "b311", "benchmarks", "tests"],
+                             cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    except Exception:
+        return ["(git could not be asked)"]
+    return sorted(line[3:].strip().strip('"') for line in out.splitlines() if line.strip())
+
+
 def record_run(experiment: str, snapshot: Dict[str, str], settings: Dict, results: Dict, seconds: float) -> None:
     """Append one line to reports/request_signals/ledger.jsonl: what was run, on which data, by which code, with what result."""
     from b311.experiments import record
     record({"experiment": experiment, "data": {"development_end": str(FINAL_HOLDOUT_START), **snapshot}, "settings": settings,
-            "results": results, "seconds": round(float(seconds), 1)}, ledger=REPORTS / "ledger.jsonl")
+            "results": results, "seconds": round(float(seconds), 1), "code_files_not_in_the_commit": code_files_not_in_the_commit()},
+           ledger=REPORTS / "ledger.jsonl")
 
 
 def snapshot_of(frame: pd.DataFrame) -> Dict[str, str]:

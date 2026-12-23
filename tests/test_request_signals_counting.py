@@ -421,3 +421,22 @@ def test_the_table_of_cells_holds_the_curve_a_request_of_that_morning_would_get(
     # its first hour is not over, so nothing is known about that interval yet
     before = int((opened < morning).sum()); last_hour = int(((opened < morning) & (opened >= morning - pd.Timedelta(hours=1))).sum())
     assert before - last_hour <= seen.sum() <= before
+
+
+def test_the_ledger_line_lists_code_files_that_the_commit_does_not_hold(tmp_path, monkeypatch):
+    import json
+    from benchmarks.request_signals import common
+
+    monkeypatch.setattr(common, "REPORTS", tmp_path)
+    monkeypatch.setattr(common, "code_files_not_in_the_commit", lambda: ["benchmarks/request_signals/not_yet_committed.py"])
+    common.record_run("a test", {"snapshot_id": "none", "snapshot_content_hash": "none"}, {"setting": 1}, {"result": 2}, 0.5)
+    line = json.loads((tmp_path / "ledger.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert line["code_files_not_in_the_commit"] == ["benchmarks/request_signals/not_yet_committed.py"]
+    assert line["experiment"] == "a test" and line["code"]["commit"]
+
+
+def test_the_list_of_code_files_is_a_list_of_paths_under_the_code_folders():
+    from benchmarks.request_signals import common
+
+    for path in common.code_files_not_in_the_commit():
+        assert path.startswith(("b311/", "benchmarks/", "tests/", "(git"))
