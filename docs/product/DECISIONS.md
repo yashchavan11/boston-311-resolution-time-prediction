@@ -264,3 +264,15 @@ Four separate reviewers were started on the evaluation code (conformance with th
 
 - The plan fits the trees "as of 23 November", meaning midnight. Requests opened before noon on 23 November are forecast from the file published on 22 November, so for those twelve hours the trees have seen about fifteen hours of records that had not been published yet. The counting part and every model input are strict about publication. The same convention was used in every development fold, so the evaluation is consistent with the selection. The effect is on the order of a thousandth of the training rows.
 
+## Milestone 5: the final evaluation (22 December 2026, 21:37 Boston time)
+
+Full write-up: `docs/product/final_evaluation.md`. Results: `reports/final_evaluation/`. Run 1, from commit `1bc08c4`, started and completed, saved results verified.
+
+**D53. The chosen model is released.** It passed R1 (40.4% better than no skill), R2 (3.5% better than the reference, interval −0.0072 to −0.0013), R3 (largest average gap 0.020, largest calibration gap 0.030), R4 (range covers 83.1%, claims 83.2%), R6 (90.3% supported) and the 14-day check (0.003 off). The decision is the plan's rule applied by a function with a test for each outcome, not a judgment made after seeing the numbers.
+
+**D54. Illegal Graffiti is released as "limited".** Its average 7-day forecast was 38.6% and 55.0% closed: 0.164 off, against a limit of 0.10, on 240 answered requests. The plan's consequence is counts instead of a forecast for that service. It holds 2.0% of answered requests.
+
+**D55. The 30-day figure is shown, labelled as unchecked on reserved cases, until 20 January 2027.** The rule for that check is written in the evaluation write-up, before any 30-day outcome exists: within 0.05 on answered requests, or the figure is removed.
+
+**What I would not claim from this result.** Illegal Parking, a third of answered requests, passed its check by half a point (0.095 against 0.10) and the chosen model is slightly worse there than the reference. Six smaller services with 35 to 163 requests were more than 10 points off and are not judged by any criterion. The period is one month around Thanksgiving. The write-up lists these in full.
+
