@@ -165,6 +165,28 @@ def chance_from_here(closed: np.ndarray, exits: np.ndarray, age: float, horizon:
     return np.where(s_now >= floor, np.clip(chance, 0.0, 1.0), np.nan)
 
 
+def given_still_open(closed: np.ndarray, exits: np.ndarray, age: np.ndarray, horizon: float,
+                     coarser_closed: np.ndarray, coarser_exits: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """The chance of closing within ``horizon`` more days for rows of several ages, each from its own pair of curves.
+
+    ``age`` holds the age of every row. Where a row's curve says that nothing is left open at that age, the coarser
+    curve of the same row is used, and the second array returned marks those rows. A row for which neither curve has
+    anything left open gets zero.
+    """
+    age = np.asarray(age, dtype="float64")
+    chance = np.full(len(age), np.nan)
+    used_coarser = np.zeros(len(age), dtype=bool)
+    for a in np.unique(age):
+        m = np.flatnonzero(age == a)
+        mine = chance_from_here(closed[m], exits[m], float(a), horizon)
+        gone = np.isnan(mine)
+        if gone.any():
+            mine[gone] = chance_from_here(coarser_closed[m[gone]], coarser_exits[m[gone]], float(a), horizon)
+            used_coarser[m[gone]] = True
+        chance[m] = np.nan_to_num(mine, nan=0.0)
+    return chance, used_coarser
+
+
 # ---------------------------------------------------------------------------
 # Who is still open, and when they ask
 # ---------------------------------------------------------------------------
@@ -367,16 +389,9 @@ def main(argv=None) -> int:
     def conditional(c: np.ndarray, x: np.ndarray, horizon: float, count_fallbacks: bool = False) -> np.ndarray:
         """The chance of closing within ``horizon`` more days for every landmark row, from one pair of curves."""
         nonlocal fell_back
-        p = np.full(len(table), np.nan)
-        for a in AGES:
-            m = np.flatnonzero(age == a)
-            mine = chance_from_here(c[m], x[m], a, horizon)
-            gone = np.isnan(mine)
-            if gone.any():                                           # the curve says nothing is left open at this age: use the curve of all services
-                mine[gone] = chance_from_here(closed_e[m[gone]], exit_e[m[gone]], a, horizon)
-                if count_fallbacks:
-                    fell_back += int(evaluate[m[gone]].sum())
-            p[m] = np.nan_to_num(mine, nan=0.0)
+        p, used_all_services = given_still_open(c, x, age, horizon, closed_e, exit_e)     # where a curve has nothing left open: the curve of all services
+        if count_fallbacks:
+            fell_back += int(evaluate[used_all_services].sum())
         return p
 
     for key, (c, x) in (("plain", (closed_s, exit_s)), ("weekday", (closed_w, exit_w))):

@@ -213,3 +213,18 @@ def test_no_middle_is_given_where_half_of_them_never_close_in_time():
     assert 0 < still_open.median_more_days(fast, exits, 0.05)[0] < 0.5
     mostly_handed_off = curves(0.02, 0.30)                                                    # most leave by a hand-off: fewer than half are ever closed
     assert np.isnan(still_open.median_more_days(*mostly_handed_off, 1.0)[0])
+
+
+def test_rows_of_several_ages_each_get_their_own_answer_and_a_coarser_curve_where_nothing_is_left():
+    closed, exits = curves(0.10, 0.0)
+    both = (np.vstack([closed, closed, closed]), np.vstack([exits, exits, exits]))
+    ages = np.array([1.0, 7.0, 7.0])
+    chance, coarser = still_open.given_still_open(*both, ages, 3.0, *both)
+    assert chance == pytest.approx(1 - np.exp(-0.3), abs=1e-6) and not coarser.any()          # a constant chance does not depend on the age
+    emptied = both[0].copy(); emptied[2] = 1.0                                               # the third row's own curve says every request is closed by the first hour
+    slow = curves(0.02, 0.0)
+    chance, coarser = still_open.given_still_open(emptied, both[1], ages, 3.0, np.vstack([slow[0]] * 3), np.vstack([slow[1]] * 3))
+    assert coarser.tolist() == [False, False, True]
+    assert chance[2] == pytest.approx(1 - np.exp(-0.06), abs=1e-6) and chance[0] == pytest.approx(1 - np.exp(-0.3), abs=1e-6)
+    nothing, coarser = still_open.given_still_open(emptied, both[1], ages, 3.0, emptied, both[1])
+    assert nothing[2] == 0.0 and coarser[2]                                                  # neither curve has anything left open: zero, never a guess

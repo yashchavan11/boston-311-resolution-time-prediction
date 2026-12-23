@@ -12,6 +12,7 @@ import statistics
 import sys
 import time
 import tracemalloc
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -19,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 
 from benchmarks.request_signals import common
 from benchmarks.request_signals.prototype.app import DEFAULT_ARTIFACT
-from benchmarks.request_signals.prototype.engine import Prototype
+from benchmarks.request_signals.prototype.engine import BOSTON, Prototype
 
 
 def quantiles(seconds):
@@ -49,6 +50,18 @@ def main(argv=None) -> int:
             t = time.perf_counter()
             prototype.estimate(service, answer=answer)
             timings.append(time.perf_counter() - t)
+    # A request that is already open: every issue type with a forecast, at three waits, without a neighborhood and with two of them.
+    now = datetime.now(tz=BOSTON)
+    hoods = prototype.neighborhoods()
+    open_asks = [(option["service"], days, hood) for option in prototype.options() if option["status"] == "supported"
+                 for days in (1, 5, 14) for hood in [None] + hoods[:2]]
+    open_timings, open_answered = [], 0
+    for _ in range(10):
+        for service, days, hood in open_asks:
+            t = time.perf_counter()
+            result = prototype.open_estimate(service, now - timedelta(days=days), now=now, neighborhood=hood)
+            open_timings.append(time.perf_counter() - t)
+            open_answered += result["status"] == "supported"
     _, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
     sizes = sorted({len(o["question"]["choices"]) for o in prototype.options() if o.get("question")})
@@ -56,7 +69,10 @@ def main(argv=None) -> int:
     out = {"artifact_kb": round(DEFAULT_ARTIFACT.stat().st_size / 1024, 1), "load_ms": round(1000 * load_seconds, 2), "answers_timed": len(timings),
            "answer_in_process": quantiles(timings), "python_memory_peak_mb": round(peak / 1e6, 2),
            "questions": {o["service"]: o["question"]["id"] for o in prototype.options() if o.get("question")},
-           "extra_effort_for_a_resident": choices + (", or none: the question has a skip" if sizes else "")}
+           "extra_effort_for_a_resident": choices + (", or none: the question has a skip" if sizes else ""),
+           "already_open": {"answers_timed": len(open_timings), "of_which_gave_an_estimate": int(open_answered), "answer_in_process": quantiles(open_timings) if open_timings else None,
+                            "neighborhoods_offered": len(hoods),
+                            "what_a_resident_enters": "the issue type, the day and time of filing, and a neighborhood from a list or a skip"}}
     if args.url:
         import requests
         session = requests.Session()
@@ -68,6 +84,15 @@ def main(argv=None) -> int:
             http.append(time.perf_counter() - t)
         out["answer_over_local_http"] = quantiles(http)
         out["http_requests_timed"] = len(http)
+        http_open = []
+        for service, days, hood in (open_asks * 2)[:300]:
+            filed = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M")
+            t = time.perf_counter()
+            response = session.get(f"{args.url}/api/open", params={"service": service, "filed": filed, **({"neighborhood": hood} if hood else {})}, timeout=10)
+            response.raise_for_status()
+            http_open.append(time.perf_counter() - t)
+        out["already_open"]["answer_over_local_http"] = quantiles(http_open)
+        out["already_open"]["http_requests_timed"] = len(http_open)
     folder = common.REPORTS / "prototype"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "measurements.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")

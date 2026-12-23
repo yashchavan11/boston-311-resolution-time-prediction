@@ -16,21 +16,25 @@
   p { margin: 0.4rem 0; }
   .notice { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem 0.8rem; font-size: 0.92rem; color: var(--soft); }
   label, legend { font-weight: 600; display: block; margin: 1rem 0 0.3rem; padding: 0; }
-  select { width: 100%; font: inherit; padding: 0.55rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  select, input[type="date"], input[type="time"] { width: 100%; font: inherit; padding: 0.55rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); min-height: 2.75rem; }
   fieldset { border: 0; padding: 0; margin: 0; }
+  .which { border: 1px solid var(--line); border-radius: 8px; padding: 0.2rem 0.8rem 0.5rem; margin-top: 1rem; }
+  .which legend { margin: 0; padding: 0 0.3rem; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.8rem; }
+  @media (max-width: 26rem) { .pair { grid-template-columns: 1fr; } }
   .choice { display: flex; gap: 0.5rem; align-items: center; padding: 0.45rem 0.2rem; min-height: 2.75rem; }
   .choice input { width: 1.2rem; height: 1.2rem; flex: none; }
   .choice label { font-weight: 400; margin: 0; }
   .hint { color: var(--soft); font-size: 0.92rem; }
   button { font: inherit; font-weight: 600; margin-top: 1rem; padding: 0.65rem 1.1rem; border-radius: 6px; border: 1px solid var(--mark); background: var(--mark); color: #fff; cursor: pointer; min-height: 2.75rem; }
   button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
-  .row { display: grid; grid-template-columns: 6.5rem 1fr 3.4rem; gap: 0.6rem; align-items: center; margin: 0.35rem 0; }
+  .row { display: grid; grid-template-columns: 8.5rem 1fr 3.4rem; gap: 0.6rem; align-items: center; margin: 0.35rem 0; }
   .track { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; height: 1.1rem; overflow: hidden; }
   .fill { background: var(--mark); height: 100%; }
-  .fill.before { background: var(--bar); }
   .pct { text-align: right; font-variant-numeric: tabular-nums; }
   .pilot { color: var(--warn); font-size: 0.92rem; }
   .words { margin: 0.6rem 0; }
+  .aside { border-left: 3px solid var(--line); padding-left: 0.7rem; margin: 0.8rem 0; }
   a { color: var(--mark); }
   [hidden] { display: none !important; }
 </style>
@@ -38,19 +42,46 @@
 <body>
 <main>
   <p class="notice" id="notice">An independent research prototype. It is not a City of Boston service and filing here files nothing.</p>
-  <h1>If I report this now, when is the City likely to close the case?</h1>
+  <h1 id="headline">If I report this now, when is the City likely to close the case?</h1>
   <p class="hint" id="asof"></p>
 
   <form id="form" novalidate>
+    <fieldset class="which">
+      <legend>Which describes you?</legend>
+      <div class="choice"><input type="radio" name="mode" id="mode-new" value="new" checked><label for="mode-new">I am about to report something</label></div>
+      <div class="choice"><input type="radio" name="mode" id="mode-open" value="open"><label for="mode-open">I already reported something, and it is still open</label></div>
+    </fieldset>
+
     <label for="service">Issue type</label>
     <select id="service" name="service" required aria-describedby="service-hint"></select>
     <p class="hint" id="service-hint">Choose the kind of problem. Nothing you choose here is stored or sent to the City.</p>
 
-    <fieldset id="question" hidden>
-      <legend id="question-text"></legend>
-      <p class="hint" id="question-hint">Optional. Skipping gives the estimate for all requests of this type.</p>
-      <div id="choices"></div>
-    </fieldset>
+    <div id="new-fields">
+      <fieldset id="question" hidden>
+        <legend id="question-text"></legend>
+        <p class="hint" id="question-hint">Optional. Skipping gives the estimate for all requests of this type.</p>
+        <div id="choices"></div>
+      </fieldset>
+    </div>
+
+    <div id="open-fields" hidden>
+      <div class="pair">
+        <div>
+          <label for="filed-date">The day you reported it</label>
+          <input type="date" id="filed-date" name="filed-date" required aria-describedby="filed-hint">
+        </div>
+        <div>
+          <label for="filed-time">About what time</label>
+          <input type="time" id="filed-time" name="filed-time" value="12:00" aria-describedby="filed-hint">
+        </div>
+      </div>
+      <p class="hint" id="filed-hint">Boston time. If you do not remember the time, leave it at noon.</p>
+      <label for="neighborhood">Neighborhood (optional)</label>
+      <select id="neighborhood" name="neighborhood" aria-describedby="neighborhood-hint">
+        <option value="skip">Skip this question</option>
+      </select>
+      <p class="hint" id="neighborhood-hint">No address, case number or description is asked for.</p>
+    </div>
 
     <button type="submit">Show the estimate</button>
   </form>
@@ -64,6 +95,19 @@
     <p class="hint">"Closed" means the City recorded the case as closed. It does not mean the problem was fixed, and no date is promised.</p>
     <p><a id="official" href="https://www.boston.gov/departments/boston-311" rel="noopener">Report or track a real case at Boston 311</a></p>
   </section>
+
+  <section id="open-result" aria-live="polite" hidden>
+    <h2 id="open-title"></h2>
+    <p class="words" id="open-words"></p>
+    <div id="open-bars"></div>
+    <p class="words" id="open-longer"></p>
+    <p class="hint" id="open-share"></p>
+    <p class="hint" id="open-hood"></p>
+    <p class="hint aside" id="open-new"></p>
+    <p class="pilot" id="open-note" hidden></p>
+    <p class="hint">These are shares of earlier requests of this type that were still open after the same wait. They say nothing about your case in particular. "Closed" means the City recorded the case as closed, which is not the same as the problem being fixed, and no date is promised.</p>
+    <p><a href="https://www.boston.gov/departments/boston-311" rel="noopener">Look up your real case at Boston 311</a></p>
+  </section>
   <p id="message" class="notice" role="status" hidden></p>
 </main>
 <script>
@@ -72,6 +116,9 @@ const el = (id) => document.getElementById(id);
 let types = [];
 
 function setText(node, text) { node.textContent = text; }
+function mode() { return el("mode-open").checked ? "open" : "new"; }
+function pad(n) { return String(n).padStart(2, "0"); }
+function dayText(date) { return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()); }
 
 function tenth(p) {
   const n = Math.round(p * 10);
@@ -80,10 +127,31 @@ function tenth(p) {
   return "About " + n + " in 10";
 }
 
+function waited(days) {
+  if (days < 1) { const hours = Math.max(1, Math.round(days * 24)); return hours + (hours === 1 ? " hour" : " hours"); }
+  if (days < 1.5) return "1 day";
+  return Math.round(days) + " days";
+}
+
+function more(days) {
+  if (days < 1) { const hours = Math.max(1, Math.round(days * 24)); return hours + (hours === 1 ? " more hour" : " more hours"); }
+  if (days < 1.5) return "1 more day";
+  return Math.round(days) + " more days";
+}
+
+function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+
+function showMode() {
+  const open = mode() === "open";
+  el("new-fields").hidden = open; el("open-fields").hidden = !open;
+  el("result").hidden = true; el("open-result").hidden = true; el("message").hidden = true;
+  setText(el("headline"), open ? "My request is still open. What are the chances from here?" : "If I report this now, when is the City likely to close the case?");
+}
+
 function showQuestion() {
   const type = types.find((t) => t.service === el("service").value);
   const box = el("question"), list = el("choices");
-  while (list.firstChild) list.removeChild(list.firstChild);
+  clear(list);
   if (!type || !type.question) { box.hidden = true; return; }
   setText(el("question-text"), type.question.text + " (optional)");
   const entries = Object.entries(type.question.choices).map(([key, c]) => [key, c.label]);
@@ -98,43 +166,44 @@ function showQuestion() {
   box.hidden = false;
 }
 
-function bar(name, now, before) {
+function bar(label, spoken, chance) {
   const row = document.createElement("div"); row.className = "row";
-  const label = document.createElement("div"); setText(label, "Within " + name);
+  const name = document.createElement("div"); setText(name, label);
   const track = document.createElement("div"); track.className = "track";
   track.setAttribute("role", "img");
-  track.setAttribute("aria-label", Math.round(now * 100) + " percent closed within " + name);
-  const fill = document.createElement("div"); fill.className = "fill"; fill.style.width = Math.round(now * 100) + "%";
+  track.setAttribute("aria-label", Math.round(chance * 100) + " percent closed " + spoken);
+  const fill = document.createElement("div"); fill.className = "fill"; fill.style.width = Math.round(chance * 100) + "%";
   track.appendChild(fill);
-  const pct = document.createElement("div"); pct.className = "pct"; setText(pct, Math.round(now * 100) + "%");
-  row.appendChild(label); row.appendChild(track); row.appendChild(pct);
+  const pct = document.createElement("div"); pct.className = "pct"; setText(pct, Math.round(chance * 100) + "%");
+  row.appendChild(name); row.appendChild(track); row.appendChild(pct);
   return row;
 }
 
-async function estimate(event) {
-  event.preventDefault();
+function say(text) { setText(el("message"), text); el("message").hidden = false; }
+
+async function load(path, params) {
+  try {
+    const response = await fetch(path + "?" + params.toString(), { headers: { Accept: "application/json" } });
+    return await response.json();
+  } catch (error) {
+    say("The estimate could not be loaded. Check that the local prototype is still running, then try again.");
+    return null;
+  }
+}
+
+async function estimateNew() {
   const service = el("service").value;
   const picked = document.querySelector('input[name="answer"]:checked');
   const params = new URLSearchParams({ service });
   if (picked && picked.value !== "skip") params.set("answer", picked.value);
-  el("result").hidden = true; el("message").hidden = true;
-  let data;
-  try {
-    const response = await fetch("/api/estimate?" + params.toString(), { headers: { Accept: "application/json" } });
-    data = await response.json();
-  } catch (error) {
-    setText(el("message"), "The estimate could not be loaded. Check that the local prototype is still running, then try again.");
-    el("message").hidden = false; return;
-  }
-  if (data.status !== "supported") {
-    setText(el("message"), data.message || "No estimate is available for this issue type.");
-    el("message").hidden = false; return;
-  }
+  const data = await load("/api/estimate", params);
+  if (!data) return;
+  if (data.status !== "supported") { say(data.message || "No estimate is available for this issue type."); return; }
   setText(el("result-title"), service + (data.answer_used ? ": " + data.answer_used.answer.toLowerCase() : ""));
   setText(el("words"), tenth(data.chances["7 days"]) + " cases like this are closed within 7 days, and " + tenth(data.chances["1 day"]).toLowerCase() + " within a day.");
   const bars = el("bars");
-  while (bars.firstChild) bars.removeChild(bars.firstChild);
-  for (const name of ["8 hours", "1 day", "3 days", "7 days"]) bars.appendChild(bar(name, data.chances[name], data.without_your_answer[name]));
+  clear(bars);
+  for (const name of ["8 hours", "1 day", "3 days", "7 days"]) bars.appendChild(bar("Within " + name, "within " + name, data.chances[name]));
   if (data.answer_used) {
     const before = data.without_your_answer, after = data.chances;
     const moved = ["8 hours", "1 day", "3 days", "7 days"].filter((n) => Math.abs(after[n] - before[n]) >= 0.005)
@@ -149,7 +218,61 @@ async function estimate(event) {
   el("result-title").setAttribute("tabindex", "-1"); el("result-title").focus();
 }
 
+async function estimateOpen() {
+  const service = el("service").value, day = el("filed-date").value, time = el("filed-time").value || "12:00";
+  if (!day) { say("Choose the day you reported it."); el("filed-date").focus(); return; }
+  const params = new URLSearchParams({ service, filed: day + "T" + time.slice(0, 5) });
+  const hood = el("neighborhood").value;
+  if (hood && hood !== "skip") params.set("neighborhood", hood);
+  const data = await load("/api/open", params);
+  if (!data) return;
+  if (data.status !== "supported") { say(data.message || "No estimate is available for this request."); return; }
+  const wait = waited(data.days_open), chances = data.chances;
+  setText(el("open-title"), service + ", still open after " + wait);
+  setText(el("open-words"), tenth(chances["7 days"]) + " requests like this that are still open after " + wait + " are closed within the next 7 days, and "
+    + tenth(chances["1 day"]).toLowerCase() + " within the next day.");
+  const bars = el("open-bars");
+  clear(bars);
+  for (const [name, label] of [["1 day", "next day"], ["3 days", "next 3 days"], ["7 days", "next 7 days"]]) bars.appendChild(bar("The " + label, "within the " + label, chances[name]));
+  if (data.middle_more_days !== null) {
+    setText(el("open-longer"), "How much longer: by the City's past record, half of the requests still open at this point are closed within about " + more(data.middle_more_days) + ".");
+  } else if (data.closed_within_30_more_days !== null) {
+    setText(el("open-longer"), "How much longer: more likely than not, a request like this is still open a month from now. " + tenth(data.closed_within_30_more_days) + " are closed within 30 more days.");
+  } else {
+    setText(el("open-longer"), "");
+  }
+  setText(el("open-share"), "Of all requests of this type, " + tenth(data.still_open_at_this_age).toLowerCase() + " are still open after " + wait + "."
+    + (data.requests_behind_it ? " The estimate rests on " + data.requests_behind_it.toLocaleString() + " earlier requests of this type" + (data.neighborhood_used && data.neighborhood_used.changed_the_answer ? " from that neighborhood" : "") + " that were filed on the same day of the week." : ""));
+  const used = data.neighborhood_used;
+  if (used && used.changed_the_answer) {
+    const before = data.without_neighborhood;
+    const moved = ["1 day", "3 days", "7 days"].filter((n) => Math.abs(chances[n] - before[n]) >= 0.005)
+      .map((n) => "within " + n + " from " + Math.round(before[n] * 100) + "% to " + Math.round(chances[n] * 100) + "%");
+    const worth = typeof used.measured_gain_pct === "number" ? " On past requests, naming the neighborhood made these estimates " + used.measured_gain_pct.toFixed(1) + "% more accurate on average, so read the change as a small one." : "";
+    setText(el("open-hood"), (moved.length ? "Naming " + used.neighborhood + " changed the estimate " + moved.join(", ") + "."
+                                           : "Naming " + used.neighborhood + " did not change the estimate.") + worth);
+  } else if (used) {
+    setText(el("open-hood"), used.why_not);
+  } else {
+    setText(el("open-hood"), "");
+  }
+  const fresh = data.a_new_request_is_told;
+  setText(el("open-new"), "A request of this type filed today is told " + Math.round(fresh["7 days"] * 100) + "% for 7 days. That figure does not apply to yours: "
+    + "the requests the City closes quickly are already closed, and yours is among the ones that were not.");
+  el("open-note").hidden = !data.note; setText(el("open-note"), data.note || "");
+  el("open-result").hidden = false;
+  el("open-title").setAttribute("tabindex", "-1"); el("open-title").focus();
+}
+
+function estimate(event) {
+  event.preventDefault();
+  el("result").hidden = true; el("open-result").hidden = true; el("message").hidden = true;
+  return mode() === "open" ? estimateOpen() : estimateNew();
+}
+
 async function start() {
+  const today = new Date(), earlier = new Date(today.getTime() - 5 * 86400000);
+  el("filed-date").max = dayText(today); el("filed-date").value = dayText(earlier);
   try {
     const response = await fetch("/api/options", { headers: { Accept: "application/json" } });
     const data = await response.json();
@@ -162,14 +285,20 @@ async function start() {
       setText(option, t.service + (t.question ? "  (one optional question)" : "") + (t.status === "limited" ? "  (no forecast)" : ""));
       select.appendChild(option);
     }
+    for (const name of data.neighborhoods || []) {
+      const option = document.createElement("option"); option.value = name; setText(option, name);
+      el("neighborhood").appendChild(option);
+    }
+    if (!(data.neighborhoods || []).length) { el("neighborhood").disabled = true; }
     select.addEventListener("change", showQuestion);
     showQuestion();
   } catch (error) {
-    setText(el("message"), "The list of issue types could not be loaded. Check that the local prototype is running.");
-    el("message").hidden = false;
+    say("The list of issue types could not be loaded. Check that the local prototype is running.");
   }
 }
 el("form").addEventListener("submit", estimate);
+el("mode-new").addEventListener("change", showMode);
+el("mode-open").addEventListener("change", showMode);
 start();
 </script>
 </body>

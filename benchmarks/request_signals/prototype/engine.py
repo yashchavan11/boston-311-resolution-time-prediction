@@ -1,4 +1,4 @@
-"""The answer logic of the local prototype: one optional question, and what it changes.
+"""The answer logic of the local prototype: a new request with one optional question, and a request that is already open.
 
 This is research code. It is not the released service and shares no code
 path with it: the released site, its bundle and its answering rules are
@@ -36,6 +36,20 @@ How an answer is put together
 The four chances are then made non-decreasing: the chance of being closed within a day can never
 be shown below the chance of being closed within eight hours.
 
+A request that is already open
+------------------------------
+A second, separate answer: the resident names the issue type, when the request was filed and, if they wish, the
+neighborhood. The answer is the chance that the City records it closed within the next 1, 3 and 7 days, given
+that it is still open now. It is the counting forecast the study of that question found hardest to beat
+(``still_open.py``): (closed by then - closed by now) / (still open now) from the curves of the issue type and the
+weekday of filing, times what happened over what those curves said in the eight weeks before the build. With a
+neighborhood, the curves of that neighborhood are used where at least 50 requests stand behind them, and the
+answer without the neighborhood is returned beside it.
+
+It never reuses the answer for a new request. That answer is returned only to be shown as what does not apply.
+The middle of the remaining time is given only where the curve reaches one half, and otherwise the answer says
+how many are closed within 30 more days.
+
 The artifact is one JSON file of numbers (``build.py``). Loading it runs no code.
 """
 
@@ -43,15 +57,17 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 from pandas.tseries.holiday import USFederalHolidayCalendar
 
 from benchmarks.request_signals import pause
+from benchmarks.request_signals.still_open import at_time, chance_from_here, median_more_days
 
 BOSTON = ZoneInfo("America/New_York")
 HORIZONS = ("8 hours", "1 day", "3 days", "7 days")
@@ -59,6 +75,9 @@ KINDS = ("Monday to Thursday", "Friday or the eve of a holiday", "Saturday", "Su
 PARTS = ("before 6 am", "6 to 9 am", "9 am to noon", "noon to 3 pm", "3 to 6 pm", "after 6 pm")
 SKIP = "skip"
 _HOLIDAYS = USFederalHolidayCalendar()
+OPEN_HORIZONS = (("1 day", 1.0), ("3 days", 3.0), ("7 days", 7.0))
+YOUNGEST = 1.0 / 24.0                # below one hour the curve has no point: the answer for a new request is the right one
+SMALL = 11                           # a count below this is not shown, as everywhere in this research
 
 NOTICE = ("An independent research prototype. It is not a City of Boston service and filing here files nothing. "
           "It estimates when the City records a case as closed, which is not the same as the problem being fixed.")
@@ -185,6 +204,100 @@ class Prototype:
                      if pilot else None),
         })
         return base
+
+    # -- a request that is already open -------------------------------------------------
+
+    def neighborhoods(self) -> List[str]:
+        """The neighborhoods a resident can name. Empty when this build has no numbers for open requests."""
+        return list((self.artifact.get("open_question") or {}).get("neighborhoods", []))
+
+    def open_estimate(self, service: str, filed: datetime, now: Optional[datetime] = None, neighborhood: Optional[str] = None) -> Dict[str, Any]:
+        """The chances for a request that was filed at ``filed`` and is still open at ``now``."""
+        if service not in self.services:
+            return {"status": "unknown", "message": "This issue type is not in the prototype's data.", "notice": NOTICE, "official": OFFICIAL}
+        entry = self.services[service]
+        base = {"status": entry["status"], "service": service, "notice": NOTICE, "official": OFFICIAL, "data_as_of": self.artifact["data_as_of"],
+                "label": self.artifact["label"], "kind": "already open"}
+        if entry["status"] != "supported":
+            base["message"] = entry.get("message", "There is not enough recent history for a forecast of this issue type.")
+            return base
+        meta, curves = self.artifact.get("open_question"), entry.get("open")
+        if not meta or not curves or not curves.get("weekday"):
+            return {**base, "status": "unavailable", "message": "This build of the prototype has no numbers for requests that are already open."}
+        neighborhood = None if neighborhood in (None, "", SKIP) else neighborhood
+        if neighborhood is not None and neighborhood not in meta.get("neighborhoods", []):
+            return {**base, "status": "invalid", "message": "That is not one of the neighborhoods in the list."}
+        now, filed = _aware(now or datetime.now(tz=BOSTON)), _aware(filed)
+        # Elapsed time, not the difference of two wall clocks: Python subtracts two moments of the same zone as if no clock had changed between them.
+        age = (now.astimezone(timezone.utc) - filed.astimezone(timezone.utc)).total_seconds() / 86400.0
+        base.update({"filed": filed.strftime("%A %d %B %Y, %H:%M"), "asked_at": now.strftime("%A %d %B %Y, %H:%M"), "days_open": round(age, 2)})
+        if age < 0:
+            return {**base, "status": "invalid", "message": "That filing time is in the future."}
+        edges = [float(e) for e in meta["edges_days"]]
+        longest = max(h for _, h in OPEN_HORIZONS)
+        if age < YOUNGEST:
+            return {**base, "status": "out_of_range", "message": "This request was filed less than an hour ago. The estimate for a new request is the one to use."}
+        if age + longest > edges[-1]:
+            return {**base, "status": "out_of_range",
+                    "message": f"This request has been open for {age:.0f} days. The City's records hold too few requests that old for an estimate."}
+        weekday = str(filed.weekday())
+        coarse = curves["weekday"].get(weekday)
+        fine = ((curves.get("neighborhood") or {}).get(neighborhood) or {}).get(weekday) if neighborhood else None
+        if coarse is None:
+            return {**base, "status": "unavailable", "message": "No request of this issue type on record was filed on that day of the week."}
+
+        def read(cell: Dict[str, Any], ratios: Dict[str, float]) -> Optional[Dict[str, Any]]:
+            closed, exits = np.asarray([cell["closed"]], dtype="float64"), np.asarray([cell["exits"]], dtype="float64")
+            raw = [float(chance_from_here(closed, exits, age, h)[0]) for _, h in OPEN_HORIZONS]
+            if any(math.isnan(value) for value in raw):
+                return None                                      # by this curve nothing is left open at this age: there is no ratio to take
+            scaled = _rising([value * float(ratios[str(int(h))]) for value, (_, h) in zip(_rising(raw), OPEN_HORIZONS)])
+            middle = float(median_more_days(closed, exits, age)[0])
+            month = float(chance_from_here(closed, exits, age, 30.0)[0])
+            return {"chances": {name: round(value, 3) for (name, _), value in zip(OPEN_HORIZONS, scaled)},
+                    "still_open_at_this_age": round(float(at_time(closed, exits, age)[1][0]), 3),
+                    "middle_more_days": None if math.isnan(middle) else round(middle, 1),
+                    "closed_within_30_more_days": None if math.isnan(month) else round(min(max(month, 0.0), 1.0), 3),
+                    "requests_behind_it": _shown_count(cell.get("cases"))}
+
+        rescale = meta["rescale"]
+        plain = read(coarse, rescale["weekday"])
+        if plain is None:
+            return {**base, "status": "out_of_range", "message": "No request of this kind on record was still open this long, so there is nothing to estimate from."}
+        local = read(fine, rescale["weekday_and_neighborhood"]) if fine else None
+        answer = local or plain
+        used = None
+        if neighborhood is not None:
+            worth = (meta.get("what_the_neighborhood_is_worth") or {}).get("better_by_pct")
+            used = {"neighborhood": neighborhood, "changed_the_answer": local is not None,
+                    "requests_behind_it": local["requests_behind_it"] if local else None,
+                    "measured_gain_pct": worth,          # how much naming a neighborhood improved these estimates on past requests: small
+                    "why_not": None if local else f"Fewer than {int(meta.get('minimum_requests_for_a_neighborhood', 50))} requests of this kind from there were filed on that day of the week, so the answer is the one for the whole city."}
+        low, high = (float(v) for v in meta.get("checked_for_days_open", (1, 30)))
+        new_request = {name: round(float(entry["base"][name]), 3) for name, _ in OPEN_HORIZONS}
+        base.update({**answer, "without_neighborhood": plain["chances"], "neighborhood_used": used,
+                     "a_new_request_is_told": dict(zip(new_request, (round(v, 3) for v in _rising(list(new_request.values()))))),
+                     "checked": low <= age <= high,
+                     "note": (None if low <= age <= high else
+                              f"These estimates were checked for requests that had been open for {low:.0f} to {high:.0f} days. This one is outside that range.")})
+        return base
+
+
+def _aware(moment: datetime) -> datetime:
+    """A moment on the Boston clock: one without a time zone is taken as Boston wall-clock time."""
+    return moment.replace(tzinfo=BOSTON) if moment.tzinfo is None else moment.astimezone(BOSTON)
+
+
+def _rising(values: List[float]) -> List[float]:
+    out, top = [], 0.0
+    for value in values:
+        top = max(top, min(max(float(value), 0.0), 1.0))
+        out.append(top)
+    return out
+
+
+def _shown_count(count: Any) -> Optional[int]:
+    return int(count) if count is not None and int(count) >= SMALL else None
 
 
 def _monotone(chances: Dict[str, float]) -> Dict[str, float]:

@@ -4,6 +4,7 @@ The artifact used here is invented. No real number or request is in it.
 """
 
 import json
+import math
 import re
 import sys
 from datetime import datetime
@@ -234,3 +235,161 @@ def test_a_broken_adjustment_of_the_second_kind_is_withdrawn_too(pause_lifted):
     prototype = engine.Prototype(broken)
     assert any("Illegal Parking" in line for line in prototype.withdrawn)
     assert prototype.estimate("Illegal Parking", TUESDAY_10AM)["chances"] == engine.Prototype(artifact()).estimate("Illegal Parking", TUESDAY_10AM)["without_your_answer"]
+
+
+# ---------------------------------------------------------------------------
+# A request that is already open: a separate answer, from the curves of the issue type and the weekday of filing
+# ---------------------------------------------------------------------------
+
+from benchmarks.request_signals.counting import EDGES          # the twenty points of a curve
+
+FRIDAY_NOON = datetime(2026, 11, 13, 12, 0, tzinfo=BOSTON)
+NEIGHBORHOODS = ["Dorchester", "Roxbury"]
+
+
+def steady(rate_closed, rate_exit=0.0):
+    """Curves with constant chances per day of closing and of being handed off: the chance from here is then the same at every age."""
+    total = rate_closed + rate_exit
+    gone = [1.0 - math.exp(-total * t) for t in EDGES]
+    return {"closed": [g * rate_closed / total for g in gone], "exits": [g * rate_exit / total for g in gone]}
+
+
+def two_kinds(share_quick=0.6, quick=2.0, slow=0.005):
+    """Most requests close within a day and the rest take many months, as in the City's file: who is still open changes with the wait."""
+    return {"closed": [share_quick * (1 - math.exp(-quick * t)) + (1 - share_quick) * (1 - math.exp(-slow * t)) for t in EDGES], "exits": [0.0] * len(EDGES)}
+
+
+def open_artifact():
+    built = artifact()
+    built["open_question"] = {"edges_days": [float(e) for e in EDGES], "horizons_days": [1, 3, 7], "neighborhoods": NEIGHBORHOODS,
+                              "rescale": {"weekday": {"1": 1.0, "3": 1.0, "7": 0.9}, "weekday_and_neighborhood": {"1": 1.0, "3": 1.0, "7": 1.0}},
+                              "minimum_requests_for_a_neighborhood": 50, "checked_for_days_open": [1.0, 30.0], "basis": "invented",
+                              "what_the_neighborhood_is_worth": {"better_by_pct": 0.2, "interval_pct": [0.1, 0.3], "requests_moments_scored": 70000}}
+    built["services"]["Pothole"]["open"] = {
+        "weekday": {str(day): {"cases": 400, **steady(0.10)} for day in range(7)},
+        "neighborhood": {"Dorchester": {"4": {"cases": 80, **steady(0.30)}}},              # only Fridays from Dorchester have enough requests
+    }
+    built["services"]["Litter & Debris"]["open"] = {"weekday": {str(day): {"cases": 9, **two_kinds()} for day in range(7)}, "neighborhood": {}}
+    return built
+
+
+@pytest.fixture()
+def opened():
+    return engine.Prototype(open_artifact())
+
+
+def after(days, start=FRIDAY_NOON):
+    from datetime import timedelta
+    return start + timedelta(days=days)
+
+
+def test_an_open_request_is_answered_from_where_it_stands(opened):
+    out = opened.open_estimate("Pothole", FRIDAY_NOON, now=after(5))
+    assert out["status"] == "supported" and out["kind"] == "already open" and out["days_open"] == 5.0
+    assert out["chances"]["1 day"] == pytest.approx(1 - math.exp(-0.1), abs=0.001) and out["chances"]["3 days"] == pytest.approx(1 - math.exp(-0.3), abs=0.001)
+    assert out["chances"]["7 days"] == pytest.approx(0.9 * (1 - math.exp(-0.7)), abs=0.001)             # times what the last eight weeks showed
+    assert out["still_open_at_this_age"] == pytest.approx(math.exp(-0.5), abs=0.001) and out["requests_behind_it"] == 400
+    assert out["middle_more_days"] == pytest.approx(math.log(2) / 0.1, abs=0.3) and out["checked"] and out["note"] is None
+    assert out["neighborhood_used"] is None and out["without_neighborhood"] == out["chances"]
+    assert "not a City of Boston service" in out["notice"]
+
+
+def test_the_answer_for_a_new_request_is_never_reused(opened):
+    out = opened.open_estimate("Litter & Debris", FRIDAY_NOON, now=after(5))
+    fresh = opened.estimate("Litter & Debris", FRIDAY_NOON)["without_your_answer"]
+    assert out["a_new_request_is_told"]["7 days"] == fresh["7 days"] == 0.93                    # shown only as the figure that does not apply
+    assert out["chances"]["7 days"] < 0.05 < fresh["7 days"]                                    # the quick ones are gone: about 0.03 from here
+    assert out["chances"]["7 days"] == pytest.approx(0.9 * (1 - math.exp(-0.005 * 7)), abs=0.003)
+    assert out["middle_more_days"] is None                                                      # half of them are not closed within any time the curve covers
+    assert out["closed_within_30_more_days"] == pytest.approx(1 - math.exp(-0.15), abs=0.01)
+    assert out["requests_behind_it"] is None                                                    # nine requests on record: the count is not shown
+
+
+def test_a_neighborhood_is_used_where_enough_requests_stand_behind_it(opened):
+    there = opened.open_estimate("Pothole", FRIDAY_NOON, now=after(3), neighborhood="Dorchester")
+    assert there["chances"]["1 day"] == pytest.approx(1 - math.exp(-0.3), abs=0.001) and there["without_neighborhood"]["1 day"] == pytest.approx(1 - math.exp(-0.1), abs=0.001)
+    assert there["neighborhood_used"] == {"neighborhood": "Dorchester", "changed_the_answer": True, "requests_behind_it": 80, "measured_gain_pct": 0.2, "why_not": None}
+    thin = opened.open_estimate("Pothole", FRIDAY_NOON, now=after(3), neighborhood="Roxbury")              # in the list, and no cell with enough requests
+    assert thin["chances"] == thin["without_neighborhood"] and not thin["neighborhood_used"]["changed_the_answer"] and "Fewer than 50" in thin["neighborhood_used"]["why_not"]
+    other_day = opened.open_estimate("Pothole", after(1), now=after(4), neighborhood="Dorchester")          # filed on a Saturday: no cell for that weekday
+    assert other_day["chances"] == other_day["without_neighborhood"] and not other_day["neighborhood_used"]["changed_the_answer"]
+    for skipped in (None, "", "skip"):
+        assert opened.open_estimate("Pothole", FRIDAY_NOON, now=after(3), neighborhood=skipped)["neighborhood_used"] is None
+    assert opened.open_estimate("Pothole", FRIDAY_NOON, now=after(3), neighborhood="Somewhere typed in")["status"] == "invalid"
+
+
+def test_what_cannot_be_answered_gets_words_and_no_number(opened):
+    future = opened.open_estimate("Pothole", after(2), now=FRIDAY_NOON)
+    assert future["status"] == "invalid" and "chances" not in future
+    just_now = opened.open_estimate("Pothole", FRIDAY_NOON, now=after(0.02))
+    assert just_now["status"] == "out_of_range" and "new request" in just_now["message"] and "chances" not in just_now
+    too_old = opened.open_estimate("Pothole", FRIDAY_NOON, now=after(85))
+    assert too_old["status"] == "out_of_range" and "chances" not in too_old
+    outside = opened.open_estimate("Pothole", FRIDAY_NOON, now=after(45))
+    assert outside["status"] == "supported" and not outside["checked"] and "outside that range" in outside["note"]
+    young = opened.open_estimate("Pothole", FRIDAY_NOON, now=after(0.5))
+    assert young["status"] == "supported" and not young["checked"] and young["days_open"] == 0.5
+    assert opened.open_estimate("Illegal Graffiti", FRIDAY_NOON, now=after(5))["status"] == "limited"
+    assert opened.open_estimate("Snow Plowing", FRIDAY_NOON, now=after(5))["status"] == "unsupported"
+    assert opened.open_estimate("Not A Service", FRIDAY_NOON, now=after(5))["status"] == "unknown"
+    assert opened.open_estimate("Illegal Parking", FRIDAY_NOON, now=after(5))["status"] == "unavailable"      # supported, and without curves in this build
+    old_build = engine.Prototype(artifact())
+    assert old_build.open_estimate("Pothole", FRIDAY_NOON, now=after(5))["status"] == "unavailable" and old_build.neighborhoods() == []
+
+
+def test_a_curve_with_nobody_left_open_gives_no_number(opened):
+    built = open_artifact()
+    emptied = {"cases": 400, "closed": [1.0] * len(EDGES), "exits": [0.0] * len(EDGES)}
+    built["services"]["Pothole"]["open"]["weekday"]["4"] = emptied
+    out = engine.Prototype(built).open_estimate("Pothole", FRIDAY_NOON, now=after(5))
+    assert out["status"] == "out_of_range" and "chances" not in out
+
+
+def test_the_filing_time_is_read_on_the_boston_clock_across_a_clock_change(opened):
+    before = datetime(2026, 10, 30, 12, 0)                                      # a Friday, no time zone given: Boston wall clock
+    now = datetime(2026, 11, 2, 12, 0, tzinfo=BOSTON)                           # the clocks went back on 1 November
+    out = opened.open_estimate("Pothole", before, now=now)
+    assert out["days_open"] == pytest.approx(3 + 1 / 24, abs=0.01) and out["filed"].startswith("Friday 30 October 2026")
+    utc = opened.open_estimate("Pothole", datetime(2026, 11, 13, 17, 0, tzinfo=ZoneInfo("UTC")), now=after(5))
+    assert utc["days_open"] == 5.0 and utc["filed"] == "Friday 13 November 2026, 12:00"
+
+
+def test_chances_from_here_never_fall_as_the_horizon_grows():
+    built = open_artifact()
+    built["open_question"]["rescale"]["weekday"] = {"1": 1.5, "3": 0.5, "7": 0.5}            # ratios that would put 3 days below 1 day
+    out = engine.Prototype(built).open_estimate("Pothole", FRIDAY_NOON, now=after(5))
+    values = list(out["chances"].values())
+    assert values == sorted(values) and values[0] == pytest.approx(1.5 * (1 - math.exp(-0.1)), abs=0.001) and values[1] == values[0]
+
+
+def test_the_open_route_takes_a_date_a_time_and_a_listed_neighborhood_and_nothing_else(tmp_path):
+    from datetime import timedelta
+    from fastapi.testclient import TestClient
+    path = tmp_path / "artifact.json"
+    path.write_text(json.dumps(open_artifact()), encoding="utf-8")
+    client = TestClient(create_app(path))
+    assert client.get("/api/options").json()["neighborhoods"] == NEIGHBORHOODS
+    five_days_ago = (datetime.now(tz=BOSTON) - timedelta(days=5)).strftime("%Y-%m-%dT%H:%M")
+    good = client.get("/api/open", params={"service": "Pothole", "filed": five_days_ago})
+    assert good.status_code == 200 and good.headers["cache-control"] == "no-store"
+    body = good.json()
+    assert body["status"] == "supported" and body["days_open"] == pytest.approx(5.0, abs=0.05) and set(body["chances"]) == {"1 day", "3 days", "7 days"}
+    assert client.get("/api/open", params={"service": "Pothole", "filed": five_days_ago, "neighborhood": "Roxbury"}).status_code == 200
+    assert client.get("/api/open", params={"service": "Pothole", "filed": five_days_ago, "neighborhood": "12 Any Street"}).status_code == 422
+    for bad in ("yesterday", "2026-13-40T99:99", "2026-11-13", "2026-11-13T12:00:00", "2026-11-13T12:00 and more"):
+        assert client.get("/api/open", params={"service": "Pothole", "filed": bad}).status_code == 422, bad
+    tomorrow = (datetime.now(tz=BOSTON) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
+    assert client.get("/api/open", params={"service": "Pothole", "filed": tomorrow}).status_code == 422
+    assert client.get("/api/open", params={"service": "Pothole"}).status_code == 422                     # the filing time is required
+    assert client.get("/api/open", params={"service": "Not A Service", "filed": five_days_ago}).status_code == 404
+    assert client.get("/api/open", params={"service": "Snow Plowing", "filed": five_days_ago}).json()["status"] == "unsupported"
+    assert client.post("/api/open", json={"service": "Pothole", "filed": five_days_ago}).status_code == 405
+
+
+def test_the_page_keeps_a_new_request_and_an_open_one_apart(client):
+    html = client.get("/").text
+    assert 'id="mode-new"' in html and 'id="mode-open"' in html and 'id="result"' in html and 'id="open-result"' in html
+    assert '<label for="filed-date">' in html and '<label for="filed-time">' in html and '<label for="neighborhood">' in html
+    assert 'type="date"' in html and 'type="time"' in html
+    assert "does not apply to yours" in html                                                   # the new-request figure is named as the wrong one
+    assert "case number" in html                                                               # and says what is not asked for
