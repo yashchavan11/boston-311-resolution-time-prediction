@@ -209,6 +209,14 @@ def restore_service(store: OpsStore, service: str, *, reason: str, by: str, now_
     return _edit_policy(store, "restored", service, reason, by, now_utc)
 
 
+def _what_is_shown(policy: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The parts of a policy that change what a resident sees. Notes on where the policy came from are left out."""
+    policy = policy or {}
+    return {"forecasts_released": bool(policy.get("forecasts_released", True)), "released_recipe": policy.get("released_recipe"),
+            "limited_services": dict(policy.get("limited_services") or {}), "longest_horizon_days": int(policy.get("longest_horizon_days") or 30),
+            "horizon_notes": dict(policy.get("horizon_notes") or {})}
+
+
 def merged_policy(store: OpsStore, base: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """The evaluation's policy with the operator's edits applied on top.
 
@@ -276,9 +284,15 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
         registry = read_registry(store)
         facts: Dict[str, Dict[str, Any]] = {}
         result: Dict[str, Any] = {"snapshot_id": snapshot.snapshot_id, "new_data": not already}
+        # What may be shown can change without a new file: the operator held an issue type back, or lifted a hold. That must
+        # reach the service now, not whenever the City next publishes. The bundle is then rebuilt from the file already applied.
+        policy_changed = policy is not None and _what_is_shown(policy) != _what_is_shown(champion.options.get("release_policy"))
+        result["what_may_be_shown_changed"] = bool(policy_changed)
 
-        if already:
+        if already and not policy_changed:
             run["steps"].append({"step": "registry", "note": "this snapshot was applied before; nothing to do"})
+        elif already:
+            run["steps"].append({"step": "registry", "note": "this snapshot was applied before; only what may be shown has changed"})
         else:
             # 1. registry
             registry, events, new_rows = reconcile(registry, snapshot.new_system, snapshot.snapshot_id, snapshot.retrieved_at_utc, salt)
@@ -312,12 +326,13 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
                                          "applied_at_utc": iso(pd.Timestamp(now_utc).tz_localize("UTC"))})
             store.write_json(APPLIED, applied)
 
-            # 3. new daily state, same model
+        # 3. new daily state, same model: for a new file, or when what may be shown has changed
+        if not already or policy_changed:
             try:
                 folder, bundle = _build_and_check(store, snapshot, model_version=champion.model_version, trained=None, carry_from=champion, recipe=None, now_utc=now_utc,
                                                   policy=policy)
                 if bundle.manifest_sha256 != champion.manifest_sha256:
-                    entry = activate(store, folder, bundle, now_utc, "daily state refresh")
+                    entry = activate(store, folder, bundle, now_utc, "daily state refresh" if not already else "what may be shown changed")
                     run["steps"].append({"step": "activate", **entry})
                 result["bundle_id"] = bundle.bundle_id
             except Exception as exc:  # noqa: BLE001 - a bundle that fails its check is never put in service

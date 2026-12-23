@@ -206,6 +206,38 @@ class TestTheOperator:
         assert [(h["change"], h["service"], h["by"]) for h in history] == [("limited", "Illegal Parking", "Yash"), ("restored", "Illegal Graffiti", "Yash"),
                                                                            ("restored", "Illegal Parking", "Yash")]
 
+    def test_an_edit_takes_effect_at_once_even_when_the_city_has_published_nothing_new(self, tmp_path):
+        """Found in the rehearsal on GitHub: an edit waited for the next new City file, and there was nothing to roll back to."""
+        from tests.test_ops_pipeline import SALT, noon_utc, snapshot_on
+        from tests.test_target_and_features import cases_from, history_rows
+        world = cases_from(tmp_path, history_rows(days=95) + history_rows(days=95, service="Street Light Outage", neighborhood="Roxbury", id_base=50000))
+        store = OpsStore(tmp_path / "ops")
+        base = policy(released_recipe="service_curve_daily")
+        pipeline.bootstrap(store, snapshot_on(world, 0), salt=SALT, now_utc=noon_utc(0), model_version="v1", recipe="service_curve_daily", policy=base)
+        first = pipeline.active_pointer(store)["current"]["bundle_id"]
+
+        # The same file again, nothing changed: nothing is rebuilt.
+        pipeline.daily(store, snapshot_on(world, 0), salt=SALT, now_utc=noon_utc(0) + pd.Timedelta(hours=1), trigger="simulation", policy=pipeline.merged_policy(store, base))
+        assert pipeline.active_pointer(store)["current"]["bundle_id"] == first and pipeline.active_pointer(store)["previous"] is None
+
+        # The operator holds an issue type back. The same file again: this time the bundle is rebuilt and put in service.
+        pipeline.limit_service(store, "Pothole", reason="Off by 12 points for two weeks.", by="Yash", now_utc=noon_utc(0) + pd.Timedelta(hours=2))
+        pipeline.daily(store, snapshot_on(world, 0), salt=SALT, now_utc=noon_utc(0) + pd.Timedelta(hours=2), trigger="simulation", policy=pipeline.merged_policy(store, base))
+        pointer = pipeline.active_pointer(store)
+        assert pointer["current"]["bundle_id"] != first and pointer["previous"]["bundle_id"] == first, "the bundle before the edit is kept for rollback"
+        now = {s["name"]: s["status"] for s in pipeline.load_active(store).options["services"]}
+        assert now["Pothole"] == "limited" and now["Street Light Outage"] == "supported"
+        assert len(pipeline.read_registry(store)) > 0 and len(store.read_json(pipeline.APPLIED)["snapshots"]) == 1, "the file itself is still applied only once"
+
+        # Running it yet again changes nothing more.
+        again = pointer["current"]["bundle_id"]
+        pipeline.daily(store, snapshot_on(world, 0), salt=SALT, now_utc=noon_utc(0) + pd.Timedelta(hours=3), trigger="simulation", policy=pipeline.merged_policy(store, base))
+        assert pipeline.active_pointer(store)["current"]["bundle_id"] == again
+
+        # And the edit can be rolled back.
+        pipeline.rollback(store, noon_utc(0) + pd.Timedelta(hours=4), "test")
+        assert pipeline.active_pointer(store)["current"]["bundle_id"] == first
+
     def test_the_operator_cannot_release_forecasts_the_evaluation_withheld(self, tmp_path):
         store = OpsStore(tmp_path / "ops")
         pipeline.restore_service(store, "Pothole", reason="I would like forecasts.", by="Someone", now_utc=T("2027-01-05 15:00"))
