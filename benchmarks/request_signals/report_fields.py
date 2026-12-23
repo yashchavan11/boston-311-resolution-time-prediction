@@ -488,6 +488,13 @@ REGISTRY: Dict[str, Table] = {
     "api_labeling/cost_per_thousand_sentences.csv": _table({"prices_as_of": SETTING, "provider": KEY, "model": KEY, "sentence_characters": SETTING, "case": KEY, "batch": KEY,
                                                             "prefix_cached": KEY, "instruction_tokens": OTHER, "sentence_tokens": OTHER, "output_tokens": OTHER,
                                                             "dollars_per_1000": OTHER, "sentences_for_100_dollars": OTHER}),
+    # ---- seasons: legacy requests of earlier winters, two counting forecasts ---------------------------------------------------------------------
+    "seasons/by_month.csv": _table({"service": KEY, "month_opened": SETTING, "requests_watched_7_days": COUNT, "closed_within_7_days": share("requests_watched_7_days"),
+                                    "requests_watched_30_days": COUNT, "closed_within_30_days": share("requests_watched_30_days")}),
+    "seasons/scores.csv": _table({"service": KEY, "opened": KEY, "rows": COUNT, "closed_within_7_days": share("rows"), "tested": KEY, "passes": KEY,
+                                  "*": stat("rows")}),
+    "seasons/by_winter.csv": _table({"service": KEY, "period": KEY, "rows": COUNT, "closed_within_7_days": share("rows"), "*": stat("rows")}),
+    "seasons/start_of_window.csv": _table({"service": KEY, "weeks_into_the_window": KEY, "rows": COUNT, "closed_within_7_days": share("rows"), "*": stat("rows")}),
     "api_labeling/instruction_sizes.csv": _table({"service": KEY, "instruction_characters": OTHER, "schema_characters": OTHER, "tokens_*": OTHER, "fields": OTHER}),
     "api_labeling/cost_by_volume.csv": _table({"prices_as_of": SETTING, "provider": KEY, "model": KEY, "batch": KEY, "reports": SETTING, "dollars_*": OTHER,
                                                "batch_files_needed": OTHER}),
@@ -784,6 +791,8 @@ LEDGER: Dict[str, Table] = {
     "missing_requests": _table({**RUN, "results.gap_points_7_days_calibrated.*": stat(certified="the same numbers as in closing_share_bounds.csv, where each is checked against its "
                                                                                               "counts; the repair blanks one here whenever it is blanked there")}),
     "city_file_changes": _table({**RUN, "results.*": KEY}),
+    "seasons": _table({**RUN, "results.scored_requests": COUNT, "results.legacy_requests_left_out.*": COUNT, "results.exploratory_services_that_pass": OTHER,
+                       "results.*": stat("results.scored_requests")}),
     "prospective_rehearsal": _table({**RUN, "results.requests_in_the_window": COUNT, "results.*": KEY}),
     "prospective": _table({**RUN, "results.requests_in_the_window": COUNT, "results.*": KEY}),
 }
