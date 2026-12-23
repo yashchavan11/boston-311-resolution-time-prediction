@@ -1,0 +1,139 @@
+{
+ "rule": "lowest score among counting models on supportable requests at the current mix of services; models within 0.2% of the best are tied and the one with the fewest splits is taken, all-history before two scales",
+ "primary": {
+  "horizon": "primary",
+  "best_model": "service_recent",
+  "best_score": 0.09653956797022506,
+  "tied_within_pct": 0.2,
+  "tied_models": [
+   "service_recent"
+  ],
+  "locked": "service_recent",
+  "locked_score": 0.09653956797022506,
+  "scores": {
+   "service": 0.09696158374409218,
+   "slot": 0.09734254288326902,
+   "day_kind_part": 0.09745858503520222,
+   "slot_part": 0.09785559513369925,
+   "slot_neighborhood": 0.0970587724641625,
+   "day_kind_part_neighborhood": 0.09729927488957034,
+   "service_recent": 0.09653956797022506,
+   "slot_recent": 0.09743043139287448,
+   "day_kind_part_recent": 0.09752252715294799,
+   "slot_neighborhood_recent": 0.09708647020186782
+  },
+  "blend_against_locked_current_mix": {
+   "difference": -0.001616798915886731,
+   "ci_low": -0.003221613779080557,
+   "ci_high": 0.0006987786425603176,
+   "n_cases": 51987,
+   "n_blocks": 15,
+   "reference": 0.09653956797022503,
+   "difference_pct": -1.6747525909639331,
+   "ci_low_pct": -3.3370915644393344,
+   "ci_high_pct": 0.7238261546559196
+  },
+  "blend_against_locked_supportable": {
+   "difference": -0.0014271114157765755,
+   "ci_low": -0.001990454690178688,
+   "ci_high": -0.000776447079824963,
+   "n_cases": 52139,
+   "n_blocks": 15,
+   "reference": 0.11039994425535948,
+   "difference_pct": -1.29267403656981,
+   "ci_low_pct": -1.8029489992990277,
+   "ci_high_pct": -0.703303869455776
+  },
+  "trees_against_locked_current_mix": {
+   "difference": -0.000916991777112599,
+   "ci_low": -0.0031908748478360325,
+   "ci_high": 0.002036956570876199,
+   "n_cases": 51987,
+   "n_blocks": 15,
+   "reference": 0.09653956797022503,
+   "difference_pct": -0.9498610739540702,
+   "ci_low_pct": -3.3052508053694316,
+   "ci_high_pct": 2.109970671822814
+  }
+ },
+ "eight_hours": {
+  "horizon": "8 hours",
+  "best_model": "day_kind_part_neighborhood",
+  "best_score": 0.15277609375663417,
+  "tied_within_pct": 0.2,
+  "tied_models": [
+   "day_kind_part_neighborhood"
+  ],
+  "locked": "day_kind_part_neighborhood",
+  "locked_score": 0.15277609375663417,
+  "scores": {
+   "service": 0.17551156386954384,
+   "slot": 0.16877853371372112,
+   "day_kind_part": 0.15463098280489854,
+   "slot_part": 0.1535753430670723,
+   "slot_neighborhood": 0.16670893551230967,
+   "day_kind_part_neighborhood": 0.15277609375663417,
+   "service_recent": 0.17465585363789163,
+   "slot_recent": 0.1683364861663693,
+   "day_kind_part_recent": 0.1538942431137742,
+   "slot_neighborhood_recent": 0.1665020275955892
+  },
+  "blend_against_locked_current_mix": {
+   "difference": 0.000224254939269675,
+   "ci_low": -0.005312007292825768,
+   "ci_high": 0.005111488336144296,
+   "n_cases": 56623,
+   "n_blocks": 16,
+   "reference": 0.1527760937566342,
+   "difference_pct": 0.14678666914137992,
+   "ci_low_pct": -3.476988553776986,
+   "ci_high_pct": 3.3457383354012697
+  },
+  "blend_against_locked_supportable": {
+   "difference": 0.003059929734560492,
+   "ci_low": 0.0004977003591974825,
+   "ci_high": 0.005790332179702322,
+   "n_cases": 56786,
+   "n_blocks": 16,
+   "reference": 0.15628021915090234,
+   "difference_pct": 1.9579763524684206,
+   "ci_low_pct": 0.3184666376215591,
+   "ci_high_pct": 3.7050960199327885
+  },
+  "trees_against_locked_current_mix": {
+   "difference": -0.001603306975827172,
+   "ci_low": -0.008722842958062678,
+   "ci_high": 0.006088908800861916,
+   "n_cases": 56623,
+   "n_blocks": 16,
+   "reference": 0.1527760937566342,
+   "difference_pct": -1.049448861011705,
+   "ci_low_pct": -5.7095601435901315,
+   "ci_high_pct": 3.98551150977933
+  }
+ },
+ "four_hours": {
+  "horizon": "4 hours",
+  "best_model": "slot_part",
+  "best_score": 0.1778227335009108,
+  "tied_within_pct": 0.2,
+  "tied_models": [
+   "slot_part",
+   "day_kind_part_neighborhood"
+  ],
+  "locked": "slot_part",
+  "locked_score": 0.1778227335009108,
+  "scores": {
+   "service": 0.19684545848736984,
+   "slot": 0.1914102089263935,
+   "day_kind_part": 0.17988649911058294,
+   "slot_part": 0.1778227335009108,
+   "slot_neighborhood": 0.18935504033848474,
+   "day_kind_part_neighborhood": 0.1780288961344817,
+   "service_recent": 0.19532904094098408,
+   "slot_recent": 0.1901385820060508,
+   "day_kind_part_recent": 0.17884331313670981,
+   "slot_neighborhood_recent": 0.1889785423067712
+  }
+ }
+}
