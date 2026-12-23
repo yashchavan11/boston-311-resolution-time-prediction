@@ -348,3 +348,54 @@ def test_a_weighted_comparison_with_equal_weights_is_the_plain_one():
     b2 = b + np.where(group, 0.05, 0.0)
     even = common.paired_weighted(a, b2, np.ones(4000), opened)["difference"]; tilted = common.paired_weighted(a, b2, np.where(group, 3.0, 1.0), opened)["difference"]
     assert tilted < even < 0
+
+
+# ---------------------------------------------------------------------------
+# A request that is already open
+# ---------------------------------------------------------------------------
+
+from benchmarks.request_signals.counting import EDGES, chance_given_still_open
+
+
+def test_the_chance_given_still_open_is_the_textbook_ratio_with_hand_offs_counted_out():
+    closed = np.zeros((3, len(EDGES))); left = np.zeros((3, len(EDGES)))
+    five, seven = EDGES.index(5.0), EDGES.index(7.0)
+    closed[0, five], closed[0, seven], left[0, five] = 0.50, 0.60, 0.10       # 40% still open at day 5, 10 points close by day 7
+    closed[1, five], closed[1, seven] = 0.20, 0.60                            # no hand-offs: 1 - S(7) / S(5) = 1 - 0.4 / 0.8
+    closed[2, five], closed[2, seven], left[2, five] = 0.90, 0.905, 0.09      # 1% still open: two tiny numbers, not trusted
+    got = chance_given_still_open(closed, left, 5.0, 7.0)
+    assert got[0] == pytest.approx(0.25) and got[1] == pytest.approx(0.5) and np.isnan(got[2])
+    assert chance_given_still_open(closed, left, 5.0, 7.0, floor=0.001)[2] == pytest.approx(0.5)
+
+
+def test_the_hand_off_curve_equals_the_release_code_and_never_overlaps_the_closing_curve(prep, setup):
+    replay, rows = setup
+    closed, left = replay.nested([], with_exits=True)
+    assert np.allclose(closed, replay.nested([]), atol=1e-12)
+    assert (closed + left <= 1 + 1e-9).all() and (np.diff(left, axis=1) >= -1e-12).all() and left.max() > 0.05
+    opened = prep.cases["opened_at"]
+    cutoff_of = information_cutoff(opened.iloc[rows])
+    cutoff = sorted(cutoff_of.unique())[3]
+    train = (opened < cutoff).to_numpy()
+    then = as_of(prep.cases[train], cutoff)
+    model = EmpiricalCurve(group_column="service").fit(prep.features[train].reset_index(drop=True), outcome_frame(then, cutoff).reset_index(drop=True))
+    here = np.flatnonzero((cutoff_of == cutoff).to_numpy())
+    hazard_closed, hazard_left = model.predict_hazards(prep.features.iloc[rows[here]].reset_index(drop=True))
+    assert np.allclose(left[here], cumulative_incidence(hazard_left, hazard_closed), atol=1e-10)
+
+
+def test_a_forecast_made_later_is_counted_from_what_was_published_by_then(prep, setup):
+    replay, rows = setup
+    opened = prep.cases["opened_at"]
+    early = rows[(opened.iloc[rows] < END - pd.Timedelta(days=6)).to_numpy()]            # asked five days later, still inside the replayed mornings
+    asked = opened.iloc[early] + pd.Timedelta(days=5)
+    later = Replay(prep, early, replay.mornings, forecast_at=asked)
+    mine = later.nested([])
+    cutoff_of = information_cutoff(pd.Series(asked.to_numpy()))
+    for cutoff in sorted(cutoff_of.unique())[::4]:
+        train = (opened < cutoff).to_numpy()
+        then = as_of(prep.cases[train], cutoff)
+        model = EmpiricalCurve(group_column="service").fit(prep.features[train].reset_index(drop=True), outcome_frame(then, cutoff).reset_index(drop=True))
+        here = np.flatnonzero((cutoff_of == cutoff).to_numpy())
+        assert np.allclose(mine[here], model.predict_cif(prep.features.iloc[early[here]].reset_index(drop=True)), atol=1e-10)
+    assert not np.allclose(mine, Replay(prep, early, replay.mornings).nested([]), atol=1e-6)        # five more days of history do change the curve

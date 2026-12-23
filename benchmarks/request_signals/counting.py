@@ -64,7 +64,10 @@ class Level:
 class Replay:
     """The development table set up once, so that many splits can be replayed on it."""
 
-    def __init__(self, prep: Prepared, rows: np.ndarray, mornings: Optional[pd.DatetimeIndex] = None):
+    def __init__(self, prep: Prepared, rows: np.ndarray, mornings: Optional[pd.DatetimeIndex] = None, forecast_at: Optional[pd.Series] = None):
+        """``forecast_at`` gives the Boston wall-clock moment each forecast is made, one per row. It defaults to the
+        moment the request was filed. A later moment is a forecast for a request that is already open: the curve is
+        then counted from what the City had published by that later moment."""
         self.prep = prep
         self.rows = np.asarray(rows)
         cases = prep.cases
@@ -74,7 +77,8 @@ class Replay:
             mornings = daily_cutoffs(folds[0].train_cutoff, folds[-1].test_end)
         self.mornings = pd.DatetimeIndex(mornings)
         self.mornings_ns = cutoffs_ns(self.mornings)
-        self.morning_of = pd.Index(self.mornings).get_indexer(information_cutoff(opened.iloc[self.rows]))
+        moments = opened.iloc[self.rows] if forecast_at is None else pd.Series(pd.to_datetime(forecast_at)).reset_index(drop=True)
+        self.morning_of = pd.Index(self.mornings).get_indexer(information_cutoff(moments))
         if (self.morning_of < 0).any():
             raise ValueError("a request's information cutoff is not among the mornings replayed")
         self.service_code, self.services = codes_of(cases["service_raw"])
@@ -115,7 +119,7 @@ class Replay:
     # -- the replay --------------------------------------------------------------------
     def nested(self, levels: Sequence[Level], service_prior: float = SERVICE_PRIOR, half_life: Optional[float] = None,
                return_all_levels: bool = False, recent_half_life: Optional[float] = None, recent_strength: float = 200.0,
-               mornings_per_pass: int = 16):
+               mornings_per_pass: int = 16, with_exits: bool = False):
         """Closing curves for ``rows`` from a chain of nested splits below the service.
 
         Returns an array (requests, intervals). With ``return_all_levels`` it returns one such array per
@@ -125,6 +129,10 @@ class Replay:
         weight that halves every that many days, and that recent curve is pulled toward the all-history curve of
         the same cell as if ``recent_strength`` cases of it had been added. A cell that is changing follows its
         last weeks. A cell with little recent traffic stays where its history puts it.
+
+        ``with_exits`` returns a pair: the closing curve, and the curve of leaving by a hand-off (the chance of having
+        been transferred, marked duplicate or otherwise ended without the event by each time). One minus both is the
+        chance of still being open, which a forecast for an already-open request divides by.
         """
         sizes = [int(level.size) for level in levels]
         cell = np.zeros(len(self.service_code), dtype="int64")
@@ -147,6 +155,7 @@ class Replay:
             codes.append(codes[-1] * int(level.size) + np.asarray(level.code, dtype="int64"))
         depths = len(levels) + 1
         out = [np.full((len(self.rows), N_BINS), np.nan) for _ in range(depths if return_all_levels else 1)]
+        exits = np.full((len(self.rows), N_BINS), np.nan) if with_exits else None
         # Mornings are replayed a few at a time: the counts of a fine split for every morning at once would not fit in memory.
         step = max(1, int(mornings_per_pass))
         for first in range(0, len(self.mornings_ns), step):
@@ -175,6 +184,10 @@ class Replay:
             cells = codes[-1][self.rows[here]]
             picked = tuple(part[local, cells] for part in chances)
             out[0][here] = curves(*picked)
+            if with_exits:
+                exits[here] = curves(picked[1], picked[0])                    # the same sum with the two kinds of ending swapped
+        if with_exits:
+            return out[0], exits
         return out if return_all_levels else out[0]
 
 
@@ -207,6 +220,21 @@ def primary_loss(cif: np.ndarray, prep: Prepared, rows: np.ndarray, horizons: Se
     Missing unless all three answers are known, which is how the product's experiments define it.
     """
     return np.mean([brier_at(cif, prep, rows, h) for h in horizons], axis=0)
+
+
+def chance_given_still_open(closed_cif: np.ndarray, exit_cif: np.ndarray, age_days: float, until_days: float, floor: float = 0.02) -> np.ndarray:
+    """The chance of being closed by ``until_days``, for a request known to be still open at ``age_days``.
+
+    (closed by the later time minus closed by the age) divided by (still open at the age), where "still open" means
+    neither closed nor handed off. With no hand-offs this is the textbook 1 - S(later) / S(age). Where the curve says
+    that fewer than ``floor`` of requests are still open at that age, the ratio of two tiny numbers is not trusted
+    and the result is missing: the caller falls back to a coarser curve.
+    """
+    a, b = EDGES.index(float(age_days)), EDGES.index(float(until_days))
+    still_open = 1.0 - closed_cif[:, a] - exit_cif[:, a]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        chance = (closed_cif[:, b] - closed_cif[:, a]) / still_open
+    return np.where(still_open >= floor, np.clip(chance, 0.0, 1.0), np.nan)
 
 
 def stack(stored: pd.DataFrame) -> np.ndarray:
