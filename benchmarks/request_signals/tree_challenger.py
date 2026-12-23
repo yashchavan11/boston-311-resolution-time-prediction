@@ -16,6 +16,13 @@ pace_city_file      how busy and quick the service was, as the City's daily file
 pace_live           the same numbers as a live feed would show them, 15 minutes before filing.
                     Not available to the product today. It measures what a live feed could add.
 all_city_file       place, channel and the City-file pace together
+unit_state          the state of the usual team and the usual department of the service, as known at the
+                    same 08:30 cutoff: the product's own 11 state numbers at two more levels, and two
+                    ratios (``department_state.py``). This is the comparison with the 39 system-state
+                    inputs the release already has: the same kind of number, at the level where work is
+                    shared out.
+everything          place, channel, the City-file pace and the unit state together: every operational
+                    input of this research that the product could have with the daily file
 
 Legacy rows have none of the new columns and carry missing values there, which the trees handle.
 
@@ -43,7 +50,7 @@ from b311.config import FINAL_HOLDOUT_START
 from b311.experiments import fold_data, make_folds
 from b311.models import HazardGBM
 from b311.pooled import LEGACY_FLAG, legacy_training_rows, prepare_legacy
-from benchmarks.request_signals import common, pace, place
+from benchmarks.request_signals import common, department_state, pace, place
 from benchmarks.request_signals.baselines import current_mix_weights, supportable_status
 from benchmarks.request_signals.common import REFERENCE, RELEASED, SLOT_CURVE, TREES
 from benchmarks.request_signals.counting import Level, Replay, brier_at, primary_loss, stack
@@ -57,6 +64,8 @@ VARIANTS = {
     "pace_city_file": [f"city_{c}" for c in PACE],
     "pace_live": [f"live_{c}" for c in PACE],
     "all_city_file": PLACE + [f"city_{c}" for c in PACE],
+    "unit_state": list(department_state.NEW_COLUMNS),
+    "everything": PLACE + [f"city_{c}" for c in PACE] + list(department_state.NEW_COLUMNS),
 }
 QUESTIONS = (("primary", None), ("8 hours", 8 / 24), ("1 day", 1.0), ("7 days", 7.0), ("30 days", 30.0))
 
@@ -75,6 +84,9 @@ def new_columns(prep) -> pd.DataFrame:
     for column in PACE:
         out[f"city_{column}"] = city[column].to_numpy()
         out[f"live_{column}"] = live[column].to_numpy()
+    units = department_state.new_inputs(prep)
+    for column in department_state.NEW_COLUMNS:
+        out[column] = units[column].to_numpy()
     return out
 
 
