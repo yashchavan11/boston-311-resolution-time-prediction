@@ -66,7 +66,9 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 VERSION = 1
 CATALOG_URL = "https://data.boston.gov/api/3/action/package_show?id=311-service-requests"
 ALLOWED_HOSTS = ("data.boston.gov",)
-USER_AGENT = "boston311-research-collector/1 (open data research client)"
+# The name this client gives itself. It says what it is. The City's server answers "502" to any client whose name
+# contains the word "collector", whatever it asks for (found on 23 December 2026), so the name does not contain it.
+USER_AGENT = "boston311-research-snapshots/1 (open data research client)"
 NEW_SYSTEM_NAME = re.compile(r"new\s+system", re.IGNORECASE)
 CASE_ID = re.compile(r"^BCS-\d{6,}$")
 

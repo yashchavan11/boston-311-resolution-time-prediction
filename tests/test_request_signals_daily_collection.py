@@ -462,6 +462,12 @@ def test_only_https_on_the_city_s_host_is_read():
             collect.check_url(bad, collect.ALLOWED_HOSTS)
 
 
+def test_the_client_says_what_it_is_and_avoids_the_word_the_city_s_server_rejects():
+    name = collect.USER_AGENT.lower()
+    assert "research" in name and "boston311" in name and "mozilla" not in name
+    assert "collector" not in name                         # answered with 502 by data.boston.gov on 23 December 2026, whatever was asked
+
+
 def test_the_collector_needs_nothing_but_the_standard_library():
     import ast
     import sys
