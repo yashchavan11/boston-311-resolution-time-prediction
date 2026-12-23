@@ -197,3 +197,49 @@ def test_changes_between_two_copies_are_counted_field_by_field(tmp_path):
     moves = tables["service_moves"]
     assert moves[["from", "to", "cases"]].values.tolist() == [["Other", "Illegal Parking", 1]]
     assert tables["late_summary"]["late_arrivals"].iloc[0] == 1
+
+
+# ---------------------------------------------------------------------------
+# The description pilot's building blocks, on invented sentences
+# ---------------------------------------------------------------------------
+
+from benchmarks.request_signals import text_pilot
+
+
+def test_a_rule_fires_on_the_fact_and_not_on_its_denial():
+    text = pd.Series([
+        "van parked in the bike lane again",
+        "car is not blocking the hydrant but it is on the crosswalk",
+        "no hydrant here, resident permit spot taken by a car without a sticker",
+        "double-parked truck, please ticket",
+        "",
+    ])
+    flags = text_pilot.keyword_flags(text, text_pilot.RULES["Illegal Parking"])
+    assert flags["bike lane"].tolist() == [True, False, False, False, False]
+    assert flags["hydrant"].tolist() == [False, False, False, False, False]          # both mentions are denials
+    assert flags["crosswalk"].tolist() == [False, True, False, False, False]
+    assert flags["resident permit"].tolist() == [False, False, True, False, False]
+    assert flags["double parked"].tolist() == [False, False, False, True, False]
+    assert flags["asks for a ticket or tow"].tolist() == [False, False, False, True, False]
+
+
+def test_the_same_sentence_with_another_plate_is_the_same_text():
+    a = text_pilot.normalise(pd.Series(["Vehicle in bike lane, plate [plate]. Report 12 of 40.", "vehicle in BIKE lane plate [plate] report 7 of 9", "something else"]))
+    assert a.iloc[0] == a.iloc[1] and a.iloc[0] != a.iloc[2] and "plate" in a.iloc[0] and "[" not in a.iloc[0]
+
+
+def test_a_model_that_saw_one_outcome_falls_back_to_its_share():
+    x = np.arange(6, dtype=float).reshape(-1, 1)
+    assert text_pilot.fit_predict(x, np.ones(6), x[:2]).tolist() == [1.0, 1.0]
+    p = text_pilot.fit_predict(x, np.array([0, 0, 0, 1, 1, 1]), np.array([[0.0], [5.0]]))
+    assert p[0] < 0.5 < p[1]
+
+
+def test_the_day_block_interval_resamples_days_not_requests():
+    day = np.repeat(np.arange(8), 50)
+    rng = np.random.default_rng(0)
+    diff = np.repeat(rng.normal(0.0, 1.0, 8), 50)             # every request of a day shares the day's difference
+    low, high = text_pilot.day_block_interval(diff, day)
+    naive = 1.96 * diff.std() / np.sqrt(len(diff))
+    assert (high - low) / 2 > 3 * naive                       # far wider than an interval that treats 400 requests as independent
+    assert np.isnan(text_pilot.day_block_interval(diff[:100], day[:100])[0])     # two days are too few to resample
