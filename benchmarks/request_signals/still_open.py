@@ -69,6 +69,13 @@ input of the trees beside the plain one, and trees started from the weekday fore
 development requests they are then scored on, like everything in this study. None of it is a result until it has
 been checked on requests that did not exist when it was chosen.
 
+What a later question added (23 December 2026, after the first full run)
+------------------------------------------------------------------------
+The local prototype lets a resident name the neighborhood. To know whether that should change the answer, two more
+counting forecasts were added: the service curve split by neighborhood, and the comparator's own recipe with the
+neighborhood as one more split below the weekday. Both are scored like everything else and neither is a candidate
+under rule 1, whose three candidates were fixed before the first full run.
+
 Tables in reports/request_signals/still_open/
 ---------------------------------------------
 cohorts.csv, scores.csv, by_horizon.csv, calibration.csv, by_service.csv, by_channel.csv, other_horizons.csv,
@@ -341,10 +348,15 @@ def main(argv=None) -> int:
     everything = copy.copy(prep)
     everything.cases = cases.assign(service_raw="every service")
     closed_e, exit_e = Replay(everything, row, mornings, forecast_at=asked).nested([], recent_half_life=28.0, recent_strength=200.0, with_exits=True)
-    print(f"  three curves replayed for every row in {time.time() - t:.0f} s", flush=True)
+    neighborhood = replay.column_level("neighborhood", cases["neighborhood"])
+    closed_n, exit_n = replay.nested([neighborhood], recent_half_life=28.0, recent_strength=200.0, with_exits=True)
+    closed_wn, exit_wn = replay.nested([weekday, neighborhood], recent_half_life=28.0, recent_strength=200.0, with_exits=True, mornings_per_pass=8)
+    print(f"  five curves replayed for every row in {time.time() - t:.0f} s", flush=True)
 
     names = {"plain": "counting: service curve, given still open", "weekday": "counting: service and weekday of filing, given still open",
              "rescaled": "counting: service and weekday, rescaled to the last eight weeks",
+             "neighborhood": "counting: service and neighborhood, given still open",
+             "weekday_neighborhood": "counting: service, weekday and neighborhood, rescaled to the last eight weeks",
              "blend": "released blend as of filing, given still open", "as_new": "mistake: the new-request forecast shown again",
              "original": "mistake: the original forecast for the same day"}
     forecasts: Dict[str, list] = {}
@@ -398,16 +410,24 @@ def main(argv=None) -> int:
             mask &= asked_ns > known_by - np.timedelta64(int(last_days), "D")
         return mask
 
-    rescaled, ratios = [column.copy() for column in forecasts[names["weekday"]]], []
-    for i, h in enumerate(HORIZONS):
-        y_h = table[f"y{int(h)}"].to_numpy()
-        for k, fold in enumerate(folds):
-            recent = on_record(fold, h, RESCALE_DAYS) & supportable[row]
-            ratio = recent_ratio(forecasts[names["weekday"]][i][recent], y_h[recent])
-            rescaled[i][fold_index == k] = np.clip(forecasts[names["weekday"]][i][fold_index == k] * ratio, 0.0, 1.0)
-            ratios.append(ratio)
-    forecasts[names["rescaled"]] = monotone(rescaled)
+    def rescale(columns: list) -> Tuple[list, list]:
+        """A forecast multiplied, fold by fold and horizon by horizon, by what happened over what it said in the eight weeks before the fold."""
+        out, used = [column.copy() for column in columns], []
+        for i, h in enumerate(HORIZONS):
+            y_h = table[f"y{int(h)}"].to_numpy()
+            for k, fold in enumerate(folds):
+                recent = on_record(fold, h, RESCALE_DAYS) & supportable[row]
+                ratio = recent_ratio(columns[i][recent], y_h[recent])
+                out[i][fold_index == k] = np.clip(columns[i][fold_index == k] * ratio, 0.0, 1.0)
+                used.append(ratio)
+        return monotone(out), used
+
+    forecasts[names["rescaled"]], ratios = rescale(forecasts[names["weekday"]])
     print(f"  rescaling ratios over the folds and horizons: {min(ratios):.2f} to {max(ratios):.2f}", flush=True)     # safe: ratios of sums over hundreds of rows or more, or exactly 1
+
+    # ---- does the neighborhood change the answer? Added after the first full run, and no candidate under rule 1 ------------------
+    forecasts[names["neighborhood"]] = monotone([conditional(closed_n, exit_n, h) for h in HORIZONS])
+    forecasts[names["weekday_neighborhood"]], _ = rescale(monotone([conditional(closed_wn, exit_wn, h) for h in HORIZONS]))
 
     # ---- the released recipe's forecast made at filing, given still open -------------------------------------------
     blend = stack(stored[RELEASED])
