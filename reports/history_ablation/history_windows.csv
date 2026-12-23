@@ -1,0 +1,6 @@
+window,legacy_cases_opened_from,recording_checks_applied,training_cases_first_fold,training_cases_last_fold,share_of_all_legacy_cases_pct,note
+from_2023,2023-01-01,False,561022,568271,16.3,the release configuration
+from_2020,2020-01-01,False,1108947,1116196,31.9,
+from_2015,2015-01-01,False,1886162,1893411,54.2,
+all_years,2011-01-01,False,2131445,2138694,61.2,"every year the files hold (July 2011 on), existing safeguards only"
+all_reliable,2011-01-01,True,1873484,1880733,53.8,"every year, minus request-type years that fail a recording check"

@@ -1,0 +1,750 @@
+legacy_type,year,cases,closures,unreadable,instant,judged_on,unreadable_share,instant_share,fails_unreadable,fails_instant,passes
+Abandoned Bicycle,2011,39,39,0,0,its recording era,0.0,0.0064,False,False,True
+Abandoned Bicycle,2012,128,128,0,0,its own year,0.0,0.0,False,False,True
+Abandoned Bicycle,2013,198,197,0,1,its own year,0.0,0.0051,False,False,True
+Abandoned Bicycle,2014,260,257,0,3,its own year,0.0,0.0115,False,False,True
+Abandoned Bicycle,2015,466,463,0,5,its own year,0.0,0.0107,False,False,True
+Abandoned Bicycle,2016,820,801,0,0,its own year,0.0,0.0,False,False,True
+Abandoned Bicycle,2017,1081,1060,0,1,its own year,0.0,0.0009,False,False,True
+Abandoned Bicycle,2018,1370,1357,0,1,its own year,0.0,0.0007,False,False,True
+Abandoned Bicycle,2019,1527,1482,0,2,its own year,0.0,0.0013,False,False,True
+Abandoned Bicycle,2020,1009,994,170,0,its own year,0.171,0.0,True,False,False
+Abandoned Bicycle,2021,948,792,10,2,its own year,0.0126,0.0021,False,False,True
+Abandoned Bicycle,2022,1056,713,7,8,its own year,0.0098,0.0076,False,False,True
+Abandoned Vehicles,2011,1049,1049,74,1,its own year,0.0705,0.001,False,False,True
+Abandoned Vehicles,2012,1627,1627,15,4,its own year,0.0092,0.0025,False,False,True
+Abandoned Vehicles,2013,1642,1641,0,3,its own year,0.0,0.0018,False,False,True
+Abandoned Vehicles,2014,1902,1902,23,4,its own year,0.0121,0.0021,False,False,True
+Abandoned Vehicles,2015,2605,2605,18,5,its own year,0.0069,0.0019,False,False,True
+Abandoned Vehicles,2016,3917,3896,0,8,its own year,0.0,0.002,False,False,True
+Abandoned Vehicles,2017,4740,4732,131,10,its own year,0.0277,0.0021,False,False,True
+Abandoned Vehicles,2018,4951,4937,405,6,its own year,0.082,0.0012,False,False,True
+Abandoned Vehicles,2019,5175,5163,136,11,its own year,0.0263,0.0021,False,False,True
+Abandoned Vehicles,2020,4848,4848,10,6,its own year,0.0021,0.0012,False,False,True
+Abandoned Vehicles,2021,5087,5086,10,6,its own year,0.002,0.0012,False,False,True
+Abandoned Vehicles,2022,4994,4991,13,9,its own year,0.0026,0.0018,False,False,True
+Bridge Maintenance,2011,7,7,0,0,its recording era,0.0,0.0145,False,False,True
+Bridge Maintenance,2012,25,25,0,0,its recording era,0.0,0.0145,False,False,True
+Bridge Maintenance,2013,22,21,0,0,its recording era,0.0,0.0145,False,False,True
+Bridge Maintenance,2014,15,13,0,1,its recording era,0.0,0.0145,False,False,True
+Bridge Maintenance,2015,8,8,0,0,its recording era,0.0,0.0,False,False,True
+Bridge Maintenance,2016,17,14,0,0,its recording era,0.0,0.0,False,False,True
+Bridge Maintenance,2017,4,4,0,0,its recording era,0.0,0.0,False,False,True
+Bridge Maintenance,2018,5,4,0,0,its recording era,0.0,0.0,False,False,True
+Bridge Maintenance,2019,8,8,0,0,its recording era,0.0,0.0,False,False,True
+Bridge Maintenance,2020,9,9,0,0,its recording era,0.0,0.0,False,False,True
+Bridge Maintenance,2021,10,10,0,0,too few cases to judge,0.0,0.0,False,False,True
+Bridge Maintenance,2022,7,5,0,0,too few cases to judge,0.0,0.0,False,False,True
+CE Collection,2015,4926,4921,0,64,its own year,0.0,0.013,False,False,True
+CE Collection,2016,6705,6684,0,54,its own year,0.0,0.0081,False,False,True
+CE Collection,2017,6633,6620,0,68,its own year,0.0,0.0103,False,False,True
+CE Collection,2018,9517,9497,0,28,its own year,0.0,0.0029,False,False,True
+CE Collection,2019,9457,9396,0,49,its own year,0.0,0.0052,False,False,True
+CE Collection,2020,9142,9094,24,68,its own year,0.0026,0.0074,False,False,True
+CE Collection,2021,11799,11761,32,11,its own year,0.0027,0.0009,False,False,True
+CE Collection,2022,13161,13103,31,57,its own year,0.0024,0.0043,False,False,True
+Cemetery Maintenance Request,2011,8,8,0,0,its recording era,0.0,0.0175,False,False,True
+Cemetery Maintenance Request,2012,26,26,0,1,its recording era,0.0,0.0175,False,False,True
+Cemetery Maintenance Request,2013,11,11,0,0,its recording era,0.0,0.0175,False,False,True
+Cemetery Maintenance Request,2014,12,12,0,0,its recording era,0.0,0.0175,False,False,True
+Cemetery Maintenance Request,2015,27,27,0,0,its recording era,0.0,0.0072,False,False,True
+Cemetery Maintenance Request,2016,19,19,0,0,its recording era,0.0,0.0072,False,False,True
+Cemetery Maintenance Request,2017,27,27,0,1,its recording era,0.0,0.0072,False,False,True
+Cemetery Maintenance Request,2018,17,17,0,0,its recording era,0.0,0.0072,False,False,True
+Cemetery Maintenance Request,2019,20,20,0,0,its recording era,0.0,0.0072,False,False,True
+Cemetery Maintenance Request,2020,29,29,0,0,its recording era,0.0,0.0072,False,False,True
+Cemetery Maintenance Request,2021,29,29,0,0,its recording era,0.0161,0.0161,False,False,True
+Cemetery Maintenance Request,2022,33,33,1,1,its recording era,0.0161,0.0161,False,False,True
+Construction Debris,2011,1,1,0,0,too few cases to judge,0.5,0.0,False,False,True
+Construction Debris,2014,1,1,1,0,too few cases to judge,0.5,0.0,False,False,True
+Construction Debris,2015,7,7,2,0,its recording era,0.002,0.002,False,False,True
+Construction Debris,2016,212,211,0,0,its own year,0.0,0.0,False,False,True
+Construction Debris,2017,192,192,0,0,its own year,0.0,0.0,False,False,True
+Construction Debris,2018,189,188,0,1,its own year,0.0,0.0053,False,False,True
+Construction Debris,2019,219,214,0,0,its own year,0.0,0.0,False,False,True
+Construction Debris,2020,205,205,0,1,its own year,0.0,0.0049,False,False,True
+Construction Debris,2021,177,175,1,1,its own year,0.0057,0.0056,False,False,True
+Construction Debris,2022,150,150,0,2,its own year,0.0,0.0133,False,False,True
+Contractor Complaints,2011,179,157,0,0,its own year,0.0,0.0,False,False,True
+Contractor Complaints,2012,442,417,0,2,its own year,0.0,0.0045,False,False,True
+Contractor Complaints,2013,522,495,0,1,its own year,0.0,0.0019,False,False,True
+Contractor Complaints,2014,675,657,0,4,its own year,0.0,0.0059,False,False,True
+Contractor Complaints,2015,882,873,1,15,its own year,0.0011,0.017,False,False,True
+Contractor Complaints,2016,1007,988,1,24,its own year,0.001,0.0238,False,False,True
+Contractor Complaints,2017,978,908,1,8,its own year,0.0011,0.0082,False,False,True
+Contractor Complaints,2018,790,690,4,2,its own year,0.0058,0.0025,False,False,True
+Contractor Complaints,2019,913,799,2,10,its own year,0.0025,0.011,False,False,True
+Contractor Complaints,2020,634,532,14,3,its own year,0.0263,0.0047,False,False,True
+Contractor Complaints,2021,1132,910,21,14,its own year,0.0231,0.0124,False,False,True
+Contractor Complaints,2022,1141,1050,21,16,its own year,0.02,0.014,False,False,True
+Contractors Complaint,2011,52,52,45,0,its recording era,0.9066,0.005,True,False,False
+Contractors Complaint,2012,91,91,70,0,its recording era,0.9066,0.005,True,False,False
+Contractors Complaint,2013,171,171,153,2,its own year,0.8947,0.0117,True,False,False
+Contractors Complaint,2014,489,489,460,2,its own year,0.9407,0.0041,True,False,False
+Contractors Complaint,2015,780,780,722,6,its own year,0.9256,0.0077,True,False,False
+Contractors Complaint,2016,1063,1063,926,10,its own year,0.8711,0.0094,True,False,False
+Contractors Complaint,2017,1357,1355,1077,27,its own year,0.7948,0.0199,True,False,False
+Contractors Complaint,2018,1388,1376,987,15,its own year,0.7173,0.0108,True,False,False
+Contractors Complaint,2019,1671,1661,921,22,its own year,0.5545,0.0132,True,False,False
+Contractors Complaint,2020,1347,1325,548,9,its own year,0.4136,0.0067,True,False,False
+Contractors Complaint,2021,2453,2408,96,22,its own year,0.0399,0.009,False,False,True
+Contractors Complaint,2022,1248,1234,18,28,its own year,0.0146,0.0224,False,False,True
+Cross Metering - Sub-Metering,2011,101,77,77,0,its own year,1.0,0.0,True,False,False
+Cross Metering - Sub-Metering,2012,257,202,199,34,its own year,0.9851,0.1323,True,True,False
+Cross Metering - Sub-Metering,2013,177,134,131,9,its own year,0.9776,0.0508,True,False,False
+Cross Metering - Sub-Metering,2014,303,134,133,7,its own year,0.9925,0.0231,True,False,False
+Cross Metering - Sub-Metering,2015,311,106,97,0,its own year,0.9151,0.0,True,False,False
+Cross Metering - Sub-Metering,2016,198,99,94,8,its own year,0.9495,0.0404,True,False,False
+Cross Metering - Sub-Metering,2017,236,113,110,10,its own year,0.9735,0.0424,True,False,False
+Cross Metering - Sub-Metering,2018,340,177,170,11,its own year,0.9605,0.0324,True,False,False
+Cross Metering - Sub-Metering,2019,286,105,102,32,its own year,0.9714,0.1119,True,True,False
+Cross Metering - Sub-Metering,2020,141,19,19,6,its own year,1.0,0.0426,False,False,True
+Cross Metering - Sub-Metering,2021,111,86,1,0,its own year,0.0116,0.0,False,False,True
+Cross Metering - Sub-Metering,2022,132,124,7,2,its own year,0.0565,0.0152,False,False,True
+Empty Litter Basket,2011,115,114,7,8,its own year,0.0614,0.0696,False,False,True
+Empty Litter Basket,2012,606,602,163,165,its own year,0.2708,0.2723,True,True,False
+Empty Litter Basket,2013,621,617,30,49,its own year,0.0486,0.0789,False,False,True
+Empty Litter Basket,2014,1354,1329,3,23,its own year,0.0023,0.017,False,False,True
+Empty Litter Basket,2015,2968,2918,0,31,its own year,0.0,0.0104,False,False,True
+Empty Litter Basket,2016,1855,1808,0,8,its own year,0.0,0.0043,False,False,True
+Empty Litter Basket,2017,1802,1752,1,35,its own year,0.0006,0.0194,False,False,True
+Empty Litter Basket,2018,2054,1916,1,18,its own year,0.0005,0.0088,False,False,True
+Empty Litter Basket,2019,1997,1803,2,2,its own year,0.0011,0.001,False,False,True
+Empty Litter Basket,2020,1652,1500,25,62,its own year,0.0167,0.0375,False,False,True
+Empty Litter Basket,2021,2464,2351,28,6,its own year,0.0119,0.0024,False,False,True
+Empty Litter Basket,2022,3564,3439,27,14,its own year,0.0079,0.0039,False,False,True
+Equipment Repair,2013,6,6,0,0,its recording era,0.0,0.0072,False,False,True
+Equipment Repair,2014,1659,1640,0,12,its own year,0.0,0.0072,False,False,True
+Equipment Repair,2015,1725,1658,2,2,its own year,0.0012,0.0012,False,False,True
+Equipment Repair,2016,2743,2467,3,3,its own year,0.0012,0.0011,False,False,True
+Equipment Repair,2017,2269,2141,7,3,its own year,0.0033,0.0013,False,False,True
+Equipment Repair,2018,2447,2028,2,2,its own year,0.001,0.0008,False,False,True
+Equipment Repair,2019,2401,1964,3,4,its own year,0.0015,0.0017,False,False,True
+Equipment Repair,2020,2212,1904,20,1,its own year,0.0105,0.0005,False,False,True
+Equipment Repair,2021,3007,2678,20,6,its own year,0.0075,0.002,False,False,True
+Equipment Repair,2022,3321,2915,35,10,its own year,0.012,0.003,False,False,True
+Exceeding Terms of Permit,2011,44,44,40,0,its recording era,0.9467,0.0,True,False,False
+Exceeding Terms of Permit,2012,76,76,70,0,its recording era,0.9467,0.0,True,False,False
+Exceeding Terms of Permit,2013,80,80,78,0,its recording era,0.9467,0.0,True,False,False
+Exceeding Terms of Permit,2014,100,100,96,0,its own year,0.96,0.0,True,False,False
+Exceeding Terms of Permit,2015,190,190,178,0,its own year,0.9368,0.0,True,False,False
+Exceeding Terms of Permit,2016,243,243,206,1,its own year,0.8477,0.0041,True,False,False
+Exceeding Terms of Permit,2017,257,257,195,3,its own year,0.7588,0.0117,True,False,False
+Exceeding Terms of Permit,2018,267,267,178,0,its own year,0.6667,0.0,True,False,False
+Exceeding Terms of Permit,2019,257,255,133,0,its own year,0.5216,0.0,True,False,False
+Exceeding Terms of Permit,2020,565,556,238,5,its own year,0.4281,0.0088,True,False,False
+Exceeding Terms of Permit,2021,196,196,7,2,its own year,0.0357,0.0102,False,False,True
+Exceeding Terms of Permit,2022,172,171,7,3,its own year,0.0409,0.0174,False,False,True
+Fire in Food Establishment,2011,18,18,18,0,its recording era,0.9714,0.0,True,False,False
+Fire in Food Establishment,2012,21,21,20,0,its recording era,0.9714,0.0,True,False,False
+Fire in Food Establishment,2013,8,8,8,0,its recording era,0.9714,0.0,True,False,False
+Fire in Food Establishment,2014,23,23,22,0,its recording era,0.9714,0.0,True,False,False
+Fire in Food Establishment,2015,22,22,21,0,its recording era,0.956,0.0063,True,False,False
+Fire in Food Establishment,2016,26,26,25,0,its recording era,0.956,0.0063,True,False,False
+Fire in Food Establishment,2017,31,31,30,1,its recording era,0.956,0.0063,True,False,False
+Fire in Food Establishment,2018,28,28,25,0,its recording era,0.956,0.0063,True,False,False
+Fire in Food Establishment,2019,41,41,40,0,its recording era,0.956,0.0063,True,False,False
+Fire in Food Establishment,2020,11,11,11,0,its recording era,0.956,0.0063,True,False,False
+Fire in Food Establishment,2021,21,21,1,0,its recording era,0.0217,0.0,False,False,True
+Fire in Food Establishment,2022,26,25,0,0,its recording era,0.0217,0.0,False,False,True
+Food Alert - Unconfirmed,2011,27,27,27,0,its recording era,0.986,0.0,True,False,False
+Food Alert - Unconfirmed,2012,101,101,100,0,its own year,0.9901,0.0,True,False,False
+Food Alert - Unconfirmed,2013,28,28,28,0,its recording era,0.986,0.0,True,False,False
+Food Alert - Unconfirmed,2014,58,58,56,0,its recording era,0.986,0.0,True,False,False
+Food Alert - Unconfirmed,2015,103,103,100,1,its own year,0.9709,0.0097,True,False,False
+Food Alert - Unconfirmed,2016,203,203,196,0,its own year,0.9655,0.0,True,False,False
+Food Alert - Unconfirmed,2017,170,170,168,1,its own year,0.9882,0.0059,True,False,False
+Food Alert - Unconfirmed,2018,115,115,112,0,its own year,0.9739,0.0,True,False,False
+Food Alert - Unconfirmed,2019,117,117,114,0,its own year,0.9744,0.0,True,False,False
+Food Alert - Unconfirmed,2020,79,79,77,1,its recording era,0.9746,0.0038,True,False,False
+Food Alert - Unconfirmed,2021,57,57,6,0,its recording era,0.0324,0.0,False,False,True
+Food Alert - Unconfirmed,2022,128,128,0,0,its own year,0.0,0.0,False,False,True
+Graffiti Removal,2011,1997,1874,1,0,its own year,0.0005,0.0,False,False,True
+Graffiti Removal,2012,4170,3686,1,0,its own year,0.0003,0.0,False,False,True
+Graffiti Removal,2013,4072,3467,0,0,its own year,0.0,0.0,False,False,True
+Graffiti Removal,2014,4580,3844,1,2,its own year,0.0003,0.0004,False,False,True
+Graffiti Removal,2015,4283,3900,0,2,its own year,0.0,0.0005,False,False,True
+Graffiti Removal,2016,3033,3033,1,2,its own year,0.0003,0.0007,False,False,True
+Graffiti Removal,2017,4867,4864,5,2,its own year,0.001,0.0004,False,False,True
+Graffiti Removal,2018,3546,3546,12,1,its own year,0.0034,0.0003,False,False,True
+Graffiti Removal,2019,2995,2989,2,3,its own year,0.0007,0.001,False,False,True
+Graffiti Removal,2020,3489,3483,1,1,its own year,0.0003,0.0003,False,False,True
+Graffiti Removal,2021,5180,5155,15,4,its own year,0.0029,0.0008,False,False,True
+Graffiti Removal,2022,2901,2883,16,4,its own year,0.0055,0.0014,False,False,True
+Ground Maintenance,2013,49,49,0,5,its recording era,0.0016,0.0111,False,False,True
+Ground Maintenance,2014,1217,1188,2,9,its own year,0.0017,0.0074,False,False,True
+Ground Maintenance,2015,1878,1778,0,11,its own year,0.0,0.0059,False,False,True
+Ground Maintenance,2016,2485,2264,1,9,its own year,0.0004,0.0036,False,False,True
+Ground Maintenance,2017,3276,3121,0,8,its own year,0.0,0.0024,False,False,True
+Ground Maintenance,2018,3193,2786,3,7,its own year,0.0011,0.0022,False,False,True
+Ground Maintenance,2019,3223,2720,3,5,its own year,0.0011,0.0016,False,False,True
+Ground Maintenance,2020,3856,3096,60,10,its own year,0.0194,0.0026,False,False,True
+Ground Maintenance,2021,4126,3560,49,9,its own year,0.0138,0.0022,False,False,True
+Ground Maintenance,2022,4011,3520,56,7,its own year,0.0159,0.0017,False,False,True
+Heat - Excessive  Insufficient,2011,448,351,339,3,its own year,0.9658,0.0067,True,False,False
+Heat - Excessive  Insufficient,2012,908,530,509,9,its own year,0.9604,0.0099,True,False,False
+Heat - Excessive  Insufficient,2013,1193,711,685,12,its own year,0.9634,0.0101,True,False,False
+Heat - Excessive  Insufficient,2014,1252,530,494,8,its own year,0.9321,0.0064,True,False,False
+Heat - Excessive  Insufficient,2015,1324,420,350,8,its own year,0.8333,0.006,True,False,False
+Heat - Excessive  Insufficient,2016,1105,329,254,20,its own year,0.772,0.0181,True,False,False
+Heat - Excessive  Insufficient,2017,1037,288,236,18,its own year,0.8194,0.0174,True,False,False
+Heat - Excessive  Insufficient,2018,1034,500,454,4,its own year,0.908,0.0039,True,False,False
+Heat - Excessive  Insufficient,2019,905,425,381,4,its own year,0.8965,0.0044,True,False,False
+Heat - Excessive  Insufficient,2020,696,149,82,5,its own year,0.5503,0.0072,True,False,False
+Heat - Excessive  Insufficient,2021,767,561,10,10,its own year,0.0178,0.013,False,False,True
+Heat - Excessive  Insufficient,2022,1065,799,17,12,its own year,0.0213,0.0113,False,False,True
+Illegal Dumping,2011,2,2,2,0,too few cases to judge,0.35,0.0,False,False,True
+Illegal Dumping,2012,5,5,1,0,too few cases to judge,0.35,0.0,False,False,True
+Illegal Dumping,2013,9,9,3,0,too few cases to judge,0.35,0.0,False,False,True
+Illegal Dumping,2014,4,4,1,0,too few cases to judge,0.35,0.0,False,False,True
+Illegal Dumping,2015,43,42,17,0,its recording era,0.0047,0.0047,False,False,True
+Illegal Dumping,2016,1403,1400,1,6,its own year,0.0007,0.0043,False,False,True
+Illegal Dumping,2017,1879,1869,1,11,its own year,0.0005,0.0059,False,False,True
+Illegal Dumping,2018,2087,2070,3,9,its own year,0.0014,0.0043,False,False,True
+Illegal Dumping,2019,1762,1747,5,8,its own year,0.0029,0.0045,False,False,True
+Illegal Dumping,2020,1632,1620,14,7,its own year,0.0086,0.0043,False,False,True
+Illegal Dumping,2021,1580,1574,5,10,its own year,0.0032,0.0063,False,False,True
+Illegal Dumping,2022,2139,2124,13,23,its own year,0.0061,0.0108,False,False,True
+Illegal Occupancy,2011,133,133,127,1,its own year,0.9549,0.0075,True,False,False
+Illegal Occupancy,2012,277,277,269,5,its own year,0.9711,0.0181,True,False,False
+Illegal Occupancy,2013,258,258,254,1,its own year,0.9845,0.0039,True,False,False
+Illegal Occupancy,2014,316,316,297,0,its own year,0.9399,0.0,True,False,False
+Illegal Occupancy,2015,387,387,364,0,its own year,0.9406,0.0,True,False,False
+Illegal Occupancy,2016,345,344,307,2,its own year,0.8924,0.0058,True,False,False
+Illegal Occupancy,2017,199,199,169,0,its own year,0.8492,0.0,True,False,False
+Illegal Occupancy,2018,210,209,176,3,its own year,0.8421,0.0143,True,False,False
+Illegal Occupancy,2019,176,168,106,1,its own year,0.631,0.0057,True,False,False
+Illegal Occupancy,2020,106,104,74,0,its own year,0.7115,0.0,True,False,False
+Illegal Occupancy,2021,158,141,7,0,its own year,0.0496,0.0,False,False,True
+Illegal Occupancy,2022,163,130,2,1,its own year,0.0154,0.0061,False,False,True
+Illegal Posting of Signs,2012,1,1,0,0,too few cases to judge,0.0,0.0,False,False,True
+Illegal Posting of Signs,2015,9,9,5,0,its recording era,0.0097,0.0141,False,False,True
+Illegal Posting of Signs,2016,164,159,0,1,its own year,0.0,0.0061,False,False,True
+Illegal Posting of Signs,2017,183,176,0,5,its own year,0.0,0.0273,False,False,True
+Illegal Posting of Signs,2018,141,137,0,2,its own year,0.0,0.0142,False,False,True
+Illegal Posting of Signs,2019,165,156,0,1,its own year,0.0,0.0061,False,False,True
+Illegal Posting of Signs,2020,191,189,3,3,its own year,0.0159,0.0157,False,False,True
+Illegal Posting of Signs,2021,92,87,1,2,its recording era,0.0138,0.02,False,False,True
+Illegal Posting of Signs,2022,58,58,1,1,its recording era,0.0138,0.02,False,False,True
+Illegal Rooming House,2011,98,98,97,0,its recording era,0.9658,0.0031,True,False,False
+Illegal Rooming House,2012,181,179,172,2,its own year,0.9609,0.011,True,False,False
+Illegal Rooming House,2013,177,177,170,0,its own year,0.9605,0.0,True,False,False
+Illegal Rooming House,2014,191,190,183,0,its own year,0.9632,0.0,True,False,False
+Illegal Rooming House,2015,140,140,136,1,its own year,0.9714,0.0071,True,False,False
+Illegal Rooming House,2016,155,154,134,4,its own year,0.8701,0.0258,True,False,False
+Illegal Rooming House,2017,99,96,72,1,its recording era,0.8066,0.0137,True,False,False
+Illegal Rooming House,2018,110,107,87,4,its own year,0.8131,0.0364,True,False,False
+Illegal Rooming House,2019,114,100,65,0,its own year,0.65,0.0,True,False,False
+Illegal Rooming House,2020,110,96,65,0,its own year,0.6771,0.0,True,False,False
+Illegal Rooming House,2021,92,89,2,0,its recording era,0.0266,0.0099,False,False,True
+Illegal Rooming House,2022,110,99,3,2,its own year,0.0303,0.0182,False,False,True
+Illegal Vending,2014,3,3,2,0,too few cases to judge,0.6667,0.0,False,False,True
+Illegal Vending,2015,2,2,1,0,its recording era,0.0025,0.0213,False,False,True
+Illegal Vending,2016,81,80,0,3,its recording era,0.0025,0.0213,False,False,True
+Illegal Vending,2017,109,104,0,3,its own year,0.0,0.0275,False,False,True
+Illegal Vending,2018,86,82,0,0,its recording era,0.0025,0.0213,False,False,True
+Illegal Vending,2019,70,65,0,2,its recording era,0.0025,0.0213,False,False,True
+Illegal Vending,2020,75,70,0,1,its recording era,0.0025,0.0213,False,False,True
+Illegal Vending,2021,58,52,0,1,its recording era,0.0256,0.008,False,False,True
+Illegal Vending,2022,67,65,3,0,its recording era,0.0256,0.008,False,False,True
+Litter Basket Maintenance,2013,161,160,0,6,its own year,0.0,0.0373,False,False,True
+Litter Basket Maintenance,2014,187,187,1,0,its own year,0.0053,0.0,False,False,True
+Litter Basket Maintenance,2015,120,120,0,2,its own year,0.0,0.0167,False,False,True
+Litter Basket Maintenance,2016,79,79,0,0,its recording era,0.0103,0.0171,False,False,True
+Litter Basket Maintenance,2017,106,104,0,3,its own year,0.0,0.0283,False,False,True
+Litter Basket Maintenance,2018,150,146,1,4,its own year,0.0068,0.0267,False,False,True
+Litter Basket Maintenance,2019,144,134,4,2,its own year,0.0299,0.0139,False,False,True
+Litter Basket Maintenance,2020,104,97,2,1,its own year,0.0206,0.0096,False,False,True
+Litter Basket Maintenance,2021,109,108,1,2,its own year,0.0093,0.0183,False,False,True
+Litter Basket Maintenance,2022,121,120,5,7,its own year,0.0417,0.0579,False,False,True
+Missed Trash/Recycling/Yard Waste/Bulk Item,2011,2708,2707,31,19,its own year,0.0115,0.007,False,False,True
+Missed Trash/Recycling/Yard Waste/Bulk Item,2012,5278,5270,0,36,its own year,0.0,0.0068,False,False,True
+Missed Trash/Recycling/Yard Waste/Bulk Item,2013,5639,5637,4,37,its own year,0.0007,0.0066,False,False,True
+Missed Trash/Recycling/Yard Waste/Bulk Item,2014,8761,8760,3,29,its own year,0.0003,0.0033,False,False,True
+Missed Trash/Recycling/Yard Waste/Bulk Item,2015,16409,16405,5,78,its own year,0.0003,0.0048,False,False,True
+Missed Trash/Recycling/Yard Waste/Bulk Item,2016,9969,9967,1,59,its own year,0.0001,0.0059,False,False,True
+Missed Trash/Recycling/Yard Waste/Bulk Item,2017,12484,12483,5,92,its own year,0.0004,0.0074,False,False,True
+Missed Trash/Recycling/Yard Waste/Bulk Item,2018,14160,14157,18,63,its own year,0.0013,0.0044,False,False,True
+Missed Trash/Recycling/Yard Waste/Bulk Item,2019,12860,12854,26,61,its own year,0.002,0.0047,False,False,True
+Missed Trash/Recycling/Yard Waste/Bulk Item,2020,11649,11645,60,59,its own year,0.0052,0.0051,False,False,True
+Missed Trash/Recycling/Yard Waste/Bulk Item,2021,14015,14014,57,138,its own year,0.0041,0.0098,False,False,True
+Missed Trash/Recycling/Yard Waste/Bulk Item,2022,13791,13791,64,175,its own year,0.0046,0.0127,False,False,True
+Missing Sign,2011,327,318,2,1,its own year,0.0063,0.0031,False,False,True
+Missing Sign,2012,671,665,0,1,its own year,0.0,0.0015,False,False,True
+Missing Sign,2013,654,648,0,2,its own year,0.0,0.0031,False,False,True
+Missing Sign,2014,631,619,0,3,its own year,0.0,0.0048,False,False,True
+Missing Sign,2015,1117,1095,0,4,its own year,0.0,0.0036,False,False,True
+Missing Sign,2016,769,761,0,1,its own year,0.0,0.0013,False,False,True
+Missing Sign,2017,1068,1058,0,4,its own year,0.0,0.0037,False,False,True
+Missing Sign,2018,947,933,0,0,its own year,0.0,0.0,False,False,True
+Missing Sign,2019,814,800,1,1,its own year,0.0012,0.0012,False,False,True
+Missing Sign,2020,747,727,3,0,its own year,0.0041,0.0,False,False,True
+Missing Sign,2021,625,621,11,1,its own year,0.0177,0.0016,False,False,True
+Missing Sign,2022,586,578,1,1,its own year,0.0017,0.0017,False,False,True
+Municipal Parking Lot Complaints,2011,5,5,0,0,too few cases to judge,0.04,0.0,False,False,True
+Municipal Parking Lot Complaints,2012,6,6,1,0,too few cases to judge,0.04,0.0,False,False,True
+Municipal Parking Lot Complaints,2013,10,9,0,0,too few cases to judge,0.04,0.0,False,False,True
+Municipal Parking Lot Complaints,2014,5,5,0,0,too few cases to judge,0.04,0.0,False,False,True
+Municipal Parking Lot Complaints,2015,12,12,0,0,its recording era,0.0,0.0,False,False,True
+Municipal Parking Lot Complaints,2016,8,8,0,0,its recording era,0.0,0.0,False,False,True
+Municipal Parking Lot Complaints,2017,12,10,0,0,its recording era,0.0,0.0,False,False,True
+Municipal Parking Lot Complaints,2018,6,5,0,0,its recording era,0.0,0.0,False,False,True
+Municipal Parking Lot Complaints,2019,10,10,0,0,its recording era,0.0,0.0,False,False,True
+Municipal Parking Lot Complaints,2020,5,5,0,0,its recording era,0.0,0.0,False,False,True
+Municipal Parking Lot Complaints,2021,7,7,0,0,too few cases to judge,0.0,0.0,False,False,True
+Municipal Parking Lot Complaints,2022,19,17,0,0,too few cases to judge,0.0,0.0,False,False,True
+Needle Pickup,2015,622,618,0,2,its own year,0.0,0.0032,False,False,True
+Needle Pickup,2016,1991,1986,1,1,its own year,0.0005,0.0005,False,False,True
+Needle Pickup,2017,3555,3553,0,5,its own year,0.0,0.0014,False,False,True
+Needle Pickup,2018,4654,4649,4,1,its own year,0.0009,0.0002,False,False,True
+Needle Pickup,2019,8070,8067,5,7,its own year,0.0006,0.0009,False,False,True
+Needle Pickup,2020,14106,14099,6,9,its own year,0.0004,0.0006,False,False,True
+Needle Pickup,2021,7868,7856,7,10,its own year,0.0009,0.0013,False,False,True
+Needle Pickup,2022,6844,6829,5,29,its own year,0.0007,0.0042,False,False,True
+New Tree Requests,2011,485,485,0,25,its own year,0.0,0.0515,False,False,True
+New Tree Requests,2012,1444,1441,6,4,its own year,0.0042,0.0028,False,False,True
+New Tree Requests,2013,1266,1264,2,9,its own year,0.0016,0.0071,False,False,True
+New Tree Requests,2014,1838,1835,4,10,its own year,0.0022,0.0054,False,False,True
+New Tree Requests,2015,1041,1040,1,2,its own year,0.001,0.0019,False,False,True
+New Tree Requests,2016,1702,1701,3,3,its own year,0.0018,0.0018,False,False,True
+New Tree Requests,2017,1856,1843,0,4,its own year,0.0,0.0022,False,False,True
+New Tree Requests,2018,1816,1810,2,4,its own year,0.0011,0.0022,False,False,True
+New Tree Requests,2019,1929,1907,1,8,its own year,0.0005,0.0041,False,False,True
+New Tree Requests,2020,1657,1638,2,5,its own year,0.0012,0.003,False,False,True
+New Tree Requests,2021,1927,1915,8,5,its own year,0.0042,0.0026,False,False,True
+New Tree Requests,2022,1818,1798,7,13,its own year,0.0039,0.0072,False,False,True
+News Boxes,2013,237,237,0,116,its own year,0.0,0.4895,False,True,False
+News Boxes,2014,565,565,21,139,its own year,0.0372,0.246,False,True,False
+News Boxes,2015,419,417,0,156,its own year,0.0,0.3723,False,True,False
+News Boxes,2016,130,106,0,10,its own year,0.0,0.0769,False,False,True
+News Boxes,2017,29,29,1,9,its recording era,0.0036,0.3014,False,True,False
+News Boxes,2019,3,3,0,0,its recording era,0.0036,0.3014,False,True,False
+News Boxes,2020,3,3,1,1,its recording era,0.0036,0.3014,False,True,False
+News Boxes,2021,1,1,0,0,too few cases to judge,0.0,0.0,False,False,True
+News Boxes,2022,3,3,0,0,too few cases to judge,0.0,0.0,False,False,True
+No Utilities Residential - Electricity,2011,49,43,42,0,its recording era,0.9305,0.0163,True,False,False
+No Utilities Residential - Electricity,2012,75,52,49,2,its recording era,0.9305,0.0163,True,False,False
+No Utilities Residential - Electricity,2013,82,43,41,1,its recording era,0.9305,0.0163,True,False,False
+No Utilities Residential - Electricity,2014,100,49,42,2,its own year,0.8571,0.02,True,False,False
+No Utilities Residential - Electricity,2015,110,39,30,1,its own year,0.7692,0.0091,True,False,False
+No Utilities Residential - Electricity,2016,104,37,34,2,its own year,0.9189,0.0192,True,False,False
+No Utilities Residential - Electricity,2017,87,19,16,1,its recording era,0.8715,0.0097,True,False,False
+No Utilities Residential - Electricity,2018,64,34,30,0,its recording era,0.8715,0.0097,True,False,False
+No Utilities Residential - Electricity,2019,91,40,38,1,its recording era,0.8715,0.0097,True,False,False
+No Utilities Residential - Electricity,2020,58,10,8,0,its recording era,0.8715,0.0097,True,False,False
+No Utilities Residential - Electricity,2021,77,69,0,0,its recording era,0.0087,0.0,False,False,True
+No Utilities Residential - Electricity,2022,55,46,1,0,its recording era,0.0087,0.0,False,False,True
+No Utilities Residential - Gas,2011,29,22,21,0,its recording era,0.9524,0.0065,True,False,False
+No Utilities Residential - Gas,2012,41,24,24,0,its recording era,0.9524,0.0065,True,False,False
+No Utilities Residential - Gas,2013,44,25,23,1,its recording era,0.9524,0.0065,True,False,False
+No Utilities Residential - Gas,2014,39,13,12,0,its recording era,0.9524,0.0065,True,False,False
+No Utilities Residential - Gas,2015,42,14,10,1,its recording era,0.766,0.0132,True,False,False
+No Utilities Residential - Gas,2016,47,7,5,0,its recording era,0.766,0.0132,True,False,False
+No Utilities Residential - Gas,2017,39,22,21,1,its recording era,0.766,0.0132,True,False,False
+No Utilities Residential - Gas,2018,42,26,22,0,its recording era,0.766,0.0132,True,False,False
+No Utilities Residential - Gas,2019,32,15,11,0,its recording era,0.766,0.0132,True,False,False
+No Utilities Residential - Gas,2020,25,10,3,1,its recording era,0.766,0.0132,True,False,False
+No Utilities Residential - Gas,2021,33,31,0,1,its recording era,0.0,0.0469,False,False,True
+No Utilities Residential - Gas,2022,31,29,0,2,its recording era,0.0,0.0469,False,False,True
+No Utilities Residential - Water,2011,54,40,38,0,its recording era,0.9323,0.0069,True,False,False
+No Utilities Residential - Water,2012,131,80,76,0,its own year,0.95,0.0,True,False,False
+No Utilities Residential - Water,2013,154,92,91,2,its own year,0.9891,0.013,True,False,False
+No Utilities Residential - Water,2014,237,98,84,2,its own year,0.8571,0.0084,True,False,False
+No Utilities Residential - Water,2015,238,69,50,1,its own year,0.7246,0.0042,True,False,False
+No Utilities Residential - Water,2016,275,69,53,7,its own year,0.7681,0.0255,True,False,False
+No Utilities Residential - Water,2017,250,97,82,3,its own year,0.8454,0.012,True,False,False
+No Utilities Residential - Water,2018,242,110,101,3,its own year,0.9182,0.0124,True,False,False
+No Utilities Residential - Water,2019,160,69,56,0,its own year,0.8116,0.0,True,False,False
+No Utilities Residential - Water,2020,90,15,10,0,its recording era,0.8205,0.0112,True,False,False
+No Utilities Residential - Water,2021,160,137,4,6,its own year,0.0292,0.0375,False,False,True
+No Utilities Residential - Water,2022,118,102,1,2,its own year,0.0098,0.0169,False,False,True
+Overcrowding,2011,33,30,30,0,its recording era,0.95,0.0321,True,False,False
+Overcrowding,2012,44,35,35,0,its recording era,0.95,0.0321,True,False,False
+Overcrowding,2013,41,24,20,4,its recording era,0.95,0.0321,True,False,False
+Overcrowding,2014,38,11,10,1,its recording era,0.95,0.0321,True,False,False
+Overcrowding,2015,51,19,13,0,its recording era,0.7531,0.0032,True,False,False
+Overcrowding,2016,37,12,11,0,its recording era,0.7531,0.0032,True,False,False
+Overcrowding,2017,37,17,14,0,its recording era,0.7531,0.0032,True,False,False
+Overcrowding,2018,28,15,9,0,its recording era,0.7531,0.0032,True,False,False
+Overcrowding,2019,107,15,12,1,its own year,0.8,0.0093,False,False,True
+Overcrowding,2020,53,3,2,0,its recording era,0.7531,0.0032,True,False,False
+Overcrowding,2021,33,25,1,0,its recording era,0.0698,0.0364,False,False,True
+Overcrowding,2022,22,18,2,2,its recording era,0.0698,0.0364,False,False,True
+Overflowing or Un-kept Dumpster,2011,112,112,112,0,its own year,1.0,0.0,True,False,False
+Overflowing or Un-kept Dumpster,2012,245,245,243,0,its own year,0.9918,0.0,True,False,False
+Overflowing or Un-kept Dumpster,2013,368,368,365,0,its own year,0.9918,0.0,True,False,False
+Overflowing or Un-kept Dumpster,2014,407,407,403,1,its own year,0.9902,0.0025,True,False,False
+Overflowing or Un-kept Dumpster,2015,270,270,257,0,its own year,0.9519,0.0,True,False,False
+Overflowing or Un-kept Dumpster,2016,225,225,218,2,its own year,0.9689,0.0089,True,False,False
+Overflowing or Un-kept Dumpster,2017,209,209,201,1,its own year,0.9617,0.0048,True,False,False
+Overflowing or Un-kept Dumpster,2018,209,209,205,0,its own year,0.9809,0.0,True,False,False
+Overflowing or Un-kept Dumpster,2019,231,231,223,1,its own year,0.9654,0.0043,True,False,False
+Overflowing or Un-kept Dumpster,2020,190,190,183,0,its own year,0.9632,0.0,True,False,False
+Overflowing or Un-kept Dumpster,2021,195,195,11,3,its own year,0.0564,0.0154,False,False,True
+Overflowing or Un-kept Dumpster,2022,166,165,0,2,its own year,0.0,0.012,False,False,True
+PWD Graffiti,2011,149,140,0,6,its own year,0.0,0.0403,False,False,True
+PWD Graffiti,2012,1209,1167,472,478,its own year,0.4045,0.3954,True,True,False
+PWD Graffiti,2013,1050,980,128,300,its own year,0.1306,0.2857,True,True,False
+PWD Graffiti,2014,489,443,1,81,its own year,0.0023,0.1656,False,True,False
+PWD Graffiti,2015,1403,1237,0,218,its own year,0.0,0.1554,False,True,False
+PWD Graffiti,2016,1762,1467,0,30,its own year,0.0,0.017,False,False,True
+PWD Graffiti,2017,2633,2314,0,42,its own year,0.0,0.016,False,False,True
+PWD Graffiti,2018,1824,1592,0,64,its own year,0.0,0.0351,False,False,True
+PWD Graffiti,2019,1418,1176,1,80,its own year,0.0009,0.0564,False,False,True
+PWD Graffiti,2020,1531,1346,12,21,its own year,0.0089,0.0137,False,False,True
+PWD Graffiti,2021,1901,1694,32,3,its own year,0.0189,0.0016,False,False,True
+PWD Graffiti,2022,1625,1402,24,10,its own year,0.0171,0.0062,False,False,True
+Parking Enforcement,2011,278,276,1,3,its own year,0.0036,0.0108,False,False,True
+Parking Enforcement,2012,943,930,0,1,its own year,0.0,0.0011,False,False,True
+Parking Enforcement,2013,1294,1281,0,6,its own year,0.0,0.0046,False,False,True
+Parking Enforcement,2014,1495,1479,0,2,its own year,0.0,0.0013,False,False,True
+Parking Enforcement,2015,8332,8279,0,15,its own year,0.0,0.0018,False,False,True
+Parking Enforcement,2016,25888,25797,2,59,its own year,0.0001,0.0023,False,False,True
+Parking Enforcement,2017,36512,36385,5,113,its own year,0.0001,0.0031,False,False,True
+Parking Enforcement,2018,39566,39223,12,97,its own year,0.0003,0.0025,False,False,True
+Parking Enforcement,2019,41713,41267,18,120,its own year,0.0004,0.0029,False,False,True
+Parking Enforcement,2020,38202,38004,79,157,its own year,0.0021,0.0041,False,False,True
+Parking Enforcement,2021,57352,57148,104,251,its own year,0.0018,0.0044,False,False,True
+Parking Enforcement,2022,57541,57348,96,226,its own year,0.0017,0.0039,False,False,True
+Parking Meter Repairs,2011,73,73,0,0,its recording era,0.0,0.0,False,False,True
+Parking Meter Repairs,2012,97,96,0,0,its recording era,0.0,0.0,False,False,True
+Parking Meter Repairs,2013,99,99,0,0,its recording era,0.0,0.0,False,False,True
+Parking Meter Repairs,2014,195,195,0,0,its own year,0.0,0.0,False,False,True
+Parking Meter Repairs,2015,100,100,0,0,its own year,0.0,0.0,False,False,True
+Parking Meter Repairs,2016,43,43,0,1,its recording era,0.0,0.0155,False,False,True
+Parking Meter Repairs,2017,65,65,0,1,its recording era,0.0,0.0155,False,False,True
+Parking Meter Repairs,2018,51,51,0,1,its recording era,0.0,0.0155,False,False,True
+Parking Meter Repairs,2019,67,65,0,1,its recording era,0.0,0.0155,False,False,True
+Parking Meter Repairs,2020,60,16,0,2,its recording era,0.0,0.0155,False,False,True
+Parking Meter Repairs,2021,34,2,0,2,its recording era,0.0,0.069,False,False,True
+Parking Meter Repairs,2022,53,9,0,4,its recording era,0.0,0.069,False,False,True
+Parking on Front/Back Yards (Illegal Parking),2011,1,1,0,0,too few cases to judge,0.4444,0.0,False,False,True
+Parking on Front/Back Yards (Illegal Parking),2012,1,1,0,0,too few cases to judge,0.4444,0.0,False,False,True
+Parking on Front/Back Yards (Illegal Parking),2014,7,7,4,0,too few cases to judge,0.4444,0.0,False,False,True
+Parking on Front/Back Yards (Illegal Parking),2015,31,30,10,0,its recording era,0.0134,0.0153,False,False,True
+Parking on Front/Back Yards (Illegal Parking),2016,284,284,0,5,its own year,0.0,0.0176,False,False,True
+Parking on Front/Back Yards (Illegal Parking),2017,298,296,1,6,its own year,0.0034,0.0201,False,False,True
+Parking on Front/Back Yards (Illegal Parking),2018,272,259,0,5,its own year,0.0,0.0184,False,False,True
+Parking on Front/Back Yards (Illegal Parking),2019,237,229,2,2,its own year,0.0087,0.0084,False,False,True
+Parking on Front/Back Yards (Illegal Parking),2020,247,246,5,3,its own year,0.0203,0.0121,False,False,True
+Parking on Front/Back Yards (Illegal Parking),2021,196,195,3,6,its own year,0.0154,0.0306,False,False,True
+Parking on Front/Back Yards (Illegal Parking),2022,121,119,3,14,its own year,0.0252,0.1157,False,True,False
+Parks General Request,2011,20,16,0,0,its recording era,0.0047,0.0,False,False,True
+Parks General Request,2012,68,52,1,0,its recording era,0.0047,0.0,False,False,True
+Parks General Request,2013,55,50,0,0,its recording era,0.0047,0.0,False,False,True
+Parks General Request,2014,106,94,0,0,its own year,0.0,0.0,False,False,True
+Parks General Request,2015,104,96,1,0,its own year,0.0104,0.0,False,False,True
+Parks General Request,2016,111,98,0,0,its own year,0.0,0.0,False,False,True
+Parks General Request,2017,116,100,0,0,its own year,0.0,0.0,False,False,True
+Parks General Request,2018,120,90,0,0,its own year,0.0,0.0,False,False,True
+Parks General Request,2019,121,93,0,0,its own year,0.0,0.0,False,False,True
+Parks General Request,2020,168,143,2,0,its own year,0.014,0.0,False,False,True
+Parks General Request,2021,114,89,10,0,its own year,0.1124,0.0,True,False,False
+Parks General Request,2022,121,103,1,0,its own year,0.0097,0.0,False,False,True
+Parks Lighting/Electrical Issues,2011,111,109,1,1,its own year,0.0092,0.009,False,False,True
+Parks Lighting/Electrical Issues,2012,198,195,0,1,its own year,0.0,0.0051,False,False,True
+Parks Lighting/Electrical Issues,2013,145,142,0,1,its own year,0.0,0.0069,False,False,True
+Parks Lighting/Electrical Issues,2014,251,239,1,4,its own year,0.0042,0.0159,False,False,True
+Parks Lighting/Electrical Issues,2015,370,327,0,0,its own year,0.0,0.0,False,False,True
+Parks Lighting/Electrical Issues,2016,487,388,0,5,its own year,0.0,0.0103,False,False,True
+Parks Lighting/Electrical Issues,2017,392,362,1,1,its own year,0.0028,0.0026,False,False,True
+Parks Lighting/Electrical Issues,2018,451,373,0,2,its own year,0.0,0.0044,False,False,True
+Parks Lighting/Electrical Issues,2019,452,345,1,0,its own year,0.0029,0.0,False,False,True
+Parks Lighting/Electrical Issues,2020,492,389,14,1,its own year,0.036,0.002,False,False,True
+Parks Lighting/Electrical Issues,2021,453,356,11,0,its own year,0.0309,0.0,False,False,True
+Parks Lighting/Electrical Issues,2022,442,372,9,2,its own year,0.0242,0.0045,False,False,True
+Pest Infestation - Residential,2011,84,64,63,1,its recording era,0.969,0.0031,True,False,False
+Pest Infestation - Residential,2012,157,113,110,0,its own year,0.9735,0.0,True,False,False
+Pest Infestation - Residential,2013,184,123,121,1,its own year,0.9837,0.0054,True,False,False
+Pest Infestation - Residential,2014,226,119,112,0,its own year,0.9412,0.0,True,False,False
+Pest Infestation - Residential,2015,379,190,179,0,its own year,0.9421,0.0,True,False,False
+Pest Infestation - Residential,2016,696,454,445,1,its own year,0.9802,0.0014,True,False,False
+Pest Infestation - Residential,2017,735,510,499,1,its own year,0.9784,0.0014,True,False,False
+Pest Infestation - Residential,2018,737,568,551,2,its own year,0.9701,0.0027,True,False,False
+Pest Infestation - Residential,2019,908,573,561,2,its own year,0.9791,0.0022,True,False,False
+Pest Infestation - Residential,2020,1214,866,848,0,its own year,0.9792,0.0,True,False,False
+Pest Infestation - Residential,2021,1368,1270,40,5,its own year,0.0315,0.0037,False,False,True
+Pest Infestation - Residential,2022,1422,1368,17,3,its own year,0.0124,0.0021,False,False,True
+Pick up Dead Animal,2011,929,929,110,116,its own year,0.1184,0.1249,True,True,False
+Pick up Dead Animal,2012,2166,2161,297,315,its own year,0.1374,0.1454,True,True,False
+Pick up Dead Animal,2013,2171,2163,225,319,its own year,0.104,0.1469,True,True,False
+Pick up Dead Animal,2014,1926,1909,80,172,its own year,0.0419,0.0893,False,False,True
+Pick up Dead Animal,2015,2246,2192,7,127,its own year,0.0032,0.0565,False,False,True
+Pick up Dead Animal,2016,3389,3295,2,92,its own year,0.0006,0.0271,False,False,True
+Pick up Dead Animal,2017,3654,3583,1,64,its own year,0.0003,0.0175,False,False,True
+Pick up Dead Animal,2018,3909,3719,3,76,its own year,0.0008,0.0194,False,False,True
+Pick up Dead Animal,2019,4359,3988,1,68,its own year,0.0003,0.0156,False,False,True
+Pick up Dead Animal,2020,5054,4714,74,99,its own year,0.0157,0.0196,False,False,True
+Pick up Dead Animal,2021,5339,5004,107,30,its own year,0.0214,0.0056,False,False,True
+Pick up Dead Animal,2022,6386,6028,99,27,its own year,0.0164,0.0042,False,False,True
+Planting,2013,1,1,0,0,too few cases to judge,0.0345,0.0,False,False,True
+Planting,2014,28,28,1,0,too few cases to judge,0.0345,0.0,False,False,True
+Planting,2015,27,27,0,0,its recording era,0.0,0.0116,False,False,True
+Planting,2016,16,15,0,0,its recording era,0.0,0.0116,False,False,True
+Planting,2017,12,12,0,0,its recording era,0.0,0.0116,False,False,True
+Planting,2018,8,7,0,1,its recording era,0.0,0.0116,False,False,True
+Planting,2019,12,10,0,0,its recording era,0.0,0.0116,False,False,True
+Planting,2020,11,11,0,0,its recording era,0.0,0.0116,False,False,True
+Planting,2021,22,22,1,0,its recording era,0.0312,0.0,False,False,True
+Planting,2022,10,10,0,0,its recording era,0.0312,0.0,False,False,True
+Protection of Adjoining Property,2011,45,45,42,0,its recording era,0.9328,0.0026,True,False,False
+Protection of Adjoining Property,2012,90,90,75,1,its recording era,0.9328,0.0026,True,False,False
+Protection of Adjoining Property,2013,113,113,111,0,its own year,0.9823,0.0,True,False,False
+Protection of Adjoining Property,2014,139,139,133,0,its own year,0.9568,0.0,True,False,False
+Protection of Adjoining Property,2015,277,277,259,3,its own year,0.935,0.0108,True,False,False
+Protection of Adjoining Property,2016,265,264,232,1,its own year,0.8788,0.0038,True,False,False
+Protection of Adjoining Property,2017,231,231,188,0,its own year,0.8139,0.0,True,False,False
+Protection of Adjoining Property,2018,339,337,252,1,its own year,0.7478,0.0029,True,False,False
+Protection of Adjoining Property,2019,196,194,116,0,its own year,0.5979,0.0,True,False,False
+Protection of Adjoining Property,2020,385,378,193,0,its own year,0.5106,0.0,True,False,False
+Protection of Adjoining Property,2021,519,510,22,1,its own year,0.0431,0.0019,False,False,True
+Protection of Adjoining Property,2022,310,300,13,0,its own year,0.0433,0.0,False,False,True
+Public Works General Request,2011,156,140,0,0,its own year,0.0,0.0,False,False,True
+Public Works General Request,2012,617,585,0,63,its own year,0.0,0.1021,False,True,False
+Public Works General Request,2013,324,291,0,0,its own year,0.0,0.0,False,False,True
+Public Works General Request,2014,388,359,0,0,its own year,0.0,0.0,False,False,True
+Public Works General Request,2015,497,475,0,0,its own year,0.0,0.0,False,False,True
+Public Works General Request,2016,515,493,0,0,its own year,0.0,0.0,False,False,True
+Public Works General Request,2017,430,396,0,0,its own year,0.0,0.0,False,False,True
+Public Works General Request,2018,318,268,0,0,its own year,0.0,0.0,False,False,True
+Public Works General Request,2019,326,261,1,0,its own year,0.0038,0.0,False,False,True
+Public Works General Request,2020,341,269,12,0,its own year,0.0446,0.0,False,False,True
+Public Works General Request,2021,363,301,10,0,its own year,0.0332,0.0,False,False,True
+Public Works General Request,2022,460,403,8,0,its own year,0.0199,0.0,False,False,True
+Request for Litter Basket Installation,2011,46,46,3,3,its recording era,0.0117,0.0207,False,False,True
+Request for Litter Basket Installation,2012,184,183,1,3,its own year,0.0055,0.0163,False,False,True
+Request for Litter Basket Installation,2013,106,100,1,2,its own year,0.01,0.0189,False,False,True
+Request for Litter Basket Installation,2014,99,98,0,1,its recording era,0.0117,0.0207,False,False,True
+Request for Litter Basket Installation,2015,152,151,0,0,its own year,0.0,0.0,False,False,True
+Request for Litter Basket Installation,2016,137,132,0,0,its own year,0.0,0.0,False,False,True
+Request for Litter Basket Installation,2017,139,137,0,0,its own year,0.0,0.0,False,False,True
+Request for Litter Basket Installation,2018,90,89,0,1,its recording era,0.0028,0.0027,False,False,True
+Request for Litter Basket Installation,2019,101,95,0,1,its own year,0.0,0.0099,False,False,True
+Request for Litter Basket Installation,2020,111,104,2,0,its own year,0.0192,0.0,False,False,True
+Request for Litter Basket Installation,2021,77,73,0,1,its recording era,0.0056,0.0164,False,False,True
+Request for Litter Basket Installation,2022,106,106,1,2,its own year,0.0094,0.0189,False,False,True
+Request for Pothole Repair,2011,1637,1592,1,4,its own year,0.0006,0.0024,False,False,True
+Request for Pothole Repair,2012,5046,4962,968,992,its own year,0.1951,0.1966,True,True,False
+Request for Pothole Repair,2013,5943,5822,473,603,its own year,0.0812,0.1015,False,True,False
+Request for Pothole Repair,2014,9077,8776,0,1235,its own year,0.0,0.1361,False,True,False
+Request for Pothole Repair,2015,8433,8058,4,1403,its own year,0.0005,0.1664,False,True,False
+Request for Pothole Repair,2016,6444,6042,0,924,its own year,0.0,0.1434,False,True,False
+Request for Pothole Repair,2017,11929,11163,1,2649,its own year,0.0001,0.2221,False,True,False
+Request for Pothole Repair,2018,16967,14480,5,5741,its own year,0.0003,0.3384,False,True,False
+Request for Pothole Repair,2019,16005,13029,1,4283,its own year,0.0001,0.2676,False,True,False
+Request for Pothole Repair,2020,9429,7592,67,2519,its own year,0.0088,0.2672,False,True,False
+Request for Pothole Repair,2021,9838,6927,254,229,its own year,0.0367,0.0233,False,False,True
+Request for Pothole Repair,2022,12996,8807,234,281,its own year,0.0266,0.0216,False,False,True
+Request for Snow Plowing,2011,48,48,1,1,its recording era,0.001,0.0029,False,False,True
+Request for Snow Plowing,2012,722,721,7,13,its own year,0.0097,0.018,False,False,True
+Request for Snow Plowing,2013,19695,19682,9,43,its own year,0.0005,0.0022,False,False,True
+Request for Snow Plowing,2014,2657,2646,6,9,its own year,0.0023,0.0034,False,False,True
+Request for Snow Plowing,2015,30343,30335,4,81,its own year,0.0001,0.0027,False,False,True
+Request for Snow Plowing,2016,1487,1463,0,24,its own year,0.0,0.0161,False,False,True
+Request for Snow Plowing,2017,3698,3661,0,17,its own year,0.0,0.0046,False,False,True
+Request for Snow Plowing,2018,3894,3630,0,13,its own year,0.0,0.0033,False,False,True
+Request for Snow Plowing,2019,1448,1396,4,9,its own year,0.0029,0.0062,False,False,True
+Request for Snow Plowing,2020,991,951,5,2,its own year,0.0053,0.002,False,False,True
+Request for Snow Plowing,2021,393,380,2,3,its own year,0.0053,0.0076,False,False,True
+Request for Snow Plowing,2022,1541,1492,12,16,its own year,0.008,0.0104,False,False,True
+Request for Snow Plowing (Emergency Responder),2011,17,17,0,0,its recording era,0.0012,0.0136,False,False,True
+Request for Snow Plowing (Emergency Responder),2012,108,108,0,2,its own year,0.0,0.0185,False,False,True
+Request for Snow Plowing (Emergency Responder),2013,478,477,1,4,its own year,0.0021,0.0084,False,False,True
+Request for Snow Plowing (Emergency Responder),2014,206,206,0,5,its own year,0.0,0.0243,False,False,True
+Request for Snow Plowing (Emergency Responder),2015,693,693,2,13,its own year,0.0029,0.0188,False,False,True
+Request for Snow Plowing (Emergency Responder),2016,63,62,2,3,its recording era,0.0037,0.0247,False,False,True
+Request for Snow Plowing (Emergency Responder),2017,108,107,0,3,its own year,0.0,0.0278,False,False,True
+Request for Snow Plowing (Emergency Responder),2018,115,108,0,2,its own year,0.0,0.0174,False,False,True
+Request for Snow Plowing (Emergency Responder),2019,67,67,0,3,its recording era,0.0037,0.0247,False,False,True
+Request for Snow Plowing (Emergency Responder),2020,47,44,0,3,its recording era,0.0037,0.0247,False,False,True
+Request for Snow Plowing (Emergency Responder),2021,54,54,1,0,its recording era,0.0076,0.0299,False,False,True
+Request for Snow Plowing (Emergency Responder),2022,80,78,0,4,its recording era,0.0076,0.0299,False,False,True
+Requests for Street Cleaning,2011,633,629,139,141,its own year,0.221,0.2227,True,True,False
+Requests for Street Cleaning,2012,6773,6749,2230,2351,its own year,0.3304,0.3471,True,True,False
+Requests for Street Cleaning,2013,11870,11842,2347,4375,its own year,0.1982,0.3686,True,True,False
+Requests for Street Cleaning,2014,11315,11244,834,2664,its own year,0.0742,0.2354,False,True,False
+Requests for Street Cleaning,2015,13087,12802,126,1803,its own year,0.0098,0.1378,False,True,False
+Requests for Street Cleaning,2016,15893,15467,0,818,its own year,0.0,0.0515,False,False,True
+Requests for Street Cleaning,2017,18762,18258,4,709,its own year,0.0002,0.0378,False,False,True
+Requests for Street Cleaning,2018,18564,17811,12,975,its own year,0.0007,0.0525,False,False,True
+Requests for Street Cleaning,2019,16351,15372,3,746,its own year,0.0002,0.0456,False,False,True
+Requests for Street Cleaning,2020,18064,17078,180,963,its own year,0.0105,0.0533,False,False,True
+Requests for Street Cleaning,2021,19823,18618,228,110,its own year,0.0122,0.0055,False,False,True
+Requests for Street Cleaning,2022,19223,18022,235,183,its own year,0.013,0.0095,False,False,True
+Rodent Activity,2011,805,805,801,0,its own year,0.995,0.0,True,False,False
+Rodent Activity,2012,2284,2284,2249,1,its own year,0.9847,0.0004,True,False,False
+Rodent Activity,2013,2105,2105,2092,3,its own year,0.9938,0.0014,True,False,False
+Rodent Activity,2014,2131,2130,2099,6,its own year,0.9854,0.0028,True,False,False
+Rodent Activity,2015,1967,1967,1932,0,its own year,0.9822,0.0,True,False,False
+Rodent Activity,2016,2779,2779,2712,8,its own year,0.9759,0.0029,True,False,False
+Rodent Activity,2017,2915,2915,2834,6,its own year,0.9722,0.0021,True,False,False
+Rodent Activity,2018,2575,2575,2526,2,its own year,0.981,0.0008,True,False,False
+Rodent Activity,2019,2355,2354,2278,6,its own year,0.9677,0.0025,True,False,False
+Rodent Activity,2020,3506,3505,3328,4,its own year,0.9495,0.0011,True,False,False
+Rodent Activity,2021,3612,3552,143,10,its own year,0.0403,0.0028,False,False,True
+Rodent Activity,2022,4263,4221,19,19,its own year,0.0045,0.0045,False,False,True
+Sewage/Septic Back-Up,2011,34,25,24,0,its recording era,0.9595,0.0036,True,False,False
+Sewage/Septic Back-Up,2012,56,38,38,0,its recording era,0.9595,0.0036,True,False,False
+Sewage/Septic Back-Up,2013,68,40,40,0,its recording era,0.9595,0.0036,True,False,False
+Sewage/Septic Back-Up,2014,119,45,40,1,its own year,0.8889,0.0084,True,False,False
+Sewage/Septic Back-Up,2015,107,32,29,0,its own year,0.9062,0.0,True,False,False
+Sewage/Septic Back-Up,2016,73,16,13,0,its recording era,0.9213,0.0041,True,False,False
+Sewage/Septic Back-Up,2017,76,33,30,0,its recording era,0.9213,0.0041,True,False,False
+Sewage/Septic Back-Up,2018,122,64,63,0,its own year,0.9844,0.0,True,False,False
+Sewage/Septic Back-Up,2019,59,22,19,2,its recording era,0.9213,0.0041,True,False,False
+Sewage/Septic Back-Up,2020,48,11,10,0,its recording era,0.9213,0.0041,True,False,False
+Sewage/Septic Back-Up,2021,40,32,0,1,its recording era,0.0423,0.0091,False,False,True
+Sewage/Septic Back-Up,2022,70,39,3,0,its recording era,0.0423,0.0091,False,False,True
+Short Term Rental,2021,157,143,9,1,its own year,0.0629,0.0064,False,False,True
+Short Term Rental,2022,189,180,1,2,its own year,0.0056,0.0106,False,False,True
+Sidewalk Repair,2011,848,813,1,0,its own year,0.0012,0.0,False,False,True
+Sidewalk Repair,2012,1951,1878,0,52,its own year,0.0,0.0267,False,False,True
+Sidewalk Repair,2013,1260,1170,0,15,its own year,0.0,0.0119,False,False,True
+Sidewalk Repair,2014,2712,2484,0,20,its own year,0.0,0.0074,False,False,True
+Sidewalk Repair,2015,1427,1196,1,1,its own year,0.0008,0.0007,False,False,True
+Sidewalk Repair,2016,1887,1471,0,1,its own year,0.0,0.0005,False,False,True
+Sidewalk Repair,2017,1654,1112,5,0,its own year,0.0045,0.0,False,False,True
+Sidewalk Repair,2018,1904,1420,2,0,its own year,0.0014,0.0,False,False,True
+Sidewalk Repair,2019,1533,1182,0,0,its own year,0.0,0.0,False,False,True
+Sidewalk Repair,2020,864,621,3,0,its own year,0.0048,0.0,False,False,True
+Sidewalk Repair,2021,919,556,11,0,its own year,0.0198,0.0,False,False,True
+Sidewalk Repair,2022,184,105,0,0,its own year,0.0,0.0,False,False,True
+Sidewalk Repair (Make Safe),2011,1364,1334,1,4,its own year,0.0007,0.0029,False,False,True
+Sidewalk Repair (Make Safe),2012,3282,3220,127,129,its own year,0.0394,0.0393,False,False,True
+Sidewalk Repair (Make Safe),2013,3375,3282,29,83,its own year,0.0088,0.0246,False,False,True
+Sidewalk Repair (Make Safe),2014,5541,5351,1,79,its own year,0.0002,0.0143,False,False,True
+Sidewalk Repair (Make Safe),2015,4165,3914,1,47,its own year,0.0003,0.0113,False,False,True
+Sidewalk Repair (Make Safe),2016,4907,4522,0,48,its own year,0.0,0.0098,False,False,True
+Sidewalk Repair (Make Safe),2017,5481,5013,5,72,its own year,0.001,0.0131,False,False,True
+Sidewalk Repair (Make Safe),2018,5736,4806,5,25,its own year,0.001,0.0044,False,False,True
+Sidewalk Repair (Make Safe),2019,5563,4498,8,158,its own year,0.0018,0.0284,False,False,True
+Sidewalk Repair (Make Safe),2020,3728,2892,36,103,its own year,0.0124,0.0276,False,False,True
+Sidewalk Repair (Make Safe),2021,5028,3643,86,40,its own year,0.0236,0.008,False,False,True
+Sidewalk Repair (Make Safe),2022,5865,3994,119,25,its own year,0.0298,0.0043,False,False,True
+Sticker Request,2011,1309,1309,2,2,its own year,0.0015,0.0015,False,False,True
+Sticker Request,2012,2063,2063,0,6,its own year,0.0,0.0029,False,False,True
+Sticker Request,2013,1843,1843,0,8,its own year,0.0,0.0043,False,False,True
+Sticker Request,2014,2351,2351,0,1,its own year,0.0,0.0004,False,False,True
+Sticker Request,2015,2459,2459,0,2,its own year,0.0,0.0008,False,False,True
+Sticker Request,2016,1891,1891,0,2,its own year,0.0,0.0011,False,False,True
+Sticker Request,2017,2059,2059,0,6,its own year,0.0,0.0029,False,False,True
+Sticker Request,2018,2722,2722,0,0,its own year,0.0,0.0,False,False,True
+Sticker Request,2019,2287,2287,2,4,its own year,0.0009,0.0017,False,False,True
+Sticker Request,2020,2212,2212,5,1,its own year,0.0023,0.0005,False,False,True
+Sticker Request,2021,2072,2072,1,2,its own year,0.0005,0.001,False,False,True
+Sticker Request,2022,1752,1752,6,7,its own year,0.0034,0.004,False,False,True
+Street Light Knock Downs,2011,278,278,7,3,its own year,0.0252,0.0108,False,False,True
+Street Light Knock Downs,2012,672,672,0,12,its own year,0.0,0.0179,False,False,True
+Street Light Knock Downs,2013,668,668,0,5,its own year,0.0,0.0075,False,False,True
+Street Light Knock Downs,2014,519,519,1,5,its own year,0.0019,0.0096,False,False,True
+Street Light Knock Downs,2015,595,581,0,5,its own year,0.0,0.0084,False,False,True
+Street Light Knock Downs,2016,533,514,1,4,its own year,0.0019,0.0075,False,False,True
+Street Light Knock Downs,2017,547,538,1,2,its own year,0.0019,0.0037,False,False,True
+Street Light Knock Downs,2018,565,544,3,6,its own year,0.0055,0.0106,False,False,True
+Street Light Knock Downs,2019,537,524,1,6,its own year,0.0019,0.0112,False,False,True
+Street Light Knock Downs,2020,504,485,8,3,its own year,0.0165,0.006,False,False,True
+Street Light Knock Downs,2021,546,522,11,11,its own year,0.0211,0.0201,False,False,True
+Street Light Knock Downs,2022,532,509,3,5,its own year,0.0059,0.0094,False,False,True
+Street Light Outages,2011,3409,3389,82,148,its own year,0.0242,0.0434,False,False,True
+Street Light Outages,2012,5881,5853,3,210,its own year,0.0005,0.0357,False,False,True
+Street Light Outages,2013,5298,5242,0,157,its own year,0.0,0.0296,False,False,True
+Street Light Outages,2014,5068,4953,1,105,its own year,0.0002,0.0207,False,False,True
+Street Light Outages,2015,6309,5994,2,55,its own year,0.0003,0.0087,False,False,True
+Street Light Outages,2016,6844,6533,1,41,its own year,0.0002,0.006,False,False,True
+Street Light Outages,2017,5468,5322,3,21,its own year,0.0006,0.0038,False,False,True
+Street Light Outages,2018,6578,6205,2,32,its own year,0.0003,0.0049,False,False,True
+Street Light Outages,2019,5902,5607,8,25,its own year,0.0014,0.0042,False,False,True
+Street Light Outages,2020,4515,4261,53,24,its own year,0.0124,0.0053,False,False,True
+Street Light Outages,2021,5185,4942,41,13,its own year,0.0083,0.0025,False,False,True
+Street Light Outages,2022,5016,4743,27,19,its own year,0.0057,0.0038,False,False,True
+Student Move-in Issues,2012,218,214,0,1,its own year,0.0,0.0046,False,False,True
+Student Move-in Issues,2013,179,113,0,2,its own year,0.0,0.0112,False,False,True
+Student Move-in Issues,2014,31,23,0,0,its recording era,0.0,0.007,False,False,True
+Student Move-in Issues,2015,30,23,0,0,its recording era,0.0178,0.0036,False,False,True
+Student Move-in Issues,2016,91,88,0,0,its recording era,0.0178,0.0036,False,False,True
+Student Move-in Issues,2017,111,109,0,0,its own year,0.0,0.0,False,False,True
+Student Move-in Issues,2018,111,108,0,0,its own year,0.0,0.0,False,False,True
+Student Move-in Issues,2019,103,88,1,0,its own year,0.0114,0.0,False,False,True
+Student Move-in Issues,2020,113,91,8,2,its own year,0.0879,0.0177,False,False,True
+Student Move-in Issues,2021,125,117,9,0,its own year,0.0769,0.0,False,False,True
+Student Move-in Issues,2022,63,59,1,0,its recording era,0.0568,0.0,False,False,True
+Traffic Signal Inspection,2014,1,1,0,0,too few cases to judge,0.0,0.0,False,False,True
+Traffic Signal Inspection,2015,2251,2107,0,4,its own year,0.0,0.0018,False,False,True
+Traffic Signal Inspection,2016,5520,5074,1,27,its own year,0.0002,0.0049,False,False,True
+Traffic Signal Inspection,2017,6824,6445,1,32,its own year,0.0002,0.0047,False,False,True
+Traffic Signal Inspection,2018,6570,5769,3,26,its own year,0.0005,0.004,False,False,True
+Traffic Signal Inspection,2019,6086,5316,8,25,its own year,0.0015,0.0041,False,False,True
+Traffic Signal Inspection,2020,3672,3282,83,20,its own year,0.0253,0.0054,False,False,True
+Traffic Signal Inspection,2021,4175,3771,85,16,its own year,0.0225,0.0038,False,False,True
+Traffic Signal Inspection,2022,4335,3639,69,19,its own year,0.019,0.0044,False,False,True
+Tree Emergencies,2011,1992,1970,7,30,its own year,0.0036,0.0151,False,False,True
+Tree Emergencies,2012,1584,1575,1,8,its own year,0.0006,0.0051,False,False,True
+Tree Emergencies,2013,718,700,1,7,its own year,0.0014,0.0097,False,False,True
+Tree Emergencies,2014,885,870,0,7,its own year,0.0,0.0079,False,False,True
+Tree Emergencies,2015,785,773,0,7,its own year,0.0,0.0089,False,False,True
+Tree Emergencies,2016,1402,1391,0,12,its own year,0.0,0.0086,False,False,True
+Tree Emergencies,2017,1224,1211,3,8,its own year,0.0025,0.0065,False,False,True
+Tree Emergencies,2018,1520,1497,3,13,its own year,0.002,0.0086,False,False,True
+Tree Emergencies,2019,1331,1301,5,7,its own year,0.0038,0.0053,False,False,True
+Tree Emergencies,2020,2213,2171,8,15,its own year,0.0037,0.0068,False,False,True
+Tree Emergencies,2021,1396,1380,9,22,its own year,0.0065,0.0158,False,False,True
+Tree Emergencies,2022,734,723,5,9,its own year,0.0069,0.0123,False,False,True
+Unsanitary Conditions - Establishment,2011,208,208,207,1,its own year,0.9952,0.0048,True,False,False
+Unsanitary Conditions - Establishment,2012,337,337,333,0,its own year,0.9881,0.0,True,False,False
+Unsanitary Conditions - Establishment,2013,124,124,121,0,its own year,0.9758,0.0,True,False,False
+Unsanitary Conditions - Establishment,2014,227,227,223,0,its own year,0.9824,0.0,True,False,False
+Unsanitary Conditions - Establishment,2015,411,411,399,0,its own year,0.9708,0.0,True,False,False
+Unsanitary Conditions - Establishment,2016,476,476,472,1,its own year,0.9916,0.0021,True,False,False
+Unsanitary Conditions - Establishment,2017,470,470,466,0,its own year,0.9915,0.0,True,False,False
+Unsanitary Conditions - Establishment,2018,517,517,512,1,its own year,0.9903,0.0019,True,False,False
+Unsanitary Conditions - Establishment,2019,468,468,461,0,its own year,0.985,0.0,True,False,False
+Unsanitary Conditions - Establishment,2020,1120,1120,1099,2,its own year,0.9812,0.0018,True,False,False
+Unsanitary Conditions - Establishment,2021,732,697,115,3,its own year,0.165,0.0041,True,False,False
+Unsanitary Conditions - Establishment,2022,736,717,7,2,its own year,0.0098,0.0027,False,False,True
+Unsatisfactory Living Conditions,2011,2258,1302,1268,5,its own year,0.9739,0.0022,True,False,False
+Unsatisfactory Living Conditions,2012,3782,2704,2680,280,its own year,0.9911,0.074,True,False,False
+Unsatisfactory Living Conditions,2013,3482,2708,2695,81,its own year,0.9952,0.0233,True,False,False
+Unsatisfactory Living Conditions,2014,3770,2562,2520,350,its own year,0.9836,0.0928,True,False,False
+Unsatisfactory Living Conditions,2015,2595,1126,1032,91,its own year,0.9165,0.0351,True,False,False
+Unsatisfactory Living Conditions,2016,3064,1947,1890,639,its own year,0.9707,0.2086,True,True,False
+Unsatisfactory Living Conditions,2017,2908,1907,1870,488,its own year,0.9806,0.1678,True,True,False
+Unsatisfactory Living Conditions,2018,2626,1460,1395,196,its own year,0.9555,0.0746,True,False,False
+Unsatisfactory Living Conditions,2019,2393,626,582,5,its own year,0.9297,0.0021,True,False,False
+Unsatisfactory Living Conditions,2020,1986,360,266,6,its own year,0.7389,0.003,True,False,False
+Unsatisfactory Living Conditions,2021,2199,1856,15,34,its own year,0.0081,0.0155,False,False,True
+Unsatisfactory Living Conditions,2022,2381,2132,71,39,its own year,0.0333,0.0164,False,False,True
+Unsatisfactory Utilities - Electrical  Plumbing,2011,61,49,36,0,its recording era,0.8673,0.0,True,False,False
+Unsatisfactory Utilities - Electrical  Plumbing,2012,64,35,32,0,its recording era,0.8673,0.0,True,False,False
+Unsatisfactory Utilities - Electrical  Plumbing,2013,96,62,60,0,its recording era,0.8673,0.0,True,False,False
+Unsatisfactory Utilities - Electrical  Plumbing,2014,150,65,55,0,its own year,0.8462,0.0,True,False,False
+Unsatisfactory Utilities - Electrical  Plumbing,2015,180,65,53,1,its own year,0.8154,0.0056,True,False,False
+Unsatisfactory Utilities - Electrical  Plumbing,2016,240,93,83,2,its own year,0.8925,0.0083,True,False,False
+Unsatisfactory Utilities - Electrical  Plumbing,2017,149,67,60,4,its own year,0.8955,0.0268,True,False,False
+Unsatisfactory Utilities - Electrical  Plumbing,2018,234,122,112,0,its own year,0.918,0.0,True,False,False
+Unsatisfactory Utilities - Electrical  Plumbing,2019,157,61,53,1,its own year,0.8689,0.0064,True,False,False
+Unsatisfactory Utilities - Electrical  Plumbing,2020,98,31,21,1,its recording era,0.8702,0.0085,True,False,False
+Unsatisfactory Utilities - Electrical  Plumbing,2021,175,154,2,1,its own year,0.013,0.0057,False,False,True
+Unsatisfactory Utilities - Electrical  Plumbing,2022,235,208,4,2,its own year,0.0192,0.0085,False,False,True
+Utility Casting Repair,2012,124,123,6,6,its own year,0.0488,0.0484,False,False,True
+Utility Casting Repair,2013,119,119,0,1,its own year,0.0,0.0084,False,False,True
+Utility Casting Repair,2014,260,255,0,4,its own year,0.0,0.0154,False,False,True
+Utility Casting Repair,2015,95,93,0,4,its recording era,0.0,0.0195,False,False,True
+Utility Casting Repair,2016,67,65,0,1,its recording era,0.0,0.0195,False,False,True
+Utility Casting Repair,2017,103,97,0,3,its own year,0.0,0.0291,False,False,True
+Utility Casting Repair,2018,155,76,0,2,its own year,0.0,0.0129,False,False,True
+Utility Casting Repair,2019,99,49,0,0,its recording era,0.0,0.0195,False,False,True
+Utility Casting Repair,2020,147,52,0,3,its own year,0.0,0.0204,False,False,True
+Utility Casting Repair,2021,129,63,0,0,its own year,0.0,0.0,False,False,True
+Utility Casting Repair,2022,388,163,1,0,its own year,0.0061,0.0,False,False,True
+Work w/out Permit,2011,394,387,357,0,its own year,0.9225,0.0,True,False,False
+Work w/out Permit,2012,727,702,595,1,its own year,0.8476,0.0014,True,False,False
+Work w/out Permit,2013,600,599,587,1,its own year,0.98,0.0017,True,False,False
+Work w/out Permit,2014,741,741,725,2,its own year,0.9784,0.0027,True,False,False
+Work w/out Permit,2015,1140,1134,1064,4,its own year,0.9383,0.0035,True,False,False
+Work w/out Permit,2016,1702,1680,1469,4,its own year,0.8744,0.0024,True,False,False
+Work w/out Permit,2017,1712,1667,1351,1,its own year,0.8104,0.0006,True,False,False
+Work w/out Permit,2018,1297,1255,874,7,its own year,0.6964,0.0054,True,False,False
+Work w/out Permit,2019,1172,1124,651,8,its own year,0.5792,0.0068,True,False,False
+Work w/out Permit,2020,2232,2139,963,4,its own year,0.4502,0.0018,True,False,False
+Work w/out Permit,2021,1604,1599,55,10,its own year,0.0344,0.0062,False,False,True
+Work w/out Permit,2022,960,959,55,11,its own year,0.0574,0.0115,False,False,True

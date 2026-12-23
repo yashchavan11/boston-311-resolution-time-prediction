@@ -1,0 +1,41 @@
+legacy_type,reason,2011_2014,2015_2020,2021_2022,2023_2026,cases
+Schedule a Bulk Item Pickup,no_counterpart,60121,71206,22195,25116,178638
+Improper Storage of Trash (Barrels),low_confidence_match,12,61611,29518,70953,162094
+Sign Repair,low_confidence_match,6868,37196,10607,23052,77723
+Tree Maintenance Requests,low_confidence_match,11324,33685,12066,20328,77403
+Poor Conditions of Property,low_confidence_match,28,27918,12839,30411,71196
+Schedule a Bulk Item Pickup SS,no_counterpart,10893,31199,9842,12755,64689
+Request for Recycling Cart,no_counterpart,12227,28215,8777,14631,63850
+Unshoveled Sidewalk,no_counterpart,0,26643,8439,22411,57493
+Mattress_Pickup,no_counterpart,0,0,1,36547,36548
+Recycling Cart Return,no_counterpart,3019,11195,7065,13797,35076
+Pothole Repair (Internal),no_counterpart,28339,6561,0,0,34900
+Animal Generic Request,low_confidence_match,2311,15281,6731,8412,32735
+Building Inspection Request,no_counterpart,3662,14139,1842,2495,22138
+General Lighting Request,low_confidence_match,3312,8360,2267,2283,16222
+New Sign  Crosswalk or Pavement Marking,low_confidence_match,4092,6036,1605,3586,15319
+Traffic Signal Repair,low_confidence_match,10188,2908,90,936,14122
+Unsafe Dangerous Conditions,low_confidence_match,2233,6724,1207,1403,11567
+General Comments For a Program or Policy,no_counterpart,1904,5245,1291,3033,11473
+Electrical,no_counterpart,1253,5327,1089,2360,10029
+Working Beyond Hours,no_counterpart,554,4367,1913,2613,9447
+Requests for Traffic Signal Studies or Reviews,low_confidence_match,1031,3917,1054,2633,8635
+Space Savers,no_counterpart,993,4301,846,2054,8194
+Park Maintenance Requests,no_counterpart,7583,0,0,0,7583
+Catchbasin,no_counterpart,1212,2998,1173,2166,7549
+Highway Maintenance,no_counterpart,5496,766,0,0,6262
+Transportation General Request,no_counterpart,859,1905,944,2437,6145
+Mice Infestation - Residential,no_counterpart,1196,2324,906,1609,6035
+Maintenance Complaint - Residential,low_confidence_match,945,1750,744,2279,5718
+Major System Failure,no_counterpart,2262,2045,571,818,5696
+Misc. Snow Complaint,no_counterpart,491,4110,431,550,5582
+Loud Parties/Music/People,no_counterpart,94,1259,959,2824,5136
+Roadway Repair,no_counterpart,768,1549,570,1858,4745
+General Comments For An Employee,no_counterpart,934,2337,519,699,4489
+Sidewalk Cover / Manhole,low_confidence_match,650,2068,667,1063,4448
+Chronic Dampness/Mold,no_counterpart,804,1804,566,971,4145
+BWSC General Request,no_counterpart,638,1445,431,1178,3692
+Bed Bugs,no_counterpart,1394,1599,210,321,3524
+Maintenance - Homeowner,no_counterpart,263,2219,539,485,3506
+Work Hours-Loud Noise Complaints,no_counterpart,721,1580,482,659,3442
+Unsanitary Conditions - Food,no_counterpart,502,1593,306,886,3287
