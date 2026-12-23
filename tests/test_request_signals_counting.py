@@ -399,3 +399,25 @@ def test_a_forecast_made_later_is_counted_from_what_was_published_by_then(prep, 
         here = np.flatnonzero((cutoff_of == cutoff).to_numpy())
         assert np.allclose(mine[here], model.predict_cif(prep.features.iloc[early[here]].reset_index(drop=True)), atol=1e-10)
     assert not np.allclose(mine, Replay(prep, early, replay.mornings).nested([]), atol=1e-6)        # five more days of history do change the curve
+
+
+def test_the_table_of_cells_holds_the_curve_a_request_of_that_morning_would_get(prep, setup):
+    replay, rows = setup
+    levels = [replay.slot_level()]
+    opened = prep.cases["opened_at"]
+    cutoff_of = information_cutoff(opened.iloc[rows])
+    morning = sorted(cutoff_of.unique())[10]
+    table, seen = replay.cell_table(levels, morning)
+    assert table.shape == (replay.n_services, 3, len(BIN_EDGES_DAYS)) and seen.shape == (replay.n_services, 3)
+    per_request = replay.nested(levels)
+    here = np.flatnonzero((cutoff_of == morning).to_numpy())
+    assert len(here) > 5
+    for i in here:
+        assert np.allclose(table[replay.service_code[rows[i]], levels[0].code[rows[i]]], per_request[i], atol=1e-12)
+    recent, _ = replay.cell_table(levels, morning, recent_half_life=28.0)
+    two_scales = replay.nested(levels, recent_half_life=28.0)
+    assert np.allclose(recent[replay.service_code[rows[here[0]]], levels[0].code[rows[here[0]]]], two_scales[here[0]], atol=1e-12)
+    # every case opened before the morning sits in exactly one cell, except one opened in the hour before it and still open:
+    # its first hour is not over, so nothing is known about that interval yet
+    before = int((opened < morning).sum()); last_hour = int(((opened < morning) & (opened >= morning - pd.Timedelta(hours=1))).sum())
+    assert before - last_hour <= seen.sum() <= before

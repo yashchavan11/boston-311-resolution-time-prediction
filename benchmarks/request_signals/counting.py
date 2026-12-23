@@ -191,6 +191,41 @@ class Replay:
         return out if return_all_levels else out[0]
 
 
+    def cell_table(self, levels: Sequence[Level], morning: pd.Timestamp, service_prior: float = SERVICE_PRIOR,
+                   recent_half_life: Optional[float] = None, recent_strength: float = 200.0) -> Tuple[np.ndarray, np.ndarray]:
+        """The closing curve of every cell as it stood on one morning, and how many cases each cell had seen.
+
+        Returns (curves, cases): curves has shape (services, *sizes of the levels, intervals), cases the same
+        without the last axis: the cases of the cell whose first hour was over by that morning. This is what a
+        service would hold in memory to answer a request: one row per answer a resident can give. Counted
+        exactly as ``nested`` counts for a request filed that day.
+        """
+        sizes = [int(level.size) for level in levels]
+        cell = np.zeros(len(self.service_code), dtype="int64")
+        for level in levels:
+            cell = cell * int(level.size) + np.asarray(level.code, dtype="int64")
+        per_service = int(np.prod(sizes)) if sizes else 1
+        engine = CountingReplay(self.opened_ns, self.time_days, self.state, self.service_code * per_service + cell,
+                                n_groups=self.n_services * per_service, ended_ns=self.ended_ns)
+        at = cutoffs_ns([pd.Timestamp(morning)])
+        finest = engine.counts(at, None)
+
+        def pooled(counts: Counts, keep: int) -> Counts:
+            groups = self.n_services * (int(np.prod(sizes[:keep])) if keep else 1)
+            inner = int(np.prod(sizes[keep:])) if keep < len(sizes) else 1
+            fold = lambda a: a.reshape(a.shape[0], groups, inner, N_BINS).sum(axis=2)
+            return Counts(fold(counts.at_risk), fold(counts.closed), fold(counts.competing))
+
+        chances = group_chances(pooled(finest, 0), service_prior)
+        for depth, level in enumerate(levels, start=1):
+            counts = finest if depth == len(levels) else pooled(finest, depth)
+            chances = group_chances(counts, level.prior, toward=tuple(np.repeat(part, int(level.size), axis=1) for part in chances))
+        if recent_half_life is not None:
+            chances = group_chances(engine.counts(at, recent_half_life), recent_strength, toward=chances)
+        shape = [self.n_services] + sizes
+        return curves(*chances)[0].reshape(shape + [N_BINS]), finest.at_risk[0, :, 0].reshape(shape)
+
+
 # ---------------------------------------------------------------------------
 # Scoring a closing curve at any of its twenty points
 # ---------------------------------------------------------------------------

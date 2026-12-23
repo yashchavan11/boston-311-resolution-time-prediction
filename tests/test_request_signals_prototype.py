@@ -1,0 +1,174 @@
+"""Tests for the local prototype of the request-signals research: one optional question, and a skip that changes nothing.
+
+The artifact used here is invented. No real number or request is in it.
+"""
+
+import json
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from benchmarks.request_signals.prototype import engine
+from benchmarks.request_signals.prototype.app import create_app
+
+BOSTON = ZoneInfo("America/New_York")
+TUESDAY_10AM = datetime(2026, 11, 17, 10, 0, tzinfo=BOSTON)
+
+
+def block(one_day, three, seven, eight_any, cases, special=None):
+    hours = {f"{k}|{p}": eight_any for k in range(4) for p in range(6)}
+    hours.update(special or {})
+    return {"cases": cases, "1 day": one_day, "3 days": three, "7 days": seven, "hours8_any": eight_any, "hours8": hours}
+
+
+def artifact():
+    return {
+        "label": "Invented numbers for a test.", "data_as_of": "22 November 2026, 08:30", "snapshot": {}, "built_at_utc": "2026-12-23T00:00:00Z",
+        "services": {
+            "Litter & Debris": {
+                "status": "supported", "base": block(0.82, 0.90, 0.93, 0.40, 12000, {"0|2": 0.55, "3|2": 0.20}),
+                "question": {"id": "place", "text": "Where is it?", "pilot": False,
+                             "choices": {"street": {"label": "On a street or sidewalk"}, "park": {"label": "In a park or other open space"}}},
+                "place": {"street": block(0.84, 0.91, 0.93, 0.42, 11300, {"0|2": 0.57}), "park": block(0.56, 0.80, 0.88, 0.20, 650, {"0|2": 0.25})},
+            },
+            "Illegal Parking": {
+                "status": "supported", "base": block(0.90, 0.92, 0.93, 0.78, 8000),
+                "question": {"id": "blocked", "text": "What is the vehicle blocking?", "pilot": True, "basis": "invented",
+                             "choices": {"bike_lane": {"label": "A bike lane", "requests": 390, "closed_within_8_hours": 0.92, "log_odds_8h": 1.2},
+                                         "resident_permit": {"label": "A resident-permit space", "requests": 126, "closed_within_8_hours": 0.60, "log_odds_8h": -0.9}}},
+            },
+            "Pothole": {"status": "supported", "base": block(0.27, 0.45, 0.62, 0.10, 2500), "question": None},
+            "Odd Curve": {"status": "supported", "base": block(0.30, 0.25, 0.60, 0.50, 500), "question": None},
+            "Illegal Graffiti": {"status": "limited", "message": "No forecast is shown for this issue type, because its forecasts missed the last accuracy check."},
+            "Snow Plowing": {"status": "unsupported"},
+        },
+    }
+
+
+@pytest.fixture()
+def prototype():
+    return engine.Prototype(artifact())
+
+
+def test_skipping_the_question_gives_exactly_the_answer_without_it(prototype):
+    plain = prototype.estimate("Litter & Debris", TUESDAY_10AM)
+    for skipped in (None, "", "skip"):
+        again = prototype.estimate("Litter & Debris", TUESDAY_10AM, answer=skipped)
+        assert again["chances"] == plain["chances"] == plain["without_your_answer"] and again["answer_used"] is None
+    assert plain["chances"] == {"8 hours": 0.55, "1 day": 0.82, "3 days": 0.9, "7 days": 0.93}      # the Tuesday-morning cell, not the average
+
+
+def test_an_answer_changes_the_estimate_and_says_what_it_rests_on(prototype):
+    park = prototype.estimate("Litter & Debris", TUESDAY_10AM, answer="park")
+    assert park["chances"] == {"8 hours": 0.25, "1 day": 0.56, "3 days": 0.8, "7 days": 0.88}
+    assert park["without_your_answer"]["1 day"] == 0.82 and park["answer_used"]["requests_behind_it"] == 650 and not park["answer_used"]["pilot"]
+    assert park["note"] is None
+    street = prototype.estimate("Litter & Debris", TUESDAY_10AM, answer="street")
+    assert street["chances"]["1 day"] == 0.84 and street["chances"]["8 hours"] == 0.57
+
+
+def test_the_pilot_answer_moves_the_eight_hour_figure_only_and_is_labelled(prototype):
+    base = prototype.estimate("Illegal Parking", TUESDAY_10AM)
+    lane = prototype.estimate("Illegal Parking", TUESDAY_10AM, answer="bike_lane")
+    permit = prototype.estimate("Illegal Parking", TUESDAY_10AM, answer="resident_permit")
+    assert lane["chances"]["8 hours"] > base["chances"]["8 hours"] > permit["chances"]["8 hours"]
+    assert lane["answer_used"]["pilot"] and "pilot" in lane["note"].lower() and lane["answer_used"]["requests_behind_it"] == 390
+    assert permit["chances"]["1 day"] == base["chances"]["1 day"] and permit["chances"]["7 days"] == base["chances"]["7 days"]
+    # the bike-lane figure pushes the 8-hour chance above the stored 1-day chance of 0.90: the later horizons are lifted to it, never shown below
+    assert lane["chances"]["1 day"] >= lane["chances"]["8 hours"] and lane["chances"]["7 days"] >= lane["chances"]["3 days"] >= lane["chances"]["1 day"]
+
+
+def test_chances_never_fall_as_the_horizon_grows(prototype):
+    odd = prototype.estimate("Odd Curve", TUESDAY_10AM)["chances"]
+    assert list(odd.values()) == sorted(odd.values()) and odd == {"8 hours": 0.5, "1 day": 0.5, "3 days": 0.5, "7 days": 0.6}
+
+
+def test_what_is_not_supported_gets_no_number(prototype):
+    limited = prototype.estimate("Illegal Graffiti", TUESDAY_10AM)
+    assert limited["status"] == "limited" and "chances" not in limited and "accuracy check" in limited["message"]
+    none = prototype.estimate("Snow Plowing", TUESDAY_10AM)
+    assert none["status"] == "unsupported" and "chances" not in none
+    unknown = prototype.estimate("Not A Service", TUESDAY_10AM)
+    assert unknown["status"] == "unknown" and "chances" not in unknown
+    wrong = prototype.estimate("Litter & Debris", TUESDAY_10AM, answer="bike_lane")
+    assert wrong["status"] == "invalid" and "chances" not in wrong
+    no_question = prototype.estimate("Pothole", TUESDAY_10AM, answer="park")
+    assert no_question["status"] == "invalid"
+
+
+def test_every_answer_says_what_it_is_and_points_at_the_city(prototype):
+    for service in ("Litter & Debris", "Illegal Graffiti", "Not A Service"):
+        out = prototype.estimate(service, TUESDAY_10AM)
+        assert "not a City of Boston service" in out["notice"] and out["official"].startswith("https://www.boston.gov/")
+
+
+@pytest.mark.parametrize("moment, cell", [
+    (datetime(2026, 11, 17, 10, 0, tzinfo=BOSTON), "0|2"),      # Tuesday morning
+    (datetime(2026, 11, 20, 19, 0, tzinfo=BOSTON), "1|5"),      # Friday evening
+    (datetime(2026, 11, 21, 5, 59, tzinfo=BOSTON), "2|0"),      # Saturday before 6
+    (datetime(2026, 11, 22, 12, 0, tzinfo=BOSTON), "3|3"),      # Sunday noon
+    (datetime(2026, 11, 26, 9, 0, tzinfo=BOSTON), "3|2"),       # Thanksgiving, a Thursday: with Sunday
+    (datetime(2026, 11, 25, 16, 0, tzinfo=BOSTON), "1|4"),      # the Wednesday before it: with Friday
+    (datetime(2026, 11, 1, 1, 30, tzinfo=BOSTON), "3|0"),       # the night the clocks go back
+    (datetime(2026, 3, 8, 3, 30, tzinfo=BOSTON), "3|0"),        # the night they go forward
+])
+def test_the_hour_of_the_week_follows_the_boston_calendar(moment, cell):
+    assert engine.cell_of(moment) == cell
+
+
+def test_a_utc_moment_is_read_on_the_boston_clock():
+    assert engine.cell_of(datetime(2026, 11, 17, 15, 0, tzinfo=ZoneInfo("UTC"))) == "0|2"          # 10 am in Boston in winter
+    assert engine.cell_of(datetime(2026, 7, 14, 3, 0, tzinfo=ZoneInfo("UTC"))) == "0|5"            # 11 pm Monday in Boston in summer
+
+
+def test_an_artifact_without_its_parts_is_refused():
+    with pytest.raises(ValueError):
+        engine.Prototype({"services": {}})
+
+
+# ---------------------------------------------------------------------------
+# The local page and its three routes
+# ---------------------------------------------------------------------------
+
+@pytest.fixture()
+def client(tmp_path):
+    from fastapi.testclient import TestClient
+    path = tmp_path / "artifact.json"
+    path.write_text(json.dumps(artifact()), encoding="utf-8")
+    return TestClient(create_app(path))
+
+
+def test_the_routes_answer_and_store_nothing(client):
+    options = client.get("/api/options")
+    assert options.status_code == 200 and options.headers["cache-control"] == "no-store"
+    names = {t["service"]: t for t in options.json()["issue_types"]}
+    assert names["Litter & Debris"]["question"]["id"] == "place" and names["Pothole"]["question"] is None
+    plain = client.get("/api/estimate", params={"service": "Litter & Debris"})
+    park = client.get("/api/estimate", params={"service": "Litter & Debris", "answer": "park"})
+    assert plain.status_code == park.status_code == 200 and park.json()["chances"]["1 day"] == 0.56
+    assert plain.json()["answer_used"] is None and plain.headers["cache-control"] == "no-store"
+    assert client.get("/api/estimate", params={"service": "Not A Service"}).status_code == 404
+    assert client.get("/api/estimate", params={"service": "Litter & Debris", "answer": "bike_lane"}).status_code == 422
+    assert client.get("/api/estimate").status_code == 422                                     # the issue type is required
+    assert client.get("/api/estimate", params={"service": "x" * 500}).status_code == 422       # and bounded
+    assert client.post("/api/estimate", json={"service": "Pothole"}).status_code == 405        # nothing can be sent to it
+    assert client.get("/docs").status_code == 404
+
+
+def test_the_page_loads_nothing_from_elsewhere_and_labels_its_fields(client):
+    page = client.get("/")
+    assert page.status_code == 200 and "frame-ancestors 'none'" in page.headers["content-security-policy"]
+    html = page.text
+    outside = set(re.findall(r"https?://[^\s\"'<>)]+", html))
+    assert outside == {"https://www.boston.gov/departments/boston-311"}                       # one link, to the official service
+    assert not re.search(r"<(script|link|img|iframe)[^>]+(src|href)=", html)                  # no script, style sheet, image or frame from anywhere
+    assert 'type="file"' not in html and "<textarea" not in html and 'type="text"' not in html   # no upload and no free text
+    assert '<label for="service">' in html and 'aria-live="polite"' in html and "Skip this question" in html
+    assert "innerHTML" not in html                                                             # what the API returns is only ever set as text
+    assert "not a City of Boston service" in html

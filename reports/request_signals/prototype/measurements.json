@@ -1,0 +1,24 @@
+{
+ "artifact_kb": 34.4,
+ "load_ms": 1.24,
+ "answers_timed": 1840,
+ "answer_in_process": {
+  "median_ms": 0.3174,
+  "p95_ms": 0.3396,
+  "worst_ms": 40.3754
+ },
+ "python_memory_peak_mb": 0.61,
+ "questions": {
+  "Dead Animal General": "place",
+  "Illegal Parking": "blocked",
+  "Litter & Debris": "place",
+  "Overflowing Trash": "place"
+ },
+ "extra_effort_for_a_resident": "one tap on one of two to eight choices, or none: the question has a skip",
+ "answer_over_local_http": {
+  "median_ms": 1.3705,
+  "p95_ms": 2.1588,
+  "worst_ms": 4.6116
+ },
+ "http_requests_timed": 300
+}
