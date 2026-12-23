@@ -56,6 +56,7 @@ class City:
         self.hits = {"catalog": 0, "file": 0}
         self.file_host = None
         self.stale_name_once = None                         # the first catalog answer names a file that is already gone
+        self.redirect_to = None                             # where the file address redirects, as the City's does to its storage
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -66,7 +67,7 @@ class City:
                 kind = "catalog" if self.path.startswith("/catalog") else "file"
                 outer.hits[kind] += 1
                 step = outer.plan[kind].pop(0) if outer.plan[kind] else "ok"
-                if isinstance(step, int):
+                if isinstance(step, int) and not (step == 403 and kind == "file"):
                     self.send_response(step)
                     if step == 429:
                         self.send_header("Retry-After", "120")
@@ -86,6 +87,13 @@ class City:
                     return
                 if not self.path.endswith("/" + outer.name):
                     self.send_response(404); self.end_headers()
+                    return
+                if outer.redirect_to and self.path.startswith("/file/"):
+                    self.send_response(302); self.send_header("Location", outer.redirect_to.format(port=outer.port, name=outer.name)); self.end_headers()
+                    return
+                if step == 403:
+                    body = b'<?xml version="1.0"?><Error><Code>SignatureDoesNotMatch</Code><Message>invented</Message></Error>'
+                    self.send_response(403); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
                     return
                 body = outer.body
                 self.send_response(200)
@@ -290,6 +298,40 @@ def test_a_file_from_another_host_is_not_fetched(tmp_path, city):
     city.file_host = "https://example.invalid"
     entry = go(tmp_path, city, Clock(at(24, 11)))
     assert entry["outcome"] == "failed" and "not a host this collector reads" in entry["reason"] and city.hits["file"] == 0
+
+
+def test_the_redirect_to_the_file_storage_is_followed(tmp_path, city):
+    city.redirect_to = "http://127.0.0.1:{port}/storage/{name}"
+    entry = collect.run(tmp_path, catalog_url=city.catalog_url, allowed_hosts=("127.0.0.1",), now=Clock(at(24, 11)).now, sleep=lambda s: None,
+                        storage_hosts=("127.0.0.1",))
+    assert entry["outcome"] == "kept" and city.hits["file"] == 2 and manifest(tmp_path)[0]["rows"] == 1200
+
+
+def test_a_redirect_to_any_other_host_is_not_followed(tmp_path, city):
+    city.redirect_to = "https://example.invalid/storage/{name}"
+    entry = go(tmp_path, city, Clock(at(24, 11)))
+    assert entry["outcome"] == "failed" and "not a host this collector reads" in entry["reason"] and manifest(tmp_path) == []
+
+
+def test_a_refusal_by_the_storage_carries_its_reason(tmp_path, city):
+    city.plan["file"] = [403]
+    entry = go(tmp_path, city, Clock(at(24, 11)))
+    assert entry["outcome"] == "stopped: access refused" and "SignatureDoesNotMatch" in entry["reason"] and city.hits["file"] == 1
+
+
+def test_a_default_port_is_dropped_and_any_other_is_kept():
+    assert collect.drop_default_port("https://s3.amazonaws.com:443/bucket/a.csv?X-Sig=abc") == "https://s3.amazonaws.com/bucket/a.csv?X-Sig=abc"
+    assert collect.drop_default_port("http://127.0.0.1:80/a") == "http://127.0.0.1/a"
+    for same in ("https://s3.amazonaws.com/bucket/a.csv?x=1", "https://s3.amazonaws.com:8443/a", "http://127.0.0.1:443/a"):
+        assert collect.drop_default_port(same) == same
+
+
+def test_the_storage_hosts_are_amazon_s_and_nothing_wider():
+    for good in ("https://s3.amazonaws.com/a", "https://bucket.s3.us-east-1.amazonaws.com/a"):
+        collect.check_url(good, collect.STORAGE_HOSTS)
+    for bad in ("https://amazonaws.com.example.org/a", "https://evilamazonaws.com/a", "http://s3.amazonaws.com/a"):
+        with pytest.raises(collect.CollectionFailed):
+            collect.check_url(bad, collect.STORAGE_HOSTS)
 
 
 def test_a_run_that_finds_another_in_progress_leaves_its_download_alone(tmp_path, city):

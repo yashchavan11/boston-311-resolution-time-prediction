@@ -12,7 +12,8 @@ What one run does
 1. Reads the City's catalog entry for the dataset (one small request) and finds the new-system file.
 2. If the catalog shows the same publication as the last copy kept, records "unchanged" and stops. Once a day,
    in the evening, it downloads the file anyway and compares hashes, in case the catalog was not updated.
-3. Otherwise downloads the file, hashing it as it arrives, and checks it: every expected column present, a
+3. Otherwise downloads the file (the City's address redirects to its file storage, and only that redirect is
+   followed), hashing it as it arrives, and checks it: every expected column present, a
    plausible number of rows, case numbers unique, dates readable, the last event recent.
 4. Writes a reduced copy: the columns the research uses, and none of the address text, the free-text closure
    comments or the photograph links. The full download is then deleted.
@@ -66,6 +67,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 VERSION = 1
 CATALOG_URL = "https://data.boston.gov/api/3/action/package_show?id=311-service-requests"
 ALLOWED_HOSTS = ("data.boston.gov",)
+# The City's download address answers with a redirect to a signed address on its file storage. Only these hosts are followed to.
+STORAGE_HOSTS = ("s3.amazonaws.com", ".amazonaws.com")
 # The name this client gives itself. It says what it is. The City's server answers "502" to any client whose name
 # contains the word "collector", whatever it asks for (found on 23 December 2026), so the name does not contain it.
 USER_AGENT = "boston311-research-snapshots/1 (open data research client)"
@@ -163,18 +166,54 @@ def parse_file_time(text: str) -> Optional[datetime]:
 # ---------------------------------------------------------------------------
 
 def check_url(url: str, allowed_hosts: Iterable[str]) -> None:
+    """An address is read only if it is https and on a listed host. A listed name that starts with a dot matches any host ending in it."""
     parts = urllib.parse.urlsplit(url)
-    local = parts.hostname in ("127.0.0.1", "localhost")
-    if parts.hostname not in tuple(allowed_hosts):
-        raise CollectionFailed(f"the address is on {parts.hostname!r}, which is not a host this collector reads")
+    host = parts.hostname or ""
+    local = host in ("127.0.0.1", "localhost")
+    if not any(host == name or (name.startswith(".") and host.endswith(name)) for name in tuple(allowed_hosts)):
+        raise CollectionFailed(f"the address is on {host!r}, which is not a host this collector reads")
     if parts.scheme != "https" and not (local and parts.scheme == "http"):
         raise CollectionFailed("the address is not https")
 
 
-def _open(url: str, allowed_hosts: Iterable[str], timeout: float):
+def drop_default_port(url: str) -> str:
+    """The same address without a port that is the default for its scheme.
+
+    The City's storage signs its download addresses for the host name alone. An address written as host:443 makes
+    the standard library send "host:443" as the host, and the storage then answers that the signature does not match.
+    """
+    parts = urllib.parse.urlsplit(url)
+    if parts.port is not None and parts.port == {"https": 443, "http": 80}.get(parts.scheme):
+        host = parts.hostname or ""
+        if parts.username:
+            return url
+        return urllib.parse.urlunsplit((parts.scheme, f"[{host}]" if ":" in host else host, parts.path, parts.query, parts.fragment))
+    return url
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Redirects are followed by hand, so that each address can be checked before it is read."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _open(url: str, allowed_hosts: Iterable[str], timeout: float, redirect_hosts: Iterable[str] = ()):
     check_url(url, allowed_hosts)
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
-    return urllib.request.urlopen(request, timeout=timeout)
+    for _ in range(4):
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
+        try:
+            return _OPENER.open(request, timeout=timeout)
+        except urllib.error.HTTPError as error:
+            target = error.headers.get("Location") if error.headers else None
+            if error.code not in (301, 302, 303, 307, 308) or not target:
+                raise
+            url = drop_default_port(urllib.parse.urljoin(url, target))
+            check_url(url, tuple(allowed_hosts) + tuple(redirect_hosts))
+    raise CollectionFailed("the address redirected more than three times")
 
 
 def attempt(action: Callable[[], Any], what: str, sleep: Callable[[float], None], log: List[Dict[str, Any]], waits: Tuple[float, ...] = WAITS) -> Any:
@@ -187,7 +226,7 @@ def attempt(action: Callable[[], Any], what: str, sleep: Callable[[float], None]
             last = f"HTTP {error.code}"
             log.append({"what": what, "attempt": number, "error": last})
             if error.code in (401, 403):
-                raise AccessDenied(f"{what}: the server refused access (HTTP {error.code})") from None
+                raise AccessDenied(f"{what}: the server refused access (HTTP {error.code}{_reason_given(error)})") from None
             if error.code not in (404, 408, 425, 429) and error.code < 500:
                 raise CollectionFailed(f"{what}: {last}") from None
             wait = waits[min(number - 1, len(waits) - 1)] if number < ATTEMPTS else 0
@@ -209,6 +248,15 @@ def attempt(action: Callable[[], Any], what: str, sleep: Callable[[float], None]
         if number < ATTEMPTS:
             sleep(wait)
     raise CollectionFailed(f"{what}: failed {ATTEMPTS} times, last with {last}")
+
+
+def _reason_given(error: urllib.error.HTTPError) -> str:
+    """The short code a storage host puts in the body of a refusal, such as SignatureDoesNotMatch, if there is one."""
+    try:
+        found = re.search(r"<Code>([A-Za-z]{3,60})</Code>", error.read(600).decode("utf-8", "replace"))
+    except Exception:
+        return ""
+    return f", {found.group(1)}" if found else ""
 
 
 def incomplete(message: str) -> CollectionFailed:
@@ -233,11 +281,11 @@ def read_catalog(catalog_url: str, allowed_hosts: Iterable[str], timeout: float 
             "last_modified": entry.get("last_modified"), "metadata_modified": result.get("metadata_modified")}
 
 
-def download(url: str, destination: Path, allowed_hosts: Iterable[str], timeout: float = TIMEOUT) -> Dict[str, Any]:
+def download(url: str, destination: Path, allowed_hosts: Iterable[str], timeout: float = TIMEOUT, storage_hosts: Iterable[str] = STORAGE_HOSTS) -> Dict[str, Any]:
     """Stream a file to disk, hashing it as it arrives. A body shorter than the server announced is an incomplete download."""
     digest, size = hashlib.sha256(), 0
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with _open(url, allowed_hosts, timeout) as response, open(destination, "wb") as out:
+    with _open(url, allowed_hosts, timeout, redirect_hosts=storage_hosts) as response, open(destination, "wb") as out:
         announced = response.headers.get("Content-Length")
         headers = {"last_modified": response.headers.get("Last-Modified"), "etag": response.headers.get("ETag")}
         while True:
@@ -518,7 +566,7 @@ def clean_quarantine(store: Path, now: datetime) -> None:
 # ---------------------------------------------------------------------------
 
 def run(store: Path, catalog_url: str = CATALOG_URL, allowed_hosts: Iterable[str] = ALLOWED_HOSTS, now: Callable[[], datetime] = utc_now,
-        sleep: Callable[[float], None] = time.sleep, force_download: bool = False) -> Dict[str, Any]:
+        sleep: Callable[[float], None] = time.sleep, force_download: bool = False, storage_hosts: Iterable[str] = STORAGE_HOSTS) -> Dict[str, Any]:
     """One collection. Returns the line written to the run log. Never raises for a failed collection: the failure is the outcome."""
     store = Path(store)
     started = now()
@@ -540,7 +588,7 @@ def run(store: Path, catalog_url: str = CATALOG_URL, allowed_hosts: Iterable[str
 
                 def fetch() -> Dict[str, Any]:
                     fresh = read_catalog(catalog_url, allowed_hosts) if entry["network_errors"] else catalog      # the file's address changes when the City replaces it
-                    return {**download(fresh["url"], raw, allowed_hosts), "catalog": fresh}
+                    return {**download(fresh["url"], raw, allowed_hosts, storage_hosts=storage_hosts), "catalog": fresh}
 
                 got = attempt(fetch, "downloading the file", sleep, entry["network_errors"])
                 catalog = got.pop("catalog")
