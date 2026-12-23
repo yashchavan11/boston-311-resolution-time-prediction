@@ -568,7 +568,11 @@ REGISTRY: Dict[str, Table] = {
     "still_open/by_channel.csv": _table({"channel": KEY, "forecast": KEY, "rows": COUNT, "closed_within_next_7_days": share("rows"), "*": stat("rows")}),
     "still_open/other_horizons.csv": _table({"still_open_after_days": SETTING, "next_days": SETTING, "rows": COUNT, "share_closed": share("rows"), "*": stat("rows")}),
     "still_open/remaining_time.csv": _table({"service": KEY, "still_open_after_days": SETTING, "rows": COUNT, "share_closed_within_*": share("rows"),
-                                             "median_more_days": quantile(0.5, "rows"), "*": stat("rows")}),
+                                             "median_more_days": quantile(0.5, "rows"), "_with_forecast_middle": count(part_of="rows"),
+                                             "share_with_a_forecast_middle_within_30_days": share("rows", k="_with_forecast_middle"),
+                                             "_closed_by_the_forecast_middle": count(part_of="_with_forecast_middle"),
+                                             "share_closed_by_the_forecast_middle": share("_with_forecast_middle", k="_closed_by_the_forecast_middle"),
+                                             "typical_forecast_middle_more_days": stat("_with_forecast_middle")}),
     "still_open/inputs.csv": _table({"inputs": KEY, "next_days": SETTING, "group": KEY, "share_of_what_the_trees_learn": OTHER}),
     # ---- operations -------------------------------------------------------------------------------------------------------------------
     "operations/graffiti_by_team.csv": _table({"team": KEY, "requests": COUNT, "closed_within_7_days": share("requests"), "closed_within_30_days": share("requests"),
