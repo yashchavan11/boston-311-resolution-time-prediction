@@ -31,8 +31,15 @@ point            closed today and last updated within the horizon: the last upda
 pessimistic      assume it was not closed within the horizon
 
 The point reading is checked on the requests that are in both sources, where the file gives the
-real answer (``reading_check.csv``). Open311's "closed" also covers hand-offs, which the product
-counts as not closed, so the point reading leans favourable.
+real answer (``reading_check.csv``). It errs both ways. A request closed in time and touched again
+later is read as not closed. A hand-off, which the product counts as not closed, is read as closed.
+So there is a fourth reading:
+
+calibrated       each missing request gets the share that the file reports for requests in both sources
+                 that look the same in Open311: open today, closed with a last update inside the horizon,
+                 or closed with a later last update. Per service where the service has 30 such requests,
+                 otherwise over all services. It assumes a missing request behaves like a present one that
+                 looks the same, which cannot be checked.
 
 No outcome from the reserved period is used
 --------------------------------------------
@@ -47,6 +54,7 @@ Tables in reports/request_signals/missing_requests/
 overlap.csv                 how many requests each source holds, by service
 open_or_closed.csv          of the requests Open311 shows, the share missing from the file, open against closed
 open311_only_traits.csv     what distinguishes the requests the file leaves out
+open311_only_traits_by_service.csv   the same for the four focus services
 file_only.csv               the requests Open311 leaves out, and whether they close differently
 reading_check.csv           the point reading against the file's answer, on requests in both sources
 closing_share_bounds.csv    closing shares from the file alone, and from both sources under each reading
@@ -74,7 +82,7 @@ FOLDER = common.REPORTS / "missing_requests"
 FOCUS = ("Illegal Graffiti", "Pothole", "Sidewalk Repair", "Litter & Debris")
 HORIZONS = (1.0, 3.0, 7.0, 30.0)
 BOSTON = "America/New_York"
-READINGS = ("pessimistic", "point", "optimistic")
+READINGS = ("pessimistic", "point", "calibrated", "optimistic")
 N_RESAMPLES = 2000
 
 
@@ -95,6 +103,27 @@ def open311_readings(requested_utc: pd.Series, status: pd.Series, updated_utc: p
     return {"pessimistic": np.zeros(len(closed_today), dtype=bool),
             "point": closed_today & (age_at_last_update <= horizon_days),
             "optimistic": closed_today.copy()}
+
+
+def open311_look(requested_utc: pd.Series, status: pd.Series, updated_utc: pd.Series, horizon_days: float) -> np.ndarray:
+    """How a request looks in Open311 for one horizon: 0 open today, 1 closed with the last update inside the horizon, 2 closed with a later one."""
+    reading = open311_readings(requested_utc, status, updated_utc, horizon_days)
+    return np.where(~reading["optimistic"], 0, np.where(reading["point"], 1, 2)).astype("int64")
+
+
+def calibrated_rates(look: np.ndarray, closed_per_file: np.ndarray, weight: np.ndarray, fallback: np.ndarray = None, minimum: int = 30) -> np.ndarray:
+    """For each of the three looks, the share of requests in both sources that the file says were closed within the horizon.
+
+    A look with fewer than ``minimum`` requests takes the ``fallback`` rate (the same thing over all services).
+    """
+    rates = np.full(3, np.nan)
+    for k in range(3):
+        m = look == k
+        if int(m.sum()) >= minimum or fallback is None:
+            rates[k] = weighted_share(closed_per_file[m].astype(float), weight[m]) if m.any() else np.nan
+        if np.isnan(rates[k]) and fallback is not None:
+            rates[k] = fallback[k]
+    return rates
 
 
 def weighted_share(hit: np.ndarray, weight: np.ndarray) -> float:
@@ -120,7 +149,7 @@ def bounds_row(day_f: np.ndarray, w_f: np.ndarray, closed_f: np.ndarray, day_m: 
     wm = np.bincount(pos_m, weights=w_m, minlength=k)
     rng = np.random.default_rng(seed)
     draws = rng.integers(0, k, size=(n_resamples, k))
-    for reading in READINGS:
+    for reading in closed_m:
         closed = closed_m[reading].astype(float)
         out[f"closed_share_missing_{reading}"] = weighted_share(closed, w_m)
         cm = np.bincount(pos_m, weights=w_m * closed, minlength=k)
@@ -270,6 +299,22 @@ def main() -> int:
     trait_table = pd.DataFrame(rows)
     common.write(common.suppress_small(trait_table.round(4), "open311_only_with_trait", ["share_among_open311_only", "missing_from_file_if_trait"]), FOLDER, "open311_only_traits")
     print(trait_table.round(3).to_string(index=False), flush=True)
+    rows = []
+    for name in FOCUS:
+        m = (service_o == name).to_numpy()
+        row = {"service": name, "open311_only": int((m & absent).sum()), "in_both": int((m & ~absent).sum())}
+        for label in ("open today", "closed, last update within an hour of filing", "closed, last update within a day of filing",
+                      "has a description (filed in the app)", "carries a status note"):
+            key = label.split(",")[0] if label.startswith("closed") else label
+            short = {"open today": "open_today", "closed, last update within an hour of filing": "closed_within_an_hour", "closed, last update within a day of filing": "closed_within_a_day",
+                     "has a description (filed in the app)": "has_description", "carries a status note": "has_status_note"}[label]
+            flag = traits[label]
+            row[f"{short}_open311_only"] = weighted_share(flag[m & absent], w_o[m & absent]) if (m & absent).sum() >= small else np.nan
+            row[f"{short}_in_both"] = weighted_share(flag[m & ~absent], w_o[m & ~absent]) if (m & ~absent).sum() >= small else np.nan
+        rows.append(row)
+    focus_traits = pd.DataFrame(rows)
+    common.write(focus_traits.round(4), FOLDER, "open311_only_traits_by_service")
+    print(focus_traits.round(3).to_string(index=False), flush=True)
 
     # ------------------------------------------------------------------ 4. the requests Open311 leaves out
     channel = city["channel_raw"].astype(str).to_numpy()
@@ -295,23 +340,30 @@ def main() -> int:
     # ------------------------------------------------------------------ 5. is the point reading right, where the file knows the answer?
     joined = city.assign(state=state, time_days=t, follow_up=follow).merge(
         sample[["case_id", "requested_utc", "post_status", "post_updated_utc"]], on="case_id", how="inner")
-    rows = []
-    for h in HORIZONS:
-        ok = (joined["follow_up"] >= h).to_numpy()
-        part = joined[ok]
-        truth = ((part["state"] == CLOSED) & (part["time_days"] <= h)).to_numpy()
-        handed_off = ((part["state"] == COMPETING) & (part["time_days"] <= h)).to_numpy()
-        reading = open311_readings(part["requested_utc"], part["post_status"], part["post_updated_utc"], h)
-        w = part["weight"].to_numpy(dtype=float)
-        rows.append({"horizon_days": h, "requests_in_both": int(ok.sum()), "closed_per_file": weighted_share(truth, w),
-                     "closed_per_point_reading": weighted_share(reading["point"], w), "closed_per_optimistic_reading": weighted_share(reading["optimistic"], w),
-                     "agreement_of_point_reading": weighted_share(reading["point"] == truth, w),
-                     "file_closed_but_point_says_no": weighted_share(truth & ~reading["point"], w),
-                     "point_says_closed_but_file_does_not": weighted_share(~truth & reading["point"], w),
-                     "of_those_a_hand_off_in_the_file": weighted_share(handed_off[~truth & reading["point"]], w[~truth & reading["point"]]) if (~truth & reading["point"]).sum() >= small else np.nan})
+    joined_service = joined["service_raw"].astype("object").fillna("unknown").to_numpy()
+    rows, rates = [], {}
+    for name in ["(every service)"] + list(FOCUS):
+        for h in HORIZONS:
+            ok = (joined["follow_up"] >= h).to_numpy() & (np.ones(len(joined), dtype=bool) if name == "(every service)" else (joined_service == name))
+            part = joined[ok]
+            truth = ((part["state"] == CLOSED) & (part["time_days"] <= h)).to_numpy()
+            handed_off = ((part["state"] == COMPETING) & (part["time_days"] <= h)).to_numpy()
+            reading = open311_readings(part["requested_utc"], part["post_status"], part["post_updated_utc"], h)
+            look = open311_look(part["requested_utc"], part["post_status"], part["post_updated_utc"], h)
+            w = part["weight"].to_numpy(dtype=float)
+            rates[(name, h)] = calibrated_rates(look, truth, w, fallback=rates.get(("(every service)", h)))
+            wrong_closed = ~truth & reading["point"]
+            rows.append({"service": name, "horizon_days": h, "requests_in_both": int(ok.sum()), "closed_per_file": weighted_share(truth, w),
+                         "closed_per_point_reading": weighted_share(reading["point"], w), "closed_per_optimistic_reading": weighted_share(reading["optimistic"], w),
+                         "agreement_of_point_reading": weighted_share(reading["point"] == truth, w),
+                         "file_closed_but_point_says_no": weighted_share(truth & ~reading["point"], w),
+                         "point_says_closed_but_file_does_not": weighted_share(wrong_closed, w),
+                         "of_those_a_hand_off_in_the_file": weighted_share(handed_off[wrong_closed], w[wrong_closed]) if wrong_closed.sum() >= small else np.nan,
+                         "file_closed_if_open_today": rates[(name, h)][0], "file_closed_if_closed_and_updated_in_time": rates[(name, h)][1],
+                         "file_closed_if_closed_and_updated_later": rates[(name, h)][2]})
     check = pd.DataFrame(rows)
     common.write(check.round(4), FOLDER, "reading_check")
-    print(check.round(4).to_string(index=False), flush=True)
+    print(check.round(3).to_string(index=False), flush=True)
 
     # ------------------------------------------------------------------ 6. closing shares from the file, and from both sources
     follow_m = open311_follow_up_days(missing["requested_utc"])
@@ -327,14 +379,17 @@ def main() -> int:
             mk = m & (follow_m >= h)
             closed_f = ((state == CLOSED) & (t <= h))[fk].astype(float)
             readings = open311_readings(missing["requested_utc"][mk], missing["post_status"][mk], missing["post_updated_utc"][mk], h)
+            look = open311_look(missing["requested_utc"][mk], missing["post_status"][mk], missing["post_updated_utc"][mk], h)
+            readings = {"pessimistic": readings["pessimistic"], "point": readings["point"], "calibrated": rates[(name, h)][look], "optimistic": readings["optimistic"]}
             row = {"service": name, "horizon_days": h}
             row.update(bounds_row(day_c[fk], w_c[fk], closed_f, day_m_all[mk], w_m_all[mk], readings, np.array(days)))
             rows.append(row)
     bounds = pd.DataFrame(rows)
     hide = [c for c in bounds.columns if c.startswith(("closed_share_both", "closed_share_missing", "gap"))]
     common.write(common.suppress_small(bounds.round(4), "requests_missing_from_file", hide), FOLDER, "closing_share_bounds")
-    view = bounds[["service", "horizon_days", "requests_in_file", "requests_missing_from_file", "share_missing", "closed_share_file",
-                   "closed_share_both_point", "gap_points_pessimistic", "gap_points_point", "gap_low_point", "gap_high_point", "gap_points_optimistic"]]
+    view = bounds[["service", "horizon_days", "requests_in_file", "requests_missing_from_file", "share_missing", "closed_share_file", "closed_share_missing_calibrated",
+                   "closed_share_both_calibrated", "gap_points_pessimistic", "gap_points_point", "gap_points_calibrated", "gap_low_calibrated", "gap_high_calibrated",
+                   "gap_points_optimistic"]]
     print(view.round(3).to_string(index=False), flush=True)
 
     # ------------------------------------------------------------------ 7. what if more requests exist in neither source?
@@ -345,10 +400,10 @@ def main() -> int:
             continue
         for unseen in (0.01, 0.02, 0.05):
             rows.append({"service": name, "horizon_days": 7.0, "unseen_share_of_all_requests": unseen, "closed_share_file": base["closed_share_file"],
-                         "closed_share_both_point": base["closed_share_both_point"],
-                         "if_unseen_close_like_the_file": what_if_neither(base["closed_share_both_point"], unseen, base["closed_share_file"]),
-                         "if_unseen_close_like_the_missing": what_if_neither(base["closed_share_both_point"], unseen, float(base["closed_share_missing_point"])),
-                         "if_unseen_never_close": what_if_neither(base["closed_share_both_point"], unseen, 0.0)})
+                         "closed_share_both_calibrated": base["closed_share_both_calibrated"],
+                         "if_unseen_close_like_the_file": what_if_neither(base["closed_share_both_calibrated"], unseen, base["closed_share_file"]),
+                         "if_unseen_close_like_the_missing": what_if_neither(base["closed_share_both_calibrated"], unseen, float(base["closed_share_missing_calibrated"])),
+                         "if_unseen_never_close": what_if_neither(base["closed_share_both_calibrated"], unseen, 0.0)})
     what_if = pd.DataFrame(rows)
     common.write(what_if.round(4), FOLDER, "what_if_neither")
     print(what_if.round(3).to_string(index=False), flush=True)
@@ -368,11 +423,13 @@ def main() -> int:
     summary = {"sampled_days": len(days), "file_requests": int(len(city)), "open311_requests": int(len(sample)), "in_both": int(o_in_file.sum()),
                "open311_only": int(len(missing)), "file_only": int((~c_in_open311).sum()),
                "gap_points_7_days_point": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in seven["gap_points_point"].items()},
+               "gap_points_7_days_calibrated": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in seven["gap_points_calibrated"].items()},
+               "gap_points_7_days_optimistic": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in seven["gap_points_optimistic"].items()},
                "gap_points_7_days_pessimistic": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in seven["gap_points_pessimistic"].items()},
                "share_of_case_numbers_in_neither_source": round(float(numbers["in_neither"].sum() / numbers["numbers_spanned"].sum()), 3)}
     (FOLDER / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
     common.record_run("missing_requests", snapshot, {"sample_days": days, "horizons_days": list(HORIZONS), "focus": list(FOCUS), "resamples": N_RESAMPLES},
-                      {"gap_points_7_days_point": summary["gap_points_7_days_point"]}, time.time() - started)
+                      {"gap_points_7_days_calibrated": summary["gap_points_7_days_calibrated"]}, time.time() - started)
     print(f"done in {time.time() - started:.0f} s")
     return 0
 

@@ -74,14 +74,14 @@ def test_bounds_by_hand():
 def test_no_missing_requests_means_no_gap():
     row = mr.bounds_row(*one_day(50, 30, 0, 0), days=np.array(["d1"]), n_resamples=20)
     assert row["share_missing"] == 0.0
-    for reading in mr.READINGS:
+    for reading in ("pessimistic", "point", "optimistic"):
         assert row[f"gap_points_{reading}"] == pytest.approx(0.0)
 
 
 def test_weights_of_the_sample_design_are_used():
     # day a stands for 10 days and is all closed, day b stands for 1 day and is all open, in the file. Nothing is missing.
     day_f = np.array(["a"] * 5 + ["b"] * 5); w_f = np.array([10.0] * 5 + [1.0] * 5); closed_f = np.array([1.0] * 5 + [0.0] * 5)
-    empty = {r: np.zeros(0, dtype=bool) for r in mr.READINGS}
+    empty = {r: np.zeros(0, dtype=bool) for r in ("pessimistic", "point", "optimistic")}
     row = mr.bounds_row(day_f, w_f, closed_f, np.array([], dtype=object), np.array([]), empty, days=np.array(["a", "b"]), n_resamples=20)
     assert row["closed_share_file"] == pytest.approx(50 / 55)
 
@@ -89,7 +89,7 @@ def test_weights_of_the_sample_design_are_used():
 def test_the_interval_comes_from_whole_days_and_contains_the_point_estimate():
     parts = [one_day(90, 72, 10, 2, day=f"d{i}") for i in range(7)] + [one_day(95, 80, 5, 4, day=f"e{i}") for i in range(7)]
     joined = [np.concatenate([p[k] for p in parts]) for k in range(5)]
-    readings = {r: np.concatenate([p[5][r] for p in parts]) for r in mr.READINGS}
+    readings = {r: np.concatenate([p[5][r] for p in parts]) for r in ("pessimistic", "point", "optimistic")}
     days = np.array([f"d{i}" for i in range(7)] + [f"e{i}" for i in range(7)])
     row = mr.bounds_row(*joined, readings, days=days, n_resamples=500, seed=1)
     assert row["gap_low_point"] <= row["gap_points_point"] <= row["gap_high_point"]
@@ -113,3 +113,34 @@ def test_the_script_reads_no_description_and_makes_no_call():
     source = open(mr.__file__, encoding="utf-8").read()
     assert "description_redacted" not in source
     assert "Open311Client" not in source and "open311 import" not in source
+
+
+def test_how_a_request_looks_in_open311():
+    requested = times("2026-10-01 12:00", "2026-10-01 12:00", "2026-10-01 12:00")
+    status = pd.Series(["open", "closed", "closed"])
+    updated = times("2026-10-05 12:00", "2026-10-02 12:00", "2026-10-20 12:00")
+    assert mr.open311_look(requested, status, updated, 7.0).tolist() == [0, 1, 2]
+    assert mr.open311_look(requested, status, updated, 30.0).tolist() == [0, 1, 1]
+
+
+def test_the_calibrated_reading_takes_its_rates_from_requests_in_both_sources():
+    # 40 requests look closed-in-time, the file says 30 of them were closed (the other 10 were hand-offs): 0.75
+    # 40 look closed-later, the file says 10 were closed in time and touched again afterwards: 0.25
+    # 40 are open today, none closed
+    look = np.array([1] * 40 + [2] * 40 + [0] * 40)
+    truth = np.array([True] * 30 + [False] * 10 + [True] * 10 + [False] * 30 + [False] * 40)
+    rates = mr.calibrated_rates(look, truth, np.ones(120))
+    assert rates.tolist() == pytest.approx([0.0, 0.75, 0.25])
+    # the readings are then ordered: nothing closed, the calibrated share, everything closed today
+    missing_look = np.array([0, 1, 2, 2])
+    assert rates[missing_look].tolist() == pytest.approx([0.0, 0.75, 0.25, 0.25])
+
+
+def test_a_service_with_too_few_requests_borrows_the_rate_of_all_services():
+    pooled = np.array([0.01, 0.9, 0.3])
+    look = np.array([1] * 40 + [2] * 5 + [0] * 3)
+    truth = np.array([True] * 20 + [False] * 20 + [True] * 5 + [False] * 3)
+    rates = mr.calibrated_rates(look, truth, np.ones(48), fallback=pooled)
+    assert rates[1] == pytest.approx(0.5)              # 40 requests: the service's own rate
+    assert rates[2] == pytest.approx(0.3)              # 5 requests: borrowed
+    assert rates[0] == pytest.approx(0.01)             # 3 requests: borrowed
