@@ -1,0 +1,522 @@
+study,challenger,compared_with,question,requests_scored_on,requests,difference_pct,ci_low_pct,ci_high_pct,evidence,interval_excludes_zero
+reconciliation,released blend,reference,primary,answered,45827,-1.262,-1.685,-0.791,"development requests, week-block interval",True
+reconciliation,released blend,slot and neighborhood curve,primary,answered,45827,-0.117,-0.517,0.35,"development requests, week-block interval",False
+reconciliation,slot and neighborhood curve,reference,primary,answered,45827,-1.146,-1.448,-0.821,"development requests, week-block interval",True
+baselines,slot,reference,primary,answered,45827,-0.456,-0.67,-0.221,"development requests, week-block interval",True
+baselines,slot_neighborhood,reference,primary,answered,45827,-1.146,-1.448,-0.821,"development requests, week-block interval",True
+baselines,day_kind_part,reference,primary,answered,45827,-0.733,-1.143,-0.394,"development requests, week-block interval",True
+baselines,slot_part,reference,primary,answered,45827,-0.43,-0.662,-0.191,"development requests, week-block interval",True
+baselines,day_kind_part_neighborhood,reference,primary,answered,45827,-1.013,-1.468,-0.645,"development requests, week-block interval",True
+baselines,service_recent,reference,primary,answered,45827,-0.031,-0.181,0.129,"development requests, week-block interval",False
+baselines,slot_recent,reference,primary,answered,45827,-0.53,-0.763,-0.266,"development requests, week-block interval",True
+baselines,day_kind_part_recent,reference,primary,answered,45827,-0.789,-1.198,-0.449,"development requests, week-block interval",True
+baselines,slot_neighborhood_recent,reference,primary,answered,45827,-1.198,-1.514,-0.864,"development requests, week-block interval",True
+baselines,trees,reference,primary,answered,45827,-0.458,-1.293,0.513,"development requests, week-block interval",False
+baselines,blend,reference,primary,answered,45827,-1.262,-1.685,-0.791,"development requests, week-block interval",True
+baselines,slot,reference,primary,supportable,52139,-0.206,-0.734,0.488,"development requests, week-block interval",False
+baselines,slot_neighborhood,reference,primary,supportable,52139,-0.783,-1.481,0.077,"development requests, week-block interval",False
+baselines,day_kind_part,reference,primary,supportable,52139,-0.362,-1.093,0.564,"development requests, week-block interval",False
+baselines,slot_part,reference,primary,supportable,52139,-0.035,-0.757,0.85,"development requests, week-block interval",False
+baselines,day_kind_part_neighborhood,reference,primary,supportable,52139,-0.606,-1.413,0.371,"development requests, week-block interval",False
+baselines,service_recent,reference,primary,supportable,52139,-0.127,-0.316,0.074,"development requests, week-block interval",False
+baselines,slot_recent,reference,primary,supportable,52139,-0.234,-0.822,0.587,"development requests, week-block interval",False
+baselines,day_kind_part_recent,reference,primary,supportable,52139,-0.386,-1.177,0.597,"development requests, week-block interval",False
+baselines,slot_neighborhood_recent,reference,primary,supportable,52139,-0.814,-1.541,0.09,"development requests, week-block interval",False
+baselines,trees,reference,primary,supportable,52139,-0.638,-1.54,0.447,"development requests, week-block interval",False
+baselines,blend,reference,primary,supportable,52139,-1.418,-1.989,-0.774,"development requests, week-block interval",True
+baselines,slot,reference,primary,current mix,51987,0.393,-1.521,3.102,"development requests, week-block interval",False
+baselines,slot_neighborhood,reference,primary,current mix,51987,0.1,-2.264,3.176,"development requests, week-block interval",False
+baselines,day_kind_part,reference,primary,current mix,51987,0.513,-1.935,4.018,"development requests, week-block interval",False
+baselines,slot_part,reference,primary,current mix,51987,0.922,-1.896,4.374,"development requests, week-block interval",False
+baselines,day_kind_part_neighborhood,reference,primary,current mix,51987,0.348,-2.258,4.027,"development requests, week-block interval",False
+baselines,service_recent,reference,primary,current mix,51987,-0.435,-0.728,-0.063,"development requests, week-block interval",True
+baselines,slot_recent,reference,primary,current mix,51987,0.484,-1.709,3.789,"development requests, week-block interval",False
+baselines,day_kind_part_recent,reference,primary,current mix,51987,0.579,-2.068,4.353,"development requests, week-block interval",False
+baselines,slot_neighborhood_recent,reference,primary,current mix,51987,0.129,-2.32,3.337,"development requests, week-block interval",False
+baselines,trees,reference,primary,current mix,51987,-1.381,-3.834,1.823,"development requests, week-block interval",False
+baselines,blend,reference,primary,current mix,51987,-2.103,-3.856,0.349,"development requests, week-block interval",False
+baselines,slot,reference,8 hours,answered,50328,-5.062,-6.196,-3.97,"development requests, week-block interval",True
+baselines,slot_neighborhood,reference,8 hours,answered,50328,-6.446,-7.715,-5.248,"development requests, week-block interval",True
+baselines,day_kind_part,reference,8 hours,answered,50328,-17.848,-19.879,-15.694,"development requests, week-block interval",True
+baselines,slot_part,reference,8 hours,answered,50328,-17.859,-19.988,-15.582,"development requests, week-block interval",True
+baselines,day_kind_part_neighborhood,reference,8 hours,answered,50328,-19.259,-21.285,-17.132,"development requests, week-block interval",True
+baselines,service_recent,reference,8 hours,answered,50328,-0.078,-0.281,0.122,"development requests, week-block interval",False
+baselines,slot_recent,reference,8 hours,answered,50328,-5.196,-6.323,-4.116,"development requests, week-block interval",True
+baselines,day_kind_part_recent,reference,8 hours,answered,50328,-18.324,-20.405,-16.09,"development requests, week-block interval",True
+baselines,slot_neighborhood_recent,reference,8 hours,answered,50328,-6.523,-7.809,-5.33,"development requests, week-block interval",True
+baselines,trees,reference,8 hours,answered,50328,-20.165,-22.527,-17.449,"development requests, week-block interval",True
+baselines,blend,reference,8 hours,answered,50328,-16.86,-18.869,-14.707,"development requests, week-block interval",True
+baselines,slot,reference,8 hours,supportable,56786,-4.625,-5.885,-3.45,"development requests, week-block interval",True
+baselines,slot_neighborhood,reference,8 hours,supportable,56786,-5.925,-7.315,-4.623,"development requests, week-block interval",True
+baselines,day_kind_part,reference,8 hours,supportable,56786,-15.983,-18.922,-13.087,"development requests, week-block interval",True
+baselines,slot_part,reference,8 hours,supportable,56786,-16.187,-19.037,-13.339,"development requests, week-block interval",True
+baselines,day_kind_part_neighborhood,reference,8 hours,supportable,56786,-17.275,-20.296,-14.332,"development requests, week-block interval",True
+baselines,service_recent,reference,8 hours,supportable,56786,-0.191,-0.385,0.022,"development requests, week-block interval",False
+baselines,slot_recent,reference,8 hours,supportable,56786,-4.771,-6.024,-3.591,"development requests, week-block interval",True
+baselines,day_kind_part_recent,reference,8 hours,supportable,56786,-16.43,-19.44,-13.451,"development requests, week-block interval",True
+baselines,slot_neighborhood_recent,reference,8 hours,supportable,56786,-6.006,-7.389,-4.713,"development requests, week-block interval",True
+baselines,trees,reference,8 hours,supportable,56786,-18.31,-21.498,-14.92,"development requests, week-block interval",True
+baselines,blend,reference,8 hours,supportable,56786,-15.655,-18.253,-13.153,"development requests, week-block interval",True
+baselines,slot,reference,8 hours,current mix,56623,-3.836,-5.757,-2.209,"development requests, week-block interval",True
+baselines,slot_neighborhood,reference,8 hours,current mix,56623,-5.015,-7.195,-3.167,"development requests, week-block interval",True
+baselines,day_kind_part,reference,8 hours,current mix,56623,-11.897,-17.768,-7.704,"development requests, week-block interval",True
+baselines,slot_part,reference,8 hours,current mix,56623,-12.498,-18.152,-8.746,"development requests, week-block interval",True
+baselines,day_kind_part_neighborhood,reference,8 hours,current mix,56623,-12.954,-19.022,-8.521,"development requests, week-block interval",True
+baselines,service_recent,reference,8 hours,current mix,56623,-0.488,-0.706,-0.17,"development requests, week-block interval",True
+baselines,slot_recent,reference,8 hours,current mix,56623,-4.088,-6.011,-2.285,"development requests, week-block interval",True
+baselines,day_kind_part_recent,reference,8 hours,current mix,56623,-12.317,-18.32,-7.965,"development requests, week-block interval",True
+baselines,slot_neighborhood_recent,reference,8 hours,current mix,56623,-5.133,-7.332,-3.224,"development requests, week-block interval",True
+baselines,trees,reference,8 hours,current mix,56623,-13.867,-20.485,-7.941,"development requests, week-block interval",True
+baselines,blend,reference,8 hours,current mix,56623,-12.826,-17.654,-9.086,"development requests, week-block interval",True
+baselines,released blend,locked simple comparator (service_recent),primary,current mix,51987,-1.675,-3.337,0.724,"development requests, week-block interval",False
+baselines,released blend,locked simple comparator (service_recent),primary,supportable,52139,-1.293,-1.803,-0.703,"development requests, week-block interval",True
+baselines,trees,locked simple comparator (service_recent),primary,current mix,51987,-0.95,-3.305,2.11,"development requests, week-block interval",False
+baselines,released blend,locked simple comparator (day_kind_part_neighborhood),8 hours,current mix,56623,0.147,-3.477,3.346,"development requests, week-block interval",False
+baselines,released blend,locked simple comparator (day_kind_part_neighborhood),8 hours,supportable,56786,1.958,0.318,3.705,"development requests, week-block interval",True
+baselines,trees,locked simple comparator (day_kind_part_neighborhood),8 hours,current mix,56623,-1.049,-5.71,3.986,"development requests, week-block interval",False
+operations,locked curve split by place,locked simple comparator,primary,supportable,52139,-0.535,-0.68,-0.383,"development requests, week-block interval",True
+operations,locked curve split by place,locked simple comparator,primary,current mix,51987,-0.435,-0.68,-0.265,"development requests, week-block interval",True
+operations,locked curve split by collection,locked simple comparator,primary,supportable,52139,0.159,0.004,0.324,"development requests, week-block interval",True
+operations,locked curve split by collection,locked simple comparator,primary,current mix,51987,0.311,-0.026,0.712,"development requests, week-block interval",False
+operations,locked curve split by channel,locked simple comparator,primary,supportable,52139,-0.553,-0.796,-0.343,"development requests, week-block interval",True
+operations,locked curve split by channel,locked simple comparator,primary,current mix,51987,-0.51,-0.808,-0.305,"development requests, week-block interval",True
+operations,locked curve split by repeat (needs a live feed),locked simple comparator,primary,supportable,52139,-0.408,-0.69,-0.181,"development requests, week-block interval",True
+operations,locked curve split by repeat (needs a live feed),locked simple comparator,primary,current mix,51987,-0.44,-0.715,-0.211,"development requests, week-block interval",True
+operations,"locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,supportable,52139,-3.439,-4.501,-2.505,"development requests, week-block interval",True
+operations,"locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,current mix,51987,-2.542,-4.191,-1.58,"development requests, week-block interval",True
+operations,locked curve split by place and collection,locked simple comparator,primary,supportable,52139,-0.365,-0.584,-0.141,"development requests, week-block interval",True
+operations,locked curve split by place and collection,locked simple comparator,primary,current mix,51987,-0.095,-0.605,0.31,"development requests, week-block interval",False
+operations,locked curve split by place,locked simple comparator,8 hours,supportable,56786,-1.074,-1.384,-0.815,"development requests, week-block interval",True
+operations,locked curve split by place,locked simple comparator,8 hours,current mix,56623,-0.755,-1.115,-0.531,"development requests, week-block interval",True
+operations,locked curve split by collection,locked simple comparator,8 hours,supportable,56786,3.471,2.392,4.466,"development requests, week-block interval",True
+operations,locked curve split by collection,locked simple comparator,8 hours,current mix,56623,2.139,0.38,3.846,"development requests, week-block interval",True
+operations,locked curve split by channel,locked simple comparator,8 hours,supportable,56786,0.489,-0.007,0.919,"development requests, week-block interval",False
+operations,locked curve split by channel,locked simple comparator,8 hours,current mix,56623,0.009,-0.677,0.594,"development requests, week-block interval",False
+operations,locked curve split by repeat (needs a live feed),locked simple comparator,8 hours,supportable,56786,0.902,0.449,1.335,"development requests, week-block interval",True
+operations,locked curve split by repeat (needs a live feed),locked simple comparator,8 hours,current mix,56623,0.314,-0.621,1.21,"development requests, week-block interval",False
+operations,"locked curve split by team (oracle, not known at filing)",locked simple comparator,8 hours,supportable,56786,-1.683,-2.267,-1.229,"development requests, week-block interval",True
+operations,"locked curve split by team (oracle, not known at filing)",locked simple comparator,8 hours,current mix,56623,-1.192,-1.801,-0.827,"development requests, week-block interval",True
+operations,locked curve split by place and collection,locked simple comparator,8 hours,supportable,56786,2.173,1.003,3.265,"development requests, week-block interval",True
+operations,locked curve split by place and collection,locked simple comparator,8 hours,current mix,56623,1.179,-0.507,2.8,"development requests, week-block interval",False
+operations,locked curve split by place,locked simple comparator,1 day,supportable,56429,-1.174,-1.441,-0.916,"development requests, week-block interval",True
+operations,locked curve split by place,locked simple comparator,1 day,current mix,56266,-0.933,-1.393,-0.634,"development requests, week-block interval",True
+operations,locked curve split by collection,locked simple comparator,1 day,supportable,56429,0.046,-0.163,0.291,"development requests, week-block interval",False
+operations,locked curve split by collection,locked simple comparator,1 day,current mix,56266,0.281,-0.165,0.893,"development requests, week-block interval",False
+operations,locked curve split by channel,locked simple comparator,1 day,supportable,56429,-0.584,-0.905,-0.307,"development requests, week-block interval",True
+operations,locked curve split by channel,locked simple comparator,1 day,current mix,56266,-0.411,-0.813,-0.161,"development requests, week-block interval",True
+operations,locked curve split by repeat (needs a live feed),locked simple comparator,1 day,supportable,56429,-0.292,-0.552,-0.08,"development requests, week-block interval",True
+operations,locked curve split by repeat (needs a live feed),locked simple comparator,1 day,current mix,56266,-0.174,-0.438,0.003,"development requests, week-block interval",False
+operations,"locked curve split by team (oracle, not known at filing)",locked simple comparator,1 day,supportable,56429,-3.574,-4.617,-2.671,"development requests, week-block interval",True
+operations,"locked curve split by team (oracle, not known at filing)",locked simple comparator,1 day,current mix,56266,-2.701,-4.246,-1.731,"development requests, week-block interval",True
+operations,locked curve split by place and collection,locked simple comparator,1 day,supportable,56429,-1.116,-1.452,-0.791,"development requests, week-block interval",True
+operations,locked curve split by place and collection,locked simple comparator,1 day,current mix,56266,-0.626,-1.321,0.009,"development requests, week-block interval",False
+operations,locked curve split by place,locked simple comparator,7 days,supportable,52139,-0.108,-0.238,0.024,"development requests, week-block interval",False
+operations,locked curve split by place,locked simple comparator,7 days,current mix,51987,-0.093,-0.252,0.045,"development requests, week-block interval",False
+operations,locked curve split by collection,locked simple comparator,7 days,supportable,52139,0.249,0.09,0.383,"development requests, week-block interval",True
+operations,locked curve split by collection,locked simple comparator,7 days,current mix,51987,0.207,0.037,0.39,"development requests, week-block interval",True
+operations,locked curve split by channel,locked simple comparator,7 days,supportable,52139,-0.48,-0.653,-0.32,"development requests, week-block interval",True
+operations,locked curve split by channel,locked simple comparator,7 days,current mix,51987,-0.621,-0.885,-0.388,"development requests, week-block interval",True
+operations,locked curve split by repeat (needs a live feed),locked simple comparator,7 days,supportable,52139,-0.464,-0.758,-0.217,"development requests, week-block interval",True
+operations,locked curve split by repeat (needs a live feed),locked simple comparator,7 days,current mix,51987,-0.682,-1.013,-0.363,"development requests, week-block interval",True
+operations,"locked curve split by team (oracle, not known at filing)",locked simple comparator,7 days,supportable,52139,-3.363,-4.52,-2.295,"development requests, week-block interval",True
+operations,"locked curve split by team (oracle, not known at filing)",locked simple comparator,7 days,current mix,51987,-2.51,-4.174,-1.525,"development requests, week-block interval",True
+operations,locked curve split by place and collection,locked simple comparator,7 days,supportable,52139,0.157,-0.061,0.351,"development requests, week-block interval",False
+operations,locked curve split by place and collection,locked simple comparator,7 days,current mix,51987,0.155,-0.079,0.382,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Litter & Debris,8774,-1.795,-2.497,-1.138,"development requests, week-block interval",True
+"operations, by service",locked curve split by place,locked simple comparator,primary,Illegal Parking,5283,-0.001,-0.031,0.084,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Missed Waste Pick-up,3546,0.079,-0.037,0.22,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Improper Trash Storage,2985,-0.046,-0.283,0.156,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Trash Placed Out Early,2710,0.115,-0.034,0.287,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Dead Animal General,2648,-5.975,-7.996,-3.891,"development requests, week-block interval",True
+"operations, by service",locked curve split by place,locked simple comparator,primary,Illegal Dumping or Disposal,2642,-0.094,-0.271,0.127,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Sidewalk Repair,2249,-0.006,-0.082,0.077,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Overflowing Trash,1748,-2.647,-4.709,-0.995,"development requests, week-block interval",True
+"operations, by service",locked curve split by place,locked simple comparator,primary,Pothole,1715,0.03,-0.002,0.061,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Street Light Outage,1568,0.039,-0.028,0.121,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Illegally Blocked Sidewalk,1537,0.096,-0.023,0.229,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Needle Pickup,1452,0.117,-0.26,0.602,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Other,1413,-0.239,-0.777,0.282,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Domestic Animal Issue,1290,-0.927,-1.962,0.146,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Pruning Request,1071,0.064,-0.047,0.197,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Wild Animal Issue,1028,-0.178,-0.341,0.001,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Utility Contractor Complaints,1012,-0.036,-0.266,0.191,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Illegal Graffiti,1012,-0.176,-1.179,0.727,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Fallen Tree or Branches,824,-0.157,-0.679,0.653,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Overgrown Weeds,786,-0.292,-0.908,0.522,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Park Groundskeeping,778,-0.648,-1.504,0.412,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Sticker Request,592,0.422,-0.387,1.304,"development requests, week-block interval",False
+"operations, by service",locked curve split by place,locked simple comparator,primary,Construction Debris,534,-0.056,-0.647,0.455,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Litter & Debris,8774,0.082,0.037,0.139,"development requests, week-block interval",True
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Illegal Parking,5283,0.09,-0.146,0.263,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Missed Waste Pick-up,3546,0.185,-0.08,0.471,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Improper Trash Storage,2985,0.099,-0.244,0.42,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Trash Placed Out Early,2710,0.158,0.015,0.32,"development requests, week-block interval",True
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Dead Animal General,2648,-0.003,-0.29,0.287,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Illegal Dumping or Disposal,2642,0.08,-0.189,0.452,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Sidewalk Repair,2249,-2.324,-3.635,-1.063,"development requests, week-block interval",True
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Overflowing Trash,1748,0.053,-0.062,0.163,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Pothole,1715,-0.134,-0.852,0.56,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Street Light Outage,1568,-0.401,-1.242,0.442,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Illegally Blocked Sidewalk,1537,-2.249,-3.142,-1.525,"development requests, week-block interval",True
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Needle Pickup,1452,0.156,-0.217,0.593,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Other,1413,0.042,-0.052,0.164,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Domestic Animal Issue,1290,-4.463,-8.199,-0.92,"development requests, week-block interval",True
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Pruning Request,1071,-0.517,-1.205,0.202,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Wild Animal Issue,1028,-0.174,-0.476,0.147,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Utility Contractor Complaints,1012,-0.072,-0.94,0.828,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Illegal Graffiti,1012,-1.47,-3.187,0.13,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Fallen Tree or Branches,824,-2.12,-3.273,-0.551,"development requests, week-block interval",True
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Overgrown Weeds,786,-0.353,-1.629,0.811,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Park Groundskeeping,778,0.246,-0.755,1.221,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Sticker Request,592,0.57,-1.002,2.415,"development requests, week-block interval",False
+"operations, by service",locked curve split by channel,locked simple comparator,primary,Construction Debris,534,-0.084,-0.515,0.305,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Litter & Debris,8774,-0.001,-0.105,0.103,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Illegal Parking,5283,0.125,0.002,0.293,"development requests, week-block interval",True
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Missed Waste Pick-up,3546,0.152,0.01,0.31,"development requests, week-block interval",True
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Improper Trash Storage,2985,-0.056,-0.238,0.18,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Trash Placed Out Early,2710,0.136,-0.08,0.335,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Dead Animal General,2648,-0.012,-0.198,0.184,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Illegal Dumping or Disposal,2642,0.031,-0.053,0.13,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Sidewalk Repair,2249,0.134,-0.109,0.391,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Overflowing Trash,1748,0.076,-0.08,0.243,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Pothole,1715,0.27,-0.021,0.689,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Street Light Outage,1568,-1.523,-2.624,-0.585,"development requests, week-block interval",True
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Illegally Blocked Sidewalk,1537,-0.21,-0.585,0.072,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Needle Pickup,1452,0.075,-0.247,0.507,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Other,1413,-4.339,-6.921,-1.696,"development requests, week-block interval",True
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Domestic Animal Issue,1290,0.059,-0.219,0.372,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Pruning Request,1071,-0.878,-1.673,-0.117,"development requests, week-block interval",True
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Wild Animal Issue,1028,-0.177,-0.366,0.016,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Utility Contractor Complaints,1012,0.233,-0.081,0.635,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Illegal Graffiti,1012,0.178,-0.767,1.303,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Fallen Tree or Branches,824,-0.641,-1.414,-0.047,"development requests, week-block interval",True
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Overgrown Weeds,786,-0.034,-0.526,0.702,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Park Groundskeeping,778,-0.776,-1.492,-0.2,"development requests, week-block interval",True
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Sticker Request,592,0.419,-0.387,1.332,"development requests, week-block interval",False
+"operations, by service",locked curve split by repeat (needs a live feed),locked simple comparator,primary,Construction Debris,534,0.211,-0.472,0.837,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Litter & Debris,8774,-4.676,-5.781,-3.586,"development requests, week-block interval",True
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Illegal Parking,5283,-0.043,-0.08,0.001,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Missed Waste Pick-up,3546,0.123,-0.012,0.294,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Improper Trash Storage,2985,-3.069,-5.703,-0.574,"development requests, week-block interval",True
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Trash Placed Out Early,2710,0.104,-0.041,0.265,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Dead Animal General,2648,-7.237,-9.337,-5.216,"development requests, week-block interval",True
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Illegal Dumping or Disposal,2642,-0.506,-1.212,0.195,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Sidewalk Repair,2249,-0.628,-0.948,-0.345,"development requests, week-block interval",True
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Overflowing Trash,1748,-7.234,-9.336,-5.421,"development requests, week-block interval",True
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Pothole,1715,-1.313,-1.813,-0.832,"development requests, week-block interval",True
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Street Light Outage,1568,0.385,-0.722,1.424,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Illegally Blocked Sidewalk,1537,-27.638,-39.067,-17.054,"development requests, week-block interval",True
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Needle Pickup,1452,0.115,-0.319,0.679,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Other,1413,0.028,-0.029,0.076,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Domestic Animal Issue,1290,-0.003,-0.016,0.009,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Pruning Request,1071,-6.514,-9.712,-3.274,"development requests, week-block interval",True
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Wild Animal Issue,1028,-0.01,-0.116,0.102,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Utility Contractor Complaints,1012,0.08,-0.153,0.293,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Illegal Graffiti,1012,-11.555,-17.96,-5.173,"development requests, week-block interval",True
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Fallen Tree or Branches,824,0.261,-0.079,0.796,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Overgrown Weeds,786,-2.459,-6.563,2.313,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Park Groundskeeping,778,-2.412,-4.426,-0.223,"development requests, week-block interval",True
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Sticker Request,592,0.422,-0.387,1.304,"development requests, week-block interval",False
+"operations, by service","locked curve split by team (oracle, not known at filing)",locked simple comparator,primary,Construction Debris,534,-0.656,-2.121,0.671,"development requests, week-block interval",False
+weather,locked curve split by wet yesterday,locked simple comparator,primary,supportable,52139,0.444,-0.273,1.46,"development requests, week-block interval",False
+weather,locked curve split by wet yesterday,locked simple comparator,primary,current mix,51987,1.52,-1.083,4.88,"development requests, week-block interval",False
+weather,"locked curve split by wet next day (oracle, not known at filing)",locked simple comparator,primary,supportable,52139,0.071,-0.434,0.466,"development requests, week-block interval",False
+weather,"locked curve split by wet next day (oracle, not known at filing)",locked simple comparator,primary,current mix,51987,0.204,-0.321,0.713,"development requests, week-block interval",False
+weather,"locked curve split by wet week ahead (oracle, not known at filing)",locked simple comparator,primary,supportable,52139,0.197,0.122,0.268,"development requests, week-block interval",True
+weather,"locked curve split by wet week ahead (oracle, not known at filing)",locked simple comparator,primary,current mix,51987,0.004,-0.427,0.29,"development requests, week-block interval",False
+weather,locked curve split by wet yesterday,locked simple comparator,8 hours,supportable,56786,2.104,0.714,3.568,"development requests, week-block interval",True
+weather,locked curve split by wet yesterday,locked simple comparator,8 hours,current mix,56623,2.398,-0.759,5.364,"development requests, week-block interval",False
+weather,"locked curve split by wet next day (oracle, not known at filing)",locked simple comparator,8 hours,supportable,56786,2.714,1.835,3.744,"development requests, week-block interval",True
+weather,"locked curve split by wet next day (oracle, not known at filing)",locked simple comparator,8 hours,current mix,56623,2.515,1.572,3.687,"development requests, week-block interval",True
+weather,"locked curve split by wet week ahead (oracle, not known at filing)",locked simple comparator,8 hours,supportable,56786,2.861,1.944,3.825,"development requests, week-block interval",True
+weather,"locked curve split by wet week ahead (oracle, not known at filing)",locked simple comparator,8 hours,current mix,56623,2.074,0.772,3.565,"development requests, week-block interval",True
+weather,locked curve split by wet yesterday,locked simple comparator,1 day,supportable,56429,0.512,-0.472,1.928,"development requests, week-block interval",False
+weather,locked curve split by wet yesterday,locked simple comparator,1 day,current mix,56266,1.626,-1.521,5.986,"development requests, week-block interval",False
+weather,"locked curve split by wet next day (oracle, not known at filing)",locked simple comparator,1 day,supportable,56429,0.162,-0.231,0.489,"development requests, week-block interval",False
+weather,"locked curve split by wet next day (oracle, not known at filing)",locked simple comparator,1 day,current mix,56266,0.284,-0.198,0.831,"development requests, week-block interval",False
+weather,"locked curve split by wet week ahead (oracle, not known at filing)",locked simple comparator,1 day,supportable,56429,0.053,-0.096,0.197,"development requests, week-block interval",False
+weather,"locked curve split by wet week ahead (oracle, not known at filing)",locked simple comparator,1 day,current mix,56266,-0.235,-0.722,0.18,"development requests, week-block interval",False
+weather,locked curve split by wet yesterday,locked simple comparator,7 days,supportable,52139,0.114,-0.002,0.246,"development requests, week-block interval",False
+weather,locked curve split by wet yesterday,locked simple comparator,7 days,current mix,51987,0.188,-0.077,0.487,"development requests, week-block interval",False
+weather,"locked curve split by wet next day (oracle, not known at filing)",locked simple comparator,7 days,supportable,52139,-0.007,-0.567,0.444,"development requests, week-block interval",False
+weather,"locked curve split by wet next day (oracle, not known at filing)",locked simple comparator,7 days,current mix,51987,0.111,-0.295,0.445,"development requests, week-block interval",False
+weather,"locked curve split by wet week ahead (oracle, not known at filing)",locked simple comparator,7 days,supportable,52139,0.277,0.185,0.366,"development requests, week-block interval",True
+weather,"locked curve split by wet week ahead (oracle, not known at filing)",locked simple comparator,7 days,current mix,51987,0.271,-0.028,0.598,"development requests, week-block interval",False
+team workload,"locked curve split by usual team's intake this week: low, usual, high",locked simple comparator,primary,supportable,52139,0.224,-0.01,0.465,"development requests, week-block interval",False
+team workload,"locked curve split by usual team's intake this week: low, usual, high",locked simple comparator,primary,current mix,51987,0.136,-0.086,0.419,"development requests, week-block interval",False
+team workload,"locked curve split by usual team's intake this week: low, usual, high",locked simple comparator,8 hours,supportable,56786,4.135,2.516,6.136,"development requests, week-block interval",True
+team workload,"locked curve split by usual team's intake this week: low, usual, high",locked simple comparator,8 hours,current mix,56623,2.697,1.312,4.864,"development requests, week-block interval",True
+team workload,"locked curve split by usual team's intake this week: low, usual, high",locked simple comparator,1 day,supportable,56429,0.279,0.08,0.485,"development requests, week-block interval",True
+team workload,"locked curve split by usual team's intake this week: low, usual, high",locked simple comparator,1 day,current mix,56266,0.312,0.076,0.57,"development requests, week-block interval",True
+team workload,"locked curve split by usual team's intake this week: low, usual, high",locked simple comparator,7 days,supportable,52139,0.192,-0.106,0.492,"development requests, week-block interval",False
+team workload,"locked curve split by usual team's intake this week: low, usual, high",locked simple comparator,7 days,current mix,51987,0.051,-0.334,0.463,"development requests, week-block interval",False
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,primary,answered,45827,-0.391,-0.465,-0.316,"development requests, week-block interval",True
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,primary,supportable,52139,-0.366,-0.448,-0.285,"development requests, week-block interval",True
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,primary,current mix,51987,-0.297,-0.453,-0.191,"development requests, week-block interval",True
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,8 hours,answered,50328,-0.917,-1.081,-0.781,"development requests, week-block interval",True
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,8 hours,supportable,56786,-0.818,-0.97,-0.675,"development requests, week-block interval",True
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,8 hours,current mix,56623,-0.574,-0.823,-0.413,"development requests, week-block interval",True
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,1 day,answered,49981,-0.858,-1.03,-0.705,"development requests, week-block interval",True
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,1 day,supportable,56429,-0.802,-0.957,-0.665,"development requests, week-block interval",True
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,1 day,current mix,56266,-0.652,-0.904,-0.485,"development requests, week-block interval",True
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,7 days,answered,45827,-0.086,-0.15,-0.021,"development requests, week-block interval",True
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,7 days,supportable,52139,-0.079,-0.152,-0.008,"development requests, week-block interval",True
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,7 days,current mix,51987,-0.053,-0.157,0.024,"development requests, week-block interval",False
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,30 days,answered,37203,-0.131,-0.187,-0.071,"development requests, week-block interval",True
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,30 days,supportable,38428,-0.125,-0.185,-0.063,"development requests, week-block interval",True
+place in the released design,"blend with counting half by place, then time slot (the protocol's challenger)",released blend,30 days,current mix,38266,0.03,-0.177,0.162,"development requests, week-block interval",False
+place in the released design,"blend with counting half by time slot, then place",released blend,primary,answered,45827,-0.26,-0.316,-0.208,"development requests, week-block interval",True
+place in the released design,"blend with counting half by time slot, then place",released blend,primary,supportable,52139,-0.185,-0.294,-0.06,"development requests, week-block interval",True
+place in the released design,"blend with counting half by time slot, then place",released blend,primary,current mix,51987,0.025,-0.32,0.436,"development requests, week-block interval",False
+place in the released design,"blend with counting half by time slot, then place",released blend,8 hours,answered,50328,-0.617,-0.746,-0.497,"development requests, week-block interval",True
+place in the released design,"blend with counting half by time slot, then place",released blend,8 hours,supportable,56786,-0.49,-0.638,-0.348,"development requests, week-block interval",True
+place in the released design,"blend with counting half by time slot, then place",released blend,8 hours,current mix,56623,-0.2,-0.49,0.067,"development requests, week-block interval",False
+place in the released design,"blend with counting half by time slot, then place",released blend,1 day,answered,49981,-0.584,-0.696,-0.473,"development requests, week-block interval",True
+place in the released design,"blend with counting half by time slot, then place",released blend,1 day,supportable,56429,-0.406,-0.61,-0.161,"development requests, week-block interval",True
+place in the released design,"blend with counting half by time slot, then place",released blend,1 day,current mix,56266,0.032,-0.527,0.757,"development requests, week-block interval",False
+place in the released design,"blend with counting half by time slot, then place",released blend,7 days,answered,45827,-0.054,-0.092,-0.018,"development requests, week-block interval",True
+place in the released design,"blend with counting half by time slot, then place",released blend,7 days,supportable,52139,-0.069,-0.121,-0.026,"development requests, week-block interval",True
+place in the released design,"blend with counting half by time slot, then place",released blend,7 days,current mix,51987,-0.133,-0.244,-0.048,"development requests, week-block interval",True
+place in the released design,"blend with counting half by time slot, then place",released blend,30 days,answered,37203,-0.068,-0.104,-0.029,"development requests, week-block interval",True
+place in the released design,"blend with counting half by time slot, then place",released blend,30 days,supportable,38428,-0.072,-0.112,-0.032,"development requests, week-block interval",True
+place in the released design,"blend with counting half by time slot, then place",released blend,30 days,current mix,38266,-0.074,-0.233,-0.011,"development requests, week-block interval",True
+tree challenger,"trees, place_channel",stored trees,primary,supportable,52139,-0.868,-1.404,-0.359,"development requests, week-block interval",True
+tree challenger,"trees, place_channel",stored trees,primary,current mix,51987,-0.325,-1.276,0.798,"development requests, week-block interval",False
+tree challenger,"blend, place_channel",released blend,primary,supportable,52139,-0.529,-0.763,-0.29,"development requests, week-block interval",True
+tree challenger,"blend, place_channel",released blend,primary,current mix,51987,-0.286,-0.815,0.239,"development requests, week-block interval",False
+tree challenger,"trees, pace_city_file",stored trees,primary,supportable,52139,-0.366,-1.381,0.461,"development requests, week-block interval",False
+tree challenger,"trees, pace_city_file",stored trees,primary,current mix,51987,-0.878,-2.598,0.316,"development requests, week-block interval",False
+tree challenger,"blend, pace_city_file",released blend,primary,supportable,52139,-0.196,-0.668,0.208,"development requests, week-block interval",False
+tree challenger,"blend, pace_city_file",released blend,primary,current mix,51987,-0.594,-1.561,0.111,"development requests, week-block interval",False
+tree challenger,"trees, pace_live",stored trees,primary,supportable,52139,-0.435,-1.153,0.094,"development requests, week-block interval",False
+tree challenger,"trees, pace_live",stored trees,primary,current mix,51987,-0.488,-0.996,-0.012,"development requests, week-block interval",True
+tree challenger,"blend, pace_live",released blend,primary,supportable,52139,-0.221,-0.539,0.015,"development requests, week-block interval",False
+tree challenger,"blend, pace_live",released blend,primary,current mix,51987,-0.325,-0.606,-0.055,"development requests, week-block interval",True
+tree challenger,"trees, all_city_file",stored trees,primary,supportable,52139,-1.329,-2.349,-0.583,"development requests, week-block interval",True
+tree challenger,"trees, all_city_file",stored trees,primary,current mix,51987,-1.289,-2.23,-0.557,"development requests, week-block interval",True
+tree challenger,"blend, all_city_file",released blend,primary,supportable,52139,-0.809,-1.25,-0.47,"development requests, week-block interval",True
+tree challenger,"blend, all_city_file",released blend,primary,current mix,51987,-0.926,-1.326,-0.521,"development requests, week-block interval",True
+tree challenger,"trees, unit_state",stored trees,primary,supportable,52139,0.187,-0.643,1.191,"development requests, week-block interval",False
+tree challenger,"trees, unit_state",stored trees,primary,current mix,51987,0.036,-0.634,1.116,"development requests, week-block interval",False
+tree challenger,"blend, unit_state",released blend,primary,supportable,52139,-0.036,-0.357,0.346,"development requests, week-block interval",False
+tree challenger,"blend, unit_state",released blend,primary,current mix,51987,-0.051,-0.295,0.31,"development requests, week-block interval",False
+tree challenger,"trees, everything",stored trees,primary,supportable,52139,-0.636,-1.232,0.149,"development requests, week-block interval",False
+tree challenger,"trees, everything",stored trees,primary,current mix,51987,-0.781,-1.636,0.196,"development requests, week-block interval",False
+tree challenger,"blend, everything",released blend,primary,supportable,52139,-0.584,-0.819,-0.299,"development requests, week-block interval",True
+tree challenger,"blend, everything",released blend,primary,current mix,51987,-0.787,-1.201,-0.291,"development requests, week-block interval",True
+tree challenger,"trees, place_channel",stored trees,8 hours,supportable,56786,-1.0,-2.117,0.14,"development requests, week-block interval",False
+tree challenger,"trees, place_channel",stored trees,8 hours,current mix,56623,1.666,-1.358,3.809,"development requests, week-block interval",False
+tree challenger,"blend, place_channel",released blend,8 hours,supportable,56786,-0.696,-1.239,-0.139,"development requests, week-block interval",True
+tree challenger,"blend, place_channel",released blend,8 hours,current mix,56623,0.587,-0.752,1.542,"development requests, week-block interval",False
+tree challenger,"trees, pace_city_file",stored trees,8 hours,supportable,56786,-1.203,-2.07,-0.312,"development requests, week-block interval",True
+tree challenger,"trees, pace_city_file",stored trees,8 hours,current mix,56623,-1.405,-3.41,0.523,"development requests, week-block interval",False
+tree challenger,"blend, pace_city_file",released blend,8 hours,supportable,56786,-0.675,-1.096,-0.232,"development requests, week-block interval",True
+tree challenger,"blend, pace_city_file",released blend,8 hours,current mix,56623,-0.829,-1.775,0.159,"development requests, week-block interval",False
+tree challenger,"trees, pace_live",stored trees,8 hours,supportable,56786,-1.346,-2.059,-0.604,"development requests, week-block interval",True
+tree challenger,"trees, pace_live",stored trees,8 hours,current mix,56623,-0.683,-2.031,0.787,"development requests, week-block interval",False
+tree challenger,"blend, pace_live",released blend,8 hours,supportable,56786,-0.62,-0.991,-0.265,"development requests, week-block interval",True
+tree challenger,"blend, pace_live",released blend,8 hours,current mix,56623,-0.168,-0.798,0.396,"development requests, week-block interval",False
+tree challenger,"trees, all_city_file",stored trees,8 hours,supportable,56786,-2.608,-3.219,-2.044,"development requests, week-block interval",True
+tree challenger,"trees, all_city_file",stored trees,8 hours,current mix,56623,-1.952,-3.399,-0.43,"development requests, week-block interval",True
+tree challenger,"blend, all_city_file",released blend,8 hours,supportable,56786,-1.473,-1.732,-1.217,"development requests, week-block interval",True
+tree challenger,"blend, all_city_file",released blend,8 hours,current mix,56623,-1.309,-2.063,-0.513,"development requests, week-block interval",True
+tree challenger,"trees, unit_state",stored trees,8 hours,supportable,56786,0.461,-0.247,1.23,"development requests, week-block interval",False
+tree challenger,"trees, unit_state",stored trees,8 hours,current mix,56623,0.718,-0.522,2.002,"development requests, week-block interval",False
+tree challenger,"blend, unit_state",released blend,8 hours,supportable,56786,0.051,-0.287,0.423,"development requests, week-block interval",False
+tree challenger,"blend, unit_state",released blend,8 hours,current mix,56623,0.354,-0.31,0.987,"development requests, week-block interval",False
+tree challenger,"trees, everything",stored trees,8 hours,supportable,56786,-2.071,-2.856,-1.205,"development requests, week-block interval",True
+tree challenger,"trees, everything",stored trees,8 hours,current mix,56623,-2.414,-3.649,-1.025,"development requests, week-block interval",True
+tree challenger,"blend, everything",released blend,8 hours,supportable,56786,-1.536,-1.861,-1.205,"development requests, week-block interval",True
+tree challenger,"blend, everything",released blend,8 hours,current mix,56623,-1.78,-2.348,-1.091,"development requests, week-block interval",True
+tree challenger,"trees, place_channel",stored trees,1 day,supportable,56429,-1.031,-1.809,-0.221,"development requests, week-block interval",True
+tree challenger,"trees, place_channel",stored trees,1 day,current mix,56266,0.359,-1.98,2.5,"development requests, week-block interval",False
+tree challenger,"blend, place_channel",released blend,1 day,supportable,56429,-0.688,-1.047,-0.327,"development requests, week-block interval",True
+tree challenger,"blend, place_channel",released blend,1 day,current mix,56266,-0.135,-1.206,0.753,"development requests, week-block interval",False
+tree challenger,"trees, pace_city_file",stored trees,1 day,supportable,56429,-0.9,-2.109,0.165,"development requests, week-block interval",False
+tree challenger,"trees, pace_city_file",stored trees,1 day,current mix,56266,-1.954,-5.385,0.148,"development requests, week-block interval",False
+tree challenger,"blend, pace_city_file",released blend,1 day,supportable,56429,-0.438,-1.025,0.068,"development requests, week-block interval",False
+tree challenger,"blend, pace_city_file",released blend,1 day,current mix,56266,-1.096,-2.826,0.037,"development requests, week-block interval",False
+tree challenger,"trees, pace_live",stored trees,1 day,supportable,56429,-0.997,-1.678,-0.41,"development requests, week-block interval",True
+tree challenger,"trees, pace_live",stored trees,1 day,current mix,56266,-1.359,-2.322,-0.489,"development requests, week-block interval",True
+tree challenger,"blend, pace_live",released blend,1 day,supportable,56429,-0.449,-0.741,-0.197,"development requests, week-block interval",True
+tree challenger,"blend, pace_live",released blend,1 day,current mix,56266,-0.672,-1.125,-0.24,"development requests, week-block interval",True
+tree challenger,"trees, all_city_file",stored trees,1 day,supportable,56429,-2.361,-3.159,-1.669,"development requests, week-block interval",True
+tree challenger,"trees, all_city_file",stored trees,1 day,current mix,56266,-2.846,-3.939,-1.908,"development requests, week-block interval",True
+tree challenger,"blend, all_city_file",released blend,1 day,supportable,56429,-1.315,-1.668,-0.988,"development requests, week-block interval",True
+tree challenger,"blend, all_city_file",released blend,1 day,current mix,56266,-1.638,-2.175,-1.108,"development requests, week-block interval",True
+tree challenger,"trees, unit_state",stored trees,1 day,supportable,56429,-0.155,-1.066,0.899,"development requests, week-block interval",False
+tree challenger,"trees, unit_state",stored trees,1 day,current mix,56266,-0.779,-1.864,0.607,"development requests, week-block interval",False
+tree challenger,"blend, unit_state",released blend,1 day,supportable,56429,-0.157,-0.515,0.253,"development requests, week-block interval",False
+tree challenger,"blend, unit_state",released blend,1 day,current mix,56266,-0.385,-0.813,0.156,"development requests, week-block interval",False
+tree challenger,"trees, everything",stored trees,1 day,supportable,56429,-1.647,-2.283,-0.87,"development requests, week-block interval",True
+tree challenger,"trees, everything",stored trees,1 day,current mix,56266,-2.278,-3.321,-0.985,"development requests, week-block interval",True
+tree challenger,"blend, everything",released blend,1 day,supportable,56429,-1.092,-1.362,-0.782,"development requests, week-block interval",True
+tree challenger,"blend, everything",released blend,1 day,current mix,56266,-1.489,-2.003,-0.824,"development requests, week-block interval",True
+tree challenger,"trees, place_channel",stored trees,7 days,supportable,52139,-0.644,-1.154,-0.245,"development requests, week-block interval",True
+tree challenger,"trees, place_channel",stored trees,7 days,current mix,51987,-0.62,-1.127,-0.206,"development requests, week-block interval",True
+tree challenger,"blend, place_channel",released blend,7 days,supportable,52139,-0.386,-0.609,-0.225,"development requests, week-block interval",True
+tree challenger,"blend, place_channel",released blend,7 days,current mix,51987,-0.345,-0.558,-0.181,"development requests, week-block interval",True
+tree challenger,"trees, pace_city_file",stored trees,7 days,supportable,52139,-0.034,-1.055,0.771,"development requests, week-block interval",False
+tree challenger,"trees, pace_city_file",stored trees,7 days,current mix,51987,0.047,-0.696,0.718,"development requests, week-block interval",False
+tree challenger,"blend, pace_city_file",released blend,7 days,supportable,52139,-0.027,-0.467,0.34,"development requests, week-block interval",False
+tree challenger,"blend, pace_city_file",released blend,7 days,current mix,51987,-0.048,-0.35,0.264,"development requests, week-block interval",False
+tree challenger,"trees, pace_live",stored trees,7 days,supportable,52139,-0.183,-0.974,0.437,"development requests, week-block interval",False
+tree challenger,"trees, pace_live",stored trees,7 days,current mix,51987,-0.15,-0.699,0.364,"development requests, week-block interval",False
+tree challenger,"blend, pace_live",released blend,7 days,supportable,52139,-0.103,-0.46,0.172,"development requests, week-block interval",False
+tree challenger,"blend, pace_live",released blend,7 days,current mix,51987,-0.126,-0.357,0.092,"development requests, week-block interval",False
+tree challenger,"trees, all_city_file",stored trees,7 days,supportable,52139,-0.573,-1.712,0.218,"development requests, week-block interval",False
+tree challenger,"trees, all_city_file",stored trees,7 days,current mix,51987,-0.095,-1.063,0.431,"development requests, week-block interval",False
+tree challenger,"blend, all_city_file",released blend,7 days,supportable,52139,-0.417,-0.907,-0.06,"development requests, week-block interval",True
+tree challenger,"blend, all_city_file",released blend,7 days,current mix,51987,-0.267,-0.674,-0.022,"development requests, week-block interval",True
+tree challenger,"trees, unit_state",stored trees,7 days,supportable,52139,0.291,-0.598,1.375,"development requests, week-block interval",False
+tree challenger,"trees, unit_state",stored trees,7 days,current mix,51987,0.316,-0.385,1.48,"development requests, week-block interval",False
+tree challenger,"blend, unit_state",released blend,7 days,supportable,52139,0.001,-0.34,0.407,"development requests, week-block interval",False
+tree challenger,"blend, unit_state",released blend,7 days,current mix,51987,0.06,-0.193,0.431,"development requests, week-block interval",False
+tree challenger,"trees, everything",stored trees,7 days,supportable,52139,0.081,-0.599,0.983,"development requests, week-block interval",False
+tree challenger,"trees, everything",stored trees,7 days,current mix,51987,0.222,-0.394,1.137,"development requests, week-block interval",False
+tree challenger,"blend, everything",released blend,7 days,supportable,52139,-0.196,-0.441,0.127,"development requests, week-block interval",False
+tree challenger,"blend, everything",released blend,7 days,current mix,51987,-0.194,-0.423,0.116,"development requests, week-block interval",False
+tree challenger,"trees, place_channel",stored trees,30 days,supportable,38428,-0.75,-1.353,-0.293,"development requests, week-block interval",True
+tree challenger,"trees, place_channel",stored trees,30 days,current mix,38266,0.033,-1.083,0.579,"development requests, week-block interval",False
+tree challenger,"blend, place_channel",released blend,30 days,supportable,38428,-0.45,-0.682,-0.276,"development requests, week-block interval",True
+tree challenger,"blend, place_channel",released blend,30 days,current mix,38266,-0.07,-0.585,0.19,"development requests, week-block interval",False
+tree challenger,"trees, pace_city_file",stored trees,30 days,supportable,38428,0.032,-1.366,1.017,"development requests, week-block interval",False
+tree challenger,"trees, pace_city_file",stored trees,30 days,current mix,38266,0.451,-0.648,0.966,"development requests, week-block interval",False
+tree challenger,"blend, pace_city_file",released blend,30 days,supportable,38428,0.029,-0.595,0.488,"development requests, week-block interval",False
+tree challenger,"blend, pace_city_file",released blend,30 days,current mix,38266,0.177,-0.274,0.421,"development requests, week-block interval",False
+tree challenger,"trees, pace_live",stored trees,30 days,supportable,38428,-0.114,-1.187,0.596,"development requests, week-block interval",False
+tree challenger,"trees, pace_live",stored trees,30 days,current mix,38266,0.417,-0.608,0.854,"development requests, week-block interval",False
+tree challenger,"blend, pace_live",released blend,30 days,supportable,38428,-0.072,-0.529,0.243,"development requests, week-block interval",False
+tree challenger,"blend, pace_live",released blend,30 days,current mix,38266,0.179,-0.29,0.375,"development requests, week-block interval",False
+tree challenger,"trees, all_city_file",stored trees,30 days,supportable,38428,-0.95,-2.252,-0.039,"development requests, week-block interval",True
+tree challenger,"trees, all_city_file",stored trees,30 days,current mix,38266,-0.256,-1.588,0.354,"development requests, week-block interval",False
+tree challenger,"blend, all_city_file",released blend,30 days,supportable,38428,-0.554,-1.113,-0.129,"development requests, week-block interval",True
+tree challenger,"blend, all_city_file",released blend,30 days,current mix,38266,-0.202,-0.827,0.092,"development requests, week-block interval",False
+tree challenger,"trees, unit_state",stored trees,30 days,supportable,38428,0.673,-0.505,2.062,"development requests, week-block interval",False
+tree challenger,"trees, unit_state",stored trees,30 days,current mix,38266,0.761,-0.114,2.359,"development requests, week-block interval",False
+tree challenger,"blend, unit_state",released blend,30 days,supportable,38428,0.099,-0.292,0.571,"development requests, week-block interval",False
+tree challenger,"blend, unit_state",released blend,30 days,current mix,38266,0.096,-0.199,0.529,"development requests, week-block interval",False
+tree challenger,"trees, everything",stored trees,30 days,supportable,38428,0.318,-0.603,1.492,"development requests, week-block interval",False
+tree challenger,"trees, everything",stored trees,30 days,current mix,38266,0.495,-0.442,1.703,"development requests, week-block interval",False
+tree challenger,"blend, everything",released blend,30 days,supportable,38428,-0.109,-0.441,0.273,"development requests, week-block interval",False
+tree challenger,"blend, everything",released blend,30 days,current mix,38266,-0.02,-0.464,0.294,"development requests, week-block interval",False
+first hours,service and time slot,reference,1 hours,supportable,56872,-0.317,-1.186,0.637,"development requests, week-block interval",False
+first hours,hour of the week,reference,1 hours,supportable,56872,-2.264,-3.328,-1.151,"development requests, week-block interval",True
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,1 hours,supportable,56872,-2.616,-3.831,-1.306,"development requests, week-block interval",True
+first hours,trees,reference,1 hours,supportable,56872,2.939,-0.22,6.941,"development requests, week-block interval",False
+first hours,released blend,reference,1 hours,supportable,56872,-0.81,-2.69,1.464,"development requests, week-block interval",False
+first hours,service and time slot,reference,1 hours,current mix,56707,-0.611,-1.868,0.898,"development requests, week-block interval",False
+first hours,hour of the week,reference,1 hours,current mix,56707,-2.716,-4.525,-0.883,"development requests, week-block interval",True
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,1 hours,current mix,56707,-3.122,-4.956,-1.186,"development requests, week-block interval",True
+first hours,trees,reference,1 hours,current mix,56707,-0.012,-3.194,4.218,"development requests, week-block interval",False
+first hours,released blend,reference,1 hours,current mix,56707,-2.122,-4.401,0.673,"development requests, week-block interval",False
+first hours,service and time slot,reference,1 hours,Illegal Parking,6804,-0.62,-2.531,2.502,"development requests, week-block interval",False
+first hours,hour of the week,reference,1 hours,Illegal Parking,6804,-2.754,-5.603,0.872,"development requests, week-block interval",False
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,1 hours,Illegal Parking,6804,-3.231,-6.011,0.613,"development requests, week-block interval",False
+first hours,trees,reference,1 hours,Illegal Parking,6804,-4.355,-7.867,1.531,"development requests, week-block interval",False
+first hours,released blend,reference,1 hours,Illegal Parking,6804,-3.696,-6.615,1.143,"development requests, week-block interval",False
+first hours,service and time slot,reference,2 hours,supportable,56867,-1.678,-2.887,-0.449,"development requests, week-block interval",True
+first hours,hour of the week,reference,2 hours,supportable,56867,-6.064,-7.544,-4.542,"development requests, week-block interval",True
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,2 hours,supportable,56867,-6.838,-8.473,-5.136,"development requests, week-block interval",True
+first hours,trees,reference,2 hours,supportable,56867,-5.306,-8.319,-1.926,"development requests, week-block interval",True
+first hours,released blend,reference,2 hours,supportable,56867,-6.356,-8.345,-4.175,"development requests, week-block interval",True
+first hours,service and time slot,reference,2 hours,current mix,56702,-1.265,-2.884,0.205,"development requests, week-block interval",False
+first hours,hour of the week,reference,2 hours,current mix,56702,-4.79,-6.895,-2.801,"development requests, week-block interval",True
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,2 hours,current mix,56702,-5.433,-7.752,-3.3,"development requests, week-block interval",True
+first hours,trees,reference,2 hours,current mix,56702,-5.843,-10.13,-1.891,"development requests, week-block interval",True
+first hours,released blend,reference,2 hours,current mix,56702,-6.366,-9.127,-3.656,"development requests, week-block interval",True
+first hours,service and time slot,reference,2 hours,Illegal Parking,6803,-0.281,-2.808,3.854,"development requests, week-block interval",False
+first hours,hour of the week,reference,2 hours,Illegal Parking,6803,-2.212,-5.667,3.28,"development requests, week-block interval",False
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,2 hours,Illegal Parking,6803,-2.598,-6.247,3.145,"development requests, week-block interval",False
+first hours,trees,reference,2 hours,Illegal Parking,6803,-6.265,-13.486,1.525,"development requests, week-block interval",False
+first hours,released blend,reference,2 hours,Illegal Parking,6803,-5.845,-10.502,1.208,"development requests, week-block interval",False
+first hours,service and time slot,reference,4 hours,supportable,56851,-4.178,-5.779,-2.73,"development requests, week-block interval",True
+first hours,hour of the week,reference,4 hours,supportable,56851,-12.822,-15.258,-10.417,"development requests, week-block interval",True
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,4 hours,supportable,56851,-14.056,-16.549,-11.602,"development requests, week-block interval",True
+first hours,trees,reference,4 hours,supportable,56851,-14.936,-17.854,-11.871,"development requests, week-block interval",True
+first hours,released blend,reference,4 hours,supportable,56851,-13.331,-15.695,-10.988,"development requests, week-block interval",True
+first hours,service and time slot,reference,4 hours,current mix,56686,-2.761,-4.801,-1.072,"development requests, week-block interval",True
+first hours,hour of the week,reference,4 hours,current mix,56686,-8.615,-13.062,-5.426,"development requests, week-block interval",True
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,4 hours,current mix,56686,-9.559,-14.229,-6.228,"development requests, week-block interval",True
+first hours,trees,reference,4 hours,current mix,56686,-11.801,-16.547,-7.5,"development requests, week-block interval",True
+first hours,released blend,reference,4 hours,current mix,56686,-10.957,-14.433,-7.764,"development requests, week-block interval",True
+first hours,service and time slot,reference,4 hours,Illegal Parking,6792,0.321,-2.167,4.533,"development requests, week-block interval",False
+first hours,hour of the week,reference,4 hours,Illegal Parking,6792,0.077,-4.213,6.649,"development requests, week-block interval",False
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,4 hours,Illegal Parking,6792,-0.288,-4.745,6.714,"development requests, week-block interval",False
+first hours,trees,reference,4 hours,Illegal Parking,6792,-5.513,-13.788,5.475,"development requests, week-block interval",False
+first hours,released blend,reference,4 hours,Illegal Parking,6792,-5.897,-11.361,3.006,"development requests, week-block interval",False
+first hours,service and time slot,reference,8 hours,supportable,56786,-4.625,-5.885,-3.45,"development requests, week-block interval",True
+first hours,hour of the week,reference,8 hours,supportable,56786,-15.983,-18.922,-13.087,"development requests, week-block interval",True
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,8 hours,supportable,56786,-17.275,-20.296,-14.332,"development requests, week-block interval",True
+first hours,trees,reference,8 hours,supportable,56786,-18.31,-21.498,-14.92,"development requests, week-block interval",True
+first hours,released blend,reference,8 hours,supportable,56786,-15.655,-18.253,-13.153,"development requests, week-block interval",True
+first hours,service and time slot,reference,8 hours,current mix,56623,-3.836,-5.757,-2.209,"development requests, week-block interval",True
+first hours,hour of the week,reference,8 hours,current mix,56623,-11.897,-17.768,-7.704,"development requests, week-block interval",True
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,8 hours,current mix,56623,-12.954,-19.022,-8.521,"development requests, week-block interval",True
+first hours,trees,reference,8 hours,current mix,56623,-13.867,-20.485,-7.941,"development requests, week-block interval",True
+first hours,released blend,reference,8 hours,current mix,56623,-12.826,-17.654,-9.086,"development requests, week-block interval",True
+first hours,service and time slot,reference,8 hours,Illegal Parking,6777,-1.133,-4.663,3.077,"development requests, week-block interval",False
+first hours,hour of the week,reference,8 hours,Illegal Parking,6777,0.062,-6.928,8.206,"development requests, week-block interval",False
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,8 hours,Illegal Parking,6777,-0.372,-7.814,8.223,"development requests, week-block interval",False
+first hours,trees,reference,8 hours,Illegal Parking,6777,-1.274,-9.761,20.027,"development requests, week-block interval",False
+first hours,released blend,reference,8 hours,Illegal Parking,6777,-4.334,-9.105,6.893,"development requests, week-block interval",False
+first hours,service and time slot,reference,12 hours,supportable,56639,-2.247,-3.336,-1.148,"development requests, week-block interval",True
+first hours,hour of the week,reference,12 hours,supportable,56639,-12.673,-15.035,-10.285,"development requests, week-block interval",True
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,12 hours,supportable,56639,-13.862,-16.275,-11.408,"development requests, week-block interval",True
+first hours,trees,reference,12 hours,supportable,56639,-14.882,-17.436,-12.04,"development requests, week-block interval",True
+first hours,released blend,reference,12 hours,supportable,56639,-12.268,-14.274,-10.23,"development requests, week-block interval",True
+first hours,service and time slot,reference,12 hours,current mix,56476,-1.62,-3.511,0.394,"development requests, week-block interval",False
+first hours,hour of the week,reference,12 hours,current mix,56476,-9.636,-14.797,-5.59,"development requests, week-block interval",True
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,12 hours,current mix,56476,-10.644,-16.076,-6.335,"development requests, week-block interval",True
+first hours,trees,reference,12 hours,current mix,56476,-10.901,-17.285,-4.514,"development requests, week-block interval",True
+first hours,released blend,reference,12 hours,current mix,56476,-9.948,-14.373,-6.117,"development requests, week-block interval",True
+first hours,service and time slot,reference,12 hours,Illegal Parking,6727,0.837,-4.863,7.615,"development requests, week-block interval",False
+first hours,hour of the week,reference,12 hours,Illegal Parking,6727,2.234,-7.233,13.183,"development requests, week-block interval",False
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,12 hours,Illegal Parking,6727,2.013,-8.245,13.695,"development requests, week-block interval",False
+first hours,trees,reference,12 hours,Illegal Parking,6727,3.828,-9.594,35.884,"development requests, week-block interval",False
+first hours,released blend,reference,12 hours,Illegal Parking,6727,-0.952,-7.809,15.263,"development requests, week-block interval",False
+first hours,service and time slot,reference,24 hours,supportable,56429,-0.585,-1.521,0.72,"development requests, week-block interval",False
+first hours,hour of the week,reference,24 hours,supportable,56429,-0.948,-2.269,0.701,"development requests, week-block interval",False
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,24 hours,supportable,56429,-1.276,-2.681,0.496,"development requests, week-block interval",False
+first hours,trees,reference,24 hours,supportable,56429,-0.727,-2.197,0.872,"development requests, week-block interval",False
+first hours,released blend,reference,24 hours,supportable,56429,-1.936,-2.845,-0.784,"development requests, week-block interval",True
+first hours,service and time slot,reference,24 hours,current mix,56266,0.823,-2.048,4.998,"development requests, week-block interval",False
+first hours,hour of the week,reference,24 hours,current mix,56266,1.066,-2.697,6.605,"development requests, week-block interval",False
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,24 hours,current mix,56266,0.831,-3.163,6.536,"development requests, week-block interval",False
+first hours,trees,reference,24 hours,current mix,56266,0.31,-3.921,5.721,"development requests, week-block interval",False
+first hours,released blend,reference,24 hours,current mix,56266,-1.35,-3.923,2.817,"development requests, week-block interval",False
+first hours,service and time slot,reference,24 hours,Illegal Parking,6681,7.715,-4.329,29.915,"development requests, week-block interval",False
+first hours,hour of the week,reference,24 hours,Illegal Parking,6681,11.203,-3.545,41.291,"development requests, week-block interval",False
+first hours,hour of the week and neighborhood (locked for 8 hours),reference,24 hours,Illegal Parking,6681,11.374,-4.123,41.995,"development requests, week-block interval",False
+first hours,trees,reference,24 hours,Illegal Parking,6681,4.0,-13.486,37.226,"development requests, week-block interval",False
+first hours,released blend,reference,24 hours,Illegal Parking,6681,1.501,-9.063,26.376,"development requests, week-block interval",False
+still open,"new-case forecast, used as if the request had just been filed",given still open: service curve as of filing,"still open after 1 days, closed by day 3","supportable, still open at that age",14019,57.958,44.392,72.038,"development requests, week-block interval",True
+still open,given still open: service curve as of the day asked,given still open: service curve as of filing,"still open after 1 days, closed by day 3","supportable, still open at that age",14019,-0.081,-0.219,0.018,"development requests, week-block interval",False
+still open,"given still open: service curve on two scales, day asked",given still open: service curve as of filing,"still open after 1 days, closed by day 3","supportable, still open at that age",14019,-0.439,-0.975,0.037,"development requests, week-block interval",False
+still open,"given still open: with the kind of place, day asked",given still open: service curve as of filing,"still open after 1 days, closed by day 3","supportable, still open at that age",14019,0.433,-0.187,1.047,"development requests, week-block interval",False
+still open,"given still open: with the assigned team, day asked",given still open: service curve as of filing,"still open after 1 days, closed by day 3","supportable, still open at that age",14019,-1.385,-3.203,0.186,"development requests, week-block interval",False
+still open,given still open: released blend as of filing (no hand-off curve),given still open: service curve as of filing,"still open after 1 days, closed by day 3","supportable, still open at that age",14019,-5.151,-9.192,-1.816,"development requests, week-block interval",True
+still open,"new-case forecast, used as if the request had just been filed",given still open: service curve as of filing,"still open after 3 days, closed by day 7","supportable, still open at that age",9774,166.736,135.567,198.813,"development requests, week-block interval",True
+still open,given still open: service curve as of the day asked,given still open: service curve as of filing,"still open after 3 days, closed by day 7","supportable, still open at that age",9774,0.183,-0.759,1.728,"development requests, week-block interval",False
+still open,"given still open: service curve on two scales, day asked",given still open: service curve as of filing,"still open after 3 days, closed by day 7","supportable, still open at that age",9774,0.039,-0.923,1.658,"development requests, week-block interval",False
+still open,"given still open: with the kind of place, day asked",given still open: service curve as of filing,"still open after 3 days, closed by day 7","supportable, still open at that age",9774,0.004,-1.016,1.575,"development requests, week-block interval",False
+still open,"given still open: with the assigned team, day asked",given still open: service curve as of filing,"still open after 3 days, closed by day 7","supportable, still open at that age",9774,-0.638,-2.175,1.54,"development requests, week-block interval",False
+still open,given still open: released blend as of filing (no hand-off curve),given still open: service curve as of filing,"still open after 3 days, closed by day 7","supportable, still open at that age",9774,-1.48,-3.218,0.078,"development requests, week-block interval",False
+still open,"new-case forecast, used as if the request had just been filed",given still open: service curve as of filing,"still open after 5 days, closed by day 7","supportable, still open at that age",8851,532.718,458.047,610.065,"development requests, week-block interval",True
+still open,given still open: service curve as of the day asked,given still open: service curve as of filing,"still open after 5 days, closed by day 7","supportable, still open at that age",8851,-0.27,-0.634,0.028,"development requests, week-block interval",False
+still open,"given still open: service curve on two scales, day asked",given still open: service curve as of filing,"still open after 5 days, closed by day 7","supportable, still open at that age",8851,-0.359,-0.826,0.011,"development requests, week-block interval",False
+still open,"given still open: with the kind of place, day asked",given still open: service curve as of filing,"still open after 5 days, closed by day 7","supportable, still open at that age",8851,-0.315,-0.652,-0.037,"development requests, week-block interval",True
+still open,"given still open: with the assigned team, day asked",given still open: service curve as of filing,"still open after 5 days, closed by day 7","supportable, still open at that age",8851,-0.719,-1.55,0.017,"development requests, week-block interval",False
+still open,given still open: released blend as of filing (no hand-off curve),given still open: service curve as of filing,"still open after 5 days, closed by day 7","supportable, still open at that age",8851,-1.155,-1.878,-0.203,"development requests, week-block interval",True
+still open,"new-case forecast, used as if the request had just been filed",given still open: service curve as of filing,"still open after 7 days, closed by day 14","supportable, still open at that age",7739,315.618,264.678,364.565,"development requests, week-block interval",True
+still open,given still open: service curve as of the day asked,given still open: service curve as of filing,"still open after 7 days, closed by day 14","supportable, still open at that age",7739,-0.553,-1.133,0.017,"development requests, week-block interval",False
+still open,"given still open: service curve on two scales, day asked",given still open: service curve as of filing,"still open after 7 days, closed by day 14","supportable, still open at that age",7739,-0.576,-1.224,0.115,"development requests, week-block interval",False
+still open,"given still open: with the kind of place, day asked",given still open: service curve as of filing,"still open after 7 days, closed by day 14","supportable, still open at that age",7739,-0.151,-0.819,0.585,"development requests, week-block interval",False
+still open,"given still open: with the assigned team, day asked",given still open: service curve as of filing,"still open after 7 days, closed by day 14","supportable, still open at that age",7739,-0.83,-2.055,0.579,"development requests, week-block interval",False
+still open,given still open: released blend as of filing (no hand-off curve),given still open: service curve as of filing,"still open after 7 days, closed by day 14","supportable, still open at that age",7739,-1.355,-3.208,0.48,"development requests, week-block interval",False
+still open,"new-case forecast, used as if the request had just been filed",given still open: service curve as of filing,"still open after 14 days, closed by day 30","supportable, still open at that age",5456,354.574,292.764,421.477,"development requests, week-block interval",True
+still open,given still open: service curve as of the day asked,given still open: service curve as of filing,"still open after 14 days, closed by day 30","supportable, still open at that age",5456,-0.435,-1.038,0.351,"development requests, week-block interval",False
+still open,"given still open: service curve on two scales, day asked",given still open: service curve as of filing,"still open after 14 days, closed by day 30","supportable, still open at that age",5456,-0.893,-1.803,0.213,"development requests, week-block interval",False
+still open,"given still open: with the kind of place, day asked",given still open: service curve as of filing,"still open after 14 days, closed by day 30","supportable, still open at that age",5456,-0.568,-1.632,0.778,"development requests, week-block interval",False
+still open,"given still open: with the assigned team, day asked",given still open: service curve as of filing,"still open after 14 days, closed by day 30","supportable, still open at that age",5456,-0.471,-2.618,1.803,"development requests, week-block interval",False
+still open,given still open: released blend as of filing (no hand-off curve),given still open: service curve as of filing,"still open after 14 days, closed by day 30","supportable, still open at that age",5456,-0.611,-2.136,0.848,"development requests, week-block interval",False

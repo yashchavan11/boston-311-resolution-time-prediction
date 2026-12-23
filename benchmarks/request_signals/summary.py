@@ -60,6 +60,10 @@ def rows_of() -> list:
     if path.exists():
         for r in pd.read_csv(path).itertuples():
             add("weather", f"locked curve split by {r.split}", "locked simple comparator", r.question, r.population, r.requests, r.difference_pct, r.ci_low_pct, r.ci_high_pct)
+    path = R / "department_state" / "load_split.csv"
+    if path.exists():
+        for r in pd.read_csv(path).itertuples():
+            add("team workload", f"locked curve split by {r.split}", "locked simple comparator", r.question, r.population, r.requests, r.difference_pct, r.ci_low_pct, r.ci_high_pct)
     path = R / "place_in_blend" / "scores.csv"
     if path.exists():
         for r in pd.read_csv(path).itertuples():
