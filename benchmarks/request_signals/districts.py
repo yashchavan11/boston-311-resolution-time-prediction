@@ -61,7 +61,7 @@ def main() -> int:
     department = service_all.map(department_state.usual_unit(cases, "department_raw")["unit"]).fillna("(not yet known)").iloc[rows].to_numpy()
 
     units = pd.DataFrame([{"unit": name, "values": int(cases[column].nunique(dropna=True)), "share_of_cases_without_one": float(cases[column].isna().mean()),
-                           "cases_in_the_smallest": int(cases[column].value_counts().min())} for name, column in UNITS.items()])
+                           "cases_in_the_smallest": int(cases[column].astype("object").value_counts().min())} for name, column in UNITS.items()])
     FOLDER.mkdir(parents=True, exist_ok=True)
     common.write(common.mask_small_counts(units.round(4), {"cases_in_the_smallest": []}), FOLDER, "units", counts=["cases_in_the_smallest"])
     common.show(common.mask_small_counts(units.round(4), {"cases_in_the_smallest": []}), counts=["cases_in_the_smallest"])
