@@ -1,0 +1,15 @@
+{
+ "requests": 120,
+ "labelled": 115,
+ "refused": 1,
+ "schema_failed": 1,
+ "cut_off": 1,
+ "invalid": 2,
+ "everything_sent_was_invented": true,
+ "calls_to_a_real_service": 0,
+ "dollars_spent": 0,
+ "requests_that_passed_the_mock_checks": 120,
+ "replies_made_to_misbehave": 5,
+ "labelled_as_the_sentence_was_written": 115,
+ "note": "The mock's labels come from the kind each invented sentence was written to describe. They say nothing about a model."
+}
