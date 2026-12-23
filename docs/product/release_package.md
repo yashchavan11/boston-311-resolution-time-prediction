@@ -100,7 +100,7 @@ What is not covered, and should be known:
 | Limit | What it means |
 |---|---|
 | The API sleeps after 15 minutes without a visitor | The pages appear at once. The first estimate after a quiet spell takes about a minute, and the page says why |
-| A small share of one CPU | On a tenth of a CPU, 95 in 100 answers came within 94 ms under light use, and within 200 to 300 ms with 20 requests at once, over three runs (CI, synthetic bundle). On one CPU it is about 20 ms |
+| A small share of one CPU | On a tenth of a CPU, 95 in 100 answers came within 95 ms under light use, and within 200 to 400 ms with 20 requests at once, over four runs (CI, synthetic bundle). On one CPU it is 20 to 30 ms. How much CPU Render's free plan gives is not stated on its pages, so this is measured on staging |
 | No uptime promise from the host | Render says its free services are not for production. This is a student project, and the page says what it is |
 | Data is refreshed twice a day at best | The page shows the data's date, warns after 48 hours and stops forecasting after 96 |
 | A site outage between two daily runs is not noticed until the next run | at worst about twenty hours |
@@ -113,10 +113,10 @@ What is not covered, and should be known:
 |---|---|---|
 | The model meets its release criteria | `final_evaluation.md`, run once on reserved cases | measured |
 | The tests pass on Linux with the pinned packages | CI on GitHub, on every push. 689 tests | observed |
-| The container builds, starts and answers within the serving budget on one CPU and 512 MB | CI: ready in 1.5 s, 95 in 100 answers within 31 ms at 20 at once, 95 MB (limits 15 s, 250 ms, 400 MB) | observed, synthetic bundle |
-| The same with the real bundle | the rehearsal below: ready in 3.3 s, 95 in 100 answers within 20 ms, 102 MB | observed |
+| The container builds, starts and answers within the serving budget on one CPU and 512 MB | CI, on every push: ready in 1.0 to 1.5 s, 95 in 100 answers within 20 to 31 ms at 20 at once, 95 MB (limits 15 s, 250 ms, 400 MB) | observed, synthetic bundle |
+| The same with the real bundle | the rehearsal below: ready in 3.3 and 3.5 s, 95 in 100 answers within 20 and 25 ms, 102 MB | observed |
 | The service refuses a bundle that shows more than the evaluation allows | 19 tests. CI failed for exactly this reason until its test bundle was built under the policy | observed |
-| The whole hosted flow works on GitHub's machines with the City's real files, storage included | the rehearsal of 23 December 2026 (run 51278936916, commit `778906f`), nothing published. Details below | observed in a rehearsal |
+| The whole hosted flow works on GitHub's machines with the City's real files, storage included | the rehearsal of 23 December 2026, passed twice (runs 51278936916 and 51281332788, commits `778906f` and `3a21d12`), nothing published. Details below | observed in a rehearsal |
 | The separately hosted page works across origins in a real browser, and still appears while the API is down | Chrome on GitHub's machine in that rehearsal, and Chrome on the owner's PC | observed |
 | Holding an issue type back, rolling back, and refusing a forged bundle all reach a running service | that rehearsal, and the same three checks against a local service | observed |
 | State survives the trip to a second machine, encrypted, and the wrong key cannot open it | that rehearsal, and tests with real encryption on Windows and on Linux | observed |

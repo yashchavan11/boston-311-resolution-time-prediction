@@ -369,3 +369,7 @@ The push of 78378c5 started two runs on GitHub. Both failed. This is what they s
 - **No alert uses it yet.** It is shown on the operator page next to the split by kind. Alerts stay on the combined figure, as decided in C9, until this view has been watched on real cases.
 
 On simulated requests whose true curve is known, it is right to within 0.2 points at 1, 3 and 7 days, where the plain forecast for the same requests is off by 48, 13 and 6 points. Forecasts stored before this change have no curve and are left out of the check.
+
+**D83. The pages go to Render's static hosting, not to GitHub Pages.** Both are free. Three things decided it. First, one Blueprint creates the API and the pages together and hands the API's address to the pages' build, so the two cannot point at different places. Second, a GitHub Pages site for a repository lives under `/<repository name>/`, and the pages link to `/static/...` and `/methodology` from the root, which works there only with a custom domain. Third, Render lets the static site send its own response headers (no framing, no content sniffing, no listing by search engines on staging), and GitHub Pages sends none of the project's choosing. The cost of this choice is that the pages share Render's 5 GB of monthly traffic with the API.
+
+**A second rehearsal passed on the next commit** (run 51281332788, commit 3a21d12): ready in 3.5 seconds, 95 in 100 answers within 25 ms, 102 MB, and the same results for storage, the browser checks and the three operator actions.
