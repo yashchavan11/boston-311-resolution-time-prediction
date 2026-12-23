@@ -36,6 +36,7 @@
   .words { margin: 0.6rem 0; }
   .aside { border-left: 3px solid var(--line); padding-left: 0.7rem; margin: 0.8rem 0; }
   a { color: var(--mark); }
+  .out a { display: inline-block; padding: 0.7rem 0; }   /* a link that stands alone is tall enough to hit with a thumb */
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -93,7 +94,7 @@
     <p class="hint" id="changed"></p>
     <p class="pilot" id="pilot" hidden></p>
     <p class="hint">"Closed" means the City recorded the case as closed. It does not mean the problem was fixed, and no date is promised.</p>
-    <p><a id="official" href="https://www.boston.gov/departments/boston-311" rel="noopener">Report or track a real case at Boston 311</a></p>
+    <p class="out"><a id="official" href="https://www.boston.gov/departments/boston-311" rel="noopener">Report or track a real case at Boston 311</a></p>
   </section>
 
   <section id="open-result" aria-live="polite" hidden>
@@ -106,7 +107,7 @@
     <p class="hint aside" id="open-new"></p>
     <p class="pilot" id="open-note" hidden></p>
     <p class="hint">These are shares of earlier requests of this type that were still open after the same wait. They say nothing about your case in particular. "Closed" means the City recorded the case as closed, which is not the same as the problem being fixed, and no date is promised.</p>
-    <p><a href="https://www.boston.gov/departments/boston-311" rel="noopener">Look up your real case at Boston 311</a></p>
+    <p class="out"><a href="https://www.boston.gov/departments/boston-311" rel="noopener">Look up your real case at Boston 311</a></p>
   </section>
   <p id="message" class="notice" role="status" hidden></p>
 </main>
