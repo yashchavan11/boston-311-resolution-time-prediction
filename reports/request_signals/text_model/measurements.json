@@ -1,0 +1,40 @@
+{
+ "model": "sentence-transformers/all-MiniLM-L6-v2",
+ "everything_encoded_was_invented": true,
+ "threads": 4,
+ "seconds_to_load": 3.53,
+ "versions": {
+  "torch": "2.16.0+cpu",
+  "sentence_transformers": "6.3.0",
+  "transformers": "5.27.1"
+ },
+ "offline": true,
+ "dimensions": 384,
+ "same_twice_largest_difference": 8.940696716308594e-08,
+ "vector_length_min_max": [
+  1.0,
+  1.0
+ ],
+ "milliseconds_per_sentence_one_at_a_time": {
+  "median": 3.33,
+  "p95": 4.75
+ },
+ "milliseconds_per_sentence_in_batches_of_32": 1.174,
+ "peak_memory_mb": 565.6,
+ "other_wording": {
+  "sentences_fitted_on": 600,
+  "sentences_checked_on": 600,
+  "kinds": 6,
+  "accuracy_by_chance": 0.167,
+  "accuracy_word_counts": 0.267,
+  "accuracy_encoder": 0.595
+ },
+ "same_wording": {
+  "accuracy_word_counts": 1.0,
+  "accuracy_encoder": 1.0
+ },
+ "redaction_first": {
+  "sentences": 6,
+  "identifiers_that_survived": []
+ }
+}
