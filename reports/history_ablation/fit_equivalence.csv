@@ -1,0 +1,6 @@
+fold,step,primary_brier_on_this_fold,largest_gap_to_reference,share_of_7_day_forecasts_moving_over_1_point,seconds,note
+2026-08-03,"release code, re-run",0.11311797511366474,2.9801919376737374e-08,0.0,47.7160542011261,reference: forecasts stored when the release model was selected (4-byte)
+2026-08-03,"study table, release settings",0.11311797511366474,0.0,0.0,45.231549978256226,"reference: the release code, re-run; table 1.8 GB, 4,239,659 rows"
+2026-08-03,"study table, study settings, 8 threads",0.11311797511366474,0.0,0.0,74.8899257183075,"reference: the release code, re-run; table 1.8 GB, 4,239,659 rows"
+2026-08-03,"study table, study settings, 16 threads",0.11311797511366474,0.0,0.0,52.89882707595825,"reference: the release code, re-run; table 1.8 GB, 4,239,659 rows"
+2026-08-03,"study table in 4-byte numbers, study settings, 16 threads (not used)",0.11383039590971292,0.19567151405211303,0.37564218797219706,51.75338053703308,"reference: the release code, re-run; table 0.9 GB, 4,239,659 rows"

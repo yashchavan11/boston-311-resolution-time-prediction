@@ -15,7 +15,9 @@ real development fold that the shortcut changes nothing, one step at a time:
    memory. This is the step that fails, and the reason the study keeps
    8-byte numbers.
 
-Writes reports/history_ablation/fit_equivalence.csv.
+Writes reports/history_ablation/fit_equivalence.csv. Memory is not reported
+here, because every step runs in one process and a later step would show
+the peak of an earlier one. costs.py measures it, one fit per process.
 
 Run:  python benchmarks/history_ablation/check_fit.py [--fold 2026-08-03]
 """
@@ -36,7 +38,7 @@ from b311.models import HazardGBM
 from b311.pooled import LEGACY_FLAG, LegacyHistory, legacy_training_rows
 from b311.target import horizon_columns
 from benchmarks.history_ablation.study import (
-    RELEASE_START, REPORTS, data_root, fit_trees, legacy_rows, load_study_data, machine_load, process_memory_gb, request_frame, to_inputs,
+    RELEASE_START, REPORTS, data_root, fit_trees, legacy_rows, load_study_data, machine_load, request_frame, to_inputs,
 )
 
 HORIZON_COLUMNS = [f"closed_within_{h}d" for h in (1, 3, 7, 14, 30)]
@@ -65,7 +67,7 @@ def main(argv=None) -> int:
         gap = float(np.max(np.abs(cif - reference))) if reference is not None else float("nan")
         moved = float(np.mean(np.abs(cif[:, 12] - reference[:, 12]) > 0.01)) if reference is not None else float("nan")   # interval 12 ends at 7 days
         rows.append({"step": step, "primary_brier_on_this_fold": brier(cif), "largest_gap_to_reference": gap,
-                     "share_of_7_day_forecasts_moving_over_1_point": moved, "seconds": seconds, "peak_memory_gb": process_memory_gb()["peak_gb"], "note": note})
+                     "share_of_7_day_forecasts_moving_over_1_point": moved, "seconds": seconds, "note": note})
         print(f"  {step:62s} brier {rows[-1]['primary_brier_on_this_fold']:.5f}  largest gap {gap:.2e}  {seconds:6.1f}s", flush=True)
 
     # 1. The release code, exactly as benchmarks/new_system/run_strategies.py calls it.

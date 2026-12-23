@@ -25,6 +25,13 @@ older_as_priors           rows as in from_2023. The years before 2023 are not tr
                           month differs from the service's own year (study.older_block_tables)
 older_as_priors_new_rows  the same ten inputs, with no legacy training rows at all
 
+Added after the comparison above had been scored (exploratory, outside the decision rule)
+all_reliable_age_input    the rows of all_reliable, plus one input: the age of each training case at the training
+                          date, in years. A request being forecast has age zero. Plain pooling treats a 2012 case and
+                          a 2026 case of the same service as the same evidence, and weighting only turns the old one
+                          down. With its age as an input the model can decide for itself what an old case still has
+                          to say: where old and new cases behave alike it shares them, where they differ it can split
+
 Every forecast is for a new-system request in the test window of one of the
 eight development folds, made by a model fitted on what was known at that
 fold's training date. Results are written per window, seed and fold under
@@ -49,9 +56,15 @@ import pandas as pd
 from b311.experiments import fold_data, git_revision, make_folds
 from b311.target import horizon_columns, median_days
 from benchmarks.history_ablation.study import (
-    EARLIEST, FIRST_TRAINING_CUTOFF, OUTPUTS, RELEASE_START, age_weights, build_lock, fit_trees, legacy_rows, load_study_data, machine_load,
+    EARLIEST, FIRST_TRAINING_CUTOFF, OUTPUTS, RELEASE_START, Inputs, age_weights, build_lock, fit_trees, legacy_rows, load_study_data, machine_load,
     older_block_tables, prior_features, process_memory_gb, request_frame, to_inputs,
 )
+
+
+def with_age(inputs: Inputs, opened: pd.Series, cutoff: pd.Timestamp) -> Inputs:
+    """The same inputs with one more column: years between a case's opening and the training date (zero for anything opened later)."""
+    age = np.clip((cutoff - opened).dt.total_seconds().to_numpy() / (365.25 * 86400.0), 0.0, None)
+    return Inputs(inputs.categorical, inputs.numeric, inputs.numeric_columns, age.reshape(-1, 1), ["case_age_years"])
 
 
 @dataclass(frozen=True)
@@ -62,6 +75,7 @@ class Variant:
     reliable_only: bool = False
     half_life_days: Optional[float] = None
     priors: bool = False
+    age_input: bool = False
 
 
 VARIANTS = {v.name: v for v in (
@@ -77,6 +91,7 @@ VARIANTS = {v.name: v for v in (
     Variant("all_reliable_decay_4y", str(EARLIEST.date()), reliable_only=True, half_life_days=1460.0),
     Variant("older_as_priors", "2023-01-01", priors=True),
     Variant("older_as_priors_new_rows", None, priors=True),
+    Variant("all_reliable_age_input", str(EARLIEST.date()), reliable_only=True, age_input=True),
 )}
 
 
@@ -137,11 +152,14 @@ def main(argv=None) -> int:
                         rows_in_inputs = np.searchsorted(full.release_rows, positions)
                         if not (full.release_rows[rows_in_inputs] == positions).all():
                             raise AssertionError("a release-window case is missing from the release inputs")
+                fold_new, fold_legacy = new_inputs, legacy_inputs
+                if variant.age_input:
+                    fold_new, fold_legacy = with_age(new_inputs, opened_new, fold.train_cutoff), with_age(legacy_inputs, opened_legacy, fold.train_cutoff)
                 before = machine_load()
-                model, info = fit_trees(new_inputs, new_rows, train_y, legacy_inputs, None if positions is None else rows_in_inputs, outcomes,
+                model, info = fit_trees(fold_new, new_rows, train_y, fold_legacy, None if positions is None else rows_in_inputs, outcomes,
                                         new_weights=new_w, legacy_weights=legacy_w, seed=seed, num_threads=args.threads, lock=build_lock())
                 with_flag = variant.start is not None
-                requests = request_frame(new_inputs, test_index, with_flag)
+                requests = request_frame(fold_new, test_index, with_flag)
                 started = time.time()
                 cif = model.predict_cif(requests)
                 predict_seconds = time.time() - started

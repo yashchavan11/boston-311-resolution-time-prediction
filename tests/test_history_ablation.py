@@ -466,3 +466,115 @@ class TestBuildLock:
         with build_lock(path, stale_after_seconds=0.0, poll_seconds=0.01):
             assert path.is_dir()
         assert not path.exists()
+
+
+# ---------------------------------------------------------------------------
+# Calendar of a service, the age input, and the helpers of the scoring and winter scripts
+# ---------------------------------------------------------------------------
+
+def calendar_history(spec):
+    """spec: (service, month, cases). All cases opened in 2018."""
+    services, opened = [], []
+    for service, month, cases in spec:
+        services += [service] * cases
+        opened += [T(year=2018, month=month, day=1 + i % 27, hour=9) for i in range(cases)]
+    cases = pd.DataFrame({"opened_at": pd.to_datetime(opened)})
+    features = pd.DataFrame({"service": services})
+    return LegacyFull(LegacyHistory(cases, features, pd.Series([T("2030-01-01")] * len(cases)), {}), pd.DataFrame({"year": 2018}, index=cases.index))
+
+
+class TestServiceCalendar:
+    def test_a_winter_service_a_steady_one_and_one_whose_season_spans_new_year(self):
+        from benchmarks.history_ablation.score import seasonal_services
+        from benchmarks.history_ablation.study import service_calendar
+        spec = [("snow", m, 100) for m in (1, 2, 3)] + [("steady", m, 50) for m in range(1, 13)] + [("heat", m, 100) for m in (12, 1, 2)] + [("heat", m, 10) for m in range(3, 12)]
+        full = calendar_history(spec)
+        table = service_calendar(full).set_index("service")
+        assert table.loc["snow", "busiest_three_months_share"] == pytest.approx(1.0) and table.loc["snow", "busiest_three_months_start"] == 1
+        assert table.loc["snow", "december_to_march_share"] == pytest.approx(1.0)
+        assert table.loc["steady", "busiest_three_months_share"] == pytest.approx(0.25) and table.loc["steady", "december_to_march_share"] == pytest.approx(1 / 3)
+        assert table.loc["heat", "busiest_three_months_start"] == 12, "December, January and February are three consecutive months"
+        assert table.loc["heat", "busiest_three_months_share"] == pytest.approx(300 / 390)
+        assert set(seasonal_services(full)["service"]) == {"snow", "heat"}, "a service spread evenly over the year is not seasonal"
+
+    def test_only_the_named_years_count(self):
+        from benchmarks.history_ablation.study import service_calendar
+        full = calendar_history([("snow", 1, 10)])
+        assert len(service_calendar(full, first="2019-01-01", last="2020-01-01")) == 0
+
+
+class TestAgeInput:
+    def test_age_is_measured_at_the_training_date_and_is_zero_for_a_request(self):
+        from benchmarks.history_ablation.run_trees import VARIANTS, with_age
+        inputs = study.Inputs({"service": np.array(["a", "b", "c"], dtype=object), "neighborhood": np.array(["x", "y", "z"], dtype=object)}, np.zeros((3, 2)), ["u", "v"])
+        opened = pd.Series(pd.to_datetime(["2016-09-14", "2026-03-14", "2026-09-20"]))
+        aged = with_age(inputs, opened, T("2026-09-14"))
+        assert aged.extra_columns == ["case_age_years"] and aged.numeric is inputs.numeric
+        assert aged.extra[:, 0] == pytest.approx([10.0, 0.504, 0.0], abs=0.002), "a request opened after the training date has age zero"
+        assert VARIANTS["all_reliable_age_input"].reliable_only and VARIANTS["all_reliable_age_input"].age_input
+        assert not any(v.age_input for name, v in VARIANTS.items() if name != "all_reliable_age_input")
+
+
+class TestWinterHelpers:
+    def test_a_window_reaches_back_a_number_of_days_or_to_the_start_of_the_files(self):
+        from benchmarks.history_ablation.winter_backtest import window_start
+        assert window_start(T("2020-12-01"), "1y") == T("2019-12-02") and window_start(T("2020-12-01"), "4y") == T("2016-12-01")
+        assert window_start(T("2020-12-01"), "all") == study.EARLIEST and window_start(T("2020-12-01"), "all_decay_2y") == study.EARLIEST
+
+    def test_the_daily_counting_curve_is_the_release_counting_curve(self, tmp_path):
+        """With the all-services curve taken from the same cases, the winter script's formula must give EmpiricalCurve's curves."""
+        from b311.models import EmpiricalCurve
+        from benchmarks.history_ablation.winter_backtest import counting_curves
+        prep = prepare(history(tmp_path), development_end=END)
+        services = prep.features["service"].astype("object").to_numpy()
+        expected = EmpiricalCurve(group_column="service").fit(prep.features, prep.outcomes)
+        overall = EmpiricalCurve(group_column=None).fit(None, prep.outcomes)
+        curves = counting_curves(prep.outcomes, services, None, overall.overall_closed, overall.overall_competing)
+        assert set(curves) == set(expected.hazards_closed)
+        for service, (closed, competing) in curves.items():
+            np.testing.assert_allclose(closed, expected.hazards_closed[service]); np.testing.assert_allclose(competing, expected.hazards_competing[service])
+
+    def test_a_subset_keeps_cases_inputs_and_trust_together(self, tmp_path):
+        from benchmarks.history_ablation.winter_backtest import subset
+        full, cases = small_history(tmp_path, TestLegacyRows().rows(), failing=("BCS-00000002",))
+        part = subset(full, np.array([1, 4]))
+        assert list(part.history.cases["case_id"]) == ["BCS-00000002", "BCS-00000005"] and len(part.history.features) == 2 and len(part.history.trusted_until) == 2
+        assert part.meta["passes_recording_checks"].tolist() == [False, True]
+
+
+class TestScorer:
+    def world(self, tmp_path):
+        from benchmarks.history_ablation.score import Scorer
+        prep = prepare(history(tmp_path), development_end=END)
+        opened = prep.cases["opened_at"]
+        folds = [Fold("a", T("2026-09-01"), T("2026-09-15")), Fold("b", T("2026-09-15"), T("2026-09-29"))]
+        name = pd.Series("", index=prep.cases.index, dtype="object")
+        for fold in folds:
+            name[(opened >= fold.train_cutoff) & (opened < fold.test_end)] = fold.name
+        rows = np.flatnonzero((name != "").to_numpy())
+        scorer = Scorer(prep, rows, name.to_numpy()[rows])
+        labels = prep.labels.iloc[rows].reset_index(drop=True)
+        seven = labels["closed_within_7d"].fillna(0.0).to_numpy()
+        from b311.target import BIN_EDGES_DAYS
+        # A forecast that knows the 7-day answer (and says the same at every horizon), and one that always says one half.
+        knowing = np.repeat(np.clip(seven, 0.05, 0.95).reshape(-1, 1), len(BIN_EDGES_DAYS), axis=1)
+        scorer.add("knowing", knowing); scorer.add("half", np.full_like(knowing, 0.5))
+        return scorer, labels
+
+    def test_the_better_forecast_wins_on_the_same_requests_in_every_fold(self, tmp_path):
+        scorer, labels = self.world(tmp_path)
+        result = scorer.paired("knowing", "half", horizons=(7,))
+        assert result["difference"] < 0 and result["ci_high"] < 0 and result["brier"] < result["reference_brier"] == pytest.approx(0.25)
+        assert result["n_cases"] == int(labels["closed_within_7d"].notna().sum()), "only requests whose answer is known are scored"
+        assert scorer.mean("half", horizons=(7,))["brier"] == pytest.approx(0.25)
+
+    def test_a_group_too_small_to_judge_is_not_judged(self, tmp_path):
+        scorer, labels = self.world(tmp_path)
+        few = np.zeros(len(labels), dtype=bool); few[:20] = True
+        assert scorer.paired("knowing", "half", few, horizons=(7,)) is None
+        assert scorer.paired("knowing", "half", few, horizons=(7,), min_cases=10) is not None
+
+    def test_folds_better_counts_folds_on_the_primary_metric(self, tmp_path):
+        scorer, _ = self.world(tmp_path)
+        assert scorer.folds_better("half", "half") == 0, "a tie is not a win"
+        assert 0 <= scorer.folds_better("knowing", "half") <= 2
