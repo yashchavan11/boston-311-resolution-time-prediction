@@ -14,6 +14,7 @@ This is the record of the request-signals research: what was asked, what was che
 
 6. **The check on new requests runs by itself.** The protocol's evaluation is automated step by step and was rehearsed on development requests (section 20). It is scheduled in a private repository for 2 March 2027 and needs nobody's computer. In the rehearsal the protocol's own tolerance for still-open forecasts fails for every recipe, so its "worth a shadow run" line is likely to say no.
 7. **A path to a commercial API exists for two providers, and has never been used** (section 22). Nothing was sent to anyone and nothing was spent.
+8. **The time of year matters where the City stops work on a date, and nowhere else** (section 23). On earlier winters of the legacy system, a counting forecast that knows the City's graffiti pause (15 November to 31 March) is 4.6% better for graffiti filed in it (1.1 to 8.4), and 14% to 22% better in weeks 3 to 8 of the pause. Of 26 other services, 1 gains, and little. The reserved period lay inside that pause.
 
 Everything can be regenerated. Tables are in [`reports/request_signals/`](../../reports/request_signals/), and every run is a line in `ledger.jsonl` there with the data version and the code revision. `paired_experiments.csv` gathers every paired comparison in one table, `source_inventory.csv` every source, and `feature_availability.csv` when each piece of information is known.
 
@@ -29,6 +30,7 @@ python benchmarks/request_signals/missing_requests.py       # what each source l
 python benchmarks/request_signals/horizons.py               # the first hours, pooling, requests that are still open
 python benchmarks/request_signals/city_file_changes.py by-day   # each stored copy of the City's file against the one before it
 python benchmarks/request_signals/still_open.py             # a request that is already open: nine waits, the next 1, 3 and 7 days
+python benchmarks/request_signals/seasons.py                # the time of year on earlier winters, with the graffiti pause as the declared test
 python benchmarks/request_signals/prototype/build.py        # the local prototype's numbers
 python benchmarks/request_signals/prospective/rehearse.py   # the protocol's evaluation, rehearsed on development requests
 python benchmarks/request_signals/api_labeling/estimate.py  # what a commercial API would cost, for two providers. Makes no call
@@ -999,3 +1001,64 @@ Dollars for 1,000 sentences of 300 characters as single requests, expected case 
 **RS57. Small prices are not rounded before they are multiplied.** The first version computed what $10 buys from a price per 1,000 already rounded to four decimals. On the smallest models a batch then bought visibly less than twice what single requests bought. A test that expected exactly twice caught it.
 
 Every number in this section is an estimate. Which model to use, and whether to spend anything, is Yash's decision, and `guard.SPENDING_APPROVED` is false until he makes it.
+
+## 23. The time of year, on earlier winters
+
+The new system holds one year of requests, so it cannot say what a winter does. The legacy system holds five. `seasons.py` asks two things of them: does the time of year change how fast the City closes a request, and does a counting forecast that knows the season beat one that does not?
+
+**What prompted it.** The City says graffiti removal is paused from mid-November to 1 April (boston.gov, graffiti removal page, read 23 December 2026). The product's reserved period, 23 November to 22 December 2026, lies inside that pause, and Illegal Graffiti is the service whose forecasts missed the accuracy check there. Nothing here touches the reserved period: every request in this study was opened before it and belongs to the legacy system.
+
+**Who is scored.** Legacy requests under today's service names, by the product's own mapping, and only as far as the product itself trusts them: the service had not yet started in the new system, and the type's closures were still recorded normally. Of 3,494,678 legacy requests, 1,176,886 have no service of today and 1,365,626 lie outside the trusted period or before 2021. Scored are the 659,829 opened from July 2022 on whose answers at 1, 3 and 7 days are on record. Both forecasts are counted as of the morning before each request, so nothing later than a request can reach its forecast.
+
+**RS58. One window for every service, and it is the City's.** Opened from 15 November to 31 March. It was fixed before the run and no other window was tried. Rejected: finding each service's own season in the data, which would have found one for every service and meant nothing.
+
+**RS59. One declared test.** Illegal Graffiti, requests opened inside the window, the counting forecast split by the window against the plain one, with a 95% interval from resampling weeks. Every other service with at least 1,000 scored requests inside the window is reported with an interval widened for their number, as exploratory.
+
+### The pause is real, and a forecast that knows it is better
+
+Share of graffiti requests closed within 7 days, by the month they were opened (trusted legacy requests since 2021, `by_month.csv`):
+
+| Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 13% | 19% | 23% | 33% | 40% | 34% | 37% | 25% | 43% | 41% | 28% | 13% |
+
+| Illegal Graffiti | Requests | Closed within 7 days | The plain forecast said | The forecast that knows the window said | Score against the plain one |
+|---|---|---|---|---|---|
+| Opened inside the window (the declared test) | 3,928 | 22% | 27% | 18% | −4.6% (−8.4 to −1.1) |
+| Opened outside the window | 10,818 | 44% | 35% | 37% | −1.5% (−2.4 to −0.7) |
+
+The declared test passes: the interval lies below zero. The point estimate, −4.6%, is just short of the 5% research target. The split also helps outside the window, because the summer curve is no longer diluted by winters.
+
+**Where the gain sits: the first weeks of the pause.**
+
+| Into the window | Requests | Closed within 7 days | Plain forecast | Forecast that knows the window | Score against the plain one |
+|---|---|---|---|---|---|
+| Weeks 1 and 2 | 523 | 24% | 36% | 18% | −8.5% (−23.8 to +6.1) |
+| Weeks 3 and 4 | 398 | 13% | 32% | 18% | −22.1% (−34.0 to −12.2) |
+| Weeks 5 to 8 | 591 | 15% | 27% | 17% | −13.8% (−21.2 to −7.8) |
+| Week 9 and later | 2,416 | 24% | 24% | 19% | −0.1% (−2.9 to +2.7) |
+
+The plain forecast learns the pause again every year, from the first weeks of it, and is wrong while it learns. From week 9 on it has caught up and the scores are level: by then the forecast that knows the window says too little, as removal picks up towards spring. The reserved period, 23 November to 22 December, is weeks 2 to 6 of a pause.
+
+**Winter by winter.**
+
+| | Requests | Closed within 7 days | Plain forecast | Forecast that knows the window | Score against the plain one |
+|---|---|---|---|---|---|
+| Winter 2022 to 2023 | 1,288 | 24% | 24% | 17% | −0.4% (−2.5 to +2.2) |
+| Winter 2023 to 2024 | 1,010 | 27% | 27% | 20% | −0.4% (−5.5 to +4.7) |
+| Winter 2024 to 2025 | 851 | 15% | 27% | 18% | −8.6% (−15.6 to −2.0) |
+| Winter 2025 to 2026 | 779 | 18% | 33% | 18% | −15.9% (−30.3 to −2.5) |
+
+The gain comes from the last two winters. Between the winters the share closed within 7 days rose from 32% in 2022 to 59% in 2026, while inside the winters it went from 24% to 18%. The wider the gap between the seasons, the more a forecast that ignores it gets wrong.
+
+### No other season is worth anything
+
+- 26 other services have at least 1,000 scored requests inside the window. After correction 1 of them passes: Insufficient Heat (−0.8%). Heat complaints are a winter matter by their nature, and the gain is small.
+- For 5 services the split is worse, with a plain 95% interval above zero that is not corrected for their number: Utility Contractor Complaints (+2.6%), Rat Activity (+1.9%), Street Light Outage (+1.0%), Park Groundskeeping (+0.6%), Code Enforcement Collection (+0.5%). A split halves the history behind each curve, and where the season changes nothing that is all it does.
+- Over every service together, inside the window: +0.38% (−0.12 to +1.01). At any time: +0.14%.
+
+So the time of year is not a general input for the counting forecast. The recent closing pace already follows the slow drift of a season. What it cannot follow is a pause that starts on a date.
+
+**RS60. A season split is worth having only where the City has said that it stops work on a date.** Graffiti removal is the one such case found. The recommendation is for the next check on new requests, not for this one: give Illegal Graffiti a counting curve split by the City's stated pause, with the legacy winters as its history, since the new system has no winter of its own yet. The protocol of section 13 is frozen and is not changed. Its window, 28 December to 21 February, lies wholly inside a pause.
+
+**What this does not show.** That the released model would gain. Its trees are given the month and the day of the year and were fitted with legacy requests beside the new ones, so they may already know the pause. The counting forecast is half of the released blend and the whole of the simple comparator, and it knows nothing of the calendar beyond the weekday and the hour. And it does not show why graffiti missed the accuracy check in the reserved period: it offers one explanation that fits, from requests that are not the reserved ones.
