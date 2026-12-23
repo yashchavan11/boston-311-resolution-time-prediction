@@ -46,8 +46,7 @@ this script says nothing about how accurate they are, only whether they separate
 Tables in reports/request_signals/text_pilot/
 ---------------------------------------------
 gains.csv            every step, split, service and horizon, with a day-block interval
-keywords.csv         how often each rule fires, the closing shares with and without it, and the share of
-                     closures recorded as "Noted" (a closure with no work recorded)
+keywords.csv         how often each rule fires and the closing shares with and without it
 templates.csv        how much of each service's text is stock text
 description_against_team.csv   for graffiti and blocked sidewalks: what the description mentions, against the team the City assigned
 
@@ -207,9 +206,6 @@ def main() -> int:
         "row": rows, "service": cases["service_raw"].astype("object").fillna("unknown").iloc[rows].to_numpy(),
         "day": day_of.iloc[rows].to_numpy(), "app": (cases["channel_raw"].astype(str).iloc[rows] == "BOS311").to_numpy(),
         "team": cases["team_raw"].astype(str).iloc[rows].to_numpy(),
-        # How the case ended, for the audit tables only. It is an outcome and never an input. The development table shows a closure only
-        # if it happened before the development end.
-        "ended_as": cases["closure_class"].astype(str).iloc[rows].to_numpy(),
         "has_description": info["has_description"].fillna(False).to_numpy(dtype=bool),
         "photo_at_filing": (info["n_photos_at_filing"].fillna(0) > 0).to_numpy(),
         "n_words": info["n_words"].fillna(0).to_numpy(dtype=float),
@@ -260,14 +256,9 @@ def main() -> int:
                 row[f"closed {label}, rule silent"] = float(y[b].mean()) if b.sum() >= field_audit.common.SMALL_GROUP else np.nan
                 # the same gap after the locked forecast has had its say: observed minus forecast, with and without the rule
                 row[f"beyond the forecast {label}"] = float((y[a] - p[a]).mean() - (y[b] - p[b]).mean()) if min(a.sum(), b.sum()) >= field_audit.common.SMALL_GROUP else np.nan
-            # A closure is not a fix: of the requests that were closed, the share closed as "Noted", with no work recorded.
-            ended = part["ended_as"].to_numpy()
-            closed = described & np.isin(ended, ["resolved", "noted", "unclassified"])
-            for side, mask in (("rule fires", closed & fired), ("rule silent", closed & ~fired)):
-                row[f"closures recorded as noted, {side}"] = float((ended[mask] == "noted").mean()) if mask.sum() >= field_audit.common.SMALL_GROUP else np.nan
             key_rows.append(row)
     keywords = pd.DataFrame(key_rows)
-    common.write(common.suppress_small(keywords.round(4), "fires", [c for c in keywords.columns if c.startswith(("closed", "closures", "beyond", "share"))]), FOLDER, "keywords")
+    common.write(common.suppress_small(keywords.round(4), "fires", [c for c in keywords.columns if c.startswith(("closed", "beyond", "share"))]), FOLDER, "keywords")
     print(keywords.round(3).to_string(index=False), flush=True)
 
     # ------------------------------------------------------------------ steps of information
