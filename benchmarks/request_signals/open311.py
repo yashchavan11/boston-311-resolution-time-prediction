@@ -43,6 +43,8 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Tuple
 
+from benchmarks.request_signals import pause
+
 BASE_URL = "https://311.boston.gov/open311"
 USER_AGENT = "open311-research-client/1.0"
 
@@ -202,6 +204,7 @@ class Open311Client:
     def __init__(self, state_folder: Path, transport: Optional[Transport] = None, min_interval: float = MIN_INTERVAL_SECONDS,
                  clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep, base_url: str = BASE_URL):
         self.state_folder = Path(state_folder)
+        self.uses_network = transport is None          # a test hands in a stand-in; only the real thing is subject to the pause
         self.transport = transport or _requests_transport
         self.gate = Gate(self.state_folder, min_interval, clock, sleep)
         self.sleep = sleep
@@ -214,6 +217,8 @@ class Open311Client:
     def get(self, path: str, params: Optional[Dict[str, Any]] = None) -> Any:
         """One documented read call. Returns the parsed JSON, or ``None`` for a 404."""
         check_call(path, params)
+        if self.uses_network:
+            pause.require_not_paused("Reading through Open311")
         if self.denied_marker.exists():
             raise AccessDenied(f"an earlier call was refused ({self.denied_marker.read_text().strip()}); "
                                "nothing is sent until that marker has been read and removed by a person")

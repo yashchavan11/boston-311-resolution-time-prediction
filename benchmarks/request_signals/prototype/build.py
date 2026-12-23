@@ -13,10 +13,13 @@ looking at the numbers. It is the list of services for which the place
 split improved the locked forecast on development folds with an interval
 that excludes zero (reports/request_signals/operations/splits_by_service.csv).
 
-The "What is the vehicle blocking?" adjustment comes from the 14-day
-description sample (``text_pilot.py``). A choice is offered only if at
-least 30 sampled descriptions matched its rule, and the file says that it
-is a pilot.
+The "What is the vehicle blocking?" question came from the 14-day
+description sample (``text_pilot.py``). It is not built while work on what
+residents wrote is paused (``pause.py``): a question whose numbers come
+from descriptions is a choice made from the pilot, and the pilot is used
+for no choice until permission is clarified. With the pause lifted, a
+choice is offered only if at least 30 sampled descriptions matched its
+rule, and the file says that it is a pilot.
 """
 
 from __future__ import annotations
@@ -35,7 +38,7 @@ import pandas as pd
 
 from b311.config import FINAL_HOLDOUT_START, SUPPORT_FULL_CASES, SUPPORT_MIN_CASES, SUPPORT_MONTH_OLD_CASES
 from b311.features import support_status, support_table
-from benchmarks.request_signals import common, field_audit, place, text_pilot
+from benchmarks.request_signals import common, field_audit, pause, place, text_pilot
 from benchmarks.request_signals.counting import EDGES, Level, Replay, labels_at
 
 OUT = common.OUTPUTS / "prototype" / "artifact.json"
@@ -60,8 +63,14 @@ def _logit(p: float) -> float:
     return math.log(p / (1 - p))
 
 
+def pilot_question_allowed() -> bool:
+    """The question built from what residents wrote is offered only while that work is not paused."""
+    return not pause.paused()
+
+
 def blocked_adjustments(prep) -> dict:
     """Pilot: for sampled app-filed parking requests, the log-odds of closing within 8 hours by what the description says is blocked."""
+    pause.require_not_paused("Building a question from what residents wrote")
     sample = field_audit.load_sample()
     sample = sample[sample["id_format_ok"]].drop_duplicates("case_id").set_index("case_id")
     cases = prep.cases
@@ -114,7 +123,7 @@ def build(log=print) -> dict:
                 "7 days": round(float(curve_long[H["7 days"]]), 4), "hours8_any": round(float(curve_plain[H["8 hours"]]), 4),
                 "hours8": {f"{k}|{p}": round(float(curve_hourly[k, p, H["8 hours"]]), 4) for k in range(4) for p in range(6)}}
 
-    blocked = blocked_adjustments(prep)
+    blocked = blocked_adjustments(prep) if pilot_question_allowed() else None
     services = {}
     for code, name in enumerate(replay.services):
         state = HELD_BACK and name in HELD_BACK and "limited" or str(status.get(name, "unsupported"))
@@ -129,7 +138,7 @@ def build(log=print) -> dict:
                                      "choices": {"street": {"label": "On a street or sidewalk"}, "park": {"label": "In a park or other open space"}}}
                 entry["place"] = {"street": block(by_place[code, 0], by_place_plain[code, 0], by_place_hourly[code, 0], seen_place[code, 0]),
                                   "park": block(by_place[code, 1], by_place_plain[code, 1], by_place_hourly[code, 1], seen_place[code, 1])}
-            elif name == "Illegal Parking" and len(blocked["choices"]) >= 3:
+            elif name == "Illegal Parking" and blocked is not None and len(blocked["choices"]) >= 3:
                 entry["question"] = blocked
         services[name] = entry
     artifact = {"label": "Research prototype on development data. Not the released service.", "data_as_of": f"{MORNING:%d %B %Y, %H:%M}",

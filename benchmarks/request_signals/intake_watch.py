@@ -53,7 +53,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from benchmarks.request_signals import common
+from benchmarks.request_signals import common, pause
 from benchmarks.request_signals.field_audit import CASE_ID, _utc
 from benchmarks.request_signals.open311 import MAX_PER_PAGE, AccessDenied, Open311Client, RateLimited, ServerError
 from benchmarks.request_signals.redact import text_stats
@@ -151,6 +151,7 @@ def load_last_seen() -> Dict[str, Dict[str, Any]]:
 
 
 def watch(hours: float, every: float, max_calls: int, log=print) -> None:
+    pause.require_not_paused("The intake watch")
     salt = _salt()
     client = Open311Client(common.OPEN311_STATE)
     last_seen = load_last_seen()

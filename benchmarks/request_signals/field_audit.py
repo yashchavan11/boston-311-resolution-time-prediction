@@ -66,7 +66,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from benchmarks.request_signals import common
+from benchmarks.request_signals import common, pause
 from benchmarks.request_signals.open311 import MAX_PER_PAGE, Open311Client, ServerError
 from benchmarks.request_signals.redact import language_guess, redact, text_stats
 
@@ -227,6 +227,7 @@ def collect_day(client: Open311Client, day: str, budget_left: int, log=print) ->
 
 
 def collect(log=print) -> None:
+    pause.require_not_paused("Collecting requests through Open311")
     FOLDER.mkdir(parents=True, exist_ok=True)
     days = sample_days()
     client = Open311Client(common.OPEN311_STATE)

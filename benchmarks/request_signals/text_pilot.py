@@ -70,7 +70,7 @@ from sklearn.linear_model import LogisticRegression
 from scipy import sparse
 
 from b311.features import daily_cutoffs
-from benchmarks.request_signals import common, field_audit, place
+from benchmarks.request_signals import common, field_audit, pause, place
 from benchmarks.request_signals.counting import EDGES, Replay, labels_at
 
 FOLDER = common.REPORTS / "text_pilot"
@@ -191,6 +191,7 @@ def day_block_interval(diff: np.ndarray, day: np.ndarray, n: int = 2000, seed: i
 
 
 def main() -> int:
+    pause.require_not_paused("Fitting on what residents wrote")
     pd.set_option("display.width", 250); pd.set_option("display.max_columns", 40); pd.set_option("display.max_rows", 500)
     started = time.time()
     sample = field_audit.load_sample()
