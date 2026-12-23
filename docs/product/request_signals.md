@@ -27,6 +27,7 @@ python benchmarks/request_signals/department_state.py       # the team's and the
 python benchmarks/request_signals/tree_challenger.py        # the same inputs given to the released model's trees (about an hour)
 python benchmarks/request_signals/missing_requests.py       # what each source leaves out, and bounds on the closing shares
 python benchmarks/request_signals/horizons.py               # the first hours, pooling, requests that are still open
+python benchmarks/request_signals/city_file_changes.py by-day   # each stored copy of the City's file against the one before it
 python benchmarks/request_signals/still_open.py             # a request that is already open: nine waits, the next 1, 3 and 7 days
 python benchmarks/request_signals/prototype/build.py        # the local prototype's numbers
 python benchmarks/request_signals/prospective/rehearse.py   # the protocol's evaluation, rehearsed on development requests
@@ -572,7 +573,9 @@ The City's file shows only today's value of every field, so what a case looked l
 | Opening time changed | 0 |
 | Assigned team changed | 14 |
 
-Every other compared field changed for fewer than 11 cases. One day is one day: it says the channel label did not move between these two files, and nothing about whether it ever does. The protocol's condition on the channel (section 8 of the protocol) is checked on every pair of consecutive copies of the window, and T7 is not valid if it fails.
+Every other compared field changed for fewer than 11 cases. One day is one day: it says the channel label did not move between these two files, and nothing about whether it ever does.
+
+The table is `reports/request_signals/city_file_changes/by_day.csv`, one row per stored copy against the one before it, as the collector recorded it (`city_file_changes.py by-day`). `city_file_changes.py compare` puts the first and the latest copy through the product's own adapter and compares them by the age of the case. Of 113,500 cases in both copies, 12,275 were open on the earlier day. Among those the team changed for 14 (0.11%). The channel, the neighborhood and the opening time changed for none, and that includes the 245 open cases that were under a day old. Which service became which, and which team handed to which, is named only where 11 or more cases are behind a kind. After one day no kind has that many: 8 kinds of service change and 12 kinds of team change stay unnamed. The protocol's condition on the channel (section 8 of the protocol) is checked on every pair of consecutive copies of the window, and T7 is not valid if it fails.
 
 ## 15. What is still unverified, and the questions for the City
 
@@ -673,6 +676,7 @@ Nothing here changes the release. These are the positions the evidence supports 
 - **The City's server answers "502" to any client whose name contains the word "collector",** whatever it asks for, and its download address redirects to a signed address that the standard library breaks by adding the default port. Both were found on the first real collection and are handled in the collector.
 - **The City replaces its Open Space layer every week.** I had recorded the layer's hash in the protocol as if the file were stable. It was last replaced on Sunday 20 December. The copy of 23 December is now kept, and the evaluation refuses any other.
 - **My own guard caught my own code.** The first version of the step-by-step runner handed two private tables from one step to the next as CSV. The test that lets tables leave a script only through the two guarded functions failed, and they are handed on as parquet now.
+- **A copy of the City's whole file, with every column, lay in this study's working folder for a day.** An early version of the comparison script downloaded it there on the morning of 23 December, before the collector existed. It was byte for byte the file the product's own store already holds, it was never in Git, and it is deleted. The script now reads the collector's reduced copies and downloads nothing.
 - **The prototype's page contradicted itself for half an hour.** For an already-open request it took the percentages from the rescaled forecast and the middle of the remaining time from the unrescaled curve. One row of the example table I was writing said 49% closed within 3 days and "half are closed within about a day". Both now come from one forecast, and the study checks the middle that forecast names (section 21, RS47).
 - **Python subtracted two Boston times as if no clock had changed between them.** Two moments in the same time zone are subtracted as wall-clock readings. A request filed two days before the clocks went back came out as open for exactly three days where three days and an hour had passed. A test written for that night caught it before the first build (section 21, RS50).
 - **I expected the neighborhood to matter for a request that is already open.** As one more split it improves the answer by 0.17%. Alone it improves nothing.

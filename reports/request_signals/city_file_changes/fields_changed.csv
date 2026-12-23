@@ -1,0 +1,50 @@
+field,cases,n,changed,share_changed,of_which_was_empty_before
+service,all cases,113500,under 11,,withheld
+service,open on the earlier day,12275,under 11,,withheld
+service,"open, under 1 day",245,under 11,,withheld
+service,"open, 1 to 3 days",361,under 11,,withheld
+service,"open, 3 to 7 days",665,under 11,,withheld
+service,"open, 7 to 30 days",2300,0,0.0,0
+service,"open, over 30 days",8704,0,0.0,0
+team,all cases,113500,14,0.00012,0
+team,open on the earlier day,12275,14,0.00114,0
+team,"open, under 1 day",245,under 11,,withheld
+team,"open, 1 to 3 days",361,under 11,,withheld
+team,"open, 3 to 7 days",665,under 11,,withheld
+team,"open, 7 to 30 days",2300,under 11,,withheld
+team,"open, over 30 days",8704,0,0.0,0
+department,all cases,113500,under 11,,withheld
+department,open on the earlier day,12275,under 11,,withheld
+department,"open, under 1 day",245,under 11,,withheld
+department,"open, 1 to 3 days",361,under 11,,withheld
+department,"open, 3 to 7 days",665,under 11,,withheld
+department,"open, 7 to 30 days",2300,0,0.0,0
+department,"open, over 30 days",8704,0,0.0,0
+channel,all cases,113500,0,0.0,0
+channel,open on the earlier day,12275,0,0.0,0
+channel,"open, under 1 day",245,0,0.0,0
+channel,"open, 1 to 3 days",361,0,0.0,0
+channel,"open, 3 to 7 days",665,0,0.0,0
+channel,"open, 7 to 30 days",2300,0,0.0,0
+channel,"open, over 30 days",8704,0,0.0,0
+neighborhood,all cases,113500,0,0.0,0
+neighborhood,open on the earlier day,12275,0,0.0,0
+neighborhood,"open, under 1 day",245,0,0.0,0
+neighborhood,"open, 1 to 3 days",361,0,0.0,0
+neighborhood,"open, 3 to 7 days",665,0,0.0,0
+neighborhood,"open, 7 to 30 days",2300,0,0.0,0
+neighborhood,"open, over 30 days",8704,0,0.0,0
+opening time,all cases,113500,0,0.0,0
+opening time,open on the earlier day,12275,0,0.0,0
+opening time,"open, under 1 day",245,0,0.0,0
+opening time,"open, 1 to 3 days",361,0,0.0,0
+opening time,"open, 3 to 7 days",665,0,0.0,0
+opening time,"open, 7 to 30 days",2300,0,0.0,0
+opening time,"open, over 30 days",8704,0,0.0,0
+topic,all cases,113500,under 11,,withheld
+topic,open on the earlier day,12275,under 11,,withheld
+topic,"open, under 1 day",245,under 11,,withheld
+topic,"open, 1 to 3 days",361,under 11,,withheld
+topic,"open, 3 to 7 days",665,under 11,,withheld
+topic,"open, 7 to 30 days",2300,0,0.0,0
+topic,"open, over 30 days",8704,0,0.0,0
