@@ -102,6 +102,14 @@
       { key: "kind", label: "Kind" }, { key: "requests", label: "Requests", num: true }, { key: "cases", label: "Had a forecast and scored", num: true }, { key: "pending", label: "Pending", num: true },
       { key: "primary_brier", label: "Primary measure", num: true, format: function (v) { return v === null || v === undefined ? "insufficient follow-up" : num(v, 4); } }], kinds, " ");
 
+    var cond = q.conditional_check || {};
+    table(byId("conditional"), "Requests not yet done when first seen: the chance of being done by each horizon, given that" +
+      (cond.cases ? " (" + cond.cases + " requests, " + pct(cond.share_still_open_when_first_seen) + " still open then, first seen at a median age of " + num(cond.median_age_days_when_first_seen, 2) + " days)" : ""), [
+      { key: "horizon_days", label: "Days", num: true }, { key: "asked", label: "Asked", num: true }, { key: "scored", label: "Scored", num: true }, { key: "pending", label: "Pending", num: true },
+      { key: "observed_share", label: "Share done", num: true, format: pct }, { key: "mean_forecast", label: "Average forecast, given not done yet", num: true, format: pct },
+      { key: "gap", label: "Gap", num: true, format: function (v) { return num(v, 3); } }, { key: "brier", label: "Brier", num: true, format: function (v) { return num(v, 4); } }],
+      cond.by_horizon, "Nothing to compare yet: no stored forecast with its full curve is old enough.");
+
     table(byId("cohorts"), "Forecast against outcome by opening week", [
       { key: "opened_week", label: "Week of" }, { key: "kind", label: "Kind" }, { key: "horizon_days", label: "Days", num: true },
       { key: "scored", label: "Scored", num: true }, { key: "pending", label: "Pending", num: true },

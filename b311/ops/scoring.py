@@ -13,6 +13,9 @@ Three rules keep these numbers honest.
    known, forecasts for cases already closed when first seen, and replays
    are reported separately as well as together.
 
+A fourth view, ``conditional_check``, asks the one question about the
+cases not yet done at first sight that the selection cannot distort.
+
 How to read the kinds. The City publishes once a day, so a case is first
 seen many hours after it was opened and more than half are closed by then.
 Cases still open at first sight are the slow ones, and cases already closed
@@ -37,7 +40,7 @@ import pandas as pd
 from b311.clock import elapsed_days, local_to_utc
 from b311.config import HEADLINE_HORIZONS, HORIZON_DAYS
 from b311.ops.predictions import AFTER_OUTCOME, BEFORE_OUTCOME, PROBABILITY_COLUMNS, REPLAY
-from b311.target import EVENT_CLASSES
+from b311.target import BIN_EDGES_DAYS, EVENT_CLASSES
 
 SUPPORTED = "supported"
 WINDOW_OLDEST_DAYS = 35
@@ -92,6 +95,67 @@ def primary_metric(labelled: pd.DataFrame, columns_prefix: str = "closed_within"
     return {"cases": int(known.sum()), "pending": int((~known).sum()), "primary_brier": float(loss[known].mean()) if known.any() else None}
 
 
+def conditional_check(labelled: pd.DataFrame, horizons: Sequence[float] = HORIZON_DAYS) -> Dict[str, Any]:
+    """Forecast against outcome for requests not yet done when first seen, asked the one way the daily feed cannot distort.
+
+    The feed shows a case many hours after it was opened. Requests not yet
+    done by then are the slow ones, so their plain forecasts look far too
+    hopeful. That is selection, not error. The fair question for them is
+    conditional: given that the request was not done by the age at which it
+    was first seen, what is the chance it is done by each horizon? From the
+    stored curve F that is (F(horizon) - F(age)) / (1 - F(age)).
+
+    Who is in it: answered requests with a stored curve, not replays, whose
+    closing as done had not been recorded when they were first seen. That
+    is the requests still open then, and also the few already closed
+    otherwise (transferred, duplicate). Those few will never count as done,
+    and the formula is exact only with them in: on development cases about
+    one request in fifty is closed otherwise within a day, which is 6% of
+    those not yet done, and leaving them out makes the forecasts read 6%
+    too low. A horizon that had already passed at first sight is not asked.
+    """
+    if len(labelled) == 0 or "closing_curve" not in labelled or "first_seen_data_end" not in labelled:
+        return {"cases": 0, "by_horizon": []}
+    frame = labelled[(labelled["status"] == SUPPORTED) & labelled["kind"].isin([BEFORE_OUTCOME, AFTER_OUTCOME])
+                     & labelled["first_seen_data_end"].notna() & labelled["closing_curve"].map(lambda c: c is not None and not np.isscalar(c))]
+    if len(frame):
+        still_open = frame["open_at_first_seen"].fillna(False).astype(bool)
+        done_at_first_sight = ~still_open & frame["first_closure_class"].isin(EVENT_CLASSES)
+        frame, still_open = frame[~done_at_first_sight], still_open[~done_at_first_sight]
+    if len(frame) == 0:
+        return {"cases": 0, "by_horizon": []}
+    edges = np.concatenate([[0.0], np.asarray(BIN_EDGES_DAYS, dtype="float64")])
+    curves = np.column_stack([np.zeros(len(frame)), np.vstack([np.asarray(c, dtype="float64") for c in frame["closing_curve"]])])
+    age = elapsed_days(local_to_utc(pd.to_datetime(frame["opened_at"])), local_to_utc(pd.to_datetime(frame["first_seen_data_end"]))).to_numpy(dtype="float64")
+    age = np.clip(age, 0.0, edges[-1])
+    # The curve at the age of first sight, read between the two grid points around it. Within a step of the grid the
+    # closing rate is taken as constant, which is what the model itself assumes, so it is the share NOT yet done that is
+    # interpolated, on a log scale. A straight line between the points would put the curve too low wherever it bends,
+    # and the check would then read a few thousandths too hopeful.
+    right = np.clip(np.searchsorted(edges, age, side="right"), 1, len(edges) - 1)
+    left = right - 1
+    share = (age - edges[left]) / (edges[right] - edges[left])
+    rows_index = np.arange(len(frame))
+    not_done_left = np.clip(1.0 - curves[rows_index, left], 1e-12, 1.0)
+    not_done_right = np.clip(1.0 - curves[rows_index, right], 1e-12, 1.0)
+    at_age = 1.0 - np.exp((1.0 - share) * np.log(not_done_left) + share * np.log(not_done_right))
+    by_horizon: List[Dict[str, Any]] = []
+    for h in horizons:
+        offered = frame[f"closed_within_{int(h)}d"].notna().to_numpy() if f"closed_within_{int(h)}d" in frame else np.zeros(len(frame), dtype=bool)
+        asked = offered & (age < float(h))
+        at_horizon = curves[:, int(np.flatnonzero(np.isclose(edges, float(h)))[0])]
+        forecast = np.clip((at_horizon - at_age) / np.maximum(1.0 - at_age, 1e-9), 0.0, 1.0)
+        answer = frame[f"label_{int(h)}d"].to_numpy(dtype="float64")
+        known = asked & ~np.isnan(answer)
+        entry: Dict[str, Any] = {"horizon_days": int(h), "asked": int(asked.sum()), "scored": int(known.sum()), "pending": int((asked & np.isnan(answer)).sum())}
+        if known.any():
+            entry.update(observed_share=float(answer[known].mean()), mean_forecast=float(forecast[known].mean()),
+                         gap=float(forecast[known].mean() - answer[known].mean()), brier=float(np.mean((forecast[known] - answer[known]) ** 2)))
+        by_horizon.append(entry)
+    return {"cases": int(len(frame)), "share_still_open_when_first_seen": float(still_open.mean()),
+            "median_age_days_when_first_seen": float(np.median(age)), "by_horizon": by_horizon}
+
+
 def recent_window(labelled: pd.DataFrame, data_end: pd.Timestamp) -> pd.DataFrame:
     """Requests opened between 35 and 7 days before the data ends: the freshest ones whose 7-day answer is known."""
     opened = pd.to_datetime(labelled["opened_at"])
@@ -120,6 +184,7 @@ def quality_summary(labelled: pd.DataFrame, data_end: pd.Timestamp) -> Dict[str,
         if len(part):
             by_kind[kind] = {"requests": int(len(part)), **primary_metric(part)}
     summary["primary_by_kind"] = by_kind
+    summary["conditional_check"] = conditional_check(window)
     per_service = scorecard(window, by=["service"], horizons=(7,))
     per_service = per_service[per_service["scored"] >= SERVICE_MIN_CASES] if len(per_service) else per_service
     summary["services_checked"] = int(len(per_service))

@@ -33,7 +33,9 @@
       <section aria-labelledby="h-source"><h2 id="h-source">City data feed</h2><dl id="source"></dl></section>
       <section aria-labelledby="h-quality"><h2 id="h-quality">Forecasts against outcomes (real cases)</h2>
         <p class="hint" id="quality-note"></p><div id="quality"></div><div id="kinds"></div>
-        <p class="hint">Reading the kinds: the City publishes once a day, so cases still open when first seen are the slow ones and cases already closed are the quick ones. Apart, one kind looks too optimistic and the other too cautious. Neither is the model's accuracy. The combined figure above is, and alerts use it.</p></section>
+        <p class="hint">Reading the kinds: the City publishes once a day, so cases still open when first seen are the slow ones and cases already closed are the quick ones. Apart, one kind looks too optimistic and the other too cautious. Neither is the model's accuracy. The combined figure above is, and alerts use it.</p>
+        <div id="conditional"></div>
+        <p class="hint" id="conditional-note">For requests not yet done when they were first seen, there is one fair question: given that, what is the chance of being done by each horizon? The stored curve answers it, and this table compares that answer with what happened. A horizon that had already passed when the request was first seen is not asked.</p></section>
       <section aria-labelledby="h-cohorts"><h2 id="h-cohorts">By opening week</h2>
         <p class="hint">A row is scored only for cases old enough for that horizon. The rest are pending.</p><div id="cohorts"></div></section>
       <section aria-labelledby="h-drift"><h2 id="h-drift">Drift and coverage</h2><dl id="drift"></dl></section>

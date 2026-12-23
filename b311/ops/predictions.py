@@ -26,6 +26,14 @@ opened, and most quick cases are already closed by then.
 Each run's forecasts go into one file that is written once. An index
 records every file with its hash, and a case that already has a forecast
 under the same model is never given another.
+
+Because the log is never rewritten, each forecast keeps more than the five
+chances the page shows: the whole closing curve on the model's time grid
+(``closing_curve``), and the time of the newest event in the City file that
+first showed the case (``first_seen_data_end``), which is what was known
+when the forecast was written. Together they answer questions nobody asked
+at the time, such as the chance of closing by a horizon *given* that the
+case was still open when it was first seen (see ``scoring.conditional_check``).
 """
 
 from __future__ import annotations
@@ -49,7 +57,7 @@ INDEX = "predictions/index.jsonl"
 PROBABILITY_COLUMNS = [f"closed_within_{int(h)}d" for h in HORIZON_DAYS]
 COLUMNS = ["match_key", "kind", "service", "neighborhood", "opened_at", "first_seen_at_utc", "predicted_at_utc", "status", *PROBABILITY_COLUMNS,
            "typical_days", "range_low_days", "range_high_days", "data_age_hours", "model_version", "recipe", "bundle_id", "bundle_manifest_sha256",
-           "bundle_data_cutoff", "inputs_version", "first_seen_snapshot"]
+           "bundle_data_cutoff", "inputs_version", "first_seen_snapshot", "first_seen_data_end", "closing_curve"]
 
 
 def inputs_version() -> str:
@@ -58,8 +66,11 @@ def inputs_version() -> str:
 
 
 def forecast_cases(new_cases: pd.DataFrame, bundle: Bundle, *, kind_if_open: str, snapshot_id: str, seen_at_utc: pd.Timestamp,
-                   predicted_at_utc: pd.Timestamp, predictor: Optional[Predictor] = None) -> pd.DataFrame:
-    """Forecast newly seen cases with one bundle. ``new_cases`` are rows returned by ``registry.reconcile``."""
+                   predicted_at_utc: pd.Timestamp, predictor: Optional[Predictor] = None, data_end: Optional[pd.Timestamp] = None) -> pd.DataFrame:
+    """Forecast newly seen cases with one bundle. ``new_cases`` are rows returned by ``registry.reconcile``.
+
+    ``data_end`` is the time of the newest event in the snapshot that first showed these cases (Boston time).
+    """
     if len(new_cases) == 0:
         return pd.DataFrame(columns=COLUMNS)
     predictor = predictor or Predictor(bundle)
@@ -68,7 +79,7 @@ def forecast_cases(new_cases: pd.DataFrame, bundle: Bundle, *, kind_if_open: str
         "neighborhood": new_cases["neighborhood"].astype("object").where(new_cases["neighborhood"].notna(), None).to_numpy(),
         "opened_at": pd.to_datetime(new_cases["opened_at"]).to_numpy(),
     })
-    table = predictor.forecast(requests)
+    table = predictor.forecast(requests, with_curves=True)
     closed = new_cases["is_closed"].astype(bool).to_numpy()
     out = pd.DataFrame({
         "match_key": new_cases["match_key"].to_numpy(),
@@ -81,6 +92,10 @@ def forecast_cases(new_cases: pd.DataFrame, bundle: Bundle, *, kind_if_open: str
     out["model_version"] = bundle.model_version; out["recipe"] = bundle.recipe; out["bundle_id"] = bundle.bundle_id
     out["bundle_manifest_sha256"] = bundle.manifest_sha256; out["bundle_data_cutoff"] = bundle.data_cutoff
     out["inputs_version"] = inputs_version(); out["first_seen_snapshot"] = snapshot_id
+    out["first_seen_data_end"] = pd.Timestamp(data_end) if data_end is not None else pd.NaT
+    # The whole curve, for requests that got a forecast. A request the product declined keeps none.
+    answered = (table["status"] == "supported").to_numpy()
+    out["closing_curve"] = [np.asarray(curve, dtype="float32") if kept and curve is not None else None for curve, kept in zip(table["cif"], answered)]
     return out[COLUMNS]
 
 

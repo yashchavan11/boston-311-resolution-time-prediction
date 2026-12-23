@@ -313,7 +313,7 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
                 bundle = load_bundle(store.path("bundles", folder), entry["manifest_sha256"])
                 rows = new_rows[(folders == folder).to_numpy()]
                 pieces.append(prediction_log.forecast_cases(rows, bundle, kind_if_open=prediction_log.BEFORE_OUTCOME, snapshot_id=snapshot.snapshot_id,
-                                                            seen_at_utc=snapshot.retrieved_at_utc, predicted_at_utc=now_utc))
+                                                            seen_at_utc=snapshot.retrieved_at_utc, predicted_at_utc=now_utc, data_end=snapshot.data_end))
             stored = prediction_log.append(store, pd.concat(pieces, ignore_index=True) if pieces else pd.DataFrame(columns=prediction_log.COLUMNS), run["run_id"])
             stored["opened_before_any_bundle_was_in_service"] = skipped
             stored["opened_under_a_bundle_no_longer_kept"] = no_longer_kept

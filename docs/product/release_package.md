@@ -100,7 +100,7 @@ What is not covered, and should be known:
 | Limit | What it means |
 |---|---|
 | The API sleeps after 15 minutes without a visitor | The pages appear at once. The first estimate after a quiet spell takes about a minute, and the page says why |
-| A small share of one CPU | On a tenth of a CPU, 95 in 100 answers came within 93 ms under light use and within 200 ms with 20 requests at once (CI, synthetic bundle) |
+| A small share of one CPU | On a tenth of a CPU, 95 in 100 answers came within 94 ms under light use, and within 200 to 300 ms with 20 requests at once, over three runs (CI, synthetic bundle). On one CPU it is about 20 ms |
 | No uptime promise from the host | Render says its free services are not for production. This is a student project, and the page says what it is |
 | Data is refreshed twice a day at best | The page shows the data's date, warns after 48 hours and stops forecasting after 96 |
 | A site outage between two daily runs is not noticed until the next run | at worst about twenty hours |
