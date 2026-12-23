@@ -1,0 +1,18 @@
+table,column,kind,why_it_is_safe
+baselines/current_mix.csv,share_of_recent_requests,share,held back by the script where the service has fewer than 11 recent requests; the recent requests of all services are in the thousands
+baselines/selection.json,*,stat,"scores and differences on the supportable or current-mix population, about 52,000 requests"
+districts/units.csv,share_of_cases_without_one,share,"a share of all development cases of the new system, over 100,000; the smallest share shown is over 100 cases"
+missing_requests/open311_only_traits.csv,share_among_in_both,share,"a weighted share of the 7,734 requests in both sources; held back by the script where its numerator or complement could be under 11"
+missing_requests/open311_only_traits.csv,missing_from_file_if_not,share,"one minus a share of the requests without the trait, whose numerator is the 314 Open311-only requests less those with the trait; held back by the script where that is under 11"
+missing_requests/summary.json,gap_points_7_days_*,stat,each gap is published with its counts in closing_share_bounds.csv and is checked there
+missing_requests/summary.json,share_of_case_numbers_in_neither_source,stat,"a share of about 14,000 case numbers on the sampled days, near one half"
+missing_requests/summary.json,requests_in_neither_source_if_independent,stat,"an estimate from the three overlap counts, not a count of requests seen"
+missing_requests/what_if_neither.csv,closed_share_file,stat,"the same share as in closing_share_bounds.csv, which is checked there against its counts"
+missing_requests/what_if_neither.csv,closed_share_both_calibrated,stat,"the same share as in closing_share_bounds.csv, which is checked there against its counts"
+missing_requests/what_if_neither.csv,if_unseen_*,stat,arithmetic on the two shares beside it and an assumed share of unseen requests
+reconciliation/matching_checks.csv,value,stat,"each value is a total of tens of thousands of requests, a date, or a score on such a total"
+reconciliation/summary.json,*,stat,"scores, differences and shares on the answered development requests (45,827) or the reserved answered requests (11,905); the smallest share is over 250 requests"
+tree_challenger/two_by_two.csv,score,stat,every row is computed on a study population of thousands of requests
+tree_challenger/two_by_two.csv,vs_counting_without_pct,stat,every row is computed on a study population of thousands of requests
+tree_challenger/two_by_two.csv,ci_low_pct,stat,every row is computed on a study population of thousands of requests
+tree_challenger/two_by_two.csv,ci_high_pct,stat,every row is computed on a study population of thousands of requests

@@ -1,8 +1,8 @@
 team,requests,closed_within_7_days,closed_within_30_days,share_noted_of_all,inside_open_space
 Property Management,691,0.5982,0.7192,0.5774,0.0449
-PWD Highway (BEAM),302,0.5739,0.621,0.2517,0.0232
+PWD Highway (BEAM),302,0.5739,0.621,0.2517,
 BPRD Parks (BEAM),130,0.3065,0.5102,0.2846,0.8462
-BTD Asset Management (BEAM),115,0.0,0.0472,0.0261,0.0087
-BTD Sign Shop (BEAM),73,0.0149,0.0833,0.0685,0.0685
-PWD Street Lighting (BEAM),68,0.0517,0.3125,0.0588,0.0
-BTD Traffic Investigation (BEAM),66,0.0152,0.0312,0.0152,0.0303
+BTD Asset Management (BEAM),115,0.0,,,
+BTD Sign Shop (BEAM),73,,,,
+PWD Street Lighting (BEAM),68,,0.3125,,0.0
+BTD Traffic Investigation (BEAM),66,,,,

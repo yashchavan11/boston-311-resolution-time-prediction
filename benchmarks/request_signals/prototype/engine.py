@@ -15,10 +15,11 @@ tens of points (operations.py).
 A second kind of question exists in this code and is switched off: an
 adjustment to the 8-hour figure from a choice the resident makes, with
 numbers that would come from what residents wrote. It was built from a
-description pilot whose results have been withdrawn. While work on what
-residents wrote is paused (``pause.py``), the engine removes any such
-question from whatever file it is given, so no number of that kind can
-be shown.
+description pilot whose results have been withdrawn. The engine removes
+any such question from whatever file it is given, so no number of that
+kind can be shown. Two switches in ``pause.py`` each do this by
+themselves: the question is withdrawn in its own right, and work on what
+residents wrote is paused. Lifting the pause does not bring it back.
 
 What it never asks
 ------------------
@@ -99,7 +100,9 @@ def withdraw_broken_questions(artifact: Dict[str, Any]) -> List[str]:
         if not question:
             continue
         problem = None
-        if question.get("pilot") and pause.paused():
+        if question.get("pilot") and pause.pilot_question_withdrawn():
+            problem = "a question built from the description pilot is withdrawn, and bringing it back is a separate research decision"
+        elif question.get("pilot") and pause.paused():
             problem = "a question built from what residents wrote is switched off while that work is paused"
         elif question.get("id") == "place":
             cells = entry.get("place") or {}

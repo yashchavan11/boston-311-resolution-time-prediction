@@ -1,3 +1,3 @@
 channel_raw,city_file_cases,found_in_open311,with_description,median_words,with_photo_at_filing,with_description_or_photo,with_any_photo_now,likely_english_of_described
-BOS311,5873,1.0,0.9873,9.0,0.8854,0.9992,0.9032,0.8215
-Call,2362,0.8335,0.0,,0.0146,0.0146,0.3564,
+BOS311,5873,1.0,0.9873,9.0,0.8854,,0.9032,0.8215
+Call,2362,0.8335,0.0,,,,0.3564,

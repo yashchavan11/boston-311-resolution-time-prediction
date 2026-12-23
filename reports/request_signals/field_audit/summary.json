@@ -22,6 +22,6 @@
  "responses_with_a_status_note": 0.747131931166348,
  "responses_with_structured_answers": 264,
  "sampled_days": 14,
- "service_label_agreement": 0.9989656064132403,
+ "service_label_agreement": null,
  "unexpected_response_keys": []
 }

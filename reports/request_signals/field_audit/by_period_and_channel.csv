@@ -1,5 +1,5 @@
 period,channel_raw,city_file_cases,found_in_open311,with_description,median_words,with_photo_at_filing,with_description_or_photo,with_any_photo_now,likely_english_of_described
-with_parking,BOS311,3408,1.0,0.9771,11.0,0.903,0.9976,0.9183,0.8564
-before_parking,BOS311,2465,1.0,0.9923,8.0,0.8767,1.0,0.8957,0.8046
-with_parking,Call,1388,0.7133,0.0,,0.011,0.011,0.2493,
-before_parking,Call,974,0.8943,0.0,,0.0161,0.0161,0.3995,
+with_parking,BOS311,3408,1.0,0.9771,11.0,0.903,,0.9183,0.8564
+before_parking,BOS311,2465,1.0,,,0.8767,1.0,0.8957,
+with_parking,Call,1388,0.7133,0.0,,,,0.2493,
+before_parking,Call,974,0.8943,0.0,,,,0.3995,

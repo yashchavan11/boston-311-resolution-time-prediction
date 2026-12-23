@@ -202,7 +202,7 @@ The second point is new and matters beyond this research. Every closing share th
 
 ### The issue type
 
-For joined requests the City file of 22 December and Open311 today show the same service for 99.9%. Both are today's value, so this says the sources agree and nothing about what a request was filed as. In the 77 minutes of the watch a few requests first seen as "Other" were moved to a specific service, fewer than 11, so recategorization after filing happens and its rate is not known.
+For joined requests the City file of 22 December and Open311 today show the same service for all but a handful: fewer than 11 of the 7,734 differ, so the share itself is not written. Both are today's value, so this says the sources agree and nothing about what a request was filed as. In the 77 minutes of the watch a few requests first seen as "Other" were moved to a specific service, fewer than 11, so recategorization after filing happens and its rate is not known.
 
 ## 5. What the terms allow
 
@@ -397,19 +397,15 @@ Share of a service's Open311 requests that the file leaves out: Illegal Graffiti
 | | Open today: left out of the file | Closed today: left out of the file | Difference in points |
 |---|---|---|---|
 | Every service | 19.5% | 2.2% | 17 (14 to 20) |
-| Litter & Debris | **74%** | 1.2% | 73 (58 to 82) |
-| Pothole | 20% | 4.7% | 16 (2 to 30) |
-| Illegal Graffiti | 21% | 16% | 5 (−10 to +20) |
-| Sidewalk Repair | 5.5% | 5.6% | 0 (−5 to +5) |
 
-Three in four of the Litter & Debris requests that are still open are not in the file at all.
+By service the 14 days are too few to say. Each of the four services looked at closely has between 16 and 45 requests that the file leaves out, and a share of so few splits into groups of under 11 requests. An earlier version of this table had a row for each of them. Those rows are withdrawn under the small-group rule as strengthened on 23 December (section 19).
 
 ### What the missing requests look like (`open311_only_traits.csv`, `open311_only_traits_by_service.csv`)
 
 - 86% carry a description, so they were filed in the app. It is not a phone problem.
 - 54% are open today, against 10% of the requests in both sources. They are spread evenly over weekdays, weekends and hours.
 - 25 of them carry a service name that the file never uses, "External referral". 97% of the requests with such a name are missing from the file.
-- **Two different things are going on.** For Litter & Debris and Pothole the missing requests are the ones that stay open: 75% and 60% are open today, against 1% and 22% of those in the file. For Illegal Graffiti half of the missing requests were closed within an hour of being filed, against 1% of the graffiti requests in the file. The City's page says that graffiti reports may be referred to other agencies, and a referral within the hour would look exactly like that. Nothing here proves it.
+- **By service, what the missing requests look like is held back.** An earlier version said, for three services, how many of their missing requests are open today and how quickly the others were closed. Each of those shares had fewer than 11 requests on one side of it, so they are withdrawn (section 19). The City's page says that graffiti reports may be referred to other agencies. Whether that explains the graffiti requests the file leaves out cannot be shown from this sample.
 - None of the 314 is in the City's file of 22 December either, one to five months after filing. It is not a delay.
 
 Why they are left out is not something public data can answer. The questions for the City are in section 15.
@@ -420,18 +416,17 @@ For a request the file leaves out, Open311 gives three readings of "closed withi
 
 Share closed within 7 days, and how far the file is above the share over both sources, in percentage points:
 
-| | File alone | Both sources, calibrated | The file is too high by | Under the most and the least favourable reading |
+| | File alone | Both sources, calibrated | The file is too high by | At most, if no missing request closed in time |
 |---|---|---|---|---|
-| Every service | 77.3% | 75.8% | **1.5** (1.2 to 1.8) | 1.4 to 3.3 |
-| Litter & Debris | 90.6% | 87.5% | **3.1** (1.8 to 4.4) | 3.1 to 4.3 |
-| Pothole | 55.8% | 53.8% | 2.0 (−0.2 to 4.3) | 1.6 to 4.6 |
-| Sidewalk Repair | 20.3% | 20.3% | 0.0 (−1.0 to 0.9) | −0.6 to 1.1 |
-| Illegal Graffiti | 43.2% | 46.6% | −3.5 (−7.7 to 0.0) | −4.4 to 7.3 |
+| Every service | 77.3% | 75.8% | **1.5** (1.2 to 1.8) | 3.3 |
+| Litter & Debris | 90.6% | held back | held back | 4.3 |
+| Pothole | 55.8% | held back | held back | 4.6 |
+| Sidewalk Repair | 20.3% | held back | held back | 1.1 |
+| Illegal Graffiti | 43.2% | held back | held back | 7.3 |
 
 - **Overall the file is too high at every horizon and under every reading, including the most favourable one**: 1.3 points at one day, 1.5 at 7 days, 1.7 at 30 days.
-- **For Litter & Debris it is 3 points at every horizon.** Put the other way round: the file says 8.2% of litter requests are still not closed after 30 days. Counting both sources it is 11.7%, and 13.1% under the pessimistic reading. The file shows two thirds of the long tail.
-- **For Illegal Graffiti the sign depends on what a closure within the hour means.** If it is a real closure, the file is 3.5 points too low. If it is a referral, which the product counts as not closed, the file is up to 7 points too high. One in six graffiti requests is invisible to the product either way.
-- **Sidewalk Repair is not affected.** Its missing requests close like the rest.
+- **By service only the ceiling is published.** The last column assumes that none of a service's missing requests closed in time. It needs no count of how many did, so it can be written: the file's 7-day share for a service is too high by at most that many points. The calibrated figures by service rested on closing shares of 16 to 45 missing requests, with fewer than 11 on one side, and are withdrawn (section 19).
+- **One in six graffiti requests is invisible to the product**, the largest share of any service with enough requests to say (35 of 210).
 
 ### What neither source shows
 
@@ -442,7 +437,7 @@ Share closed within 7 days, and how far the file is above the share over both so
 ### What follows
 
 1. **Every accuracy check of the product is computed from the file, so none of them can see this.** A forecast can be perfectly calibrated against the file and still be 1.5 points too hopeful about requests as residents file them. The reserved evaluation shares the blind spot. It is not reopened.
-2. **The size is small against the product's tolerances and not small in the tail.** 1.5 points is inside the 5-point calibration tolerance. A third of the long-open litter requests missing is not a rounding matter for a page that tells a resident how long a request may stay open.
+2. **The size is small against the product's tolerances.** 1.5 points is inside the 5-point calibration tolerance. Whether it is larger in the long tail of a particular service cannot be said from 14 days: the groups are too small to publish, and for the two services with the largest ceilings (graffiti and potholes) the ceiling is 5 to 7 points.
 3. **It cannot be fixed from the file.** A correction would need the missing requests, which means Open311, which is paused. What can be done now is to say it on the methods page, and to ask the City.
 4. **A quarterly check is cheap**: 40 calls for 14 days gave all of the above. It is in the monitoring plan, and it waits for the pause to be lifted.
 
@@ -576,7 +571,7 @@ Not done. The comparison needs the City's file of 23 December beside the file of
 The questions for the City, in one place and in words that can be sent as they are. Nothing was sent by this work.
 
 1. The 311 file on Analyze Boston does not contain every request that the Open311 interface returns for the same days. On 14 sampled days in 2026 it lacked 314 of 8,048, and more than half of those were still open months later. Is a request held back from the file under some condition, such as a status, a referral outside the City, or a duplicate?
-2. For Illegal Graffiti, about one request in six is in Open311 and not in the file, and half of those were closed within an hour of being filed. Are these referrals to other agencies or to private owners?
+2. For Illegal Graffiti, about one request in six is in Open311 and not in the file. Are these referrals to other agencies or to private owners?
 3. Some services' phoned-in requests are in the file and not in Open311, for example more than half of the Missed Waste Pick-ups. Is that intended?
 4. Case numbers are not consecutive among public requests. What else shares the numbering?
 5. Is the reporting channel of a case ever changed after it is filed? Is the assigned team?
@@ -623,6 +618,14 @@ Nothing here changes the release. These are the positions the evidence supports 
 **RS26. The watch's numbers are given in words and in no table.** It ran for 77 minutes and saw 67 new requests: enough to say what a new request looks like when first seen (sections 4 and 15), too few for a table by issue type, where almost every cell would be under 11. Its report now masks a share whose numerator is under 11, drops the largest delay, and keeps a percentile only with 11 requests on each side.
 
 **RS27. Each ledger line lists any code file that the commit does not hold.** The ledger's own "uncommitted changes" flag is also true while a report table or an earlier ledger line waits to be committed, which says nothing about the code. From the missing-requests study on, a line with an empty list was made by exactly the code of the commit it names.
+
+**RS28. The small-group rule covers numerators and complements, and every published field is classified.** Yash's decision of 23 December. The rule, the classification and what the second audit found are in section 19. Rejected: keeping a checker that goes by column names, which a new column with a new name escapes.
+
+**RS29. The question that came from the pilot has its own switch.** It stays withdrawn whatever happens to the pause on resident content. Yash's decision.
+
+**RS30. A copy of the City's published file is kept for every day, starting on 23 December.** The file shows only today's values, and the prospective comparison needs each day's. `daily_collection/collect.py` keeps a reduced copy: 22 of the 28 columns, without the street address, the free-text closure comments or the photograph links. It reads the published dataset only. The copies are private and outside version control.
+
+**RS31. The prospective study runs in the cloud and not on Yash's computer.** His decision of 23 December, after the collector existed: ten weeks of collection must not depend on one PC being awake and signed in. No scheduled task was registered on the PC. The local copies are kept.
 
 ## 18. Mistakes and surprises
 
@@ -682,4 +685,33 @@ All but the first two lines are in tables I had published before the review, and
 - **History.** Earlier commits on this branch still hold the tables as they were. Rewriting the branch's history would remove them and would need a force-push, which is not done here. It is Yash's decision.
 - **What reached the AI assistant used in this work.** The brief treats anything shown to such an assistant as leaving the machine (decision RS3). The pilot's gains table was printed in full in a working session with it, so the closing shares and scores of those groups of 3 to 7 requests were shown to it. So were unmasked counts under 11 from the first run of the missing-requests study and from one summary of the stopped watch. None of it was text, and none of it was used for anything. It cannot be taken back, and the record of that session on Yash's machine holds it.
 
-**One convention, stated so that it can be changed.** The rule is applied to the number of requests a value is computed from, its denominator. A share of 0.015 over 66 requests is written, although it is one request. The product's own reports follow the same convention. If the rule should also cover numerators, `common.py` is the one place to change.
+### The rule was strengthened the same afternoon
+
+**Yash's decision (23 December, 12:24 PM).** The rule above stopped at the denominator: a share of 0.015 over 66 requests was written although it is one request. Yash decided that the rule must also cover a numerator from 1 to 10, a complement from 1 to 10, derived rates, percentages and percentiles, and anything recoverable by subtraction, in JSON summaries, terminal output and logs as well as tables. In his words, both 1 of 66 and 65 of 66 are to be held back. He also asked that report fields be classified explicitly, so that a new count column cannot slip past a checker that goes by column names.
+
+**The rule as it is now** (`report_fields.py` states it and applies it):
+
+1. A count of requests from 1 to 10 is not written. Zero is.
+2. A value computed from fewer than 11 requests is not written.
+3. A share k of n is not written when k is from 1 to 10, and not when n − k is. 0 of n and n of n are written.
+4. A percentile needs 11 requests on each side. A largest or smallest value is never written.
+5. Nothing held back may be worked out from what is written beside it.
+
+**Every field is classified.** `report_fields.py` has an entry for every column of every published table, every path of every JSON summary, and every field each experiment writes to the ledger: 91 tables and about 570 entries. An entry says what the field is: a name, a setting, a count of requests, a share with the count it is a share of, a value with the requests it was computed from, a percentile with its level. A share that is weighted has its plain numerator bounded from the range of the weights, and is written only if the whole range is safe. Where the group is not in the table, the entry carries the reason it is safe in words, and the scan lists all such reasons (`suppression_audit/certified_fields.csv`). `common.write` and `common.write_json` look a file up in the classification, apply the rule themselves and check the result. A file or a column that is not classified cannot be written, and fails the scan of what is published. A table can be printed only with a classification, or as a view of a table already written in the same run.
+
+**The defect in the watch's summary.** `intake_watch.py` tested a share's complement with a condition that was always true, so 65 of 66 would have been written. It now uses the one function that states the rule, and a test with exactly that case pins it.
+
+**What the second audit found** (`suppression_audit/found_under_the_stronger_rule.csv`): 492 cells in 16 published files, every one of them a share whose numerator or complement could be under 11.
+
+| Where | Cells |
+|---|---|
+| Field audit: shares by service, and by service and channel | 265 |
+| Missing requests: closing shares, readings and traits by service | 178 |
+| Operations: graffiti by team and by week, place and team | 41 |
+| Horizons, department state, one JSON summary | 8 |
+
+**How it was repaired.** In place, from the numbers already published and nothing else: no source data was opened, so nothing a resident wrote was touched. Where a share is weighted and its numerator is not published, the repair works from the smallest and the largest numerator the share could come from and keeps the value only if every one of them is safe. Some values that would have been allowed are held back as well. Numbers that a summary or the ledger repeated from a repaired table were blanked with it. Section 9 lost its rows by service and says so where they stood.
+
+**The prototype's withdrawn question** has its own switch (`PILOT_QUESTION_WITHDRAWN` in `pause.py`). Lifting the pause on resident content would not bring it back. That takes a separate decision.
+
+**What could not be undone, again.** Earlier commits still hold the tables as they were, and Yash has decided that history is not rewritten. Messages in the project thread and the first-findings document quoted some of the by-service shares that are now held back.

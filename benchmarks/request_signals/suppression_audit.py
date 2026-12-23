@@ -1,16 +1,30 @@
 """Find, and repair, published tables that say something about fewer than 11 requests.
 
-    python benchmarks/request_signals/suppression_audit.py scan      # what the published tables hold
-    python benchmarks/request_signals/suppression_audit.py repair    # apply the rule to the field-audit tables as published
+    python benchmarks/request_signals/suppression_audit.py scan      # what the published files hold, against the classification
+    python benchmarks/request_signals/suppression_audit.py repair    # apply the rule to every published file, from its own numbers
 
-This project writes nothing for a group under 11 (``common.SMALL_GROUP``). A review found a
-table that broke the rule, and the audit that followed found more. The rule has three parts
-(``common.py`` states them): no count from 1 to 10, no value computed from fewer than 11
-requests, and nothing that lets a held-back value be worked out from what stands beside it.
+The rule and the classification of every published field are in ``report_fields.py``. This script
+reads what is published in ``reports/request_signals/`` (tables, JSON summaries and the ledger) and
+holds each file to its classification. A file or a column without one is itself a finding, so a new
+count column cannot go unnoticed.
 
-``scan`` reads the tables in ``reports/request_signals/`` and reports, for each kind of
-breach, the table and how many cells. It prints names and numbers of cells and never a value:
-a scan that printed the offending values would be the breach again.
+``scan`` reports the file, the column, the part of the rule and how many cells. It prints names and
+numbers of cells and never a value: a scan that printed the offending values would be the breach again.
+
+``repair`` applies the rule in place, from the numbers already published and nothing else. It does not
+open any source data, so it cannot touch what residents wrote. Where a share is weighted and its plain
+numerator is not published, the repair works from the smallest and the largest numerator the share
+could come from, and holds the value back unless every one of them is safe. Some values that would
+have been allowed are held back as well. That is the price of repairing without the source.
+
+The first audit (23 December 2026, morning) enforced the rule as it then stood: no count from 1 to 10,
+no value from a group under 11, nothing recoverable. Its scan is kept as ``scan_first_rule`` with its
+tests. The rule was then strengthened to cover numerators and complements, which this script enforces.
+
+The text below describes the first repair of the field-audit tables, which is kept for the record.
+
+``scan_first_rule`` reads the tables and reports, for each kind of breach it knew, the table and how
+many cells.
 
 ``repair`` exists because the field-audit tables cannot simply be computed again. They came
 from the 14-day sample, which holds what residents wrote, and work on that sample is paused.
@@ -31,6 +45,7 @@ touching the sample.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
@@ -42,7 +57,7 @@ if str(ROOT) not in sys.path:
 import numpy as np
 import pandas as pd
 
-from benchmarks.request_signals import common
+from benchmarks.request_signals import common, report_fields
 
 WEIGHT_RATIO = 16.0 / 5.6          # the largest design weight of the field sample over the smallest (field_audit.sample_days)
 MEDIAN_NEEDS = 2 * common.SMALL_GROUP     # 11 requests on each side of a median
@@ -160,7 +175,7 @@ def repair_field_audit(folder: Path, log=print) -> pd.DataFrame:
         common.write(after, folder, name)
         rows.append({"table": name, "cells_changed": cells(before, after)})
     report = pd.DataFrame(rows)
-    common.show(report, log=log)
+    common.show(report, log=log, spec=FINDINGS)
     return report
 
 
@@ -168,8 +183,139 @@ def repair_field_audit(folder: Path, log=print) -> pd.DataFrame:
 # The scan
 # ---------------------------------------------------------------------------
 
+FINDINGS = report_fields.Table({"found_on": report_fields.KEY, "table": report_fields.KEY, "column": report_fields.KEY, "rule": report_fields.KEY,
+                                "check": report_fields.KEY, "cells": report_fields.OTHER, "cells_changed": report_fields.OTHER})     # names, and numbers of cells
+
+
+def read_published(path: Path):
+    """A published file as the checker reads it: a table of text cells, a JSON object, or the lines of the ledger."""
+    if path.suffix == ".csv":
+        return pd.read_csv(path, dtype="object", keep_default_na=False, na_values=[""])
+    if path.suffix == ".json":
+        return json.loads(path.read_text(encoding="utf-8"))
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def published_files(root: Path) -> List[Path]:
+    return [path for path in sorted(root.rglob("*")) if path.suffix in (".csv", ".json") or path.name == "ledger.jsonl"]
+
+
 def scan(root: Path) -> pd.DataFrame:
-    """Every breach of the rule that can be seen in the published tables themselves. One row per table and kind of breach, with the number of cells."""
+    """Everything published under ``root`` that its classification does not allow, or that has no classification. Names and numbers of cells only."""
+    rows: List[dict] = []
+    for path in published_files(root):
+        name = path.relative_to(root).as_posix()
+        content = read_published(path)
+        if path.suffix == ".csv":
+            found = report_fields.check(name, content)
+        elif path.suffix == ".json":
+            found = report_fields.check(name, report_fields.json_frame(content))
+        else:
+            found = []
+            for line in content:
+                experiment = str(line.get("experiment"))
+                found += report_fields.check(f"{name} ({experiment})", report_fields.json_frame(line), {f"{name} ({experiment})": report_fields.LEDGER[experiment]}
+                                             if experiment in report_fields.LEDGER else {})
+        rows += [{"table": b.table, "column": b.column, "rule": b.rule, "cells": b.cells} for b in found]
+    rows += [{"table": name, "column": column, "rule": "a number in a summary that its table no longer shows", "cells": 1} for name, column in out_of_step(root)]
+    return pd.DataFrame(rows, columns=["table", "column", "rule", "cells"])
+
+
+def _gaps_shown(root: Path) -> Optional[Dict[str, Dict[str, bool]]]:
+    """For each reading and service, whether the 7-day gap is shown in the missing-requests table. None if the table is not there."""
+    path = root / "missing_requests" / "closing_share_bounds.csv"
+    if not path.exists():
+        return None
+    table = read_published(path)
+    week = table[pd.to_numeric(table["horizon_days"], errors="coerce") == 7]
+    return {reading: {str(service): bool(pd.notna(value) and str(value) != "") for service, value in zip(week["service"], week[f"gap_points_{reading}"])}
+            for reading in ("point", "calibrated", "optimistic", "pessimistic") if f"gap_points_{reading}" in week.columns}
+
+
+def out_of_step(root: Path) -> List[tuple]:
+    """Numbers repeated in a summary or in the ledger that the table they come from no longer shows."""
+    shown = _gaps_shown(root)
+    found = []
+    if shown is None:
+        return found
+    summary = root / "missing_requests" / "summary.json"
+    if summary.exists():
+        content = read_published(summary)
+        for reading, services in shown.items():
+            for service, value in (content.get(f"gap_points_7_days_{reading}") or {}).items():
+                if value is not None and not services.get(service, False):
+                    found.append(("missing_requests/summary.json", f"gap_points_7_days_{reading}.{service}"))
+    ledger = root / "ledger.jsonl"
+    if ledger.exists():
+        for line in read_published(ledger):
+            if line.get("experiment") != "missing_requests":
+                continue
+            for key, values in (line.get("results") or {}).items():
+                reading = key.replace("gap_points_7_days_", "")
+                if key.startswith("gap_points_7_days_") and reading in shown:
+                    for service, value in (values or {}).items():
+                        if value is not None and not shown[reading].get(service, False):
+                            found.append(("ledger.jsonl (missing_requests)", f"results.{key}.{service}"))
+    return found
+
+
+def repair(root: Path) -> pd.DataFrame:
+    """Apply the rule to every published file in place, from its own numbers. Returns what was held back: file, column, rule, cells."""
+    before = scan(root)
+    unclassified = before[before["rule"].str.contains("not classified")]
+    if len(unclassified):
+        raise SystemExit("classify these before any repair: " + "; ".join(f"{t} {c}".strip() for t, c in zip(unclassified["table"], unclassified["column"])))
+    for path in published_files(root):
+        name = path.relative_to(root).as_posix()
+        content = read_published(path)
+        if path.suffix == ".csv":
+            fixed = report_fields.apply(report_fields.REGISTRY[name], content)
+            if not fixed.astype(str).equals(content.astype(str)):
+                common.write(fixed, path.parent, path.stem, spec=report_fields.REGISTRY[name])
+        elif path.suffix == ".json":
+            fixed = report_fields.apply_json(report_fields.REGISTRY[name], content)
+            if fixed != content:
+                path.write_text(json.dumps(fixed, indent=1) + "\n", encoding="utf-8")
+        else:
+            _rewrite_ledger(path, lambda line: report_fields.apply_json(report_fields.LEDGER[str(line.get("experiment"))], line))
+    # numbers repeated elsewhere follow the table they come from
+    for name, column in out_of_step(root):
+        if name.startswith("ledger"):
+            _, key, service = column.split(".", 2)
+
+            def blank(line, key=key, service=service):
+                if line.get("experiment") == "missing_requests" and service in (line.get("results", {}).get(key) or {}):
+                    line = json.loads(json.dumps(line))
+                    line["results"][key][service] = None
+                return line
+
+            _rewrite_ledger(root / "ledger.jsonl", blank)
+        else:
+            content = read_published(root / name)
+            key, service = column.split(".", 1)
+            content[key][service] = None
+            (root / name).write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8")
+    return before
+
+
+def _rewrite_ledger(path: Path, change) -> None:
+    """Apply a change to the lines of the ledger, leaving every line it does not alter byte for byte as it was written."""
+    out, altered = [], False
+    for text in path.read_text(encoding="utf-8").splitlines():
+        if not text.strip():
+            out.append(text)
+            continue
+        line = json.loads(text)
+        new = change(line)
+        same = json.dumps(new, sort_keys=True) == json.dumps(line, sort_keys=True)
+        out.append(text if same else json.dumps(new))
+        altered |= not same
+    if altered:
+        path.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def scan_first_rule(root: Path) -> pd.DataFrame:
+    """The scan of the first audit: breaches of the rule as it stood before numerators and complements were added. Kept with its tests."""
     findings: List[dict] = []
 
     def found(path: Path, check: str, cells: int) -> None:
@@ -263,13 +409,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
     pd.set_option("display.width", 250); pd.set_option("display.max_colwidth", 90); pd.set_option("display.max_rows", 200)
     if args.command == "repair":
-        repair_field_audit(common.REPORTS / "field_audit")
+        held_back = repair(common.REPORTS)
+        print(f"held back: {int(held_back['cells'].sum()) if len(held_back) else 0} cells in {held_back['table'].nunique() if len(held_back) else 0} files")    # safe: numbers of cells and files
+        if len(held_back):
+            common.show(held_back, spec=FINDINGS)
         return 0
     findings = scan(common.REPORTS)
     if len(findings) == 0:
-        print("no breach of the small-group rule found in the published tables")
+        print("no breach of the small-group rule found in the published files")                                                                           # safe: no number
         return 0
-    common.show(findings)
+    common.show(findings, spec=FINDINGS)
     return 1
 
 

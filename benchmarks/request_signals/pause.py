@@ -22,9 +22,19 @@ requests.
 
 Lifting the pause is Yash's decision. It is one edit here and one in the
 test that pins the switch, so that it cannot happen by accident.
+
+A second switch, independent of the first
+-----------------------------------------
+The prototype once offered a question whose numbers came from the description
+pilot. The pilot's results were withdrawn, and with them that question. It
+stays off whatever happens to the pause: permission to work with descriptions
+again would not bring it back. Reintroducing it is a separate research
+decision (Yash's instruction of 23 December 2026), and it has its own switch
+and its own pinned test.
 """
 
 RESIDENT_CONTENT_PAUSED = True
+PILOT_QUESTION_WITHDRAWN = True
 
 NOTE = ("on hold since 23 December 2026, until permission for what residents wrote is clarified with the City. "
         "The switch is RESIDENT_CONTENT_PAUSED in benchmarks/request_signals/pause.py, and lifting it is Yash's decision")
@@ -36,6 +46,11 @@ class Paused(RuntimeError):
 
 def paused() -> bool:
     return bool(RESIDENT_CONTENT_PAUSED)
+
+
+def pilot_question_withdrawn() -> bool:
+    """The prototype question that came from the description pilot is withdrawn. This does not follow the pause."""
+    return bool(PILOT_QUESTION_WITHDRAWN)
 
 
 def require_not_paused(what: str) -> None:

@@ -1,6 +1,6 @@
 feature,source,when_it_is_known,how_that_was_checked,usable_before_filing,usable_after_filing,usable_for_a_request_still_open,status
 Issue type chosen by the resident,the form,at filing,it is the resident's own choice,yes,yes,yes,in use
-Issue type shown by the City,"City file, Open311","at first publication, and it can change later",the two sources agree today for 99.9% of joined requests. Whether today's value is the filed one is being recorded by the 24-hour watch,no,as shown that day,as shown that day,"in use, with the caveat"
+Issue type shown by the City,"City file, Open311","at first publication, and it can change later",the two sources agree today for all but fewer than 11 of the joined requests. Whether today's value is the filed one is being recorded by the 24-hour watch,no,as shown that day,as shown that day,"in use, with the caveat"
 Neighborhood,"the form, or the City file's point",at filing,resident's choice,yes,yes,yes,in use
 "Clock: hour, kind of day, holiday",the request's own time,at filing,"Open311's true UTC time equals the City file's time within a second for 7,734 requests",yes,yes,yes,in use. Finer cells retained for an 8-hour answer
 State of the service from the City's file,City file,"the 08:30 cutoff of the day, from noon. A median of 18 hours behind",development replay,"yes, as published",yes,"yes, recounted on the day asked",in use

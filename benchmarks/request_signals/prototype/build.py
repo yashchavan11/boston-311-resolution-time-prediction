@@ -64,12 +64,15 @@ def _logit(p: float) -> float:
 
 
 def pilot_question_allowed() -> bool:
-    """The question built from what residents wrote is offered only while that work is not paused."""
-    return not pause.paused()
+    """The question built from what residents wrote is offered only if it has been reinstated by its own decision and that work is not paused."""
+    return not pause.pilot_question_withdrawn() and not pause.paused()
 
 
 def blocked_adjustments(prep) -> dict:
     """Pilot: for sampled app-filed parking requests, the log-odds of closing within 8 hours by what the description says is blocked."""
+    if pause.pilot_question_withdrawn():
+        raise pause.Paused("The question built from the description pilot is withdrawn. Bringing it back is a separate research decision "
+                           "(PILOT_QUESTION_WITHDRAWN in benchmarks/request_signals/pause.py), whatever the state of the pause.")
     pause.require_not_paused("Building a question from what residents wrote")
     sample = field_audit.load_sample(with_text=True)
     sample = sample[sample["id_format_ok"]].drop_duplicates("case_id").set_index("case_id")

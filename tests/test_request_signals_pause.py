@@ -28,6 +28,25 @@ def test_nothing_is_required_once_the_switch_is_off(monkeypatch):
     monkeypatch.setattr(pause, "RESIDENT_CONTENT_PAUSED", False)
     pause.require_not_paused("anything")          # does not raise
     assert not pause.paused()
+
+
+def test_the_pilot_s_question_is_withdrawn_by_its_own_switch():
+    # Bringing it back is a separate research decision by Yash. It takes an edit to pause.py and to this line.
+    assert pause.PILOT_QUESTION_WITHDRAWN is True and pause.pilot_question_withdrawn()
+
+
+def test_lifting_the_pause_does_not_bring_the_pilot_s_question_back(monkeypatch):
+    monkeypatch.setattr(pause, "RESIDENT_CONTENT_PAUSED", False)
+    assert not build.pilot_question_allowed()
+    monkeypatch.setattr(field_audit, "load_sample", lambda *a, **k: pytest.fail("the descriptions were loaded"))
+    with pytest.raises(pause.Paused, match="separate research decision"):
+        build.blocked_adjustments(prep=None)
+
+
+def test_the_question_needs_both_switches_off(monkeypatch):
+    monkeypatch.setattr(pause, "PILOT_QUESTION_WITHDRAWN", False)
+    assert not build.pilot_question_allowed()                        # the pause alone still keeps it off
+    monkeypatch.setattr(pause, "RESIDENT_CONTENT_PAUSED", False)
     assert build.pilot_question_allowed()
 
 

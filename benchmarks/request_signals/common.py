@@ -24,6 +24,7 @@ What a resident wrote stays on this machine
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -210,18 +211,18 @@ def snapshot_of(frame: pd.DataFrame) -> Dict[str, str]:
 # Small groups: nothing is written or printed for fewer than SMALL_GROUP requests
 # ---------------------------------------------------------------------------
 #
-# The rule has three parts, and each exists because a table once broke it.
+# The rule is stated in full in ``report_fields.py``, with the classification of every published field:
+# no count from 1 to 10, no value from a group under 11, no share whose numerator or complement is from
+# 1 to 10, no percentile without 11 requests on each side, and nothing that gives a held-back value away.
 #
-# 1. A count from 1 to 10 is not written. Zero is: it describes nobody.
-# 2. A value is not written if the requests IT was computed from are fewer than 11. That is not always the
-#    count shown in the row: a median over the described requests of a cell is computed from the described
-#    ones only, and a quantile near the edge of a distribution is in effect the value of one request.
-# 3. A value that was held back must not be recoverable from what is written beside it: a total minus the
-#    other part, or a share together with its complement.
+# ``write``, ``write_json`` and ``show`` are the only ways a result leaves a script. Each one needs to
+# know what every column is. ``write`` and ``write_json`` look the file up in the classification and
+# refuse a file or a column that is not in it. ``show`` takes the same classification, or the name of a
+# table already written in this run of which it prints a view. All three apply the rule themselves and
+# then check their own work, so a script cannot publish what the rule forbids by forgetting a step.
 #
-# ``write`` and ``show`` are the only ways a table leaves a script. Both refuse a table that still holds a
-# small count in a column the caller names as a count of requests, so that forgetting to suppress is an
-# error and not a publication.
+# The helpers below them (``mask_small_counts`` and the rest) are how the scripts applied the rule
+# before the classification existed. They are kept: several scripts still shape their tables with them.
 
 WITHHELD = "withheld"       # the cell is not small itself, and is held back so that a small one beside it cannot be recovered
 
@@ -378,28 +379,132 @@ def suppress_partition(table: pd.DataFrame, count_column: str, value_columns: Se
     return out
 
 
-def write(table: pd.DataFrame, folder: Path, name: str, counts: Sequence[str] = (), minimum: int = SMALL_GROUP) -> None:
-    """Write a report table. ``counts`` names its columns of request counts: a number from 1 to 10 left in one of them stops the write."""
-    checked = count_columns_of(table, counts)
-    cells = small_count_cells(table, checked, minimum)
-    if cells:
-        raise SmallGroupFound(f"{name}: {cells} cell(s) in {checked} hold a count from 1 to {minimum - 1}; suppress before writing")
-    folder.mkdir(parents=True, exist_ok=True)
-    table.to_csv(folder / f"{name}.csv", index=False, lineterminator="\n")
+class Unclassified(KeyError):
+    """A table, or one of its columns, has no entry in ``report_fields.py`` saying what it is."""
 
 
-def show(table: pd.DataFrame, counts: Sequence[str] = (), log=None, minimum: int = SMALL_GROUP, **to_string) -> None:
-    """Print a table to the terminal, under the same rule as ``write``. A log is an output like any other."""
+_CHECKED: Dict[str, "report_fields.Table"] = {}          # the tables written or shown under a classification in this run, by name
+
+
+def report_name(folder: Path, name: str, suffix: str = ".csv") -> str:
+    """The name a report file is classified under: its path below the reports folder, such as ``still_open/scores.csv``."""
+    folder = Path(folder)
+    try:
+        below = folder.resolve().relative_to(REPORTS.resolve()).as_posix()
+    except ValueError:
+        below = folder.name
+    return f"{name}{suffix}" if below in ("", ".") else f"{below}/{name}{suffix}"
+
+
+def _spec_for(key: str, spec):
+    from benchmarks.request_signals import report_fields
+    if spec is None:
+        spec = report_fields.REGISTRY.get(key)
+    if spec is None:
+        raise Unclassified(f"{key} is not classified: say what each of its columns is in report_fields.py before it is written")
+    return spec
+
+
+def _held_to_the_rule(key: str, table: pd.DataFrame, spec) -> pd.DataFrame:
+    """The table with the rule applied, after checking that nothing the rule forbids is left."""
+    from benchmarks.request_signals import report_fields
+    try:
+        out = report_fields.apply(spec, table)
+    except KeyError as error:
+        raise Unclassified(f"{key}: {error.args[0]}") from None
+    left = report_fields.check(key, out, {key: spec})
+    if left:
+        raise SmallGroupFound(f"{key}: the rule could not be met for {[(b.column, b.rule) for b in left]}")
+    return out.drop(columns=[c for c in out.columns if str(c).startswith("_")])           # columns that exist only so that a share can be checked
+
+
+def write(table: pd.DataFrame, folder: Path, name: str, counts: Sequence[str] = (), minimum: int = SMALL_GROUP, spec=None) -> pd.DataFrame:
+    """Write a report table under its classification, and return it as written.
+
+    The table is looked up in ``report_fields.REGISTRY`` by its path below the reports folder. ``spec`` gives a
+    classification directly, for a table written somewhere else. Everything the rule forbids is held back before
+    the file is written, and the table that comes back is the one to print or build further tables from.
+    ``counts`` is accepted for the scripts written before the classification existed and is no longer needed.
+    """
+    key = report_name(folder, name)
+    spec = _spec_for(key, spec)
+    out = _held_to_the_rule(key, table, spec)
+    Path(folder).mkdir(parents=True, exist_ok=True)
+    out.to_csv(Path(folder) / f"{name}.csv", index=False, lineterminator="\n")
+    _CHECKED[key] = spec
+    return out
+
+
+def write_json(summary: Dict, folder: Path, name: str, spec=None) -> Dict:
+    """Write a JSON summary under its classification, read as one row of dotted paths. Returns it as written."""
+    from benchmarks.request_signals import report_fields
+    key = report_name(folder, name, ".json")
+    spec = _spec_for(key, spec)
+    try:
+        out = report_fields.apply_json(spec, summary)
+    except KeyError as error:
+        raise Unclassified(f"{key}: {error.args[0]}") from None
+    left = report_fields.check(key, report_fields.json_frame(out), {key: spec})
+    if left:
+        raise SmallGroupFound(f"{key}: the rule could not be met for {[(b.column, b.rule) for b in left]}")
+    Path(folder).mkdir(parents=True, exist_ok=True)
+    (Path(folder) / f"{name}.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
+    return out
+
+
+def show(table: pd.DataFrame, counts: Sequence[str] = (), log=None, minimum: int = SMALL_GROUP, name: Optional[str] = None, spec=None,
+         view_of: Optional[str] = None, **to_string) -> None:
+    """Print a table to the terminal under the rule. A log is an output like any other.
+
+    The table has to be one of three things, and says which:
+    ``name``     a classified table, by its name in ``report_fields.REGISTRY``: the rule is applied before it is printed
+    ``spec``     a classification given here, for a table that is printed and never written
+    ``view_of``  a reshaping (a pivot, a selection of rows or columns) of a table already written in this run, by that
+                 table's name. The values were held to the rule when that table was written, so build the view from
+                 what ``write`` returned.
+    With none of the three, the table is accepted only if every one of its columns is classified by a single table
+    already written in this run, and it is then held to that classification.
+    """
+    from benchmarks.request_signals import report_fields
     if isinstance(table, pd.Series):
         table = table.to_frame()
     if log is None:
         log = lambda text: print(text, flush=True)
-    checked = count_columns_of(table, counts)
-    cells = small_count_cells(table, checked, minimum)
-    if cells:
-        raise SmallGroupFound(f"{cells} cell(s) in {checked} hold a count from 1 to {minimum - 1}; suppress before printing")
     to_string.setdefault("index", False)
-    log(table.to_string(**to_string))
+    if view_of is not None:
+        for one in ([view_of] if isinstance(view_of, str) else list(view_of)):
+            if one not in _CHECKED:
+                raise Unclassified(f"{one} has not been written in this run, so nothing can be shown as a view of it")
+        cells = small_count_cells(table, count_columns_of(table, counts), minimum)
+        if cells:
+            raise SmallGroupFound(f"{cells} cell(s) of a view hold a count from 1 to {minimum - 1}: build the view from the table that write() returned")
+        log(table.to_string(**to_string))
+        return
+    if name is not None or spec is not None:
+        key = name or "a table that is only printed"
+        chosen = _spec_for(key, spec)
+    else:
+        covering = [(key, written) for key, written in _CHECKED.items() if all(written.field_of(str(c)) is not None for c in table.columns)]
+        if not covering:
+            raise Unclassified("a table was about to be printed without saying what its columns are: pass name=, spec= or view_of= (columns: "
+                               + ", ".join(str(c) for c in table.columns)[:300] + ")")
+        key, chosen = covering[-1]
+    out = _held_to_the_rule(key, table, chosen)
+    _CHECKED.setdefault(key, chosen)
+    log(out.to_string(**to_string))
+
+
+def count_text(value) -> str:
+    """A number of requests as a log line may give it: itself, or "under 11" from 1 to 10."""
+    from benchmarks.request_signals import report_fields
+    number = float(value)
+    return report_fields.UNDER if not report_fields.count_is_safe(number) else f"{int(number):,}"
+
+
+def share_text(k, n, digits: int = 1) -> str:
+    """k of n as a percentage for a log line, or "held back" where the rule does not allow it."""
+    from benchmarks.request_signals import report_fields
+    return f"{100.0 * float(k) / float(n):.{digits}f}%" if report_fields.share_is_safe(float(k), float(n)) else "held back"
 
 
 def suppress_small(table: pd.DataFrame, count_column: str, value_columns: Sequence[str], minimum: int = SMALL_GROUP) -> pd.DataFrame:

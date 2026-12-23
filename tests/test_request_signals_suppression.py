@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from benchmarks.request_signals import common, suppression_audit, text_pilot
+from benchmarks.request_signals import common, report_fields, suppression_audit, text_pilot
 
 PACKAGE = Path(common.__file__).resolve().parent
 
@@ -95,33 +95,91 @@ def test_a_single_masked_part_of_a_known_total_takes_the_smallest_shown_part_wit
 # The only two ways out of a script refuse a small count
 # ---------------------------------------------------------------------------
 
-def test_writing_a_table_with_a_small_count_is_an_error_not_a_publication(tmp_path):
-    table = pd.DataFrame({"service": ["a", "b"], "requests": [4, 400], "share": [0.5, 0.5]})
-    with pytest.raises(common.SmallGroupFound):
-        common.write(table, tmp_path, "leaky")                              # "requests" is a registered count column: no need to name it
-    assert not (tmp_path / "leaky.csv").exists()
-    with pytest.raises(common.SmallGroupFound):
-        common.write(table.rename(columns={"requests": "some_other_count"}), tmp_path, "leaky", counts=["some_other_count"])
-    common.write(common.mask_small_counts(table, {"requests": ["share"]}), tmp_path, "safe")
+INVENTED = report_fields.Table({"service": report_fields.KEY, "requests": report_fields.COUNT, "share": report_fields.share("requests")})
+
+
+def test_a_table_without_a_classification_cannot_be_written(tmp_path):
+    table = pd.DataFrame({"service": ["a", "b"], "requests": [40, 400], "share": [0.5, 0.5]})
+    with pytest.raises(common.Unclassified):
+        common.write(table, tmp_path, "nobody_said_what_this_is")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_new_column_cannot_be_written_until_it_is_classified(tmp_path):
+    table = pd.DataFrame({"service": ["a", "b"], "requests": [40, 400], "share": [0.5, 0.5], "some_new_count": [3, 30]})
+    with pytest.raises(common.Unclassified, match="some_new_count"):
+        common.write(table, tmp_path, "table", spec=INVENTED)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_writer_applies_the_rule_itself_and_returns_what_it_wrote(tmp_path):
+    table = pd.DataFrame({"service": ["a", "b", "c", "d"], "requests": [4, 400, 66, 66], "share": [0.5, 0.5, 1 / 66, 65 / 66]})
+    back = common.write(table, tmp_path, "safe", spec=INVENTED)                       # nothing was masked by the caller
     written = pd.read_csv(tmp_path / "safe.csv")
-    assert written["requests"].tolist() == ["under 11", "400"] and pd.isna(written["share"].iloc[0])
+    assert written["requests"].tolist() == ["under 11", "400", "66", "66"]
+    assert written["share"].isna().tolist() == [True, False, True, True]              # the group of 4, then 1 of 66 and 65 of 66
+    assert back["share"].isna().tolist() == [True, False, True, True] and back["requests"].tolist()[0] == "under 11"
 
 
-def test_printing_is_guarded_the_same_way_and_prints_nothing_when_it_refuses():
+def test_a_helper_column_lets_a_weighted_share_be_checked_and_is_not_written(tmp_path):
+    spec = report_fields.Table({"service": report_fields.KEY, "requests": report_fields.COUNT, "closed": report_fields.share("requests", k="_closed"),
+                                "_closed": report_fields.count(part_of="requests")})
+    table = pd.DataFrame({"service": ["a", "b"], "requests": [300, 300], "closed": [0.031, 0.5], "_closed": [7, 150]})
+    back = common.write(table, tmp_path, "weighted", spec=spec)
+    written = pd.read_csv(tmp_path / "weighted.csv")
+    assert list(written.columns) == ["service", "requests", "closed"] and list(back.columns) == ["service", "requests", "closed"]
+    assert written["closed"].isna().tolist() == [True, False]
+    assert report_fields.check("x", written.astype("object"), {"x": spec}) == []       # the published file passes without its helper
+
+
+def test_printing_needs_to_know_what_the_table_is_and_prints_nothing_when_it_refuses():
     lines = []
-    table = pd.DataFrame({"service": ["a", "b"], "fires": [7, 70]})
-    with pytest.raises(common.SmallGroupFound):
-        common.show(table, log=lines.append)
+    table = pd.DataFrame({"service": ["a", "b"], "requests": [7, 70], "share": [0.5, 0.5]})
+    with pytest.raises(common.Unclassified):
+        common.show(table.rename(columns={"requests": "an_unheard_of_column"}), log=lines.append)
     assert lines == []
-    common.show(common.mask_small_counts(table, {"fires": []}), log=lines.append)
+    common.show(table, log=lines.append, spec=INVENTED)
     assert len(lines) == 1 and "under 11" in lines[0] and re.search(r"\b7\b", lines[0]) is None
 
 
-def test_zero_and_masked_cells_pass_and_a_series_can_be_shown():
+def test_a_view_can_be_printed_only_of_a_table_written_in_this_run(tmp_path):
     lines = []
-    common.show(pd.DataFrame({"requests": [0, "under 11", common.WITHHELD, 12]}), log=lines.append)
-    common.show(pd.Series({"a": 3, "b": 4}, name="studies"), log=lines.append, index=True)       # "studies" is not a count of requests
+    table = pd.DataFrame({"service": ["a", "b"], "requests": [40, 400], "share": [0.5, 0.5]})
+    pivot = table.pivot_table(index="service", values="share")
+    with pytest.raises(common.Unclassified):
+        common.show(pivot, log=lines.append, view_of="invented_for_the_test/never_written.csv", index=True)
+    folder = tmp_path / "invented_for_the_test"
+    written = common.write(table, folder, "written", spec=INVENTED)
+    common.show(written.pivot_table(index="service", values="share"), log=lines.append, view_of="invented_for_the_test/written.csv", index=True)
+    common.show(written[["service", "requests"]], log=lines.append)                   # its columns are all classified by the table just written
     assert len(lines) == 2
+    with pytest.raises(common.SmallGroupFound):
+        common.show(pd.DataFrame({"requests": [3]}), log=lines.append, view_of="invented_for_the_test/written.csv")
+
+
+def test_zero_and_marked_cells_pass_and_a_series_can_be_shown():
+    lines = []
+    common.show(pd.DataFrame({"requests": [0, "under 11", common.WITHHELD, 12]}), log=lines.append, spec=report_fields.Table({"requests": report_fields.COUNT}))
+    common.show(pd.Series({"a": 3, "b": 4}, name="studies"), log=lines.append, index=True, spec=report_fields.Table({"studies": report_fields.OTHER}))
+    assert len(lines) == 2
+
+
+def test_a_json_summary_is_written_under_the_same_rule(tmp_path):
+    spec = report_fields.Table({"found": report_fields.COUNT, "agreement": report_fields.share("found"), "sampled_days": report_fields.OTHER})
+    out = common.write_json({"found": 7734, "agreement": 7726 / 7734, "sampled_days": 14}, tmp_path, "summary", spec=spec)
+    assert out["agreement"] is None and out["found"] == 7734
+    import json
+    assert json.loads((tmp_path / "summary.json").read_text(encoding="utf-8")) == out
+    with pytest.raises(common.Unclassified):
+        common.write_json({"found": 7734, "something_new": 3}, tmp_path, "summary", spec=spec)
+    with pytest.raises(common.Unclassified):
+        common.write_json({"found": 7734}, tmp_path, "nobody_said_what_this_is")
+
+
+def test_counts_and_shares_in_a_log_line_follow_the_rule():
+    assert common.count_text(0) == "0" and common.count_text(7) == "under 11" and common.count_text(12345) == "12,345"
+    assert common.share_text(33, 66) == "50.0%" and common.share_text(1, 66) == "held back" and common.share_text(65, 66) == "held back"
+    assert common.share_text(0, 66) == "0.0%" and common.share_text(66, 66) == "100.0%" and common.share_text(3, 6) == "held back"
 
 
 def test_naming_a_count_column_that_is_not_there_is_an_error():
@@ -177,12 +235,27 @@ def test_a_pair_of_gains_rows_that_would_give_back_a_small_group_loses_the_narro
     assert out.loc["Service A, app requests only", "requests"] == 147           # 37 others: nothing small can be recovered
 
 
-def test_the_publishable_gains_table_can_be_written_and_the_raw_one_cannot(tmp_path):
-    with pytest.raises(common.SmallGroupFound):
+GAINS = report_fields.Table({"requests_group": report_fields.KEY, "horizon": report_fields.KEY, "split": report_fields.KEY, "content": report_fields.KEY,
+                             "requests": report_fields.COUNT, "test_days": report_fields.OTHER, "share_closed": report_fields.share("requests"),
+                             "*": report_fields.stat("requests")})
+
+
+def test_the_pilot_s_tables_have_no_classification_so_they_cannot_be_written_as_they_are(tmp_path):
+    """The pilot is withdrawn. Its tables are in no classification, so a rerun could not publish them without a decision to classify them."""
+    for name in ("gains", "keywords", "templates", "description_against_team"):
+        assert f"text_pilot/{name}.csv" not in report_fields.REGISTRY
+    with pytest.raises(common.Unclassified):
         common.write(invented_gains(), tmp_path, "gains")
-    common.write(text_pilot.publishable_gains(invented_gains()), tmp_path, "gains")
-    written = pd.read_csv(tmp_path / "gains.csv")
+
+
+def test_the_writer_holds_back_the_small_groups_of_a_gains_table_and_the_script_the_pairs(tmp_path):
+    raw = common.write(invented_gains(), tmp_path, "raw", spec=GAINS)
+    assert common.small_count_cells(raw, ["requests"]) == 0                               # the groups of 3 and 7 are gone whoever forgot to mask them
+    written = common.write(text_pilot.publishable_gains(invented_gains()), tmp_path, "gains", spec=GAINS)
     assert common.small_count_cells(written, ["requests"]) == 0
+    # the pair that would give back the 8 requests of Service B that are not app requests is a matter for the script, which knows the rows are nested
+    assert written.set_index("requests_group").loc["Service B, app requests only", "requests"] in ("under 11", common.WITHHELD, "") or \
+        pd.isna(written.set_index("requests_group").loc["Service B, app requests only", "share_closed"])
 
 
 def test_keyword_and_team_tables_mask_rules_that_fire_on_a_handful():
@@ -263,7 +336,7 @@ def plant(root: Path):
 
 
 def test_the_scan_finds_each_kind_of_breach_and_names_no_value(tmp_path):
-    findings = suppression_audit.scan(plant(tmp_path))
+    findings = suppression_audit.scan_first_rule(plant(tmp_path))
     kinds = set(findings["check"])
     assert "a count of requests from 1 to 10" in kinds
     assert "a quantile with fewer than 11 requests on one side" in kinds
@@ -280,7 +353,7 @@ def test_the_scan_finds_each_kind_of_breach_and_names_no_value(tmp_path):
 def test_after_the_repair_the_scan_of_the_field_audit_tables_is_clean(tmp_path):
     root = plant(tmp_path)
     suppression_audit.repair_field_audit(root / "field_audit", log=lambda text: None)
-    findings = suppression_audit.scan(root)
+    findings = suppression_audit.scan_first_rule(root)
     assert findings[findings["table"].str.startswith("field_audit/")].empty
     photos = pd.read_csv(root / "field_audit" / "first_photo_seconds_after_request.csv").set_index("channel")
     assert pd.isna(photos.loc["Call", "0.01"]) and pd.isna(photos.loc["Call", "0.99"])
@@ -321,3 +394,16 @@ def test_the_watch_s_summary_reports_no_share_of_a_handful_no_maximum_and_no_edg
     assert delays == {"p50": 240.0}
     few = intake_watch.publishable_summary({**raw, "requests_opened_during_the_watch": 6, "requests_seen": 9})
     assert "at_first_sight" not in few and few["requests_opened_during_the_watch"] == "under 11" and few["requests_seen"] == "under 11"
+
+
+def test_the_watch_s_summary_holds_back_a_share_that_leaves_out_a_handful():
+    """The defect found in review: 65 of 66 was written, though it says the same about the one request as 1 of 66."""
+    from benchmarks.request_signals import intake_watch
+
+    raw = {"polls": 15, "calls": 15, "requests_seen": 90, "requests_opened_during_the_watch": 66, "unexpected_id_format": 0,
+           "at_first_sight": {"status_open": 65 / 66, "has_description": 1 / 66, "has_a_photo": 56 / 66, "has_status_note": 55 / 66, "all_of_them": 1.0, "none_of_them": 0.0},
+           "changes_after_first_sight": {"requests": 66, "median_hours_followed": 0.09, "closed_by_last_sight": 33 / 66}}
+    out = intake_watch.publishable_summary(raw)["at_first_sight"]
+    assert out["status_open"] == "under 11 requests" and out["has_description"] == "under 11 requests"      # 65 of 66, and 1 of 66
+    assert out["has_a_photo"] == "under 11 requests" and out["has_status_note"] == pytest.approx(0.8333)     # 56 leaves 10 out, 55 leaves 11
+    assert out["all_of_them"] == 1.0 and out["none_of_them"] == 0.0

@@ -53,7 +53,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from benchmarks.request_signals import common, pause
+from benchmarks.request_signals import common, pause, report_fields
 from benchmarks.request_signals.field_audit import CASE_ID, _utc
 from benchmarks.request_signals.open311 import MAX_PER_PAGE, AccessDenied, Open311Client, RateLimited, ServerError
 from benchmarks.request_signals.redact import text_stats
@@ -242,9 +242,10 @@ def summarise(obs: pd.DataFrame, polls: pd.DataFrame, at_filing_seconds: float =
 def publishable_summary(summary: Dict[str, Any], minimum: int = common.SMALL_GROUP) -> Dict[str, Any]:
     """The summary with nothing that describes fewer than ``minimum`` requests.
 
-    A share whose numerator is from 1 to ``minimum`` - 1 requests is replaced by a note. A share of exactly zero stays.
-    The largest first-sight delay is dropped, because a maximum is one request's own number, and a percentile is kept
-    only with ``minimum`` requests on each side of it, in whole seconds.
+    A share is replaced by a note when its numerator is from 1 to ``minimum`` - 1 requests, and equally when the
+    requests it leaves out are that few: 65 of 66 says as much about the one as 1 of 66 does. A share of exactly
+    zero or of everybody stays. The largest first-sight delay is dropped, because a maximum is one request's own
+    number, and a percentile is kept only with ``minimum`` requests on each side of it, in whole seconds.
     """
     out = {k: v for k, v in summary.items() if not isinstance(v, dict)}
     n = int(summary.get("requests_opened_during_the_watch", 0))
@@ -257,7 +258,7 @@ def publishable_summary(summary: Dict[str, Any], minimum: int = common.SMALL_GRO
 
     def share(value: float):
         numerator = round(float(value) * n)
-        return float(round(value, 4)) if numerator == 0 or (numerator >= minimum and n - numerator >= 0) else f"under {minimum} requests"
+        return float(round(value, 4)) if report_fields.share_is_safe(numerator, n, minimum) else f"under {minimum} requests"
 
     if "first_sight_seconds_after_request" in summary:
         levels = {"p10": 0.1, "p50": 0.5, "p90": 0.9}

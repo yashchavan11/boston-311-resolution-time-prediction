@@ -1,53 +1,53 @@
 service_raw,city_file_cases,found_in_open311,with_description,median_words,with_photo_at_filing,with_description_or_photo,with_any_photo_now,likely_english_of_described
-Illegal Parking,1457,0.9993,0.7722,16.0,0.7965,0.8068,0.7972,0.9423
+Illegal Parking,1457,,,,,,,
 Litter & Debris,1096,1.0,0.8837,6.0,0.8567,0.8837,0.9195,0.7658
-Missed Waste Pick-up,515,0.5582,0.3623,9.0,0.1936,0.3623,0.6766,0.9113
+Missed Waste Pick-up,515,0.5582,0.3623,9.0,0.1936,0.3623,0.6766,
 Dead Animal General,339,1.0,0.7231,5.0,0.733,0.7413,0.8037,0.6642
-Improper Trash Storage,328,1.0,0.6994,8.0,0.7108,0.7613,0.904,0.9325
-Needle Pickup,328,0.9968,0.8464,4.0,0.7425,0.8464,0.7835,0.6355
-Trash Placed Out Early,325,1.0,0.8574,5.0,0.8904,0.8987,0.9745,0.7715
-Illegal Dumping or Disposal,301,1.0,0.5291,9.0,0.5147,0.5291,0.8627,0.8527
-Sidewalk Repair,276,1.0,0.735,15.0,0.7298,0.735,0.9008,0.8396
-Street Light Outage,275,1.0,0.7376,9.0,0.4069,0.7476,0.4409,0.8979
-Overflowing Trash,225,1.0,0.9464,6.0,0.9396,0.9488,0.9746,0.7398
-Pothole,205,1.0,0.7305,11.0,0.6966,0.7305,0.8211,0.8006
-Illegally Blocked Sidewalk,184,1.0,0.9172,9.0,0.91,0.9197,0.9615,0.9228
-Other,176,1.0,0.9692,17.0,0.3803,0.994,0.3803,0.922
-Illegal Graffiti,175,1.0,0.9005,5.0,0.8636,0.9405,0.8636,0.639
-Utility Contractor Complaints,163,0.6468,0.6461,24.0,0.2311,0.6461,0.3443,0.9693
-Domestic Animal Issue,151,1.0,0.3089,,0.1173,0.3089,0.1207,0.9043
-Wild Animal Issue,142,1.0,0.5047,11.0,0.3535,0.5047,0.3535,0.8062
-Pruning Request,127,1.0,0.6587,11.0,0.5123,0.6624,0.6192,0.8377
-Missing / Knocked Down Sign,110,1.0,0.6716,13.5,0.6499,0.6773,0.6942,0.7903
-Park Groundskeeping,106,0.9957,0.6943,14.0,0.6778,0.6943,0.7065,0.9877
-Abandoned Vehicles,92,1.0,0.6851,18.0,0.6851,0.6851,0.6851,0.8893
-Sticker Request,85,0.6491,0.3103,,0.0,0.3103,0.4903,
-Overgrown Weeds,85,1.0,0.6234,9.5,0.524,0.6369,0.8641,0.7538
-Traffic Signal Request,79,1.0,0.4569,,0.4413,0.4569,0.4413,0.8507
-New / Modified Sign Request,76,1.0,0.4854,,0.41,0.4854,0.4379,0.9181
-Fallen Tree or Branches,71,1.0,0.7674,9.0,0.648,0.7674,0.803,0.8978
-Construction Debris,68,1.0,0.8585,15.5,0.8108,0.8585,0.9609,0.9451
-Rat Activity,63,1.0,0.7473,14.0,0.3829,0.8113,0.4469,0.8099
-Unauthorized Signage,55,1.0,0.8676,17.0,0.8446,0.8676,0.8987,0.9277
-Broken Park Equipment,53,1.0,0.827,7.5,0.8184,0.827,0.8429,0.7418
-Tree or Stump Removal,49,0.9914,0.7002,,0.5585,0.7002,0.6418,0.8206
-Street Light Other,39,0.9869,0.3333,,0.2822,0.3333,0.3712,
-Install New Signal,29,1.0,0.8141,,0.3773,0.8141,0.3773,0.9761
-Street Light Knockdown,24,1.0,0.6222,,0.4095,0.6222,0.5889,
-No Building Permit or Violation of Permit,24,0.3718,,,,,,
-Street Light Electrical Safety,21,1.0,0.8564,,0.6702,0.8564,0.8138,0.913
-Parks General Request,21,0.8936,0.7041,,0.7041,0.7041,0.7279,
-Request New Markings,19,1.0,0.9705,,0.4842,0.9705,0.4842,1.0
-Park Light Outage,18,1.0,0.4611,,0.4222,0.4611,0.4222,
-Lane Divider,18,1.0,1.0,,1.0,1.0,1.0,0.3716
-Broken Public Waste Receptacle,17,1.0,1.0,,0.6895,1.0,0.7162,0.9238
+Improper Trash Storage,328,1.0,0.6994,8.0,0.7108,0.7613,0.904,
+Needle Pickup,328,,,,,,,
+Trash Placed Out Early,325,1.0,0.8574,5.0,0.8904,0.8987,,0.7715
+Illegal Dumping or Disposal,301,1.0,0.5291,9.0,0.5147,0.5291,0.8627,
+Sidewalk Repair,276,1.0,0.735,15.0,0.7298,0.735,,
+Street Light Outage,275,1.0,0.7376,9.0,0.4069,0.7476,0.4409,
+Overflowing Trash,225,1.0,,,,,,
+Pothole,205,1.0,0.7305,11.0,0.6966,0.7305,0.8211,
+Illegally Blocked Sidewalk,184,1.0,,,,,,
+Other,176,1.0,,,0.3803,,0.3803,
+Illegal Graffiti,175,1.0,,,,,,
+Utility Contractor Complaints,163,0.6468,,,,,,
+Domestic Animal Issue,151,1.0,0.3089,,,0.3089,,
+Wild Animal Issue,142,1.0,0.5047,11.0,0.3535,0.5047,0.3535,
+Pruning Request,127,1.0,0.6587,11.0,0.5123,0.6624,0.6192,
+Missing / Knocked Down Sign,110,1.0,0.6716,13.5,0.6499,0.6773,0.6942,
+Park Groundskeeping,106,,,,,,,
+Abandoned Vehicles,92,1.0,0.6851,18.0,0.6851,0.6851,0.6851,
+Sticker Request,85,0.6491,,,0.0,,,
+Overgrown Weeds,85,1.0,0.6234,9.5,0.524,0.6369,,
+Traffic Signal Request,79,1.0,0.4569,,0.4413,0.4569,0.4413,
+New / Modified Sign Request,76,1.0,0.4854,,0.41,0.4854,0.4379,
+Fallen Tree or Branches,71,1.0,,,0.648,,,
+Construction Debris,68,1.0,,,,,,
+Rat Activity,63,1.0,,,0.3829,,0.4469,
+Unauthorized Signage,55,1.0,,,,,,
+Broken Park Equipment,53,1.0,,,,,,
+Tree or Stump Removal,49,,,,,,,
+Street Light Other,39,,,,,,,
+Install New Signal,29,1.0,,,,,,
+Street Light Knockdown,24,1.0,,,,,,
+No Building Permit or Violation of Permit,24,,,,,,,
+Street Light Electrical Safety,21,1.0,,,,,,
+Parks General Request,21,,,,,,,
+Request New Markings,19,1.0,,,,,,
+Park Light Outage,18,1.0,,,,,,
+Lane Divider,18,1.0,1.0,,1.0,1.0,1.0,
+Broken Public Waste Receptacle,17,1.0,1.0,,,1.0,,
 General Emergency,15,0.0,,,,,,
-Unauthorized Vending,15,1.0,0.6754,,0.6754,0.6754,0.8377,
-Planting Request,14,1.0,0.473,,0.278,0.473,0.444,
-Unsatisfactory Living Conditions,13,0.0765,,,,,,
-Building Contractor Complaint,12,0.4171,,,,,,
-Traffic Signal Knockdown,11,1.0,0.4269,,0.5269,0.5808,0.5269,
-Crosswalk Maintenance,11,1.0,1.0,,0.8155,1.0,0.8155,0.8283
+Unauthorized Vending,15,1.0,,,,,,
+Planting Request,14,1.0,,,,,,
+Unsatisfactory Living Conditions,13,,,,,,,
+Building Contractor Complaint,12,,,,,,,
+Traffic Signal Knockdown,11,1.0,,,,,,
+Crosswalk Maintenance,11,1.0,1.0,,,1.0,,
 Building Maintenance Violations,under 11,,,,,,,
 Road Marking Maintenance,under 11,,,,,,,
 Insufficient Heat,under 11,,,,,,,

@@ -7,24 +7,24 @@
  "file_only": 501,
  "gap_points_7_days_point": {
   "(every service)": 1.5,
-  "Illegal Graffiti": -4.17,
-  "Pothole": 1.8,
-  "Sidewalk Repair": -0.28,
-  "Litter & Debris": 3.12
+  "Illegal Graffiti": null,
+  "Pothole": null,
+  "Sidewalk Repair": null,
+  "Litter & Debris": null
  },
  "gap_points_7_days_calibrated": {
   "(every service)": 1.5,
-  "Illegal Graffiti": -3.47,
-  "Pothole": 2.01,
-  "Sidewalk Repair": -0.04,
-  "Litter & Debris": 3.1
+  "Illegal Graffiti": null,
+  "Pothole": null,
+  "Sidewalk Repair": null,
+  "Litter & Debris": null
  },
  "gap_points_7_days_optimistic": {
   "(every service)": 1.37,
-  "Illegal Graffiti": -4.4,
-  "Pothole": 1.58,
-  "Sidewalk Repair": -0.64,
-  "Litter & Debris": 3.12
+  "Illegal Graffiti": null,
+  "Pothole": null,
+  "Sidewalk Repair": null,
+  "Litter & Debris": null
  },
  "gap_points_7_days_pessimistic": {
   "(every service)": 3.27,

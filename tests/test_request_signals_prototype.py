@@ -58,10 +58,11 @@ def prototype():
 
 @pytest.fixture()
 def pause_lifted(monkeypatch):
-    """The second kind of question is switched off while the pause is on. Its mechanism is still tested, with the pause lifted for the test."""
+    """The second kind of question is switched off twice over. Its mechanism is still tested, with both switches off for the test and invented numbers."""
     from benchmarks.request_signals import pause
 
     monkeypatch.setattr(pause, "RESIDENT_CONTENT_PAUSED", False)
+    monkeypatch.setattr(pause, "PILOT_QUESTION_WITHDRAWN", False)
 
 
 def test_skipping_the_question_gives_exactly_the_answer_without_it(prototype):
@@ -81,8 +82,17 @@ def test_an_answer_changes_the_estimate_and_says_what_it_rests_on(prototype):
     assert street["chances"]["1 day"] == 0.84 and street["chances"]["8 hours"] == 0.57
 
 
+def test_the_question_stays_off_when_only_the_pause_is_lifted(monkeypatch):
+    from benchmarks.request_signals import pause
+
+    monkeypatch.setattr(pause, "RESIDENT_CONTENT_PAUSED", False)
+    loaded = engine.Prototype(artifact())
+    assert any("Illegal Parking" in line and "separate research decision" in line for line in loaded.withdrawn)
+    assert {o["service"]: o["question"] for o in loaded.options()}["Illegal Parking"] is None
+
+
 def test_a_question_built_from_descriptions_is_switched_off_while_the_pause_is_on(prototype):
-    assert any("Illegal Parking" in line and "paused" in line for line in prototype.withdrawn)
+    assert any("Illegal Parking" in line and "withdrawn" in line for line in prototype.withdrawn)
     offered = {o["service"]: o["question"] for o in prototype.options()}
     assert offered["Illegal Parking"] is None and offered["Litter & Debris"] is not None          # the place question is untouched
     plain = prototype.estimate("Illegal Parking", TUESDAY_10AM)
