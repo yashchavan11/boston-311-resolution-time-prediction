@@ -2,6 +2,21 @@
 
 **Author:** Yash Chavan, M.S. in Artificial Intelligence, Northeastern University
 
+## In progress: from this study to a service residents can use
+
+This repository also holds the work of turning the study into a service that answers one question: if I report this issue in my neighborhood now, when is the City likely to close the case? **Nothing is deployed yet.** The work, its evidence and its limits are in `docs/product/`:
+
+| Document | What it holds |
+|---|---|
+| `data_audit.md` | what the City's two systems publish, and what cannot be trusted in it |
+| `benchmark.md`, `experiments.md` | the benchmark and the controlled experiments |
+| `evaluation_plan.md`, `final_evaluation.md` | the criteria fixed in advance, and the one evaluation on reserved cases |
+| `release_package.md` | what is proposed for release: cost, security and privacy review, limits, evidence, how to undo |
+| `deployment.md`, `runbook.md` | how it is set up, and how it is operated |
+| `DECISIONS.md` | every significant decision and correction, with its reason |
+
+The results below are those of the original study, on data from 2015 to 2024. They answer a different question on a different set of cases, and are not comparable with the service's figures.
+
 ## Problem Statement
 
 This project predicts how long a newly created Boston 311 service request will take to be resolved (in days), using only information available at the time of request creation. The 311 system handles non-emergency city service requests such as potholes, broken streetlights, and sanitation issues. Accurate resolution time predictions can help city agencies plan resource allocation and set realistic citizen expectations.

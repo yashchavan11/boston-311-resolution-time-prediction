@@ -185,6 +185,14 @@ class TestNoKeyInGitOrInTheImage:
         assert copies == ["requirements/serving.txt requirements/serving.txt", "b311 b311"]
         assert "ARG " not in (ROOT / "Dockerfile").read_text(encoding="utf-8") and not re.search(r"ENV \w*(KEY|TOKEN|SALT|SECRET)", (ROOT / "Dockerfile").read_text(encoding="utf-8"))
 
+    def test_every_package_is_pinned_to_an_exact_version(self):
+        files = sorted((ROOT / "requirements").glob("*.txt"))
+        assert [f.name for f in files] == ["dev.txt", "jobs.txt", "serving.txt"]
+        for path in files:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                line = line.split("#", 1)[0].strip()
+                assert not line or line.startswith("-r ") or re.fullmatch(r"[A-Za-z0-9_.\-\[\]]+==[A-Za-z0-9_.+!\-]+", line), f"{path.name}: {line!r} is not an exact pin"
+
     def test_the_hosting_blueprint_holds_no_secret_value(self):
         text = (ROOT / "render.yaml").read_text(encoding="utf-8")
         for key in ("B311_BUNDLE_KEY", "B311_ADMIN_TOKEN", "B311_STATE_READ_TOKEN", "B311_STATE_REPO"):
