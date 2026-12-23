@@ -3,9 +3,10 @@
     python benchmarks/request_signals/summary.py
 
 Writes reports/request_signals/paired_experiments.csv: one row per comparison, with what was compared
-with what, on which requests, the relative difference and its interval, and whether the row is a
-development result or a pilot on the 14-day sample. It computes nothing: every number is read from a
-table that its own script wrote and the ledger records.
+with what, on which requests, the relative difference and its interval. It computes nothing: every
+number is read from a table that its own script wrote and the ledger records.
+
+The description pilot is not gathered. Its tables were withdrawn (reports/request_signals/text_pilot/WITHDRAWN.md).
 """
 import json
 import sys
@@ -21,7 +22,6 @@ from benchmarks.request_signals import common
 R = common.REPORTS
 COLUMNS = ["study", "challenger", "compared_with", "question", "requests_scored_on", "requests", "difference_pct", "ci_low_pct", "ci_high_pct", "evidence"]
 DEV = "development requests, week-block interval"
-PILOT = "pilot on 14 sampled days, day-block interval"
 
 
 def rows_of() -> list:
@@ -77,16 +77,6 @@ def rows_of() -> list:
         for r in t[t["vs_service_curve_as_of_filing_pct"].notna()].itertuples():
             add("still open", r.forecast, "given still open: service curve as of filing", f"still open after {r.still_open_after_days:g} days, closed by day {r.closed_by_day:g}",
                 "supportable, still open at that age", r.requests, r.vs_service_curve_as_of_filing_pct, r.ci_low_pct, r.ci_high_pct)
-    path = R / "text_pilot" / "gains.csv"
-    if path.exists():
-        t = pd.read_csv(path)
-        for r in t.itertuples():
-            for step in ("channel", "presence", "keywords", "words"):
-                value = getattr(r, f"{step}_pct", None)
-                if value is None or pd.isna(value):
-                    continue
-                add("description pilot", f"locked forecast plus {step} ({r.content}; {r.split})", "locked forecast, recalibrated", r.horizon, r.requests_group, r.requests,
-                    value, getattr(r, f"{step}_low_pct"), getattr(r, f"{step}_high_pct"), PILOT)
     return out
 
 
