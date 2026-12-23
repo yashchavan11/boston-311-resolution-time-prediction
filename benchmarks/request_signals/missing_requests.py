@@ -59,6 +59,7 @@ file_only.csv               the requests Open311 leaves out, and whether they cl
 reading_check.csv           the point reading against the file's answer, on requests in both sources
 closing_share_bounds.csv    closing shares from the file alone, and from both sources under each reading
 what_if_neither.csv         how far unseen requests could move the 7-day share
+neither_floor.csv           the fewest requests that can be in neither source, by channel, if the two gaps are unrelated
 case_numbers.csv            how many case numbers on each sampled day belong to no public request
 
 Run:  python benchmarks/request_signals/missing_requests.py
@@ -169,6 +170,18 @@ def bounds_row(day_f: np.ndarray, w_f: np.ndarray, closed_f: np.ndarray, day_m: 
 def what_if_neither(closed_share_both: float, share_unseen: float, unseen_closed_share: float) -> float:
     """The closing share if a further ``share_unseen`` of all requests exists in neither source and closes at ``unseen_closed_share``."""
     return float((1.0 - share_unseen) * closed_share_both + share_unseen * unseen_closed_share)
+
+
+def in_neither_if_independent(only_first: int, only_second: int, in_both: int) -> float:
+    """How many requests two lists both miss, if being left out of one had nothing to do with being left out of the other.
+
+    The share of the second list's requests that the first list also holds is ``in_both / (in_both + only_second)``.
+    If that share holds for the requests the second list misses as well, the first list's ``only_first`` requests stand
+    for ``only_first * only_second / in_both`` more that neither list holds (the Lincoln-Petersen estimate of ecology,
+    where it is used to count animals caught in two rounds of trapping). It is a floor, not an estimate: the same kind
+    of request may well be left out of both, and then more are missing than this says.
+    """
+    return float(only_first) * float(only_second) / float(in_both) if in_both > 0 else float("nan")
 
 
 def number_usage(file_numbers: np.ndarray, open311_numbers: np.ndarray) -> dict:
@@ -408,6 +421,18 @@ def main() -> int:
     common.write(what_if.round(4), FOLDER, "what_if_neither")
     print(what_if.round(3).to_string(index=False), flush=True)
 
+    # ------------------------------------------------------------------ 7b. a floor for the requests in neither source
+    app_like_o = sample["has_description"].to_numpy(dtype=bool) | (sample["n_photos_at_filing"].to_numpy() > 0)
+    rows = []
+    for label, in_file, only_o in (("filed in the app", channel == "BOS311", absent & app_like_o), ("phoned in", channel == "Call", absent & ~app_like_o)):
+        both, only_f = int((in_file & c_in_open311).sum()), int((in_file & ~c_in_open311).sum())
+        floor = in_neither_if_independent(only_f, int(only_o.sum()), both)
+        rows.append({"requests": label, "in_both": both, "file_only": only_f, "open311_only": int(only_o.sum()), "in_neither_if_independent": floor,
+                     "as_share_of_all": floor / max(both + only_f + int(only_o.sum()) + floor, 1e-12)})
+    neither = pd.DataFrame(rows)
+    common.write(neither.round(4), FOLDER, "neither_floor")
+    print(neither.round(4).to_string(index=False), flush=True)
+
     # ------------------------------------------------------------------ 8. case numbers: is a gap a missing request?
     number_c = city_ids.str.slice(4).astype("int64").to_numpy(); number_o = sample["case_id"].str.slice(4).astype("int64").to_numpy()
     rows = []
@@ -426,7 +451,8 @@ def main() -> int:
                "gap_points_7_days_calibrated": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in seven["gap_points_calibrated"].items()},
                "gap_points_7_days_optimistic": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in seven["gap_points_optimistic"].items()},
                "gap_points_7_days_pessimistic": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in seven["gap_points_pessimistic"].items()},
-               "share_of_case_numbers_in_neither_source": round(float(numbers["in_neither"].sum() / numbers["numbers_spanned"].sum()), 3)}
+               "share_of_case_numbers_in_neither_source": round(float(numbers["in_neither"].sum() / numbers["numbers_spanned"].sum()), 3),
+               "requests_in_neither_source_if_independent": round(float(neither["in_neither_if_independent"].sum()), 1)}
     (FOLDER / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
     common.record_run("missing_requests", snapshot, {"sample_days": days, "horizons_days": list(HORIZONS), "focus": list(FOCUS), "resamples": N_RESAMPLES},
                       {"gap_points_7_days_calibrated": summary["gap_points_7_days_calibrated"]}, time.time() - started)

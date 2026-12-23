@@ -144,3 +144,11 @@ def test_a_service_with_too_few_requests_borrows_the_rate_of_all_services():
     assert rates[1] == pytest.approx(0.5)              # 40 requests: the service's own rate
     assert rates[2] == pytest.approx(0.3)              # 5 requests: borrowed
     assert rates[0] == pytest.approx(0.01)             # 3 requests: borrowed
+
+
+def test_the_floor_for_requests_in_neither_source():
+    # The second list holds 900 of the first list's 1,000 requests, so it misses one in ten. The first list misses 50 of the
+    # second list's 950. If the two gaps are unrelated, one in ten of those 50 is in neither: 100 * 50 / 900.
+    assert mr.in_neither_if_independent(only_first=100, only_second=50, in_both=900) == pytest.approx(100 * 50 / 900)
+    assert mr.in_neither_if_independent(0, 271, 5873) == 0.0                 # a list that misses nothing of the other implies nothing unseen
+    assert np.isnan(mr.in_neither_if_independent(5, 5, 0))                   # no overlap: nothing can be said
