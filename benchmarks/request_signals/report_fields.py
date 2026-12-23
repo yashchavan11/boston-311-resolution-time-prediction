@@ -482,11 +482,16 @@ def _table(fields: Dict[str, Field], **more) -> Table:
 
 REGISTRY: Dict[str, Table] = {
     # ---- no requests in them at all -----------------------------------------------------------------------------------
-    "api_labeling/cost_per_thousand_photos.csv": _table({"prices_as_of": SETTING, "model": KEY, "pixels": KEY, "tier": KEY, "batch": KEY, "visual_tokens_each": OTHER,
-                                                         "input_dollars_per_1000": OTHER}),
-    "api_labeling/cost_per_thousand_sentences.csv": _table({"prices_as_of": SETTING, "model": KEY, "sentence_characters": SETTING, "case": KEY, "batch": KEY, "prefix_cached": KEY,
-                                                            "instruction_tokens": OTHER, "sentence_tokens": OTHER, "output_tokens": OTHER, "dollars_per_1000": OTHER,
-                                                            "sentences_for_100_dollars": OTHER}),
+    # Prices, token estimates and counts of invented sentences. No request of any resident is behind any of these numbers.
+    "api_labeling/cost_per_thousand_photos.csv": _table({"prices_as_of": SETTING, "provider": KEY, "model": KEY, "pixels": KEY, "tier": KEY, "batch": KEY,
+                                                         "visual_tokens_each": OTHER, "input_dollars_per_1000": OTHER, "counting_rule_listed_for_this_model": KEY}),
+    "api_labeling/cost_per_thousand_sentences.csv": _table({"prices_as_of": SETTING, "provider": KEY, "model": KEY, "sentence_characters": SETTING, "case": KEY, "batch": KEY,
+                                                            "prefix_cached": KEY, "instruction_tokens": OTHER, "sentence_tokens": OTHER, "output_tokens": OTHER,
+                                                            "dollars_per_1000": OTHER, "sentences_for_100_dollars": OTHER}),
+    "api_labeling/instruction_sizes.csv": _table({"service": KEY, "instruction_characters": OTHER, "schema_characters": OTHER, "tokens_*": OTHER, "fields": OTHER}),
+    "api_labeling/cost_by_volume.csv": _table({"prices_as_of": SETTING, "provider": KEY, "model": KEY, "batch": KEY, "reports": SETTING, "dollars_*": OTHER,
+                                               "batch_files_needed": OTHER}),
+    "api_labeling/ten_dollar_pilot.csv": _table({"prices_as_of": SETTING, "provider": KEY, "model": KEY, "batch": KEY, "budget_dollars": SETTING, "sentences_*": OTHER}),
     "feature_availability.csv": _table({"*": KEY}),
     "source_inventory.csv": _table({"*": KEY}),
     "suppression_audit/found_before_repair.csv": _table({"found_on": KEY, "table": KEY, "check": KEY, "cells": OTHER}),

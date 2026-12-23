@@ -10,6 +10,13 @@ content     The brief rules out sending what residents wrote to any outside AI s
             description for sending, and a plain string is refused. This stops an accident, such as
             passing a column of loaded text. It cannot stop someone who wraps real text by hand,
             which is why the rule is written down here as well.
+
+            The same holds for pictures. ``SyntheticReport`` can carry a picture, and the only pictures
+            this project has are ones a script draws. No photograph was downloaded in this research,
+            and nothing here reads an image from a request.
+
+Both locks apply to every provider. Yash has not said which provider his credits are with, and neither
+provider may receive what a resident wrote or photographed without his separate, explicit approval.
 """
 from __future__ import annotations
 
@@ -33,6 +40,17 @@ class SyntheticText:
 
     text: str
     kind: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class SyntheticReport(SyntheticText):
+    """An invented sentence that may come with a drawn picture (JPEG bytes). Either part can be empty, not both."""
+
+    picture_jpeg: Optional[bytes] = None
+
+    def __post_init__(self):
+        if not self.text and not self.picture_jpeg:
+            raise ValueError("an invented report needs a sentence, a drawn picture, or both")
 
 
 def from_synthetic(pairs: Iterable) -> List[SyntheticText]:
