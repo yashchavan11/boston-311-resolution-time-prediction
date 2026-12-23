@@ -3,28 +3,32 @@
 A forecast made "after filing" may use what the City file shows about a
 case on that day. The file shows only today's value of every field, so
 whether a value seen on one day is still there the next can only be
-learned by keeping each day's copy and comparing. This script keeps a
-copy of the new-system file per day, in this study's own folder, and
-compares two days case by case.
+learned by keeping each day's copy and comparing.
 
-    python benchmarks/request_signals/city_file_changes.py fetch      # today's copy of the new-system file
-    python benchmarks/request_signals/city_file_changes.py compare    # the earliest copy against the latest
+The copies are kept by the daily collector (``daily_collection/collect.py``,
+and the same code in the private study repository): one reduced copy per
+publication, 22 columns, in a private folder that Git does not track.
+This script reads that folder. It downloads nothing.
 
-The first copy is the snapshot the product was developed on
-(22 December 2026), read where it lies. Later copies go to
-``outputs/request_signals/city_files/`` (ignored by Git) with their hash
-and row count. The product's own snapshot store is not touched.
+    python benchmarks/request_signals/city_file_changes.py by-day     # every copy against the one before it
+    python benchmarks/request_signals/city_file_changes.py compare    # the first copy against the latest, field by field
 
-What is compared, for cases present in both copies:
-the service, the handling team and department, the reporting channel,
-the neighborhood, the opening time, and whether the case is closed.
-Counts and shares only are written, by the age of the case on the
-earlier day, to reports/request_signals/city_file_changes/.
+by-day     what the collector recorded when it stored each copy: cases added, gone, closed, reopened, and how many
+           had each compared field changed. One row per copy.
+compare    the first and the latest copy read through the product's own adapter and compared case by case, by the
+           age of the case on the earlier day.
+
+Counts and shares only are written, under the small-group rule, to
+reports/request_signals/city_file_changes/.
 
 The cases involved were opened in or after the reserved period as well as
 before it. Nothing here scores a forecast: the comparison is about
 fields, and the only outcome it counts is how many cases changed status
-between the two days.
+between two days.
+
+An earlier version of this script downloaded the City's whole file, with
+every column, into this study's working folder. It no longer does: the
+collector keeps the approved columns only, and that download is gone.
 """
 
 from __future__ import annotations
@@ -32,64 +36,41 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
+import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
-import requests
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from b311.adapters import adapt_new_system
-from b311.catalog import NEW_SYSTEM, fetch_catalog, parse_catalog
-from b311.config import DEVELOPMENT_SNAPSHOT
-from b311.snapshot import SnapshotStore, download_resource, inspect_csv, validate_resource
 from benchmarks.request_signals import common
+from benchmarks.request_signals.prospective import data
 
-FOLDER = common.OUTPUTS / "city_files"
+STORE = common.data_root() / "prospective"
 REPORT = common.REPORTS / "city_file_changes"
 FIELDS = {"service": "service_raw", "team": "team_raw", "department": "department_raw", "channel": "channel_raw", "neighborhood": "neighborhood_raw",
           "opening time": "opened_at", "topic": "service_group_raw"}
 
 
-def fetch(log=print) -> Dict[str, object]:
-    """Download today's new-system file, check it as the product's snapshot tool does, and record its hash."""
-    FOLDER.mkdir(parents=True, exist_ok=True)
-    session = requests.Session()
-    catalog = parse_catalog(fetch_catalog(session))
-    resource = next(r for r in catalog["resources"] if r.family == NEW_SYSTEM)
-    stamp = pd.Timestamp.now(tz="UTC").strftime("%Y%m%dT%H%M%SZ")
-    path = FOLDER / f"new_system_{stamp}.csv"
-    got = download_resource(resource, path, session)
-    info = inspect_csv(path)
-    warnings = validate_resource(resource, info, None, allow_shrink=False)
-    record = {"retrieved_at_utc": stamp, "file": path.name, "sha256": got.sha256, "size_bytes": got.size_bytes, "rows": info["row_count"],
-              "catalog_last_modified": resource.catalog_last_modified, "license": catalog["license_title"], "warnings": warnings}
-    same = [r for r in manifest() if r["sha256"] == got.sha256]
-    if same:
-        path.unlink()
-        log(f"the City's file has not changed since {same[0]['retrieved_at_utc']} (same hash); nothing kept")
-        return same[0]
-    with open(FOLDER / "manifest.jsonl", "a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record) + "\n")
-    log(json.dumps(record))
-    return record
-
-
-def manifest() -> List[Dict[str, object]]:
-    path = FOLDER / "manifest.jsonl"
-    if not path.exists():
-        return []
-    with open(path, encoding="utf-8") as handle:
-        return [json.loads(t) for t in handle]
-
-
-def development_file() -> Path:
-    store = SnapshotStore(common.data_root() / "snapshots")
-    return store.resource_path(store.load_manifest(DEVELOPMENT_SNAPSHOT), "new_system")
+def by_day(copies: data.Copies) -> pd.DataFrame:
+    """One row per stored copy that was compared with the copy before it, from what the collector recorded at the time."""
+    published = {entry["copy"]["file"]: entry["published_boston_date"] for entry in copies.manifest}
+    rows = []
+    for entry in copies.manifest:
+        found = entry.get("compared_with_previous")
+        if not found:
+            continue
+        rows.append({"copy_published": entry["published_boston_date"], "compared_with": published.get(found.get("previous_copy"), str(found.get("previous_copy"))),
+                     "cases_in_both": int(found["cases_in_both"]), "cases_added": int(found["cases_added"]),
+                     "added_but_opened_before_the_earlier_copy_ended": int(found["added_but_opened_before_the_earlier_copy_ended"]),
+                     "cases_gone": int(found["cases_gone"]), "open_then_closed": int(found["open_then_closed"]), "closed_then_open": int(found["closed_then_open"]),
+                     **{f"changed_{name}": int(count) for name, count in found["cases_with_a_changed_field"].items()}})
+    return pd.DataFrame(rows)
 
 
 def changes(earlier: pd.DataFrame, later: pd.DataFrame) -> Dict[str, pd.DataFrame]:
@@ -146,56 +127,58 @@ def changes(earlier: pd.DataFrame, later: pd.DataFrame) -> Dict[str, pd.DataFram
             "late_summary": late_summary}
 
 
-def publishable(tables: Dict[str, pd.DataFrame]) -> Dict[str, pd.DataFrame]:
-    """The comparison's tables with every count from 1 to 10 written as "under 11", once, for the files and for the terminal alike.
-
-    A field that changed for a handful of cases is exactly what this comparison looks for, so the masked count is the
-    finding: "under 11 of 9,000" says the field is stable. The share is blanked with it, because a share of a known
-    total is the count again.
-    """
-    out = dict(tables)
-    out["fields"] = common.mask_small_counts(tables["fields"], {"n": ["share_changed"], "changed": ["share_changed"], "of_which_was_empty_before": []})
-    out["presence"] = common.mask_small_counts(tables["presence"], {"cases": []})
-    for name in ("service_moves", "team_moves", "late_by_service"):
-        out[name] = common.mask_small_counts(tables[name], {"cases": []})
-    late = tables["late_summary"]
-    out["late_summary"] = common.mask_small_counts(late, {column: [] for column in late.columns})
-    return out
+def write_by_day(store: Path = STORE, log=print) -> pd.DataFrame:
+    started = time.time()
+    copies = data.open_store(store)
+    table = by_day(copies)
+    if not len(table):
+        raise SystemExit("the folder holds no copy that was compared with one before it yet")
+    table = common.write(table, REPORT, "by_day")
+    pd.set_option("display.width", 220); pd.set_option("display.max_columns", 30)
+    common.show(table, view_of=common.report_name(REPORT, "by_day"), log=log)
+    common.record_run("city_file_changes", {"copies_in_the_folder": str(len(copies.manifest))}, {"command": "by-day"},
+                      {"copies_compared_with_the_one_before": str(len(table)), "first_copy_published": str(copies.manifest[0]["published_boston_date"]),
+                       "latest_copy_published": str(copies.manifest[-1]["published_boston_date"])}, time.time() - started)
+    return table
 
 
-def compare(log=print) -> None:
-    copies = manifest()
-    if not copies:
-        raise SystemExit("no later copy yet: run `city_file_changes.py fetch` first")
-    earlier, _ = adapt_new_system(development_file())
-    later, _ = adapt_new_system(FOLDER / copies[-1]["file"])
-    tables = publishable(changes(earlier, later))
+def compare(store: Path = STORE, log=print) -> None:
+    started = time.time()
+    copies = data.open_store(store)
+    if len(copies.manifest) < 2:
+        raise SystemExit("two copies are needed: the collector has stored fewer")
+    first, latest = copies.manifest[0], copies.manifest[-1]
+    with tempfile.TemporaryDirectory(dir=str(common.OUTPUTS)) as scratch:            # the adapter needs the City's layout on disk for a moment. It is deleted again
+        earlier, _ = data.new_system_cases(copies, first, Path(scratch) / "earlier")
+        later, _ = data.new_system_cases(copies, latest, Path(scratch) / "later")
+    tables = changes(earlier, later)
     REPORT.mkdir(parents=True, exist_ok=True)
-    common.write(tables["fields"], REPORT, "fields_changed")
-    common.write(tables["presence"], REPORT, "presence")
-    common.write(tables["service_moves"], REPORT, "service_changes")
-    common.write(tables["team_moves"], REPORT, "team_changes_of_open_cases")
-    common.write(tables["late_by_service"], REPORT, "late_arrivals_by_service")
-    common.write(tables["late_summary"], REPORT, "late_arrivals", counts=list(tables["late_summary"].columns))
-    summary = {"earlier_copy": f"development snapshot {DEVELOPMENT_SNAPSHOT}", "earlier_copy_ends": str(earlier["file_last_event_at"].iloc[0])[:16],
-               "later_copy_retrieved_utc": copies[-1]["retrieved_at_utc"], "later_copy_ends": str(later["file_last_event_at"].iloc[0])[:16],
-               "later_copy_sha256": copies[-1]["sha256"]}
-    (REPORT / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+    written = {name: common.write(tables[key], REPORT, name) for key, name in (("fields", "fields_changed"), ("presence", "presence"), ("service_moves", "service_changes"),
+                                                                             ("team_moves", "team_changes_of_open_cases"), ("late_by_service", "late_arrivals_by_service"),
+                                                                             ("late_summary", "late_arrivals"))}
+    summary = common.write_json({"earlier_copy_published": str(first["published_boston_date"]), "earlier_copy_ends": str(earlier["file_last_event_at"].iloc[0])[:16],
+                                 "later_copy_published": str(latest["published_boston_date"]), "later_copy_ends": str(later["file_last_event_at"].iloc[0])[:16],
+                                 "later_copy_sha256": str(latest["copy"]["sha256"])}, REPORT, "summary")
     pd.set_option("display.width", 220); pd.set_option("display.max_rows", 200)
-    log(json.dumps(summary, indent=1))
-    common.show(tables["presence"], log=log)
-    common.show(tables["fields"][tables["fields"]["cases"].isin(["all cases", "open on the earlier day", "open, under 1 day", "open, 1 to 3 days"])], log=log)
-    common.show(tables["late_summary"], log=log)
-    common.show(tables["late_by_service"].head(12), log=log)
-    common.show(tables["service_moves"].head(12), log=log)
-    common.show(tables["team_moves"].head(15), log=log)
+    log(json.dumps(summary, indent=1))                                                # safe: two dates, two times to the minute of a whole file, and a file's hash
+    key = lambda name: common.report_name(REPORT, name)
+    common.show(written["presence"], view_of=key("presence"), log=log)
+    shown = written["fields_changed"]
+    common.show(shown[shown["cases"].isin(["all cases", "open on the earlier day", "open, under 1 day", "open, 1 to 3 days"])], view_of=key("fields_changed"), log=log)
+    common.show(written["late_arrivals"], view_of=key("late_arrivals"), log=log)
+    common.show(written["late_arrivals_by_service"].head(12), view_of=key("late_arrivals_by_service"), log=log)
+    common.show(written["service_changes"].head(12), view_of=key("service_changes"), log=log)
+    common.show(written["team_changes_of_open_cases"].head(15), view_of=key("team_changes_of_open_cases"), log=log)
+    common.record_run("city_file_changes", {"copies_in_the_folder": str(len(copies.manifest))}, {"command": "compare"},
+                      {"earlier_copy_published": str(first["published_boston_date"]), "later_copy_published": str(latest["published_boston_date"])}, time.time() - started)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("command", choices=["fetch", "compare"])
+    parser.add_argument("command", choices=["by-day", "compare"])
+    parser.add_argument("--store", type=Path, default=STORE, help="the private folder of daily copies")
     args = parser.parse_args(argv)
-    fetch() if args.command == "fetch" else compare()
+    write_by_day(args.store) if args.command == "by-day" else compare(args.store)
     return 0
 
 

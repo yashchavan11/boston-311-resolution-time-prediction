@@ -276,3 +276,32 @@ def test_the_daily_file_shows_a_request_at_the_next_publication_after_its_cutoff
     got = horizons.hours_to_first_sight(opened)
     assert got == pytest.approx([1 + 19 / 60, 25 + 17 / 60, 10.8, 9 + 38 / 60, 24.0])
     assert (got > 0).all() and got.max() < 25.5                                                   # never before it was filed, never more than a day and a half
+
+
+def test_the_day_by_day_table_is_what_the_collector_recorded_and_small_counts_are_held_back(tmp_path):
+    from benchmarks.request_signals import common, report_fields
+    from benchmarks.request_signals.prospective import data
+
+    def entry(day, file, compared=None):
+        return {"published_boston_date": day, "copy": {"file": file}, **({"compared_with_previous": compared} if compared else {})}
+
+    changed = {"service_name": 0, "assigned_team": 14, "report_source": 0, "open_date": 3}
+    manifest = [entry("2026-12-22", "a.csv.gz"),
+                entry("2026-12-23", "b.csv.gz", {"previous_copy": "a.csv.gz", "cases_in_both": 9000, "cases_added": 600, "added_but_opened_before_the_earlier_copy_ended": 40,
+                                                 "cases_gone": 18, "open_then_closed": 230, "closed_then_open": 0, "cases_with_a_changed_field": changed})]
+    table = city_file_changes.by_day(data.Copies(tmp_path, manifest, []))
+    assert len(table) == 1                                                           # the first copy has nothing before it
+    row = table.iloc[0]
+    assert row["copy_published"] == "2026-12-23" and row["compared_with"] == "2026-12-22" and row["cases_in_both"] == 9000
+    assert row["cases_added"] == 600 and row["changed_assigned_team"] == 14 and row["changed_report_source"] == 0
+    written = common.write(table, tmp_path, "by_day", spec=report_fields.REGISTRY["city_file_changes/by_day.csv"])
+    assert written.loc[0, "changed_assigned_team"] == 14 and written.loc[0, "changed_report_source"] == 0
+    assert str(written.loc[0, "changed_open_date"]) != "3"                           # three cases: held back, as everywhere
+    assert city_file_changes.by_day(data.Copies(tmp_path, manifest[:1], [])).empty
+
+
+def test_the_comparison_downloads_nothing():
+    import inspect
+
+    source = inspect.getsource(city_file_changes)
+    assert "import requests" not in source and "download_resource" not in source and not hasattr(city_file_changes, "fetch")
