@@ -1,15 +1,15 @@
 {
- "candidate": "curve_daily_time_slot",
+ "candidate": "blend_slot_curve_joint_gbm",
  "reference": "service_curve_daily",
  "no_skill_baseline": "overall_curve",
- "snapshot_id": "20261222T165551Z",
+ "snapshot_id": "20261222T175606Z",
  "snapshot_content_hash": "43de3fae260fbbf4de843dc702b3c3b5748ccb36f3225f46c37091f10f7ec494",
  "records_hash": "9cc3726424ab571fb0b8408f5a69a6b8103aae343e782869e65375dc146b612b",
  "code": {
-  "commit": "8cd4b840aeb72f0a2a15cf479c9b87944733abb8",
-  "uncommitted_changes_to_tracked_files": true
+  "commit": "f610240b1cb1f7b7ee588995eb987b0b46c07e72",
+  "uncommitted_changes_to_tracked_files": false
  },
- "run_at_utc": "2026-12-22T20:28:42Z",
+ "run_at_utc": "2026-12-22T21:46:46Z",
  "mode": "rehearsal on development data",
  "reserved_start": "2026-10-26",
  "data_end": "2026-11-23 00:00:00",
@@ -46,14 +46,14 @@
   "unsupported": 667
  },
  "summary": {
-  "curve_daily_time_slot": {
-   "primary_all_requests": 0.11308614996911245,
-   "primary_answered": 0.12976821098157887,
+  "blend_slot_curve_joint_gbm": {
+   "primary_all_requests": 0.1099224440834842,
+   "primary_answered": 0.12907434075098126,
    "requests_scored": 14005,
    "answered_scored": 8050,
-   "range_coverage": 0.8467080745341615,
-   "range_claimed": 0.8397639751552797,
-   "range_mean_width_days": 3.42855989570818
+   "range_coverage": 0.8608695652173913,
+   "range_claimed": 0.8398509316770187,
+   "range_mean_width_days": 3.7076553899831435
   },
   "service_curve_daily": {
    "primary_all_requests": 0.11407264515555514,
@@ -75,29 +75,29 @@
   }
  },
  "criteria": {
-  "curve_daily_time_slot": {
+  "blend_slot_curve_joint_gbm": {
    "R1": {
-    "value": 0.337,
+    "value": 0.3405,
     "limit": ">= 0.2",
     "passed": true
    },
    "R3": {
     "value": {
-     "largest_average_gap": 0.0129,
-     "largest_calibration_gap": 0.031
+     "largest_average_gap": 0.0151,
+     "largest_calibration_gap": 0.0297
     },
     "limit": "<= 0.05 and <= 0.06",
     "passed": true
    },
    "R4": {
-    "value": 0.0069,
+    "value": 0.021,
     "limit": "within 0.06",
     "passed": true
    },
    "R5": {
     "value": {
      "services_checked": 14,
-     "largest_gap": 0.0656,
+     "largest_gap": 0.095,
      "services_over_limit": [],
      "share_of_answered_requests_in_them": 0.0
     },
@@ -111,17 +111,17 @@
     "passed": false
    },
    "fourteen_day_check": {
-    "value": 0.0345,
+    "value": 0.0304,
     "limit": "within 0.05",
     "scored": 5333,
     "passed": true
    },
    "R2": {
     "value": {
-     "relative_difference": -0.0032,
+     "relative_difference": -0.0086,
      "interval": [
-      -0.00168,
-      0.00058
+      -0.00251,
+      7e-05
      ]
     },
     "limit": "not worse by more than 0.02 and interval not entirely above zero",
@@ -174,10 +174,10 @@
   }
  },
  "candidate_against_reference": {
-  "difference": -0.000420890870354379,
-  "ci_low": -0.0016832514589327425,
-  "ci_high": 0.0005830038750134453,
-  "relative": -0.003232919379327671,
+  "difference": -0.0011147611009519887,
+  "ci_low": -0.0025061332235713617,
+  "ci_high": 7.319187145991791e-05,
+  "relative": -0.008562629936719508,
   "opening_days": 21,
   "note": "resampled over opening days, which are not fully independent, so the interval is somewhat too narrow"
  },
@@ -198,14 +198,25 @@
   "fourteen_day_gap": 0.05
  },
  "training": {
-  "curve_daily_time_slot": null,
+  "blend_slot_curve_joint_gbm": {
+   "recipe": "blend_slot_curve_joint_gbm",
+   "trained_as_of": "2026-10-26 00:00:00",
+   "seed": 42,
+   "new_system_cases": 76687,
+   "legacy_cases": 567795,
+   "left_out": {
+    "no_mapping": 358660,
+    "opened_after_recording_became_unreliable_or_before_start": 237270
+   },
+   "fit_seconds": 63.3
+  },
   "service_curve_daily": null
  },
  "stored_forecasts": {
   "file": "stored_forecasts.parquet",
-  "sha256": "a41950f863f6a14475474c00c7d85c5a030f0a81a9fce152a95fd470e1954b2d",
+  "sha256": "45ae3d92166a7830fef97e4c8b594080c4f3c29307d4615b37ceb0404d1f7f64",
   "rows": 19296,
   "note": "kept outside Git; cases are identified by a keyed hash, not by case number"
  },
- "seconds": 85.8
+ "seconds": 123.6
 }

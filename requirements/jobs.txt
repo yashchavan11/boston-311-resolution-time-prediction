@@ -1,0 +1,6 @@
+# The scheduled jobs (python -m b311.ops, python -m b311.snapshot): the service's packages plus the HTTP client used to download the City's files.
+-r serving.txt
+certifi==2026.2.25
+charset-normalizer==3.4.6
+requests==2.33.1
+urllib3==2.6.3

@@ -1,0 +1,28 @@
+# Everything the web service imports, at the exact versions the tests were run with.
+# The list is the dependency closure of fastapi, uvicorn, pandas, numpy, pyarrow and lightgbm,
+# with platform markers evaluated for Linux and Python 3.11.
+#
+# pyarrow is here although the service reads no Parquet: pandas 3 stores text differently when
+# pyarrow is installed, and the service should run on what was tested.
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+click==8.5.1
+fastapi==0.168.4
+h11==0.16.0
+idna==3.11
+lightgbm==4.6.0
+numpy==1.26.4
+opentelemetry-api==1.46.2
+pandas==3.0.2
+pyarrow==23.0.1
+pydantic==2.14.4
+pydantic-core==2.50.5
+python-dateutil==2.9.0.post0
+scipy==1.17.1
+six==1.17.0
+starlette==1.11.2
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+tzdata==2025.3
+uvicorn==0.58.0

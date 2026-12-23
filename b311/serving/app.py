@@ -325,11 +325,13 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
 
     # -- health ---------------------------------------------------------------
     # Uptime checkers commonly send HEAD, so the health routes and the home page answer it.
-    @app.api_route("/healthz", methods=["GET", "HEAD"], tags=["health"], summary="Is the process alive?")
+    @app.head("/healthz", include_in_schema=False)
+    @app.get("/healthz", tags=["health"], summary="Is the process alive?")
     async def healthz() -> Dict[str, str]:
         return {"status": "alive"}
 
-    @app.api_route("/readyz", methods=["GET", "HEAD"], tags=["health"], summary="Is a verified bundle loaded, and how old is its data?")
+    @app.head("/readyz", include_in_schema=False)
+    @app.get("/readyz", tags=["health"], summary="Is a verified bundle loaded, and how old is its data?")
     async def readyz() -> JSONResponse:
         predictor = service.predictor
         if predictor is None:

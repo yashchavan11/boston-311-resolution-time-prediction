@@ -1,14 +1,14 @@
 model,horizon_days,group,scored,share_closed,average_forecast,gap,brier,calibration_gap
-curve_daily_time_slot,1,all requests,18806,0.701,0.70067,-0.00033,0.11935,0.02476
-curve_daily_time_slot,1,answered requests,12204,0.70125,0.70698,0.00574,0.12927,0.02413
-curve_daily_time_slot,3,all requests,17346,0.76479,0.76393,-0.00086,0.10513,0.00918
-curve_daily_time_slot,3,answered requests,10931,0.76178,0.76862,0.00684,0.10919,0.02308
-curve_daily_time_slot,7,all requests,14005,0.79722,0.80446,0.00724,0.10662,0.01094
-curve_daily_time_slot,7,answered requests,8050,0.77503,0.7879,0.01287,0.12013,0.03102
-curve_daily_time_slot,14,all requests,9484,0.81464,0.83274,0.01811,0.10706,0.0242
-curve_daily_time_slot,14,answered requests,5333,0.77236,0.80688,0.03452,0.13268,0.04268
-curve_daily_time_slot,30,all requests,0,,,,,
-curve_daily_time_slot,30,answered requests,0,,,,,
+blend_slot_curve_joint_gbm,1,all requests,18806,0.701,0.6844,-0.0166,0.11696,0.02778
+blend_slot_curve_joint_gbm,1,answered requests,12204,0.70125,0.68618,-0.01506,0.13061,0.02557
+blend_slot_curve_joint_gbm,3,all requests,17346,0.76479,0.7643,-0.00049,0.10209,0.01106
+blend_slot_curve_joint_gbm,3,answered requests,10931,0.76178,0.76363,0.00185,0.10849,0.01808
+blend_slot_curve_joint_gbm,7,all requests,14005,0.79722,0.80772,0.01051,0.1047,0.01842
+blend_slot_curve_joint_gbm,7,answered requests,8050,0.77503,0.78556,0.01053,0.11999,0.02969
+blend_slot_curve_joint_gbm,14,all requests,9484,0.81464,0.8326,0.01796,0.1045,0.02151
+blend_slot_curve_joint_gbm,14,answered requests,5333,0.77236,0.80278,0.03042,0.13207,0.03644
+blend_slot_curve_joint_gbm,30,all requests,0,,,,,
+blend_slot_curve_joint_gbm,30,answered requests,0,,,,,
 service_curve_daily,1,all requests,18806,0.701,0.70487,0.00387,0.12099,0.02293
 service_curve_daily,1,answered requests,12204,0.70125,0.70898,0.00774,0.13078,0.01885
 service_curve_daily,3,all requests,17346,0.76479,0.76702,0.00224,0.10632,0.02635
