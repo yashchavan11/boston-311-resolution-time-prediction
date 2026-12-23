@@ -351,48 +351,60 @@ def test_a_lock_left_by_a_run_that_died_is_taken_over(tmp_path, city):
 
 # ---- the City changes its columns ----------------------------------------------------------------------------------------------
 
-def test_a_lost_column_keeps_nothing_and_holds_the_download_for_review(tmp_path, city):
-    columns = [c for c in collect.EXPECTED_COLUMNS if c != "assigned_team"]
+def test_a_lost_or_renamed_column_keeps_nothing_and_sets_nothing_aside(tmp_path, city):
+    for number, columns in enumerate(([c for c in collect.EXPECTED_COLUMNS if c != "assigned_team"],
+                                      ["a_secret_new_name" if c == "close_date" else c for c in collect.EXPECTED_COLUMNS],
+                                      list(collect.EXPECTED_COLUMNS) + ["case_id"])):
+        store = tmp_path / f"store{number}"
+        rows = [dict(row, a_secret_new_name=row["close_date"]) for row in invented_rows()]
+        city.body = as_csv(rows, columns=columns)
+        entry = go(store, city, Clock(at(24, 11)))
+        assert entry["outcome"] == "failed" and entry["reason"].startswith("Unexpected City schema: ")
+        assert "a_secret_new_name" not in entry["reason"]
+        assert manifest(store) == [] and list((store / "snapshots").glob("*")) == []
+        assert not (store / "quarantine").exists() and not list(store.rglob("*.csv"))
+        assert "Unexpected City schema" in (store / "ATTENTION.txt").read_text(encoding="utf-8")
+    assert "assigned_team" in go(tmp_path / "again", city_with(city, [c for c in collect.EXPECTED_COLUMNS if c != "assigned_team"]), Clock(at(24, 11)))["reason"]
+
+
+def city_with(city, columns):
     city.body = as_csv(invented_rows(), columns=columns)
-    entry = go(tmp_path, city, Clock(at(24, 11)))
-    assert entry["outcome"] == "failed" and "assigned_team" in entry["reason"]
-    assert manifest(tmp_path) == [] and list((tmp_path / "snapshots").glob("*")) == []
-    assert len(list((tmp_path / "quarantine").glob("*.csv"))) == 1
-    assert "lost columns" in (tmp_path / "ATTENTION.txt").read_text(encoding="utf-8")
+    return city
 
 
-def test_a_new_column_is_reported_and_not_kept(tmp_path, city):
+def test_an_added_column_is_ignored_completely_and_the_copy_is_kept(tmp_path, city):
     city.body = as_csv(invented_rows(), extra="brand_new_field")
     entry = go(tmp_path, city, Clock(at(24, 11)))
-    assert entry["outcome"] == "kept" and entry["validation"]["new_columns"] == ["brand_new_field"]
+    assert entry["outcome"] == "kept"
     record = manifest(tmp_path)[0]
-    assert "brand_new_field" in record["full_file"]["columns"]
-    assert "something new" not in gzip.open(tmp_path / "snapshots" / record["copy"]["file"], "rt", encoding="utf-8").read()
-    assert (tmp_path / "ATTENTION.txt").exists() and len(list((tmp_path / "quarantine").glob("*.csv"))) == 1
+    assert record["schema"] == {"status": "additional columns ignored", "additional_columns": 1, "acknowledged_additional_columns": 0, "reordered": False}
+    assert record["full_file"]["columns"] == collect.EXPECTED_COLUMNS and "new_columns" not in record["validation"]
+    copy = gzip.open(tmp_path / "snapshots" / record["copy"]["file"], "rt", encoding="utf-8").read()
+    assert copy.splitlines()[0].split(",") == collect.KEPT_COLUMNS and "something new" not in copy
+    everything = "".join(path.read_text(encoding="utf-8") for path in tmp_path.iterdir() if path.is_file())
+    assert "brand_new_field" not in everything and "something new" not in everything          # neither its name nor a value, in the manifest, the logs or the status
+    assert not (tmp_path / "quarantine").exists() and not list(tmp_path.rglob("*.csv"))
+    assert collect.schema_needs_review(record) and (tmp_path / "ATTENTION.txt").exists()
 
 
-def test_a_store_that_holds_no_full_files_records_the_columns_and_nothing_else(tmp_path, city):
-    """How a store on someone else's machines is run: a change in the City's columns leaves no full download anywhere."""
-    city.body = as_csv(invented_rows(), extra="brand_new_field")
-    clock = Clock(at(24, 11))
-    entry = collect.run(tmp_path, catalog_url=city.catalog_url, allowed_hosts=("127.0.0.1",), now=clock.now, sleep=clock.sleep, quarantine=False)
-    assert entry["outcome"] == "kept" and not (tmp_path / "quarantine").exists()
-    assert any("was not kept" in note and "brand_new_field" in note for note in entry["validation"]["notes"])
-    columns = [c for c in collect.EXPECTED_COLUMNS if c != "assigned_team"]
-    city.body, city.modified, city.name = as_csv(invented_rows(), columns=columns), "2026-12-25T15:00:00.000000", "tmp0002.csv"
-    clock = Clock(at(25, 11))
-    entry = collect.run(tmp_path, catalog_url=city.catalog_url, allowed_hosts=("127.0.0.1",), now=clock.now, sleep=clock.sleep, quarantine=False)
-    assert entry["outcome"] == "failed" and not (tmp_path / "quarantine").exists() and not list(tmp_path.rglob("*.csv"))
+def test_columns_in_another_order_give_the_same_copy(tmp_path, city):
+    plain = go(tmp_path / "plain", city, Clock(at(24, 11)))
+    city.body = as_csv(invented_rows(), columns=list(reversed(collect.EXPECTED_COLUMNS)))
+    moved = go(tmp_path / "moved", city, Clock(at(24, 11)))
+    assert plain["outcome"] == moved["outcome"] == "kept"
+    first, second = manifest(tmp_path / "plain")[0], manifest(tmp_path / "moved")[0]
+    assert second["schema"]["reordered"] is True and second["schema"]["additional_columns"] == 0 and not collect.schema_needs_review(second)
+    assert gzip.open(tmp_path / "plain" / "snapshots" / first["copy"]["file"], "rb").read() == gzip.open(tmp_path / "moved" / "snapshots" / second["copy"]["file"], "rb").read()
+    assert not (tmp_path / "moved" / "ATTENTION.txt").exists()
 
 
-def test_a_held_download_is_deleted_after_two_weeks(tmp_path, city):
+def test_an_added_column_stops_asking_for_a_look_once_it_is_acknowledged(tmp_path, city, monkeypatch):
     city.body = as_csv(invented_rows(), extra="brand_new_field")
     go(tmp_path, city, Clock(at(24, 11)))
-    held = next((tmp_path / "quarantine").glob("*.csv"))
+    assert (tmp_path / "ATTENTION.txt").exists()
+    monkeypatch.setattr(collect, "ACKNOWLEDGED_ADDITIONAL_COLUMNS", 1)
     go(tmp_path, city, Clock(at(24, 13)))
-    assert held.exists()
-    collect.clean_quarantine(tmp_path, datetime.now(timezone.utc) + timedelta(days=15))
-    assert not held.exists()
+    assert not (tmp_path / "ATTENTION.txt").exists()
 
 
 def test_a_broken_row_leaves_no_half_written_copy(tmp_path, city):

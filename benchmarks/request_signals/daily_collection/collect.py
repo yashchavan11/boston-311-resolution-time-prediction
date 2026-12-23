@@ -36,13 +36,20 @@ server asks it to, and stops at once if access is refused.
     python collect.py import-file --store <folder> --path <csv> --published <time> --reference
     python collect.py materialize --store <folder> --snapshot <file> --out <csv>
 
+When the City changes the file's columns
+----------------------------------------
+Columns are found by name, so their order does not matter. A column the City adds is ignored completely: no
+value of it is read into the copy, and its name is not written anywhere. Only how many such columns there were
+is recorded. The copy is still the 22 listed columns and is kept, and the status asks for a look. Everything
+else fails with nothing kept: a listed column that is missing or renamed, a column name that appears twice, a
+row with the wrong number of fields. No raw file is ever set aside.
+
 The store is a private folder outside version control. Its layout:
     snapshots/   the reduced copies, gzip CSV, one per distinct publication
     manifest.jsonl   one line per copy kept
     runs.jsonl       one line per run, whatever its outcome
     status.json      rewritten by every run
     ATTENTION.txt    present only while something needs a person
-    quarantine/      a full download kept for review when the City's columns changed (deleted after 14 days)
 """
 from __future__ import annotations
 
@@ -64,7 +71,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
-VERSION = 1
+VERSION = 2                            # 2: columns are found by name, and columns the City adds are ignored and counted
 CATALOG_URL = "https://data.boston.gov/api/3/action/package_show?id=311-service-requests"
 ALLOWED_HOSTS = ("data.boston.gov",)
 # The City's download address answers with a redirect to a signed address on its file storage. Only these hosts are followed to.
@@ -92,6 +99,10 @@ DROPPED_COLUMNS = {
     "closed_photo": "link to a photograph",
 }
 KEPT_COLUMNS = [c for c in EXPECTED_COLUMNS if c not in DROPPED_COLUMNS]
+# How many columns beyond the expected ones a person has looked at and accepted as none of the study's business.
+# A file with any other number of added columns is still copied (its 22 listed columns only), and the status then
+# asks for attention until this number is brought up to date.
+ACKNOWLEDGED_ADDITIONAL_COLUMNS = 0
 COMPARED_FIELDS = ["service_name", "case_topic", "assigned_department", "assigned_team", "report_source", "neighborhood", "open_date", "target_close_date"]
 KNOWN_STATUSES = {"Closed", "In progress", "Needs Reallocation", "Create", "Submit", "Error"}
 
@@ -104,7 +115,6 @@ WAITS = (20, 60, 180)                  # seconds between attempts
 LONGEST_WAIT = 600                     # the most a Retry-After header is obeyed for
 TIMEOUT = 90
 LOCK_STALE_SECONDS = 2 * 3600
-QUARANTINE_DAYS = 14
 VERIFY_BY_HASH_FROM_HOUR = 18          # Boston time: from this hour, one run a day downloads even if the catalog looks unchanged
 LATE_FROM_HOUR = 14                    # Boston time: no new publication by this hour is recorded as late
 
@@ -307,6 +317,30 @@ def normalise_header(header: List[str]) -> List[str]:
     return [h.strip().lstrip("\ufeff").lower() for h in header]
 
 
+def schema_failure(what: str) -> CollectionFailed:
+    """A change of the City's columns that the copy cannot survive. The message never repeats anything read from the file."""
+    return CollectionFailed(f"Unexpected City schema: {what}. Nothing was kept and no raw file was set aside.")
+
+
+def read_header(cells: List[str]) -> Dict[str, Any]:
+    """Decide what to do with a file from its first line alone, before any of it is copied.
+
+    Accepted: every expected column present exactly once, in any order, with or without columns the City added.
+    Refused: a missing or renamed expected column, or any column name that appears twice. A name that is not on
+    the expected list is never returned, logged or stored. Only how many there were is.
+    """
+    header = normalise_header(cells)
+    if len(set(header)) != len(header):
+        raise schema_failure("a column name appears more than once")
+    missing = [name for name in EXPECTED_COLUMNS if name not in header]              # names from the list above, never from the file
+    if missing:
+        raise schema_failure("columns missing or renamed: " + ", ".join(missing))
+    known = set(EXPECTED_COLUMNS)
+    found = [name for name in header if name in known]
+    return {"place": {name: header.index(name) for name in KEPT_COLUMNS}, "width": len(header), "columns": found,
+            "additional_columns": sum(1 for name in header if name not in known and name != "_id"), "reordered": found != EXPECTED_COLUMNS}
+
+
 def reduce_file(raw: Path, reduced: Path) -> Dict[str, Any]:
     """Write the reduced copy and describe the full file. One pass, and the reduced copy is written beside its final place and moved there whole."""
     csv.field_size_limit(1 << 30)
@@ -317,18 +351,13 @@ def reduce_file(raw: Path, reduced: Path) -> Dict[str, Any]:
     with open(raw, encoding="utf-8-sig", newline="") as source:
         reader = csv.reader(source)
         try:
-            header = normalise_header(next(reader))
+            first_line = next(reader)
         except StopIteration:
             raise incomplete("the file is empty") from None
-        facts["columns"] = [h for h in header if h != "_id"]
-        facts["missing_columns"] = [c for c in EXPECTED_COLUMNS if c not in header]
-        facts["new_columns"] = [c for c in header if c not in EXPECTED_COLUMNS and c != "_id"]
-        if facts["missing_columns"]:
-            return facts
-        place = {name: header.index(name) for name in KEPT_COLUMNS}
-        width = len(header)
+        layout = read_header(first_line)                                             # refuses here, before anything is written
+        facts.update({key: layout[key] for key in ("columns", "additional_columns", "reordered")})
         try:
-            _write_reduced(reader, temporary, place, width, facts, seen, statuses)
+            _write_reduced(reader, temporary, layout["place"], layout["width"], facts, seen, statuses)
         except BaseException:
             temporary.unlink(missing_ok=True)
             raise
@@ -433,11 +462,10 @@ def compare(earlier: Dict[str, Tuple[str, ...]], later: Dict[str, Tuple[str, ...
 def validate(facts: Dict[str, Any], previous: Optional[Dict[str, Any]], retrieved: datetime) -> Tuple[List[str], List[str]]:
     """(problems that stop the copy from being trusted, things worth a look). The copy is kept either way unless a column is missing."""
     problems, notes = [], []
-    if facts.get("missing_columns"):
-        problems.append("columns missing: " + ", ".join(facts["missing_columns"]))
-        return problems, notes
-    if facts["new_columns"]:
-        notes.append("columns the City added, not kept until reviewed: " + ", ".join(facts["new_columns"]))
+    if facts["additional_columns"]:
+        notes.append(f"{facts['additional_columns']} column(s) the City added were ignored: none of their content is in the copy")
+    if facts["reordered"]:
+        notes.append("the City's columns are in a different order than before. They were found by name")
     if facts["rows"] < MIN_ROWS:
         problems.append(f"only {facts['rows']} rows")
     if previous and facts["rows"] < previous["rows"] * (1 - MAX_ROW_DROP):
@@ -512,7 +540,7 @@ class Lock:
 
 
 def keep_copy(store: Path, raw: Path, got: Dict[str, Any], catalog: Dict[str, Any], retrieved: datetime, how: str, reference: bool = False,
-              note: Optional[str] = None, quarantine: bool = True) -> Dict[str, Any]:
+              note: Optional[str] = None) -> Dict[str, Any]:
     """Check a downloaded file, write its reduced copy, compare it with the copies before it, and add it to the manifest."""
     manifest = read_lines(store / "manifest.jsonl")
     previous = manifest[-1] if manifest else None
@@ -521,17 +549,9 @@ def keep_copy(store: Path, raw: Path, got: Dict[str, Any], catalog: Dict[str, An
     label = (published or retrieved).strftime("%Y%m%dT%H%M%SZ")
     reduced = store / "snapshots" / f"new_system_{label}_{got['sha256'][:12]}.csv.gz"
     reduced.parent.mkdir(parents=True, exist_ok=True)
-    facts = reduce_file(raw, reduced)
+    facts = reduce_file(raw, reduced)                      # raises, with nothing written, unless every expected column is there exactly once
     problems, notes = validate(facts, previous, retrieved)
-    if (facts.get("missing_columns") or facts.get("new_columns")) and quarantine:
-        held = store / "quarantine" / f"{label}_{got['sha256'][:12]}.csv"
-        held.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(raw, held)
-        notes.append(f"the full download is held in quarantine/{held.name} for review")
-    elif facts.get("missing_columns") or facts.get("new_columns"):
-        notes.append("the full download was not kept: this store holds no full files. The City's columns that day: " + ", ".join(facts.get("columns", [])))
-    if facts.get("missing_columns"):
-        raise CollectionFailed("the City's file has lost columns the research reads: " + ", ".join(facts["missing_columns"]) + ". Nothing was kept as a copy.")
+    additional = int(facts["additional_columns"])
     record = {"collector_version": VERSION, "retrieved_at_utc": stamp(retrieved), "how": how, "reference": bool(reference), "note": note,
               "source": {"dataset": catalog.get("dataset"), "license": catalog.get("license"), "resource_id": catalog.get("resource_id"),
                          "resource_name": catalog.get("resource_name"), "published_at_utc": None if published is None else stamp(published),
@@ -542,8 +562,10 @@ def keep_copy(store: Path, raw: Path, got: Dict[str, Any], catalog: Dict[str, An
                        "columns_dropped": DROPPED_COLUMNS},
               "rows": facts["rows"], "coverage": {"first_opening": facts["first_opening"], "last_opening": facts["last_opening"], "last_event": facts["last_event"],
                                                   "closed_cases": facts["closed_cases"]},
+              "schema": {"status": "additional columns ignored" if additional else "as expected", "additional_columns": additional,
+                         "acknowledged_additional_columns": ACKNOWLEDGED_ADDITIONAL_COLUMNS, "reordered": bool(facts["reordered"])},
               "validation": {"problems": problems, "notes": notes, "duplicate_case_numbers": facts["duplicate_case_numbers"],
-                             "open_dates_not_readable": facts["open_dates_not_readable"], "new_columns": facts["new_columns"]}}
+                             "open_dates_not_readable": facts["open_dates_not_readable"]}}
     if previous is not None:
         now_cases = load_cases(reduced)
         record["compared_with_previous"] = {"previous_copy": previous["copy"]["file"],
@@ -555,25 +577,15 @@ def keep_copy(store: Path, raw: Path, got: Dict[str, Any], catalog: Dict[str, An
     return record
 
 
-def clean_quarantine(store: Path, now: datetime) -> None:
-    folder = store / "quarantine"
-    if folder.exists():
-        for path in folder.iterdir():
-            if now.timestamp() - path.stat().st_mtime > QUARANTINE_DAYS * 86400:
-                path.unlink()
-
-
 # ---------------------------------------------------------------------------
 # One run
 # ---------------------------------------------------------------------------
 
 def run(store: Path, catalog_url: str = CATALOG_URL, allowed_hosts: Iterable[str] = ALLOWED_HOSTS, now: Callable[[], datetime] = utc_now,
-        sleep: Callable[[float], None] = time.sleep, force_download: bool = False, storage_hosts: Iterable[str] = STORAGE_HOSTS,
-        quarantine: bool = True) -> Dict[str, Any]:
+        sleep: Callable[[float], None] = time.sleep, force_download: bool = False, storage_hosts: Iterable[str] = STORAGE_HOSTS) -> Dict[str, Any]:
     """One collection. Returns the line written to the run log. Never raises for a failed collection: the failure is the outcome.
 
-    ``quarantine`` says whether a full download may be held for review when the City's columns change. A store on
-    someone else's machines sets it to False: no full file is ever kept there, only the names of the columns.
+    No full download is ever set aside, whatever the City's columns look like. See "When the City changes the file's columns" above.
     """
     store = Path(store)
     started = now()
@@ -603,12 +615,11 @@ def run(store: Path, catalog_url: str = CATALOG_URL, allowed_hosts: Iterable[str
                 if last is not None and got["sha256"] == last["full_file"]["sha256"]:
                     entry["outcome"] = "unchanged, checked by hash"
                 else:
-                    record = keep_copy(store, raw, got, catalog, now(), "collected", quarantine=quarantine)
+                    record = keep_copy(store, raw, got, catalog, now(), "collected")
                     entry["outcome"] = "kept"
                     entry["copy"] = record["copy"]["file"]
                     entry["validation"] = record["validation"]
                 raw.unlink(missing_ok=True)
-            clean_quarantine(store, started)
           finally:
             shutil.rmtree(store / "tmp", ignore_errors=True)
     except AccessDenied as error:
@@ -681,9 +692,9 @@ def write_status(store: Path, moment: datetime) -> Dict[str, Any]:
     for d in days:
         if date.fromisoformat(d["boston_date"]) < today and d["state"] in ("no run", "every run failed", "access refused") and (d["in_the_window"] or date.fromisoformat(d["boston_date"]) >= today - timedelta(days=3)):
             attention.append(f"{d['boston_date']}: {d['state']}. That day's file can no longer be copied.")
-    if manifest and (manifest[-1]["validation"]["problems"] or manifest[-1]["validation"]["new_columns"]):
+    if manifest and (manifest[-1]["validation"]["problems"] or schema_needs_review(manifest[-1])):
         attention.append("The last copy needs a look: " + "; ".join(manifest[-1]["validation"]["problems"] + manifest[-1]["validation"]["notes"]))
-    if last_run and last_run.get("outcome") == "failed" and "lost columns" in last_run.get("reason", ""):
+    if last_run and last_run.get("outcome") == "failed" and "schema" in last_run.get("reason", ""):
         attention.append(last_run["reason"])
     late = bool(runs) and not any(d["boston_date"] == today.isoformat() and d["state"] == "kept" for d in days) and boston(moment).hour >= LATE_FROM_HOUR
     status = {"written_at_utc": stamp(moment), "collector_version": VERSION, "copies_kept": len(manifest),
@@ -704,6 +715,16 @@ def write_status(store: Path, moment: datetime) -> Dict[str, Any]:
     elif flag.exists():
         flag.unlink()
     return status
+
+
+def additional_columns(record: Dict[str, Any]) -> int:
+    """How many columns beyond the expected ones the City's file had when this copy was made. A copy from before this was recorded had none."""
+    return int((record.get("schema") or {}).get("additional_columns", 0))
+
+
+def schema_needs_review(record: Dict[str, Any]) -> bool:
+    """The copy is good, and the file it came from had added columns that nobody has accepted yet."""
+    return additional_columns(record) != ACKNOWLEDGED_ADDITIONAL_COLUMNS
 
 
 def verify(store: Path) -> List[str]:

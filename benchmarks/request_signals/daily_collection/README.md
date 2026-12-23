@@ -17,7 +17,6 @@ in the main working copy, which Git is told to ignore. Nothing in it is ever com
 | `runs.jsonl` | one line per run, whatever happened |
 | `status.json` | rewritten by every run: coverage of the 56 days, failures in a row, disk use |
 | `ATTENTION.txt` | exists only while something needs a person |
-| `quarantine/` | a full download, held for 14 days, when the City's columns changed |
 | `collector/` | the copy of `collect.py` that the scheduled task runs, with the commit it came from |
 
 The reduced copy keeps 22 of the file's 28 columns. It drops the street address (three columns), the
@@ -47,7 +46,9 @@ server refuses access the run stops at once. A run never leaves a half-written c
 | the City publishes nothing that day | the day is `no new publication seen` |
 | the computer was off all day | the day is `no run`, and `ATTENTION.txt` says that day cannot be recovered |
 | every run of a day failed | the day is `every run failed`, with the reasons in `runs.jsonl` |
-| a column is gone | nothing is kept as a copy, the download is held in `quarantine/`, and `ATTENTION.txt` is written |
+| an expected column is gone or renamed, or a column name appears twice | nothing is kept and no download is set aside. `ATTENTION.txt` is written and names only columns from the expected list |
+| the City added a column | the added column is ignored completely and only the number of added columns is recorded. The copy of the 22 kept columns is made, and `ATTENTION.txt` asks for a look until `ACKNOWLEDGED_ADDITIONAL_COLUMNS` is brought up to date |
+| the columns are in another order | nothing changes: they are found by name |
 | a column is new | the copy is kept without it, the download is held for review, and `ATTENTION.txt` is written |
 | fewer rows than yesterday, repeated case numbers, an unknown status, an old last event | noted in the manifest |
 
