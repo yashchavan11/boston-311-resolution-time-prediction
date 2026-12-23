@@ -60,6 +60,8 @@ by_horizon.csv       each horizon from 1 to 90 days, by population, including yo
 by_fold.csv          every candidate against the released model, fold by fold
 service_weeks.csv    how far a service's week is from its 7-day forecast
 illegal_parking.csv  Illegal Parking week by week
+illegal_parking_by_day.csv   Illegal Parking by the day of the week a request was filed, from its second week on: does a count that
+                             follows recent days unlearn the slow first weekend sooner?
 
 Run:  python benchmarks/next_model/counting_candidates.py
 """
@@ -279,6 +281,24 @@ def main() -> int:
     parking_table = pd.DataFrame(out)
     write(parking_table, FOLDER, "illegal_parking")
     print("\nILLEGAL PARKING: share closed and each model's average forecast, by opening week"); print(parking_table.round(3).to_string(index=False))
+
+    # Parking's first weekend closed a quarter to a third of its requests within a day. Later weekends closed most of them.
+    # A count over all history keeps the first weekend in every later weekend forecast. From the second week on, by day of filing:
+    weekday = prep.features["day_of_week"].to_numpy()[rows].astype(int)
+    kind = np.where(weekday <= 3, "Monday to Thursday", np.where(weekday == 4, "Friday", np.where(weekday == 5, "Saturday", "Sunday")))
+    later = parking & (opened_rows >= pd.Timestamp("2026-10-19")).to_numpy()
+    out = []
+    for label in ("Monday to Thursday", "Friday", "Saturday", "Sunday"):
+        for h in (1, 7):
+            use = later & (kind == label) & ~np.isnan(y[h])
+            out.append({"filed_on": label, "horizon_days": h, "requests": int(use.sum()), "share_closed": float(y[h][use].mean()),
+                        **{name: float(forecasts[name][use, EDGE[h]].mean()) for name in shown_models},
+                        **{f"{name}_brier": float(gap[(name, h)][use].mean()) for name in shown_models}})
+    parking_days = pd.DataFrame(out)
+    write(parking_days, FOLDER, "illegal_parking_by_day")
+    print("\nILLEGAL PARKING FROM ITS SECOND WEEK, BY DAY OF FILING: share closed and each model's average forecast")
+    print(parking_days[["filed_on", "horizon_days", "requests", "share_closed"] + shown_models].round(3).to_string(index=False))
+    print("Brier scores"); print(parking_days[["filed_on", "horizon_days"] + [f"{name}_brier" for name in shown_models]].round(4).to_string(index=False))
 
     released_row = lambda population, name, column: float(scores[(scores["population"] == population) & (scores["model"] == name)][column].iloc[0])
     record_run("counting_candidates", prep.snapshot,
