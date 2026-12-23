@@ -1,0 +1,188 @@
+# The scheduled jobs: the daily refresh, and every operator command, on GitHub's machines.
+#
+# A runner starts empty. What the jobs remember (the case registry, the forecast log, the bundles in
+# service, alerts, run records) travels in one archive, encrypted with a key only the repository
+# owner holds, and is kept as a file attached to the release "service-data". The published model
+# bundle and its signed pointer are attached to the same release, readable by anyone: that is where
+# the web service fetches them. Nothing is ever committed to the repository.
+#
+# It runs only from the default branch. Scheduled runs need no input. Everything else is started by
+# hand from the Actions tab ("Run workflow"), one command per run.
+#
+# Secrets (Settings, Secrets and variables, Actions):
+#   B311_STORE_KEY    encrypts the state archive
+#   B311_BUNDLE_KEY   signs published bundles; the web service holds the same value
+#   B311_MATCH_SALT   the key behind case identifiers; must be the value used by the final evaluation
+#   B311_ADMIN_TOKEN  optional: lets the daily job read the web service's own counters
+#   B311_ALERT_WEBHOOK optional: an address that also receives alerts
+# Variable:
+#   B311_SERVICE_URL  public address of the web service, for the daily health probe
+#
+# How an alert reaches the owner: a run that ends with a critical alert open, or that crashes, is
+# marked failed, and GitHub emails the person who last changed the schedule below.
+name: Scheduled jobs
+
+on:
+  schedule:
+    # Twice a day, Boston time, off the hour. The City refreshes its file in the morning. The second run
+    # catches a late file. A run that finds the same file again changes nothing.
+    - cron: "40 9 * * *"
+      timezone: "America/New_York"
+    - cron: "40 13 * * *"
+      timezone: "America/New_York"
+  workflow_dispatch:
+    inputs:
+      command:
+        description: What to run
+        type: choice
+        default: daily
+        options: [daily, status, test-alert, weekly-report, start, train-candidate, approve, decline, rollback, activate, limit, restore, pause, resume]
+      recipe:
+        description: "start, train-candidate: the model recipe"
+        type: string
+        default: blend_slot_curve_joint_gbm
+      name:
+        description: "train-candidate, approve, decline: the candidate's name"
+        type: string
+      model_version:
+        description: "start: a version label (optional)"
+        type: string
+      by:
+        description: "approve, decline, limit, restore: your name"
+        type: string
+      reason:
+        description: "rollback, activate, decline, limit, restore, pause: the reason, in a sentence"
+        type: string
+      service:
+        description: "limit, restore: the issue type, exactly as the site lists it"
+        type: string
+      bundle_id:
+        description: "activate: the id of an earlier bundle"
+        type: string
+
+permissions:
+  contents: write   # to attach files to the release. No commit is made.
+
+concurrency:
+  group: b311-jobs
+  cancel-in-progress: false
+
+env:
+  STATE_RELEASE: service-data
+  B311_PUBLISH_DIR: published
+
+jobs:
+  run:
+    name: ${{ github.event_name == 'schedule' && 'daily (scheduled)' || inputs.command }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+      - name: Install the pinned packages
+        run: python -m pip install -r requirements/jobs.txt
+
+      - name: Check that the keys are set
+        env:
+          B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
+          B311_BUNDLE_KEY: ${{ secrets.B311_BUNDLE_KEY }}
+          B311_MATCH_SALT: ${{ secrets.B311_MATCH_SALT }}
+        run: |
+          python - <<'PY'
+          import os, sys
+          missing = [name for name in ("B311_STORE_KEY", "B311_BUNDLE_KEY", "B311_MATCH_SALT") if len(os.environ.get(name, "").strip()) < 32]
+          if missing:
+              sys.exit("These repository secrets are missing or shorter than 32 characters: " + ", ".join(missing))
+          print("all three keys are set")
+          PY
+
+      - name: Fetch and unpack the state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
+        run: |
+          if gh release view "$STATE_RELEASE" >/dev/null 2>&1 && gh release download "$STATE_RELEASE" --pattern state.tar.gz.gpg --dir incoming 2>/dev/null; then
+            gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 --decrypt --output state.tar.gz incoming/state.tar.gz.gpg 3<<<"$B311_STORE_KEY"
+            python -m b311.ops.hosted unpack state.tar.gz
+            rm -f state.tar.gz
+          else
+            echo "::notice::No stored state was found. Only the start command can run on an empty state."
+          fi
+
+      - name: Run the command
+        id: command
+        env:
+          B311_BUNDLE_KEY: ${{ secrets.B311_BUNDLE_KEY }}
+          B311_MATCH_SALT: ${{ secrets.B311_MATCH_SALT }}
+          B311_ADMIN_TOKEN: ${{ secrets.B311_ADMIN_TOKEN }}
+          B311_ALERT_WEBHOOK: ${{ secrets.B311_ALERT_WEBHOOK }}
+          B311_SERVICE_URL: ${{ vars.B311_SERVICE_URL }}
+          B311_TRIGGER: ${{ github.event_name == 'schedule' && 'schedule' || 'manual' }}
+          INPUT_COMMAND: ${{ github.event_name == 'schedule' && 'daily' || inputs.command }}
+          INPUT_RECIPE: ${{ inputs.recipe }}
+          INPUT_NAME: ${{ inputs.name }}
+          INPUT_MODEL_VERSION: ${{ inputs.model_version }}
+          INPUT_BY: ${{ inputs.by }}
+          INPUT_REASON: ${{ inputs.reason }}
+          INPUT_SERVICE: ${{ inputs.service }}
+          INPUT_BUNDLE_ID: ${{ inputs.bundle_id }}
+        run: |
+          set +e
+          python -m b311.ops.hosted run
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          echo "the command ended with exit status $code (0 fine, 2 a critical alert is open, 3 paused, 1 failed)"
+          exit 0
+
+      - name: Prune, pack and encrypt the state
+        # A crash (status 1) leaves the stored state exactly as it was. Every other ending saves it.
+        if: steps.command.outputs.exit_code != '1'
+        env:
+          B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
+        run: |
+          if [ ! -f data/ops/bundles/ACTIVE.json ]; then echo "there is no state to save"; exit 0; fi
+          python -m b311.ops.hosted prune
+          python -m b311.ops.hosted pack state-new.tar.gz
+          gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 --output state.tar.gz.gpg state-new.tar.gz 3<<<"$B311_STORE_KEY"
+          rm -f state-new.tar.gz
+
+      - name: Store the state, then publish the bundle
+        if: steps.command.outputs.exit_code != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f state.tar.gz.gpg ]; then exit 0; fi
+          gh release view "$STATE_RELEASE" >/dev/null 2>&1 || gh release create "$STATE_RELEASE" --latest=false --title "Service data" \
+            --notes "Files the running service and its scheduled jobs use. Not a code release. state.tar.gz.gpg is encrypted. The bundle and ACTIVE.json are the published model, signed."
+          gh release upload "$STATE_RELEASE" state.tar.gz.gpg --clobber
+          if [ -f "$B311_PUBLISH_DIR/ACTIVE.json" ]; then
+            # The archive first and the pointer last, so the service never reads a pointer to a file that is not there yet.
+            gh release upload "$STATE_RELEASE" "$B311_PUBLISH_DIR"/bundle-*.tar.gz --clobber
+            if [ -f "$B311_PUBLISH_DIR/monitoring.json" ]; then gh release upload "$STATE_RELEASE" "$B311_PUBLISH_DIR/monitoring.json" --clobber; fi
+            gh release upload "$STATE_RELEASE" "$B311_PUBLISH_DIR/ACTIVE.json" --clobber
+            # Keep the fourteen newest bundle archives. A release holds at most 1,000 files.
+            gh release view "$STATE_RELEASE" --json assets --jq '[.assets[] | select(.name | startswith("bundle-"))] | sort_by(.createdAt) | reverse | .[14:] | .[].name' \
+              | while read -r old; do gh release delete-asset "$STATE_RELEASE" "$old" --yes; done
+          fi
+
+      - name: Report
+        if: always()
+        env:
+          EXIT_CODE: ${{ steps.command.outputs.exit_code }}
+          COMMAND: ${{ github.event_name == 'schedule' && 'daily' || inputs.command }}
+        run: |
+          if [ "$COMMAND" = "test-alert" ] && [ "$EXIT_CODE" = "0" ]; then
+            echo "::error title=TEST ALERT, no action needed::This run is marked failed on purpose, to check that a failed run reaches you by email. Nothing is wrong."
+            exit 1
+          fi
+          case "$EXIT_CODE" in
+            0) echo "::notice::$COMMAND finished." ;;
+            3) echo "::notice::The jobs are paused. Nothing was changed." ;;
+            2) echo "::error title=Critical alert open::The job ran and a critical alert is open. Open the operator page of the service, or run the status command."; exit 1 ;;
+            *) echo "::error title=The job failed::$COMMAND did not finish. The stored state was left as it was and the service keeps its last bundle."; exit 1 ;;
+          esac

@@ -287,8 +287,12 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
             opened_utc = local_to_utc(pd.to_datetime(new_rows["opened_at"])).dt.tz_localize(None) if len(new_rows) else pd.Series(dtype="datetime64[ns]")
             live = [bundle_live_at(store, moment) for moment in opened_utc]
             folders = pd.Series([entry["folder"] if entry else None for entry in live], dtype="object")
-            pieces, skipped = [], int(folders.isna().sum())
+            pieces, skipped, no_longer_kept = [], int(folders.isna().sum()), 0
             for folder in folders.dropna().unique():
+                if not store.path("bundles", folder).exists():
+                    # Old bundles are pruned on a hosted machine. A case that turns up weeks late is counted, not forecast with another bundle.
+                    no_longer_kept += int((folders == folder).sum())
+                    continue
                 entry = next(e for e in live if e and e["folder"] == folder)
                 bundle = load_bundle(store.path("bundles", folder), entry["manifest_sha256"])
                 rows = new_rows[(folders == folder).to_numpy()]
@@ -296,6 +300,7 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
                                                             seen_at_utc=snapshot.retrieved_at_utc, predicted_at_utc=now_utc))
             stored = prediction_log.append(store, pd.concat(pieces, ignore_index=True) if pieces else pd.DataFrame(columns=prediction_log.COLUMNS), run["run_id"])
             stored["opened_before_any_bundle_was_in_service"] = skipped
+            stored["opened_under_a_bundle_no_longer_kept"] = no_longer_kept
             run["steps"].append({"step": "forecasts", **stored})
             result["forecasts"] = stored
 

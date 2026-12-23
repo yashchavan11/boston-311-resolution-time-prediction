@@ -17,6 +17,7 @@ Configuration (environment variables; secrets belong in the host's secret store)
 --------------------------------------------------------------------------------
 B311_BUNDLE_DIR          folder holding a bundle to start from (optional when a download address is set)
 B311_BUNDLE_URL          https address of the folder the scheduled job publishes to
+B311_BUNDLE_FOLDER       instead of an address: a local folder the job publishes to (same signature and hash checks)
 B311_BUNDLE_KEY          the key the job signs bundles with (secret)
 B311_BUNDLE_CACHE        where downloaded bundles are unpacked (default: a temporary folder)
 B311_REFRESH_SECONDS     how often to look for a new bundle (default 600)
@@ -48,7 +49,7 @@ from fastapi.staticfiles import StaticFiles
 
 from b311 import __version__
 from b311.bundle import BundleError, load_bundle
-from b311.serving.fetch import Refresher, http_reader
+from b311.serving.fetch import Refresher, folder_reader, http_reader
 from b311.serving.predictor import (
     EXPIRED_AFTER_HOURS, OFFICIAL_311_URL, STALE_AFTER_HOURS, Predictor, UnknownOption, boston_now, release_check,
 )
@@ -251,7 +252,11 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
 
     # Optional: follow the bundles the scheduled job publishes.
     refresher = None
-    source = bundle_source or (http_reader(os.environ["B311_BUNDLE_URL"]) if os.environ.get("B311_BUNDLE_URL") else None)
+    source = bundle_source
+    if source is None and os.environ.get("B311_BUNDLE_URL"):
+        source = http_reader(os.environ["B311_BUNDLE_URL"])
+    elif source is None and os.environ.get("B311_BUNDLE_FOLDER"):
+        source = folder_reader(Path(os.environ["B311_BUNDLE_FOLDER"]))
     key = bundle_key if bundle_key is not None else os.environ.get("B311_BUNDLE_KEY", "").encode("utf-8")
     monitoring_cache: Dict[str, Any] = {"summary": None}
     if source is not None and key:

@@ -247,9 +247,17 @@ def cmd_train(args) -> int:
     return 0
 
 
+def publish_if_asked(store: OpsStore, args) -> None:
+    """After a command that changed which bundle is in service, publish it so that the web service picks it up."""
+    if getattr(args, "publish", None):
+        print(f"published {do_publish(store, Path(args.publish))['bundle_id']}")
+
+
 def cmd_approve(args) -> int:
-    out = pipeline.approve_promotion(ops_store(), args.name, approved_by=args.by, now_utc=now_utc(), override_reason=args.override_reason)
+    store = ops_store()
+    out = pipeline.approve_promotion(store, args.name, approved_by=args.by, now_utc=now_utc(), override_reason=args.override_reason)
     print(json.dumps(out, indent=1, default=str))
+    publish_if_asked(store, args)
     return 0
 
 
@@ -263,6 +271,7 @@ def cmd_rollback(args) -> int:
     with store.run("rollback", "manual", respect_pause=False) as run:
         run["result"] = pipeline.rollback(store, now_utc(), args.reason)
     print(json.dumps(run["result"], indent=1))
+    publish_if_asked(store, args)
     return 0
 
 
@@ -271,6 +280,7 @@ def cmd_activate(args) -> int:
     with store.run("activate", "manual", respect_pause=False) as run:
         run["result"] = pipeline.activate_by_id(store, args.bundle_id, now_utc(), args.reason)
     print(json.dumps(run["result"], indent=1))
+    publish_if_asked(store, args)
     return 0
 
 
@@ -351,7 +361,7 @@ def cmd_status(_args) -> int:
     return 0
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m b311.ops", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("start"); p.add_argument("--recipe", required=True, choices=sorted(RECIPES)); p.add_argument("--model-version"); p.add_argument("--snapshot")
@@ -360,10 +370,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("weekly-report"); p.set_defaults(run=cmd_weekly)
     p = sub.add_parser("train-candidate"); p.add_argument("--name", required=True); p.add_argument("--recipe", required=True, choices=sorted(RECIPES)); p.add_argument("--snapshot")
     p.set_defaults(run=cmd_train)
-    p = sub.add_parser("approve"); p.add_argument("--name", required=True); p.add_argument("--by", required=True); p.add_argument("--override-reason"); p.set_defaults(run=cmd_approve)
+    p = sub.add_parser("approve"); p.add_argument("--name", required=True); p.add_argument("--by", required=True); p.add_argument("--override-reason"); p.add_argument("--publish"); p.set_defaults(run=cmd_approve)
     p = sub.add_parser("decline"); p.add_argument("--name", required=True); p.add_argument("--by", required=True); p.add_argument("--reason", required=True); p.set_defaults(run=cmd_decline)
-    p = sub.add_parser("rollback"); p.add_argument("--reason", required=True); p.set_defaults(run=cmd_rollback)
-    p = sub.add_parser("activate"); p.add_argument("--bundle-id", required=True); p.add_argument("--reason", required=True); p.set_defaults(run=cmd_activate)
+    p = sub.add_parser("rollback"); p.add_argument("--reason", required=True); p.add_argument("--publish"); p.set_defaults(run=cmd_rollback)
+    p = sub.add_parser("activate"); p.add_argument("--bundle-id", required=True); p.add_argument("--reason", required=True); p.add_argument("--publish"); p.set_defaults(run=cmd_activate)
     p = sub.add_parser("backfill"); p.add_argument("--from", dest="since", required=True); p.add_argument("--snapshot"); p.set_defaults(run=cmd_backfill)
     p = sub.add_parser("limit"); p.add_argument("--service", required=True); p.add_argument("--reason", required=True); p.add_argument("--by", required=True); p.set_defaults(run=cmd_limit)
     p = sub.add_parser("restore"); p.add_argument("--service", required=True); p.add_argument("--reason", required=True); p.add_argument("--by", required=True); p.set_defaults(run=cmd_restore)
@@ -371,7 +381,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("resume"); p.set_defaults(run=cmd_resume)
     p = sub.add_parser("test-alert"); p.set_defaults(run=cmd_test_alert)
     p = sub.add_parser("status"); p.set_defaults(run=cmd_status)
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    args = build_parser().parse_args(argv)
     try:
         return int(args.run(args))
     except Paused as exc:
