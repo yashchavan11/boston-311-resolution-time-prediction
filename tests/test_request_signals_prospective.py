@@ -213,7 +213,10 @@ def test_a_run_writes_every_table_under_the_rule_and_a_report(tmp_path, prep, se
     assert len(facts) == 6 and facts["fact"].str.contains("already closed or handed off").any()
     text = (folder / "report.md").read_text(encoding="utf-8")
     assert "rehearsal on development requests" in text and "## The nine tests" in text and "promotes nothing" in text and "BCS-" not in text
-    assert "## Days that were not ordinary" in text and "2026-09-01: City published: no" in text and "## Tolerances, recipe by recipe" in text
+    assert "## Days that were not ordinary" in text and "1 of the 3 days listed were ordinary" in text and "## Tolerances, recipe by recipe" in text
+    assert "- City published: no; same-day copy: no; columns: no copy. 2026-09-01" in text
+    assert "## The 8-hour question" in text and "already closed or handed off when the daily file first shows it" in text
+    assert "held back to held back" not in text
 
 
 def test_a_run_without_tables_about_daily_copies_writes_the_rest(tmp_path, prep, setup, few_needed):
@@ -246,7 +249,8 @@ def test_without_enough_requests_no_test_is_run_and_the_report_says_so(tmp_path,
     tests = pd.read_csv(tmp_path / "prospective" / "tests.csv")
     assert (tests["status"] == "not run: fewer than 3,000 supportable requests").all() and "difference_pct" not in tests.columns
     assert (tests["passes"].astype(str) == "False").all()
-    assert "No test was run" in (tmp_path / "prospective" / "report.md").read_text(encoding="utf-8")
+    text = (tmp_path / "prospective" / "report.md").read_text(encoding="utf-8")
+    assert "No test was run" in text and text.count("| not computed | not computed | not computed | not run: fewer than 3,000 supportable requests |") == 9
 
 
 def test_t7_is_not_valid_without_enough_same_day_copies_or_with_a_channel_that_changes(tmp_path, prep, setup, few_needed):
@@ -261,6 +265,8 @@ def test_t7_is_not_valid_without_enough_same_day_copies_or_with_a_channel_that_c
         assert tests.loc["T7", "status"].startswith("not valid") and str(tests.loc["T7", "passes"]) == "False"
         assert tests.loc["T7", "holm_rank"] == 9 and pd.isna(tests.loc["T7", "corrected_high_pct"])           # it is ordered last and draws no conclusion
         assert tests.loc["T7", "difference_pct"] == pytest.approx(valid_run.loc["T7", "difference_pct"])      # its number is still shown, labelled
+        report_row = [line for line in (folder / "report.md").read_text(encoding="utf-8").splitlines() if line.startswith("| T7 |")][0]
+        assert "| not tested | not valid" in report_row
         assert tests.loc["T1", "status"] == "tested"
         others = [name for name in tests.index if name != "T7"]
         assert (tests.loc[others, "interval_coverage_after_correction"] >= valid_run.loc[others, "interval_coverage_after_correction"] - 1e-12).all()   # nobody is judged more gently

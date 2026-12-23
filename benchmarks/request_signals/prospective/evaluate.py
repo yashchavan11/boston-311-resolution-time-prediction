@@ -340,8 +340,8 @@ def run(prep: Prepared, window: Window, forecasts: Forecasts, where: np.ndarray,
                  ("closed by the end of the day of filing", to_midnight, closed_today),
                  ("the two answers differ", to_midnight, closed8 != closed_today),
                  ("the two answers differ, among requests filed after 4 pm", to_midnight & late, closed8 != closed_today)]
-    write(pd.DataFrame([{"fact": name, "requests": int(of.sum()), "_count": int((of & what).sum()), "share": float((of & what).sum() / of.sum()) if of.any() else np.nan}
-                        for name, of, what in fact_rows]), "eight_hours")
+    eight_hours = write(pd.DataFrame([{"fact": name, "requests": int(of.sum()), "_count": int((of & what).sum()), "share": float((of & what).sum() / of.sum()) if of.any() else np.nan}
+                                      for name, of, what in fact_rows]), "eight_hours")
 
     # ---- how often an answer changes something, capped time, cost -------------------------------------------------------------------
     write(pd.DataFrame([{"test": t.name, **measures.moved_and_confident(forecasts.curve(t.challenger, 1.0), forecasts.curve(t.comparator, 1.0), prep, rows, mask_of(t))} for t in TESTS]),
@@ -402,7 +402,8 @@ def run(prep: Prepared, window: Window, forecasts: Forecasts, where: np.ndarray,
                "thresholds": {row["outcome"]: bool(str(row["met"]) == "True") for row in thresholds.to_dict("records")},
                "promotion": "none: this evaluation promotes nothing and changes no release"}
     summary = common.write_json(summary, folder, "summary", spec=report_fields.EVALUATION["summary.json"])
-    (folder / "report.md").write_text(report(summary, tests, thresholds, calibration, coverage, open_table, subgroups, cost, written_extras), encoding="utf-8", newline="\n")
+    (folder / "report.md").write_text(report(summary, tests, thresholds, calibration, coverage, open_table, subgroups, cost, {**written_extras, "eight_hours": eight_hours}),
+                                      encoding="utf-8", newline="\n")
     return summary
 
 
@@ -435,10 +436,15 @@ def report(summary: Dict[str, Any], tests: pd.DataFrame, thresholds: pd.DataFram
              "the tests are ordered by how often the challenger was not better in the resamples, and the test of each rank gets a wider interval than the next.", "",
              "| Test | Challenger against comparator | Requests | Difference | 95% interval | Interval after correction (coverage) | Passes |", "|---|---|---|---|---|---|---|"]
     for row in tests.to_dict("records"):
-        verdict = "yes" if str(row.get("passes")) == "True" else ("no" if row.get("status") == "tested" else str(row.get("status")))
+        tested = row.get("status") == "tested"
+        verdict = "yes" if str(row.get("passes")) == "True" else ("no" if tested else str(row.get("status")))
+        if str(row.get("status", "")).startswith("not run"):
+            lines.append(f"| {row['test']} | {row['challenger']} against {row['comparator']}, {row['question']}, {row['population']} | {cell(row.get('requests'), 0)} | not computed | not computed | not computed | {verdict} |")
+            continue
+        after = (f"{cell(row.get('corrected_low_pct'), 2, True)} to {cell(row.get('corrected_high_pct'), 2, True)} ({cell(100 * float(row.get('interval_coverage_after_correction')), 1)}%)"
+                 if tested else "not tested")
         lines.append(f"| {row['test']} | {row['challenger']} against {row['comparator']}, {row['question']}, {row['population']} | {cell(row.get('requests'), 0)} | "
-                     f"{cell(row.get('difference_pct'), 2, True)}% | {cell(row.get('ci_low_pct'), 2, True)} to {cell(row.get('ci_high_pct'), 2, True)} | "
-                     f"{cell(row.get('corrected_low_pct'), 2, True)} to {cell(row.get('corrected_high_pct'), 2, True)} ({cell(100 * float(row.get('interval_coverage_after_correction')), 1)}%) | {verdict} |")
+                     f"{cell(row.get('difference_pct'), 2, True)}% | {cell(row.get('ci_low_pct'), 2, True)} to {cell(row.get('ci_high_pct'), 2, True)} | {after} | {verdict} |")
     lines += ["", "## What follows, line by line", ""]
     for row in thresholds.to_dict("records"):
         lines.append(f"- **{row['outcome']}**: {yes(row['met'])}. Rule: {row['rule']}. {row['basis']}")
@@ -459,11 +465,22 @@ def report(summary: Dict[str, Any], tests: pd.DataFrame, thresholds: pd.DataFram
     lines += ["", "## Coverage by week", "", "| Week of | Requests | Supportable | Answered | Filed after 96 hours without a file |", "|---|---|---|---|---|"]
     for row in coverage.to_dict("records"):
         lines.append(f"| {row['week']} | {cell(row['requests'], 0)} | {cell(row['share_supportable'], 3)} | {cell(row['share_answered'], 3)} | {cell(row['share_filed_after_96_hours_without_a_file'], 3)} |")
+    facts = extras.get("eight_hours")
+    if facts is not None and len(facts):
+        lines += ["", "## The 8-hour question", "", "An 8-hour forecast is an answer given before filing. The City's daily file shows most requests too late for anything else.", "",
+                  "| Of supportable requests | Requests | Share |", "|---|---|---|"]
+        lines += [f"| {row['fact']} | {cell(row['requests'], 0)} | {cell(row['share'], 3)} |" for row in facts.to_dict("records")]
     days = extras.get("days")
     if days is not None and len(days):
         odd = days[(days["city_published"].astype(str) != "yes") | (days["same_day_copy"].astype(str) != "yes") | (days["schema"].astype(str) != "as expected")]
-        lines += ["", "## Days that were not ordinary", "", "A day is ordinary when the City published a file, a copy was made the same day, and the file had the expected columns.", ""]
-        lines += [f"- {row['day']}: City published: {row['city_published']}; same-day copy: {row['same_day_copy']}; columns: {row['schema']}" for row in odd.to_dict("records")] or ["None."]
+        lines += ["", "## Days that were not ordinary", "", "A day is ordinary when the City published a file, a copy was made the same day, and the file had the expected columns. "
+                  f"{len(days) - len(odd)} of the {len(days)} days listed were ordinary.", ""]
+        kinds = odd.groupby(["city_published", "same_day_copy", "schema"], sort=False)["day"].agg(list)
+        for (published, copied, columns), which in kinds.items():                # days of one kind on one line, so that a long run of them stays readable
+            named = ", ".join(which) if len(which) <= 6 else f"{which[0]} to {which[-1]}, {len(which)} days" + ("" if _unbroken(which) else " (not all consecutive, see days.csv)")
+            lines.append(f"- City published: {published}; same-day copy: {copied}; columns: {columns}. {named}")
+        if not len(odd):
+            lines.append("None.")
     changed = extras.get("copies_against_the_final_file")
     if changed is not None and len(changed):
         lines += ["", "## What changed between a case's first daily copy and the final file", "", "| Field | Cases compared | Cases whose value differs |", "|---|---|---|"]
@@ -476,6 +493,11 @@ def report(summary: Dict[str, Any], tests: pd.DataFrame, thresholds: pd.DataFram
               "The forecasts were computed after the window by recipes fixed before it. They are a replay, not a log of forecasts made live.", "",
               "This evaluation promotes nothing. A change of recipe needs the shadow run in service that the evaluation plan requires.", ""]
     return "\n".join(lines)
+
+
+def _unbroken(days: Sequence[str]) -> bool:
+    stamps = pd.to_datetime(pd.Series(list(days)))
+    return bool(((stamps.diff().dropna()) == pd.Timedelta(days=1)).all())
 
 
 def carry_out(log_folder: Path, header: Dict[str, Any], work, rerun_reason: Optional[str] = None) -> Dict[str, Any]:
