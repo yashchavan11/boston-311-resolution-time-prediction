@@ -1,0 +1,13 @@
+horizon_days,grouping,services,number_of_services,groups,explained_by_the_group_with_the_service_in_it,explained_by_the_other_services_of_the_group
+1,usual department,"all services, weighted by cases",105,10,0.19129467242508014,-0.5213035525454772
+1,usual department,"services under 300 cases, each counting once",67,10,0.20405166391716978,0.18279057531745024
+1,usual team,"all services, weighted by cases",105,36,0.6662063479582527,-0.6106084942700558
+1,usual team,"services under 300 cases, each counting once",67,36,0.7225578725200308,0.48807515969055215
+7,usual department,"all services, weighted by cases",105,10,0.10380725386378653,-0.5328297018467663
+7,usual department,"services under 300 cases, each counting once",68,10,-0.021262485164773137,-0.04957301886528254
+7,usual team,"all services, weighted by cases",105,37,0.633174638164459,-0.43426356142962197
+7,usual team,"services under 300 cases, each counting once",68,37,0.7054209328871656,0.4483069639625741
+30,usual department,"all services, weighted by cases",77,9,0.09028773172353399,-0.26750391412753394
+30,usual department,"services under 300 cases, each counting once",44,9,0.06322042914229153,0.03139064757286614
+30,usual team,"all services, weighted by cases",77,28,0.5428418660433687,-0.19235537181796403
+30,usual team,"services under 300 cases, each counting once",44,28,0.7177706072711254,0.292927213762218

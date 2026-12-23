@@ -1,0 +1,4 @@
+window_days,windows,checks,services_checked_per_window,median_requests_of_a_checked_service,share_of_checks_over_10_points_released,share_of_checks_over_10_points_reference,share_of_windows_with_a_service_over_10_points_released,share_of_windows_with_a_service_over_10_points_reference
+14,14,150,10.714285714285714,319.0,0.02666666666666667,0.02,0.2857142857142857,0.21428571428571427
+21,13,212,16.307692307692307,375.5,0.05188679245283019,0.0660377358490566,0.5384615384615384,0.7692307692307693
+28,12,222,18.5,450.5,0.036036036036036036,0.05405405405405406,0.5,0.8333333333333334

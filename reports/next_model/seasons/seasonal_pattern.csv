@@ -1,0 +1,457 @@
+type,month,years,against_the_year
+Abandoned Bicycle,1,6,-0.022672950683965336
+Abandoned Bicycle,2,2,-0.025201629677112748
+Abandoned Bicycle,3,5,-0.04315449240681402
+Abandoned Bicycle,4,6,-0.02817157491359228
+Abandoned Bicycle,5,7,-0.013722713601105033
+Abandoned Bicycle,6,7,-0.05439593770253635
+Abandoned Bicycle,7,7,-0.03642035005034954
+Abandoned Bicycle,8,7,0.037054769235343774
+Abandoned Bicycle,9,7,0.0757436147500261
+Abandoned Bicycle,10,7,0.06435875735997369
+Abandoned Bicycle,11,7,0.030630225063281117
+Abandoned Bicycle,12,7,-0.02164224005839917
+Abandoned Vehicles,1,7,0.00645445640596802
+Abandoned Vehicles,2,7,-0.008026989059451544
+Abandoned Vehicles,3,7,0.0028216502912778016
+Abandoned Vehicles,4,7,0.029690674606117396
+Abandoned Vehicles,5,7,0.020934276651457202
+Abandoned Vehicles,6,7,0.0031628286535508726
+Abandoned Vehicles,7,7,-0.004470805601069598
+Abandoned Vehicles,8,7,-0.00853876908374518
+Abandoned Vehicles,9,7,0.009182489973378227
+Abandoned Vehicles,10,7,-6.362331890843611e-05
+Abandoned Vehicles,11,7,-0.005098286845678155
+Abandoned Vehicles,12,7,-0.04604790267289661
+Animal Generic Request,1,7,0.08236084307877516
+Animal Generic Request,2,7,0.03208844861208083
+Animal Generic Request,3,7,-0.028925084207931096
+Animal Generic Request,4,7,-0.045684758513357106
+Animal Generic Request,5,7,-0.04741756460872214
+Animal Generic Request,6,7,-0.029562756826835793
+Animal Generic Request,7,7,-0.039904431924089566
+Animal Generic Request,8,7,-0.003395269969007416
+Animal Generic Request,9,7,-0.03546058092756226
+Animal Generic Request,10,7,0.03181143695264827
+Animal Generic Request,11,7,0.08569064597915409
+Animal Generic Request,12,7,-0.0016009276451529608
+Building Inspection Request,1,7,0.014387589170954729
+Building Inspection Request,2,7,0.06695949013521937
+Building Inspection Request,3,7,0.0016945851372628623
+Building Inspection Request,4,7,-0.01707684215285872
+Building Inspection Request,5,7,-0.025132252412722097
+Building Inspection Request,6,7,-0.0312995704424278
+Building Inspection Request,7,7,-0.0013733885116471642
+Building Inspection Request,8,7,-0.0034996421904188685
+Building Inspection Request,9,7,0.027230557801630022
+Building Inspection Request,10,7,0.0038103811665466314
+Building Inspection Request,11,7,-0.026481695876800042
+Building Inspection Request,12,7,-0.009219211824738902
+CE Collection,1,7,-0.0015133967140376387
+CE Collection,2,7,-0.002735457214862997
+CE Collection,3,7,-0.0025719446126532936
+CE Collection,4,7,0.0014347981766246346
+CE Collection,5,7,-0.0020166280774629453
+CE Collection,6,7,-0.001994260284783619
+CE Collection,7,7,0.00013728637048404657
+CE Collection,8,7,0.0021158138967418854
+CE Collection,9,7,0.003882010052062092
+CE Collection,10,7,0.0015200792185096385
+CE Collection,11,7,-0.0014990663368119764
+CE Collection,12,7,0.0032407655261904272
+Contractors Complaint,1,6,0.08061571678978531
+Contractors Complaint,2,6,0.06525000893561969
+Contractors Complaint,3,7,-0.0030968669452225627
+Contractors Complaint,4,7,0.0024185488476746652
+Contractors Complaint,5,7,0.022477012253035167
+Contractors Complaint,6,7,-0.0024153834466231127
+Contractors Complaint,7,7,0.015876471548710826
+Contractors Complaint,8,7,0.015990205680206374
+Contractors Complaint,9,7,-0.015976815612462225
+Contractors Complaint,10,7,-0.10146454589539888
+Contractors Complaint,11,7,-0.04615672285094219
+Contractors Complaint,12,7,-0.01267966848646805
+Empty Litter Basket,1,7,0.001065467916668315
+Empty Litter Basket,2,7,0.030961302470250116
+Empty Litter Basket,3,7,-0.0007100160823647141
+Empty Litter Basket,4,7,-0.02106950680129151
+Empty Litter Basket,5,7,-0.019059907685652546
+Empty Litter Basket,6,7,-0.004436154325256236
+Empty Litter Basket,7,7,-0.003355666265417231
+Empty Litter Basket,8,7,0.006401713783534776
+Empty Litter Basket,9,7,0.019167504090638197
+Empty Litter Basket,10,7,0.012839854595872493
+Empty Litter Basket,11,7,-0.01614266280434527
+Empty Litter Basket,12,7,-0.005661928892636677
+Equipment Repair,1,7,0.03501719669253273
+Equipment Repair,2,7,-0.019360576423296964
+Equipment Repair,3,7,-0.004689606041436486
+Equipment Repair,4,7,0.00018730895633992502
+Equipment Repair,5,7,0.03730244145218049
+Equipment Repair,6,7,-0.07033978234984285
+Equipment Repair,7,7,0.018097511771576893
+Equipment Repair,8,7,0.012055251179043412
+Equipment Repair,9,7,0.0067256514512543265
+Equipment Repair,10,7,0.05584707660460132
+Equipment Repair,11,7,0.0021252802734459475
+Equipment Repair,12,7,-0.07296775356639913
+General Lighting Request,1,6,-0.07042339259764119
+General Lighting Request,2,6,-0.028620065224842978
+General Lighting Request,3,6,0.04559911964029826
+General Lighting Request,4,6,-0.03688072660658256
+General Lighting Request,5,6,-0.004180396036702783
+General Lighting Request,6,6,0.022859758914737904
+General Lighting Request,7,6,0.002494770857836818
+General Lighting Request,8,6,-0.009504052121548737
+General Lighting Request,9,6,0.07721870516069455
+General Lighting Request,10,6,0.013346702989735245
+General Lighting Request,11,6,-0.0021270648893864283
+General Lighting Request,12,6,-0.009783360086598544
+Graffiti Removal,1,7,-0.09559650960714373
+Graffiti Removal,2,7,-0.09986661451353755
+Graffiti Removal,3,7,-0.061773924181595316
+Graffiti Removal,4,7,-0.023097042822359717
+Graffiti Removal,5,7,0.12321167376001847
+Graffiti Removal,6,7,0.14849280268776338
+Graffiti Removal,7,7,0.06561267373084502
+Graffiti Removal,8,7,0.07064885954304623
+Graffiti Removal,9,7,0.03648225580110277
+Graffiti Removal,10,7,0.06201280570039458
+Graffiti Removal,11,7,-0.0976164002614115
+Graffiti Removal,12,7,-0.1285105798371227
+Ground Maintenance,1,7,0.06375375660457809
+Ground Maintenance,2,7,0.06532798932558016
+Ground Maintenance,3,7,-0.03841481476564377
+Ground Maintenance,4,7,-0.05215583947903645
+Ground Maintenance,5,7,0.020939481586653486
+Ground Maintenance,6,7,0.010035949888873892
+Ground Maintenance,7,7,0.02294163315821837
+Ground Maintenance,8,7,0.00035818418006646917
+Ground Maintenance,9,7,0.0292491545881644
+Ground Maintenance,10,7,0.017542355802561884
+Ground Maintenance,11,7,-0.04419456302098259
+Ground Maintenance,12,7,-0.09538328786903427
+Illegal Dumping,1,7,0.001440901407264875
+Illegal Dumping,2,7,0.000604992541617325
+Illegal Dumping,3,7,0.0018832369613710487
+Illegal Dumping,4,7,-0.01063462238188909
+Illegal Dumping,5,7,-0.0007567988967342057
+Illegal Dumping,6,7,0.0009529344993857476
+Illegal Dumping,7,7,0.0015492583424555934
+Illegal Dumping,8,7,0.003752358900762119
+Illegal Dumping,9,7,0.005965880184716158
+Illegal Dumping,10,7,-0.007641672543254826
+Illegal Dumping,11,7,0.007583263228593056
+Illegal Dumping,12,7,-0.004699732244287705
+Improper Storage of Trash (Barrels),1,7,-0.007492421772888701
+Improper Storage of Trash (Barrels),2,7,-0.00010690009814294323
+Improper Storage of Trash (Barrels),3,7,0.0006411204270556002
+Improper Storage of Trash (Barrels),4,7,-0.001965679623993236
+Improper Storage of Trash (Barrels),5,7,0.00013627614629932845
+Improper Storage of Trash (Barrels),6,7,0.0015699174540083627
+Improper Storage of Trash (Barrels),7,7,0.0019555043749410273
+Improper Storage of Trash (Barrels),8,7,-0.00040100358062427385
+Improper Storage of Trash (Barrels),9,7,0.0018773932003789565
+Improper Storage of Trash (Barrels),10,7,0.0015678360450690646
+Improper Storage of Trash (Barrels),11,7,0.0009398618265723366
+Improper Storage of Trash (Barrels),12,7,0.001278095601324287
+Missed Trash/Recycling/Yard Waste/Bulk Item,1,7,0.0016030477338398544
+Missed Trash/Recycling/Yard Waste/Bulk Item,2,7,-0.000921215794720471
+Missed Trash/Recycling/Yard Waste/Bulk Item,3,7,-0.0031764248693682312
+Missed Trash/Recycling/Yard Waste/Bulk Item,4,7,-0.002271548492819155
+Missed Trash/Recycling/Yard Waste/Bulk Item,5,7,0.0019459336485025322
+Missed Trash/Recycling/Yard Waste/Bulk Item,6,7,0.0010739644806945542
+Missed Trash/Recycling/Yard Waste/Bulk Item,7,7,0.00019879698569597832
+Missed Trash/Recycling/Yard Waste/Bulk Item,8,7,-0.006325257410818352
+Missed Trash/Recycling/Yard Waste/Bulk Item,9,7,-0.0020587855713899267
+Missed Trash/Recycling/Yard Waste/Bulk Item,10,7,0.00237916322301349
+Missed Trash/Recycling/Yard Waste/Bulk Item,11,7,0.007247571597668915
+Missed Trash/Recycling/Yard Waste/Bulk Item,12,7,0.0003047544697006537
+Needle Pickup,1,7,-0.051457583764971414
+Needle Pickup,2,7,0.0007770522102303414
+Needle Pickup,3,7,-0.006262704920624862
+Needle Pickup,4,7,-0.001279295723900255
+Needle Pickup,5,7,0.007247528102389108
+Needle Pickup,6,7,0.0011171592647808268
+Needle Pickup,7,7,0.00877664134285889
+Needle Pickup,8,7,0.0016572325177939748
+Needle Pickup,9,7,0.010077893213012556
+Needle Pickup,10,7,0.011992677705177455
+Needle Pickup,11,7,0.011225554395820736
+Needle Pickup,12,7,0.006127845657432629
+New Tree Requests,1,6,-0.050304708003045116
+New Tree Requests,2,6,-0.04177140287410155
+New Tree Requests,3,7,0.046439070800086656
+New Tree Requests,4,7,0.00398768419409285
+New Tree Requests,5,7,-0.010276157136828295
+New Tree Requests,6,7,-0.0007284946938146507
+New Tree Requests,7,7,-0.05538833981983427
+New Tree Requests,8,7,0.027093003638032877
+New Tree Requests,9,6,-0.007391686400925252
+New Tree Requests,10,7,0.06715097757245536
+New Tree Requests,11,5,0.021254326076144386
+New Tree Requests,12,4,-0.01435226464790592
+PWD Graffiti,1,7,-0.0815914222684588
+PWD Graffiti,2,7,-0.038222274754249
+PWD Graffiti,3,7,0.014515441223750924
+PWD Graffiti,4,7,-0.025337948041311596
+PWD Graffiti,5,7,0.04923539145807089
+PWD Graffiti,6,7,0.00691112282360922
+PWD Graffiti,7,7,0.020742135510914233
+PWD Graffiti,8,7,-0.01632442247090624
+PWD Graffiti,9,7,0.04711264367804367
+PWD Graffiti,10,7,0.03591621753857986
+PWD Graffiti,11,7,0.015329189588636407
+PWD Graffiti,12,7,-0.02828607428667973
+Parking Enforcement,1,7,0.003084411931942342
+Parking Enforcement,2,7,-0.003862064207540491
+Parking Enforcement,3,7,-0.0027826119634865665
+Parking Enforcement,4,7,0.0010013032971728983
+Parking Enforcement,5,7,-0.0028917848077542685
+Parking Enforcement,6,7,-0.0026214925607978795
+Parking Enforcement,7,7,0.003034653926441041
+Parking Enforcement,8,7,-0.005643978703337216
+Parking Enforcement,9,7,-0.007736948647824894
+Parking Enforcement,10,7,0.006745288376365756
+Parking Enforcement,11,7,0.007652356283784657
+Parking Enforcement,12,7,0.004020867075034478
+Pest Infestation - Residential,1,3,-0.28111338296325616
+Pest Infestation - Residential,2,2,0.015779550333996042
+Pest Infestation - Residential,3,3,0.12926727315216702
+Pest Infestation - Residential,4,3,-0.006114028450495222
+Pest Infestation - Residential,5,3,0.005012798203247626
+Pest Infestation - Residential,6,3,0.037680129043317696
+Pest Infestation - Residential,7,3,0.0693088427186596
+Pest Infestation - Residential,8,3,0.0542556383356201
+Pest Infestation - Residential,9,3,0.031383367874715504
+Pest Infestation - Residential,10,3,0.0045545870595525935
+Pest Infestation - Residential,11,3,-0.007637955453944985
+Pest Infestation - Residential,12,3,-0.04711696974224803
+Pick up Dead Animal,1,7,0.002132378358108295
+Pick up Dead Animal,2,7,0.011168299386440341
+Pick up Dead Animal,3,7,-0.016984135826693274
+Pick up Dead Animal,4,7,-0.012222067716577776
+Pick up Dead Animal,5,7,0.007048737913932552
+Pick up Dead Animal,6,7,0.003625270340986745
+Pick up Dead Animal,7,7,-0.0002872538389757492
+Pick up Dead Animal,8,7,-0.014136339414066319
+Pick up Dead Animal,9,7,0.0020002360018313648
+Pick up Dead Animal,10,7,0.012896448903841482
+Pick up Dead Animal,11,7,0.007165745033060222
+Pick up Dead Animal,12,7,-0.0024073191418881074
+Poor Conditions of Property,1,7,-0.00632117679953267
+Poor Conditions of Property,2,7,-0.003106356679898622
+Poor Conditions of Property,3,7,0.00352307762551664
+Poor Conditions of Property,4,7,-0.004459501136185318
+Poor Conditions of Property,5,7,-0.0012204942330725618
+Poor Conditions of Property,6,7,0.0032107804760107073
+Poor Conditions of Property,7,7,-0.0009975645091456606
+Poor Conditions of Property,8,7,0.0027865454791012245
+Poor Conditions of Property,9,7,0.008766029477674797
+Poor Conditions of Property,10,7,-0.002611365620535988
+Poor Conditions of Property,11,7,-0.0036283302578684457
+Poor Conditions of Property,12,7,0.0040583561779357225
+Recycling Cart Return,1,5,0.1597012039225088
+Recycling Cart Return,2,5,0.1622531309194116
+Recycling Cart Return,3,5,0.09182721769678114
+Recycling Cart Return,4,5,0.07139863336127772
+Recycling Cart Return,5,5,0.08991539022520154
+Recycling Cart Return,6,5,-0.049702344592216535
+Recycling Cart Return,7,5,-0.11107522889677039
+Recycling Cart Return,8,5,-0.11977283099469924
+Recycling Cart Return,9,5,-0.04944596417268089
+Recycling Cart Return,10,5,-0.11230790340364523
+Recycling Cart Return,11,4,-0.13500649460570827
+Recycling Cart Return,12,4,-0.030982635475752286
+Request for Pothole Repair,1,7,0.050957835601932566
+Request for Pothole Repair,2,7,0.06817069519124419
+Request for Pothole Repair,3,7,0.06255045673419671
+Request for Pothole Repair,4,7,0.03734666233765603
+Request for Pothole Repair,5,7,0.053161227217795294
+Request for Pothole Repair,6,7,0.0032039821885347297
+Request for Pothole Repair,7,7,-0.016493724875144927
+Request for Pothole Repair,8,7,-0.05504305905691033
+Request for Pothole Repair,9,7,-0.07236298265809253
+Request for Pothole Repair,10,7,-0.04810623626177736
+Request for Pothole Repair,11,7,-0.021106302844188542
+Request for Pothole Repair,12,7,-0.06227855357524555
+Request for Recycling Cart,1,5,0.04489457443787303
+Request for Recycling Cart,2,5,0.012334037534531661
+Request for Recycling Cart,3,5,-0.058658727485068486
+Request for Recycling Cart,4,5,-0.006439987832404936
+Request for Recycling Cart,5,5,-0.03777703878868401
+Request for Recycling Cart,6,5,-0.030755634280940157
+Request for Recycling Cart,7,5,-0.035308441567128326
+Request for Recycling Cart,8,5,-0.0017464257459177623
+Request for Recycling Cart,9,5,-0.05315805289618519
+Request for Recycling Cart,10,5,-0.020894166650182667
+Request for Recycling Cart,11,4,0.12908232818149076
+Request for Recycling Cart,12,4,0.1053050009111429
+Requests for Street Cleaning,1,7,0.011865081066789898
+Requests for Street Cleaning,2,7,0.011710045136730225
+Requests for Street Cleaning,3,7,0.0027513626560151183
+Requests for Street Cleaning,4,7,-0.00022808389280336096
+Requests for Street Cleaning,5,7,-0.004597518697526496
+Requests for Street Cleaning,6,7,-0.0027163364614657243
+Requests for Street Cleaning,7,7,-0.002955344649538838
+Requests for Street Cleaning,8,7,-0.004343846729826953
+Requests for Street Cleaning,9,7,-0.008713127392032735
+Requests for Street Cleaning,10,7,-0.010693106446990144
+Requests for Street Cleaning,11,7,-0.0016710267956963065
+Requests for Street Cleaning,12,7,0.009591902206344967
+Rodent Activity,1,7,-0.09420510209906663
+Rodent Activity,2,7,0.017920190281695923
+Rodent Activity,3,7,0.0174919099698704
+Rodent Activity,4,7,-0.01866288619658484
+Rodent Activity,5,7,0.0002931732063357221
+Rodent Activity,6,7,0.014461001294430925
+Rodent Activity,7,7,-0.006060353211674878
+Rodent Activity,8,7,0.011201750896992602
+Rodent Activity,9,7,0.022447834227893457
+Rodent Activity,10,7,0.01288953113611878
+Rodent Activity,11,7,0.01611116227766559
+Rodent Activity,12,7,0.006111788216323006
+Schedule a Bulk Item Pickup,1,7,-0.0033575117241908246
+Schedule a Bulk Item Pickup,2,7,-0.000542401690629239
+Schedule a Bulk Item Pickup,3,7,-0.0026241405105995918
+Schedule a Bulk Item Pickup,4,7,-0.003049155381613555
+Schedule a Bulk Item Pickup,5,7,-0.000550272737783388
+Schedule a Bulk Item Pickup,6,7,0.005360950640208356
+Schedule a Bulk Item Pickup,7,7,0.002631846683088956
+Schedule a Bulk Item Pickup,8,7,-0.002181126384977252
+Schedule a Bulk Item Pickup,9,7,0.0025909949110300354
+Schedule a Bulk Item Pickup,10,7,0.0003262206252696615
+Schedule a Bulk Item Pickup,11,7,2.4608859134616e-05
+Schedule a Bulk Item Pickup,12,7,0.0013699867110622283
+Schedule a Bulk Item Pickup SS,1,7,0.0033375715769699207
+Schedule a Bulk Item Pickup SS,2,7,0.00472334480790393
+Schedule a Bulk Item Pickup SS,3,7,0.011091967627784147
+Schedule a Bulk Item Pickup SS,4,7,-0.0031611284358281635
+Schedule a Bulk Item Pickup SS,5,7,0.0056000354006388075
+Schedule a Bulk Item Pickup SS,6,7,0.005897267640022155
+Schedule a Bulk Item Pickup SS,7,7,0.001815940912524322
+Schedule a Bulk Item Pickup SS,8,7,-0.0036168341703290943
+Schedule a Bulk Item Pickup SS,9,7,-0.006107900096821472
+Schedule a Bulk Item Pickup SS,10,7,-0.0032991713862538874
+Schedule a Bulk Item Pickup SS,11,7,-0.00807333730398831
+Schedule a Bulk Item Pickup SS,12,7,-0.008207756572622349
+Sidewalk Repair,1,4,0.010232839500242067
+Sidewalk Repair,2,4,0.06081146838769448
+Sidewalk Repair,3,4,-0.024093474682873275
+Sidewalk Repair,4,4,-0.026546407689714474
+Sidewalk Repair,5,4,-0.021724160120937815
+Sidewalk Repair,6,4,0.005848040779440803
+Sidewalk Repair,7,4,-0.009894851286657614
+Sidewalk Repair,8,4,0.0029185741039454635
+Sidewalk Repair,9,4,-0.009068893469425836
+Sidewalk Repair,10,4,0.012022545042632522
+Sidewalk Repair,11,4,-0.0028061644300269462
+Sidewalk Repair,12,4,0.0023004838656805505
+Sidewalk Repair (Make Safe),1,7,0.04632654055870866
+Sidewalk Repair (Make Safe),2,7,0.0031780298269219903
+Sidewalk Repair (Make Safe),3,7,0.02517288044671379
+Sidewalk Repair (Make Safe),4,7,0.0018053507641797942
+Sidewalk Repair (Make Safe),5,7,-0.009470387424899637
+Sidewalk Repair (Make Safe),6,7,-0.01731073050270065
+Sidewalk Repair (Make Safe),7,7,-0.02306866004691197
+Sidewalk Repair (Make Safe),8,7,-0.011908797245448093
+Sidewalk Repair (Make Safe),9,7,0.011693210893731055
+Sidewalk Repair (Make Safe),10,7,0.008193455113644051
+Sidewalk Repair (Make Safe),11,7,-0.013743379259480529
+Sidewalk Repair (Make Safe),12,7,-0.020867513124458455
+Sign Repair,1,7,0.03478372169160413
+Sign Repair,2,7,0.09599552459374075
+Sign Repair,3,7,0.07542285156669402
+Sign Repair,4,7,-0.009640560394349604
+Sign Repair,5,7,0.03820895912258282
+Sign Repair,6,7,-0.03211397625852646
+Sign Repair,7,7,0.016526604529606487
+Sign Repair,8,7,-0.08893774523121478
+Sign Repair,9,7,-0.09595023248731883
+Sign Repair,10,7,-0.013729997291688825
+Sign Repair,11,7,0.004462109059891679
+Sign Repair,12,7,-0.025027258901021514
+Sticker Request,1,7,0.0014583598832696204
+Sticker Request,2,7,0.006852978442682194
+Sticker Request,3,7,-0.007957670317143133
+Sticker Request,4,7,0.005089261390138338
+Sticker Request,5,7,-0.0035845974239491047
+Sticker Request,6,7,-0.0011375196024909298
+Sticker Request,7,7,-0.003537422250574518
+Sticker Request,8,7,-0.0018201150621522308
+Sticker Request,9,7,0.006065792531515053
+Sticker Request,10,7,-0.00016527835498636456
+Sticker Request,11,7,-0.002679502534160843
+Sticker Request,12,7,0.0014157132978520931
+Street Light Outages,1,7,-0.06349620521101028
+Street Light Outages,2,7,-0.041189962949058946
+Street Light Outages,3,7,0.007052805910333494
+Street Light Outages,4,7,-0.003313339041362479
+Street Light Outages,5,7,0.05285513326436466
+Street Light Outages,6,7,0.043742250680796506
+Street Light Outages,7,7,0.07334862864178114
+Street Light Outages,8,7,0.03215915586530177
+Street Light Outages,9,7,0.03350535307136602
+Street Light Outages,10,7,0.0017199780669860862
+Street Light Outages,11,7,-0.07981781933483885
+Street Light Outages,12,7,-0.05656597896465916
+Traffic Signal Inspection,1,7,0.019142871208583562
+Traffic Signal Inspection,2,7,0.012779021251545635
+Traffic Signal Inspection,3,7,0.02095078176945331
+Traffic Signal Inspection,4,7,0.015850458608300127
+Traffic Signal Inspection,5,7,0.010439485590447464
+Traffic Signal Inspection,6,7,-0.009391703333872277
+Traffic Signal Inspection,7,7,0.021201358781843704
+Traffic Signal Inspection,8,7,-0.026516591852890452
+Traffic Signal Inspection,9,7,-0.04488047517759687
+Traffic Signal Inspection,10,7,-0.02871650607043699
+Traffic Signal Inspection,11,7,-0.002095825217812391
+Traffic Signal Inspection,12,7,0.011237124442435393
+Tree Emergencies,1,1,0.02159110491816918
+Tree Emergencies,2,1,0.02484766212968914
+Tree Emergencies,3,2,-0.03530520218260064
+Tree Emergencies,4,1,-0.01944440606897646
+Tree Emergencies,5,2,-0.011265687823696746
+Tree Emergencies,6,2,0.053787462753773774
+Tree Emergencies,7,2,0.0014456035894201968
+Tree Emergencies,8,2,-0.003932679799407035
+Tree Emergencies,9,2,0.05458566151865046
+Tree Emergencies,10,2,-0.038240670920383746
+Tree Emergencies,11,2,-0.05420180655044765
+Tree Emergencies,12,1,0.039260277850500014
+Tree Maintenance Requests,1,7,0.08512942474807164
+Tree Maintenance Requests,2,7,0.07268208543846401
+Tree Maintenance Requests,3,7,0.087051427148561
+Tree Maintenance Requests,4,7,-0.027522231996341996
+Tree Maintenance Requests,5,7,-0.09683887306350071
+Tree Maintenance Requests,6,7,-0.11047595194140554
+Tree Maintenance Requests,7,7,-0.05895880405999006
+Tree Maintenance Requests,8,7,-0.051776231741894406
+Tree Maintenance Requests,9,7,-0.059055547118452914
+Tree Maintenance Requests,10,7,0.05003296820094351
+Tree Maintenance Requests,11,7,0.028106944265862736
+Tree Maintenance Requests,12,7,0.08162479011968268
+Unsatisfactory Living Conditions,1,7,-0.1556268155127864
+Unsatisfactory Living Conditions,2,7,0.010229795697786438
+Unsatisfactory Living Conditions,3,7,0.0919446230739822
+Unsatisfactory Living Conditions,4,7,0.03423455764070666
+Unsatisfactory Living Conditions,5,7,0.00744475650689874
+Unsatisfactory Living Conditions,6,7,0.014500370658864569
+Unsatisfactory Living Conditions,7,7,-0.004955310759578773
+Unsatisfactory Living Conditions,8,7,0.030958921034069255
+Unsatisfactory Living Conditions,9,7,0.0238019191793107
+Unsatisfactory Living Conditions,10,7,0.01414579223885051
+Unsatisfactory Living Conditions,11,7,-0.019261206141568336
+Unsatisfactory Living Conditions,12,7,-0.04741740361653546
+Work w/out Permit,1,6,0.03349334341797363
+Work w/out Permit,2,6,0.006950495135366534
+Work w/out Permit,3,6,0.015350926774070692
+Work w/out Permit,4,6,-0.027420985269091147
+Work w/out Permit,5,6,0.001443917254833088
+Work w/out Permit,6,6,0.01660546376874346
+Work w/out Permit,7,6,0.014933653167141186
+Work w/out Permit,8,6,0.00020744747567892166
+Work w/out Permit,9,6,-0.023224237568922227
+Work w/out Permit,10,6,-0.048697991397103936
+Work w/out Permit,11,6,-0.00927842001036186
+Work w/out Permit,12,6,0.019636387251671782

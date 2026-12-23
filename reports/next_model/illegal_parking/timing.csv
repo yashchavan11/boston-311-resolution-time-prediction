@@ -1,0 +1,13 @@
+what,value
+requests,8417.0
+closed so far,7910.0
+"median hours to closure, of the closed",2.213551238888889
+three in four closed within hours,6.590763178819445
+nine in ten closed within hours,13.344775026111114
+share of closures that came within one day,0.9533501896333755
+requests a week old,6895.0
+"of those, closed within one day",0.8891950688905004
+"of those, closed within seven days",0.9322697606961566
+requests still open after one day,764.0
+"of those, closed by day seven",0.3887434554973822
+"of those, handed off by day seven",0.08115183246073299

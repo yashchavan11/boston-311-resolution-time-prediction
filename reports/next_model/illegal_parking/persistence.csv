@@ -1,0 +1,8 @@
+what,value
+days,39.0
+spread of the daily one-day closing share (standard deviation),0.15493406009732835
+the same after removing the day-of-week pattern,0.13736501836119616
+carried over to the next day (correlation),0.6286839249137499
+carried over two days,0.29396661453925976
+carried over a week,-0.026995312406012294
+correlation between a day's number of requests and its closing share,0.42489749147072764

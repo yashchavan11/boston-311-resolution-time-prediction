@@ -1,0 +1,31 @@
+system,speed_measured_in,applied_to,services,carried_over_slope,correlation
+"legacy, 39 request types",first day,1 to 3 days,39,0.973166651216015,0.9001192721538929
+"legacy, 39 request types",first day,3 to 7 days,38,0.6386796467250446,0.7588329603621821
+"legacy, 39 request types",first day,7 to 14 days,35,0.22595599050276324,0.31514952446831657
+"legacy, 39 request types",first day,14 to 30 days,35,0.09345618328077765,0.11562663538444602
+"legacy, 39 request types",first day,30 to 90 days,35,-0.0954467608038907,-0.10007513021221957
+"legacy, 39 request types",1 to 3 days,3 to 7 days,38,0.7058313607440426,0.8976183553582867
+"legacy, 39 request types",1 to 3 days,7 to 14 days,35,0.2764374413193955,0.41334510192343765
+"legacy, 39 request types",1 to 3 days,14 to 30 days,35,0.1424801891603944,0.18898505678434532
+"legacy, 39 request types",1 to 3 days,30 to 90 days,35,-0.08341226768748058,-0.09376009369516984
+"legacy, 39 request types",3 to 7 days,7 to 14 days,35,0.6365910535669659,0.7143664852936265
+"legacy, 39 request types",3 to 7 days,14 to 30 days,35,0.5132606703472187,0.5109231470163332
+"legacy, 39 request types",3 to 7 days,30 to 90 days,35,0.22451787972672954,0.1894016010491186
+"legacy, 39 request types",7 to 14 days,14 to 30 days,35,1.0492650979304594,0.93076978864635
+"legacy, 39 request types",7 to 14 days,30 to 90 days,35,0.946599486294779,0.7116040934509973
+"legacy, 39 request types",14 to 30 days,30 to 90 days,35,1.0324049097962835,0.8749136317086674
+"new system, 33 services",first day,1 to 3 days,33,0.33258204997572144,0.4367256319271187
+"new system, 33 services",first day,3 to 7 days,28,-0.09417859776909518,-0.14829813519858176
+"new system, 33 services",first day,7 to 14 days,27,-0.5770067715037173,-0.5879938953758124
+"new system, 33 services",first day,14 to 30 days,22,-0.5923552070557125,-0.5326170609058472
+"new system, 33 services",first day,30 to 90 days,18,-0.670470233263805,-0.4969529805726554
+"new system, 33 services",1 to 3 days,3 to 7 days,28,0.43347208549313077,0.49052585553268596
+"new system, 33 services",1 to 3 days,7 to 14 days,27,-0.26159822603582783,-0.19545699763481172
+"new system, 33 services",1 to 3 days,14 to 30 days,22,0.1547810164722956,0.11475998865206707
+"new system, 33 services",1 to 3 days,30 to 90 days,18,0.27654176612323916,0.17395575410618774
+"new system, 33 services",3 to 7 days,7 to 14 days,27,1.0097223214901057,0.6622679498479224
+"new system, 33 services",3 to 7 days,14 to 30 days,22,0.8187205262453835,0.6575295579402253
+"new system, 33 services",3 to 7 days,30 to 90 days,18,0.7337685392421424,0.5354981631788118
+"new system, 33 services",7 to 14 days,14 to 30 days,22,0.8071383354794116,0.904294133119571
+"new system, 33 services",7 to 14 days,30 to 90 days,18,0.8629979048919175,0.7924564654564967
+"new system, 33 services",14 to 30 days,30 to 90 days,18,0.996356518463495,0.8922708918893456

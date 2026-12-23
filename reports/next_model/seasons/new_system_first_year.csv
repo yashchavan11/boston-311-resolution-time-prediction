@@ -1,0 +1,7 @@
+service,months_in_new_system,legacy_pattern,first_month,last_month,swing_in_new_system,legacy_swing_between_months,new_against_legacy_pattern
+Domestic Animal Issue,16,no mapped legacy type with enough history,,,,,
+Fallen Tree or Branches,13,from mapped legacy request types,2025-10,2026-10,0.0922911547911548,0.10878746806909811,0.18936269586497348
+Pruning Request,10,no mapped legacy type with enough history,,,,,
+Street Light Other,12,no mapped legacy type with enough history,,,,,
+Street Light Outage,14,from mapped legacy request types,2025-10,2026-11,0.25392670157068065,0.15316644797662,0.7417040908646565
+Wild Animal Issue,16,no mapped legacy type with enough history,,,,,

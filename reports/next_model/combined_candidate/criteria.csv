@@ -1,0 +1,4 @@
+model,gain_pct,interval_below_zero,folds_better_of_8,calibration_gap_at_most_0.02,calibration_slope_0.85_to_1.15,not_worse_at_30_days,not_worse_on_answered_requests,gain_on_answered_requests_pct,answered_interval_below_zero,reaches_the_2_pct_of_the_evaluation_plan
+split_scaled_start,0.5367199951131931,True,8,True,True,True,True,-0.0008577925846641864,False,False
+and_three_scales,0.7073068545945795,True,7,True,True,True,True,0.06749818560350135,False,False
+and_channel,1.1236116580107391,True,8,True,True,True,True,0.5094217796469399,True,False
