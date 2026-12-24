@@ -1,0 +1,106 @@
+service,month,requests,met
+Litter & Debris,2026-06,519,0.83
+Litter & Debris,2026-07,2417,0.851
+Litter & Debris,2026-08,3057,0.862
+Litter & Debris,2026-09,2906,0.879
+Litter & Debris,2026-10,1918,0.774
+Litter & Debris,2026-11,1579,0.804
+Illegal Parking,2026-09,under 11,
+Illegal Parking,2026-10,withheld,0.889
+Illegal Parking,2026-11,4590,0.947
+Street Light Outage,2025-10,170,0.19
+Street Light Outage,2025-11,482,0.16
+Street Light Outage,2025-12,382,0.12
+Street Light Outage,2026-01,394,0.2
+Street Light Outage,2026-02,262,0.28
+Street Light Outage,2026-03,421,0.24
+Street Light Outage,2026-04,301,0.31
+Street Light Outage,2026-05,346,0.37
+Street Light Outage,2026-06,322,0.46
+Street Light Outage,2026-07,284,0.51
+Street Light Outage,2026-08,321,0.47
+Street Light Outage,2026-09,382,0.55
+Street Light Outage,2026-10,537,0.36
+Street Light Outage,2026-11,509,0.3
+Missed Waste Pick-up,2026-06,224,0.85
+Missed Waste Pick-up,2026-07,974,0.87
+Missed Waste Pick-up,2026-08,1108,0.904
+Missed Waste Pick-up,2026-09,1016,0.859
+Missed Waste Pick-up,2026-10,946,0.82
+Missed Waste Pick-up,2026-11,788,0.81
+Domestic Animal Issue,2025-08,289,0.77
+Domestic Animal Issue,2025-09,282,0.8
+Domestic Animal Issue,2025-10,267,0.82
+Domestic Animal Issue,2025-11,210,0.84
+Domestic Animal Issue,2025-12,235,0.82
+Domestic Animal Issue,2026-01,257,0.78
+Domestic Animal Issue,2026-02,233,0.84
+Domestic Animal Issue,2026-03,304,0.87
+Domestic Animal Issue,2026-04,326,0.79
+Domestic Animal Issue,2026-05,407,0.8
+Domestic Animal Issue,2026-06,437,0.69
+Domestic Animal Issue,2026-07,396,0.69
+Domestic Animal Issue,2026-08,419,0.78
+Domestic Animal Issue,2026-09,385,0.79
+Domestic Animal Issue,2026-10,380,0.8
+Domestic Animal Issue,2026-11,207,0.71
+Improper Trash Storage,2026-06,162,0.88
+Improper Trash Storage,2026-07,719,0.9
+Improper Trash Storage,2026-08,990,0.94
+Improper Trash Storage,2026-09,1180,0.941
+Improper Trash Storage,2026-10,580,0.87
+Improper Trash Storage,2026-11,383,0.92
+Dead Animal General,2026-06,186,0.89
+Dead Animal General,2026-07,828,0.95
+Dead Animal General,2026-08,848,0.96
+Dead Animal General,2026-09,814,0.96
+Dead Animal General,2026-10,753,0.91
+Dead Animal General,2026-11,435,0.93
+Illegal Dumping or Disposal,2026-06,161,0.84
+Illegal Dumping or Disposal,2026-07,666,0.87
+Illegal Dumping or Disposal,2026-08,884,0.91
+Illegal Dumping or Disposal,2026-09,956,0.9
+Illegal Dumping or Disposal,2026-10,576,0.8
+Illegal Dumping or Disposal,2026-11,407,0.87
+Trash Placed Out Early,2026-06,177,0.92
+Trash Placed Out Early,2026-07,565,0.93
+Trash Placed Out Early,2026-08,772,0.95
+Trash Placed Out Early,2026-09,997,0.93
+Trash Placed Out Early,2026-10,700,0.86
+Trash Placed Out Early,2026-11,411,0.93
+Wild Animal Issue,2025-08,211,0.87
+Wild Animal Issue,2025-09,104,
+Wild Animal Issue,2025-10,136,0.82
+Wild Animal Issue,2025-11,134,
+Wild Animal Issue,2025-12,75,0.9
+Wild Animal Issue,2026-01,94,0.9
+Wild Animal Issue,2026-02,123,
+Wild Animal Issue,2026-03,143,
+Wild Animal Issue,2026-04,161,0.9
+Wild Animal Issue,2026-05,296,0.89
+Wild Animal Issue,2026-06,324,0.83
+Wild Animal Issue,2026-07,418,0.88
+Wild Animal Issue,2026-08,441,0.87
+Wild Animal Issue,2026-09,277,0.92
+Wild Animal Issue,2026-10,217,0.86
+Wild Animal Issue,2026-11,175,0.87
+Sidewalk Repair,2026-06,191,0.07
+Sidewalk Repair,2026-07,675,0.12
+Sidewalk Repair,2026-08,757,0.11
+Sidewalk Repair,2026-09,670,0.15
+Sidewalk Repair,2026-10,598,0.14
+Sidewalk Repair,2026-11,343,0.16
+Fallen Tree or Branches,2025-10,66,
+Fallen Tree or Branches,2025-11,187,
+Fallen Tree or Branches,2025-12,194,
+Fallen Tree or Branches,2026-01,74,
+Fallen Tree or Branches,2026-02,107,
+Fallen Tree or Branches,2026-03,204,0.93
+Fallen Tree or Branches,2026-04,97,
+Fallen Tree or Branches,2026-05,492,0.94
+Fallen Tree or Branches,2026-06,414,0.93
+Fallen Tree or Branches,2026-07,324,0.95
+Fallen Tree or Branches,2026-08,178,0.9
+Fallen Tree or Branches,2026-09,447,0.94
+Fallen Tree or Branches,2026-10,176,0.85
+Fallen Tree or Branches,2026-11,51,

@@ -1,0 +1,10 @@
+service,target,first_month,last_month,requests,share_due,met,closed_7d,closed_30d
+Street Light Knockdown,1 day,2026-04,2026-11,444,1.0,0.54,0.64,0.69
+Street Light Knockdown,3 days,2025-10,2026-03,withheld,,0.65,0.67,0.71
+Street Light Knockdown,"any other, or none",,,under 11,,,,
+Street Light Other,3 days,2025-10,2026-03,459,1.0,0.28,0.32,0.4
+Street Light Other,500 days,2026-04,2026-11,635,0.0,,0.33,0.45
+Street Light Other,"any other, or none",,,23,,,,
+Street Light Outage,3 days,2025-10,2026-04,2117,1.0,0.196,0.25,0.398
+Street Light Outage,14 days,2026-04,2026-11,2975,0.89,0.423,0.32,0.558
+Street Light Outage,"any other, or none",,,21,,,,

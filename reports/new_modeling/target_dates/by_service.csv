@@ -1,0 +1,39 @@
+service,requests,usual_target_days,share_at_the_usual_target,targets_with_11_or_more_requests,current_target_days,share_due,met,closed_within_twice_the_target,still_open_at_the_target,of_those_closed_within_7_more_days,of_those_closed_within_30_more_days,of_those_closed_within_90_more_days
+Litter & Debris,12396,1.0,,1,1.0,0.9939,0.8418,0.8978,0.1308,0.666,0.719,0.84
+Illegal Parking,8418,3.0,1.0,1,3.0,0.928,0.918,0.931,0.072,0.31,0.58,
+Street Light Outage,5113,14.0,0.582,2,14.0,0.936,0.321,0.403,0.661,0.114,0.29,0.501
+Missed Waste Pick-up,5056,1.0,,1,1.0,,0.856,0.934,0.142,0.77,0.79,
+Domestic Animal Issue,5034,3.0,,1,3.0,0.996,0.781,0.831,0.218,0.322,0.48,0.53
+Improper Trash Storage,4014,1.0,,1,1.0,0.997,0.919,0.957,0.068,0.68,0.7,
+Dead Animal General,3864,1.0,0.995,2,1.0,,0.94,0.956,0.048,0.54,0.6,
+Illegal Dumping or Disposal,3650,1.0,,1,1.0,0.996,0.875,0.937,0.106,0.76,0.77,
+Trash Placed Out Early,3622,1.0,1.0,1,1.0,0.991,0.919,0.968,0.079,0.7,0.72,
+Wild Animal Issue,3329,3.0,,1,3.0,0.99,0.884,0.909,0.115,0.22,0.24,0.26
+Sidewalk Repair,3234,1.0,,1,1.0,,0.129,0.156,0.822,0.087,0.115,0.155
+Fallen Tree or Branches,3011,3.0,,1,3.0,,0.933,0.944,0.056,0.25,0.41,0.65
+Pruning Request,2746,3.0,,1,3.0,,0.351,0.419,0.634,0.163,0.31,0.546
+Pothole,2643,1.0,,1,1.0,,0.265,0.374,0.701,0.508,0.659,0.69
+Overflowing Trash,2519,1.0,1.0,1,1.0,0.994,0.831,0.899,0.141,0.69,0.78,
+Illegally Blocked Sidewalk,2173,1.0,,1,1.0,,0.756,0.786,0.161,0.25,0.26,0.31
+Park Groundskeeping,2084,2.0,,1,2.0,,0.491,0.619,0.444,0.5,0.75,0.87
+Needle Pickup,2029,3.0,,1,3.0,0.958,0.971,0.972,0.024,0.0,0.0,
+Other,1947,1.0,,1,1.0,,0.682,0.68,0.049,0.0,0.0,0.0
+Illegal Graffiti,1461,3.0,1.0,1,3.0,0.978,0.344,0.422,0.631,0.19,0.29,0.46
+Utility Contractor Complaints,1391,1.0,,1,1.0,,0.226,0.293,0.7,0.34,0.48,0.49
+Tree or Stump Removal,1379,3.0,,1,3.0,,0.382,0.466,0.613,0.25,0.46,0.66
+Broken Park Equipment,1336,2.0,,1,2.0,0.99,0.23,0.345,0.729,0.35,0.63,0.87
+Overgrown Weeds,1260,1.0,,1,1.0,,0.91,0.944,0.068,0.6,0.7,0.7
+Street Light Other,1117,500.0,0.573,2,500.0,0.412,0.28,0.31,0.67,0.09,0.2,0.34
+Sticker Request,898,1.0,1.0,1,1.0,,0.9,0.95,0.1,0.6,0.7,
+Construction Debris,784,1.0,,1,1.0,,0.82,0.87,0.11,0.5,0.6,
+Street Light Knockdown,742,1.0,0.6,2,1.0,1.0,0.59,0.62,0.3,0.25,0.4,0.5
+Traffic Signal Request,592,180.0,1.0,1,180.0,0.0,,,,,,
+Abandoned Vehicles,577,3.0,,1,3.0,0.95,0.09,0.26,0.91,0.4,,
+Planting Request,561,3.0,1.0,1,3.0,,0.26,0.32,0.74,0.13,0.26,0.54
+Missing / Knocked Down Sign,553,14.0,0.66,5,14.0,0.82,0.57,0.66,0.4,0.13,0.4,
+Unauthorized Signage,528,1.0,,1,1.0,,0.82,0.86,0.13,0.4,0.5,0.5
+Rat Activity,440,3.0,1.0,1,3.0,0.86,0.45,0.63,0.55,0.5,,
+Parks General Request,426,2.0,,1,2.0,,0.47,0.59,0.43,0.46,0.67,0.75
+Lost Pet,390,3.0,1.0,1,3.0,,0.66,0.75,0.34,0.39,0.81,0.87
+New / Modified Sign Request,389,30.0,1.0,1,30.0,0.44,0.12,,0.88,,,
+Park Litter & Debris,374,2.0,1.0,1,,,0.63,0.73,0.22,0.6,0.7,

@@ -1,0 +1,35 @@
+service,target_days,stretch,from_days,to_days,closed_in_it,closed_per_day
+Street Light Outage,3,up to 1 hours,0.0,0.041666666666666664,0.017,0.408
+Street Light Outage,3,1 hours to 2 hours,0.041666666666666664,0.08333333333333333,0.024,0.576
+Street Light Outage,3,2 hours to 4 hours,0.08333333333333333,0.16666666666666666,0.022,0.264
+Street Light Outage,3,4 hours to 8 hours,0.16666666666666666,0.3333333333333333,0.02,0.12
+Street Light Outage,3,8 hours to 12 hours,0.3333333333333333,0.5,0.012,0.072
+Street Light Outage,3,12 hours to 1 days,0.5,1.0,0.036,0.072
+Street Light Outage,3,1 days to 1.5 days,1.0,1.5,0.024,0.048
+Street Light Outage,3,1.5 days to 2 days,1.5,2.0,0.024,0.048
+Street Light Outage,3,2 days to 3 days,2.0,3.0,0.039,0.039
+Street Light Outage,3,3 days to 4 days,3.0,4.0,0.022,0.022
+Street Light Outage,3,4 days to 5 days,4.0,5.0,0.017,0.017
+Street Light Outage,3,5 days to 6 days,5.0,6.0,0.021,0.021
+Street Light Outage,3,6 days to 7 days,6.0,7.0,0.012,0.012
+Street Light Outage,3,7 days to 10 days,7.0,10.0,0.046,0.015
+Street Light Outage,3,10 days to 14 days,10.0,14.0,0.049,0.012
+Street Light Outage,3,14 days to 21 days,14.0,21.0,0.05,0.007
+Street Light Outage,3,21 days to 30 days,21.0,30.0,0.076,0.008
+Street Light Outage,14,up to 1 hours,0.0,0.041666666666666664,0.019,0.456
+Street Light Outage,14,1 hours to 2 hours,0.041666666666666664,0.08333333333333333,0.028,0.672
+Street Light Outage,14,2 hours to 4 hours,0.08333333333333333,0.16666666666666666,0.023,0.276
+Street Light Outage,14,4 hours to 8 hours,0.16666666666666666,0.3333333333333333,0.02,0.12
+Street Light Outage,14,8 hours to 12 hours,0.3333333333333333,0.5,0.021,0.126
+Street Light Outage,14,12 hours to 1 days,0.5,1.0,0.054,0.108
+Street Light Outage,14,1 days to 1.5 days,1.0,1.5,0.027,0.054
+Street Light Outage,14,1.5 days to 2 days,1.5,2.0,0.03,0.06
+Street Light Outage,14,2 days to 3 days,2.0,3.0,0.036,0.036
+Street Light Outage,14,3 days to 4 days,3.0,4.0,0.03,0.03
+Street Light Outage,14,4 days to 5 days,4.0,5.0,0.027,0.027
+Street Light Outage,14,5 days to 6 days,5.0,6.0,0.029,0.029
+Street Light Outage,14,6 days to 7 days,6.0,7.0,0.026,0.026
+Street Light Outage,14,7 days to 10 days,7.0,10.0,0.079,0.026
+Street Light Outage,14,10 days to 14 days,10.0,14.0,0.077,0.019
+Street Light Outage,14,14 days to 21 days,14.0,21.0,0.119,0.017
+Street Light Outage,14,21 days to 30 days,21.0,30.0,0.116,0.013

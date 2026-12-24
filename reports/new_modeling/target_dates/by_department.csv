@@ -1,0 +1,10 @@
+department,requests,services,target_1_day,target_2_or_3_days,target_longer,share_due,met
+Public Works Department (PWD),54588,38.0,0.8647,0.069,0.0663,0.9785,0.7315
+Parks & Recreation,14547,24.0,0.1414,0.8569,0.0018,0.9951,0.5096
+Boston Transportation Department (BTD),11896,25.0,0.0456,0.7959,0.1585,0.84,0.76
+Animal Care & Control,8753,3.0,0.0,,,0.994,0.815
+Boston Public Health Commission (BPHC),withheld,1.0,0.0,,,,0.971
+Boston 311,2009,2.0,0.968,0.032,0.0,,0.691
+Inspectional Services,1231,13.0,0.096,0.783,0.121,0.851,0.516
+City of Boston Property Management,withheld,1.0,0.0,1.0,0.0,,0.48
+any other department,238,,,,,,

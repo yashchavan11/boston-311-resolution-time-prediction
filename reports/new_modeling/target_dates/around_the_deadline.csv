@@ -1,0 +1,5 @@
+mark_hours,requests_with_a_target_of_days,open_before,closed_in_the_tenth_before,closed_in_the_tenth_after,before_over_after
+24,1,11855,0.1008,0.0556,1.81
+24,3,12718,0.0381,0.0264,1.44
+72,1,7140,0.052,0.019,2.74
+72,3,9806,0.036,0.02,1.8

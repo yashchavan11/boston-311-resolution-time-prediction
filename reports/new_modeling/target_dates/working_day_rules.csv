@@ -1,0 +1,5 @@
+service,requests,a_whole_number_of_days,target_on_a_working_day,usual_working_days,at_the_usual_working_days,at_the_usual_time_of_day
+Building Maintenance Violations,76,0.0,1.0,3.0,0.6,
+Missing / Knocked Down Sign,553,,1.0,10.0,0.65,1.0
+No Building Permit or Violation of Permit,103,0.0,,3.0,0.52,
+every other service,95251,0.9962,0.7285,,,

@@ -1,0 +1,7 @@
+population,what,requests,share
+services whose targets are whole days,"a whole number of 24-hour days after the opening, to the second",82752,0.8694
+services whose targets are whole days,"a whole number of 24-hour days, and up to a minute more",12071,0.1268
+services whose targets are whole days,anything else,358,0.0038
+services on a working-day rule,"a whole number of 24-hour days after the opening, to the second",0,0.0
+services on a working-day rule,"a whole number of 24-hour days, and up to a minute more",under 11,
+services on a working-day rule,anything else,withheld,
