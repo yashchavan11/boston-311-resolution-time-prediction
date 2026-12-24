@@ -13,7 +13,7 @@ What one run does
 2. If the catalog shows the same publication as the last copy kept, records "unchanged" and stops. Once a day,
    in the evening, it downloads the file anyway and compares hashes, in case the catalog was not updated.
 3. Otherwise downloads the file (the City's address redirects to its file storage, and only that redirect is
-   followed), hashing it as it arrives, and checks it: every expected column present, a
+   followed), hashing it as it arrives, and checks it: every column it keeps present, no column name twice, a
    plausible number of rows, case numbers unique, dates readable, the last event recent.
 4. Writes a reduced copy: the columns the research uses, and none of the address text, the free-text closure
    comments or the photograph links. The full download is then deleted.
@@ -38,11 +38,20 @@ server asks it to, and stops at once if access is refused.
 
 When the City changes the file's columns
 ----------------------------------------
-Columns are found by name, so their order does not matter. A column the City adds is ignored completely: no
-value of it is read into the copy, and its name is not written anywhere. Only how many such columns there were
-is recorded. The copy is still the 22 listed columns and is kept, and the status asks for a look. Everything
-else fails with nothing kept: a listed column that is missing or renamed, a column name that appears twice, a
-row with the wrong number of fields. No raw file is ever set aside.
+Only the 22 columns in KEPT_COLUMNS are required. They are found by name, so their order does not matter.
+
+A column the City adds is ignored completely: no value of it is read into the copy, and its name is not written
+anywhere. Only how many such columns there were is recorded.
+
+A column the City removes that was never stored (one of the six in DROPPED_COLUMNS) does not stop the copy
+either: the copy never held it. Which of the six were missing is recorded, by the names in this file's own list.
+
+In both cases the copy is still the 22 listed columns and is kept, and the status asks for a look. Everything
+else fails with nothing kept: a kept column that is missing or renamed, a column name that appears twice, a row
+with the wrong number of fields, a quotation mark out of place, a kept field that runs over a line or is far
+longer than any value of its column, a file that is not UTF-8 comma-separated text. No raw file is ever set aside.
+
+The private repository that collects for the prospective study runs this same code with these same rules.
 
 The store is a private folder outside version control. Its layout:
     snapshots/   the reduced copies, gzip CSV, one per distinct publication
@@ -71,7 +80,9 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
-VERSION = 2                            # 2: columns are found by name, and columns the City adds are ignored and counted
+VERSION = 4                            # 2: columns are found by name, and columns the City adds are ignored and counted
+#                                        3: only the 22 kept columns are required; a column that is never stored may be missing, and that is recorded
+#                                        4: the file is read under strict CSV rules, so a quotation mark out of place refuses it
 CATALOG_URL = "https://data.boston.gov/api/3/action/package_show?id=311-service-requests"
 ALLOWED_HOSTS = ("data.boston.gov",)
 # The City's download address answers with a redirect to a signed address on its file storage. Only these hosts are followed to.
@@ -103,11 +114,19 @@ KEPT_COLUMNS = [c for c in EXPECTED_COLUMNS if c not in DROPPED_COLUMNS]
 # A file with any other number of added columns is still copied (its 22 listed columns only), and the status then
 # asks for attention until this number is brought up to date.
 ACKNOWLEDGED_ADDITIONAL_COLUMNS = 0
+# Which of the six columns that are never stored a person has accepted as gone from the City's file. A file that
+# lacks any other set of them is still copied (its 22 listed columns, complete), and the status then asks for
+# attention until this list is brought up to date. Names from DROPPED_COLUMNS only.
+ACKNOWLEDGED_DISCARDED_COLUMNS_MISSING: List[str] = []
 COMPARED_FIELDS = ["service_name", "case_topic", "assigned_department", "assigned_team", "report_source", "neighborhood", "open_date", "target_close_date"]
 KNOWN_STATUSES = {"Closed", "In progress", "Needs Reallocation", "Create", "Submit", "Error"}
 
 WINDOW_FIRST, WINDOW_LAST = date(2026, 12, 28), date(2027, 2, 21)      # the 56 days of the prospective comparison
 MIN_ROWS = 1_000
+# No value of a kept column is anywhere near this long: on 23 December 2026 the longest was under 70 characters,
+# and none held a line break. A kept field that is longer, or that runs over a line, is not a value of that
+# column: it is a row that was read wrongly, or text the copy was never meant to hold. The file is refused.
+MAX_KEPT_FIELD = 500
 MAX_ROW_DROP = 0.02                    # a file more than 2% shorter than the last one is kept, and flagged
 STALE_AFTER_HOURS = 48                 # the file's last event should be this recent
 ATTEMPTS = 4
@@ -325,20 +344,25 @@ def schema_failure(what: str) -> CollectionFailed:
 def read_header(cells: List[str]) -> Dict[str, Any]:
     """Decide what to do with a file from its first line alone, before any of it is copied.
 
-    Accepted: every expected column present exactly once, in any order, with or without columns the City added.
-    Refused: a missing or renamed expected column, or any column name that appears twice. A name that is not on
-    the expected list is never returned, logged or stored. Only how many there were is.
+    Accepted: every kept column present, no column name twice, in any order, with or without columns the City
+    added, and with or without the six columns that are never stored.
+    Refused: a missing or renamed kept column, or any column name that appears twice. A name that is not on
+    the expected list is never returned, logged or stored. Only how many there were is. The columns reported
+    as missing are named from the lists in this file, never from the file that was read.
     """
     header = normalise_header(cells)
     if len(set(header)) != len(header):
         raise schema_failure("a column name appears more than once")
-    missing = [name for name in EXPECTED_COLUMNS if name not in header]              # names from the list above, never from the file
+    present = set(header)
+    missing = [name for name in KEPT_COLUMNS if name not in present]                 # names from the list above, never from the file
     if missing:
         raise schema_failure("columns missing or renamed: " + ", ".join(missing))
     known = set(EXPECTED_COLUMNS)
     found = [name for name in header if name in known]
     return {"place": {name: header.index(name) for name in KEPT_COLUMNS}, "width": len(header), "columns": found,
-            "additional_columns": sum(1 for name in header if name not in known and name != "_id"), "reordered": found != EXPECTED_COLUMNS}
+            "additional_columns": sum(1 for name in header if name not in known and name != "_id"),
+            "discarded_columns_missing": [name for name in EXPECTED_COLUMNS if name in DROPPED_COLUMNS and name not in present],
+            "reordered": found != [name for name in EXPECTED_COLUMNS if name in present]}
 
 
 def reduce_file(raw: Path, reduced: Path) -> Dict[str, Any]:
@@ -348,19 +372,28 @@ def reduce_file(raw: Path, reduced: Path) -> Dict[str, Any]:
     seen: set = set()
     statuses: Dict[str, int] = {}
     temporary = reduced.with_name(reduced.name + ".part")
-    with open(raw, encoding="utf-8-sig", newline="") as source:
-        reader = csv.reader(source)
-        try:
-            first_line = next(reader)
-        except StopIteration:
-            raise incomplete("the file is empty") from None
-        layout = read_header(first_line)                                             # refuses here, before anything is written
-        facts.update({key: layout[key] for key in ("columns", "additional_columns", "reordered")})
-        try:
-            _write_reduced(reader, temporary, layout["place"], layout["width"], facts, seen, statuses)
-        except BaseException:
-            temporary.unlink(missing_ok=True)
-            raise
+    try:
+        with open(raw, encoding="utf-8-sig", newline="") as source:
+            # Strict: a quotation mark that is not followed by a comma, a line end or a second quotation mark stops the
+            # reading. Read loosely, such a mark can join fields or whole rows into one while the number of fields
+            # stays right, and text of a never-stored column can then stand in a kept one. The City's file of
+            # 22 December 2026 reads the same either way: every kept field of every row.
+            reader = csv.reader(source, strict=True)
+            try:
+                first_line = next(reader)
+            except StopIteration:
+                raise incomplete("the file is empty") from None
+            layout = read_header(first_line)                                         # refuses here, before anything is written
+            facts.update({key: layout[key] for key in ("columns", "additional_columns", "discarded_columns_missing", "reordered")})
+            try:
+                _write_reduced(reader, temporary, layout["place"], layout["width"], facts, seen, statuses)
+            except BaseException:
+                temporary.unlink(missing_ok=True)
+                raise
+    except UnicodeDecodeError:
+        raise schema_failure("the file is not UTF-8 text") from None                 # the error's own words are not repeated
+    except csv.Error:
+        raise schema_failure("the file could not be read as comma-separated text") from None
     os.replace(temporary, reduced)
     return _describe(facts, statuses)
 
@@ -394,7 +427,12 @@ def _write_reduced(reader, temporary: Path, place: Dict[str, int], width: int, f
                 closed = parse_file_time(record[place["close_date"]])
                 if closed is not None and (last_close is None or closed > last_close):
                     last_close = closed
-                writer.writerow([record[place[name]] for name in KEPT_COLUMNS])
+                kept = [record[place[name]] for name in KEPT_COLUMNS]
+                for name, value in zip(KEPT_COLUMNS, kept):
+                    if len(value) > MAX_KEPT_FIELD or "\n" in value or "\r" in value:
+                        # Says which column, by its name in the list above, and nothing of what the field held.
+                        raise schema_failure(f"a value of {name} runs over a line or is longer than {MAX_KEPT_FIELD} characters")
+                writer.writerow(kept)
             text.flush(); text.detach()
         handle.flush(); os.fsync(handle.fileno())
     last_event = max([m for m in (last_open, last_close) if m is not None], default=None)
@@ -464,6 +502,9 @@ def validate(facts: Dict[str, Any], previous: Optional[Dict[str, Any]], retrieve
     problems, notes = [], []
     if facts["additional_columns"]:
         notes.append(f"{facts['additional_columns']} column(s) the City added were ignored: none of their content is in the copy")
+    if facts["discarded_columns_missing"]:
+        notes.append("the City's file no longer has column(s) that are never stored: " + ", ".join(facts["discarded_columns_missing"])
+                     + ". The copy holds all 22 kept columns")
     if facts["reordered"]:
         notes.append("the City's columns are in a different order than before. They were found by name")
     if facts["rows"] < MIN_ROWS:
@@ -551,7 +592,10 @@ def keep_copy(store: Path, raw: Path, got: Dict[str, Any], catalog: Dict[str, An
     reduced.parent.mkdir(parents=True, exist_ok=True)
     facts = reduce_file(raw, reduced)                      # raises, with nothing written, unless every expected column is there exactly once
     problems, notes = validate(facts, previous, retrieved)
-    additional = int(facts["additional_columns"])
+    additional, gone = int(facts["additional_columns"]), list(facts["discarded_columns_missing"])
+    # One of three words, and the first two are what the evaluation code counts days by. A file with both kinds of
+    # change is "additional columns ignored", and the two lists below say the rest.
+    status = "additional columns ignored" if additional else "discarded columns missing" if gone else "as expected"
     record = {"collector_version": VERSION, "retrieved_at_utc": stamp(retrieved), "how": how, "reference": bool(reference), "note": note,
               "source": {"dataset": catalog.get("dataset"), "license": catalog.get("license"), "resource_id": catalog.get("resource_id"),
                          "resource_name": catalog.get("resource_name"), "published_at_utc": None if published is None else stamp(published),
@@ -562,8 +606,9 @@ def keep_copy(store: Path, raw: Path, got: Dict[str, Any], catalog: Dict[str, An
                        "columns_dropped": DROPPED_COLUMNS},
               "rows": facts["rows"], "coverage": {"first_opening": facts["first_opening"], "last_opening": facts["last_opening"], "last_event": facts["last_event"],
                                                   "closed_cases": facts["closed_cases"]},
-              "schema": {"status": "additional columns ignored" if additional else "as expected", "additional_columns": additional,
-                         "acknowledged_additional_columns": ACKNOWLEDGED_ADDITIONAL_COLUMNS, "reordered": bool(facts["reordered"])},
+              "schema": {"status": status, "additional_columns": additional, "acknowledged_additional_columns": ACKNOWLEDGED_ADDITIONAL_COLUMNS,
+                         "discarded_columns_missing": gone, "acknowledged_discarded_columns_missing": sorted(ACKNOWLEDGED_DISCARDED_COLUMNS_MISSING),
+                         "reordered": bool(facts["reordered"])},
               "validation": {"problems": problems, "notes": notes, "duplicate_case_numbers": facts["duplicate_case_numbers"],
                              "open_dates_not_readable": facts["open_dates_not_readable"]}}
     if previous is not None:
@@ -722,9 +767,19 @@ def additional_columns(record: Dict[str, Any]) -> int:
     return int((record.get("schema") or {}).get("additional_columns", 0))
 
 
+def discarded_columns_missing(record: Dict[str, Any]) -> List[str]:
+    """Which of the columns that are never stored the City's file lacked when this copy was made, in a fixed order.
+
+    A copy from before this was recorded lacked none. Only names from DROPPED_COLUMNS are ever returned, so what
+    this gives can be printed.
+    """
+    return sorted(name for name in (record.get("schema") or {}).get("discarded_columns_missing", []) if name in DROPPED_COLUMNS)
+
+
 def schema_needs_review(record: Dict[str, Any]) -> bool:
-    """The copy is good, and the file it came from had added columns that nobody has accepted yet."""
-    return additional_columns(record) != ACKNOWLEDGED_ADDITIONAL_COLUMNS
+    """The copy is good, and the file it came from differed from what a person has accepted: in how many columns it added, or in which never-stored columns it lacked."""
+    return (additional_columns(record) != ACKNOWLEDGED_ADDITIONAL_COLUMNS
+            or discarded_columns_missing(record) != sorted(ACKNOWLEDGED_DISCARDED_COLUMNS_MISSING))
 
 
 def verify(store: Path) -> List[str]:

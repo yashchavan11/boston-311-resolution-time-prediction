@@ -127,6 +127,16 @@ class Clock:
         self.sleeps.append(seconds)
 
 
+REVIEWED = (collect.ACKNOWLEDGED_ADDITIONAL_COLUMNS, collect.ACKNOWLEDGED_DISCARDED_COLUMNS_MISSING)       # as the code stands, before any test replaces them
+
+
+@pytest.fixture(autouse=True)
+def nothing_reviewed(monkeypatch):
+    """Every test runs with nothing reviewed, whatever a person has set in the code to close an alert."""
+    monkeypatch.setattr(collect, "ACKNOWLEDGED_ADDITIONAL_COLUMNS", 0)
+    monkeypatch.setattr(collect, "ACKNOWLEDGED_DISCARDED_COLUMNS_MISSING", [])
+
+
 @pytest.fixture
 def city():
     c = City()
@@ -377,7 +387,8 @@ def test_an_added_column_is_ignored_completely_and_the_copy_is_kept(tmp_path, ci
     entry = go(tmp_path, city, Clock(at(24, 11)))
     assert entry["outcome"] == "kept"
     record = manifest(tmp_path)[0]
-    assert record["schema"] == {"status": "additional columns ignored", "additional_columns": 1, "acknowledged_additional_columns": 0, "reordered": False}
+    assert record["schema"] == {"status": "additional columns ignored", "additional_columns": 1, "acknowledged_additional_columns": 0,
+                                "discarded_columns_missing": [], "acknowledged_discarded_columns_missing": [], "reordered": False}
     assert record["full_file"]["columns"] == collect.EXPECTED_COLUMNS and "new_columns" not in record["validation"]
     copy = gzip.open(tmp_path / "snapshots" / record["copy"]["file"], "rt", encoding="utf-8").read()
     assert copy.splitlines()[0].split(",") == collect.KEPT_COLUMNS and "something new" not in copy
@@ -405,6 +416,109 @@ def test_an_added_column_stops_asking_for_a_look_once_it_is_acknowledged(tmp_pat
     monkeypatch.setattr(collect, "ACKNOWLEDGED_ADDITIONAL_COLUMNS", 1)
     go(tmp_path, city, Clock(at(24, 13)))
     assert not (tmp_path / "ATTENTION.txt").exists()
+
+
+def test_the_reviewed_state_in_the_code_is_well_formed():
+    added, gone = REVIEWED
+    assert type(added) is int and added >= 0
+    assert type(gone) is list and len(set(gone)) == len(gone) and set(gone) <= set(collect.DROPPED_COLUMNS)
+
+
+def test_only_the_22_kept_columns_are_required(tmp_path, city):
+    plain = go(tmp_path / "plain", city, Clock(at(24, 11)))
+    wanted = gzip.open(tmp_path / "plain" / "snapshots" / manifest(tmp_path / "plain")[0]["copy"]["file"], "rb").read()
+    for number, gone in enumerate((["closed_photo"], ["closure_comments", "full_address"], sorted(collect.DROPPED_COLUMNS))):
+        store = tmp_path / f"without{number}"
+        city.body = as_csv(invented_rows(), columns=[c for c in collect.EXPECTED_COLUMNS if c not in gone])
+        entry = go(store, city, Clock(at(24, 11)))
+        assert entry["outcome"] == "kept" and entry["validation"]["problems"] == []
+        record = manifest(store)[0]
+        assert record["schema"]["status"] == "discarded columns missing" and record["schema"]["additional_columns"] == 0
+        assert record["schema"]["discarded_columns_missing"] == [c for c in collect.EXPECTED_COLUMNS if c in gone]
+        assert collect.discarded_columns_missing(record) == sorted(gone) and collect.schema_needs_review(record)
+        assert gzip.open(store / "snapshots" / record["copy"]["file"], "rb").read() == wanted       # the copy is what it would have been, byte for byte
+        assert (store / "ATTENTION.txt").exists()
+    assert plain["outcome"] == "kept" and len(collect.KEPT_COLUMNS) == 22
+
+
+def test_every_kept_column_is_required(tmp_path, city):
+    for number, name in enumerate(collect.KEPT_COLUMNS):
+        store = tmp_path / f"store{number}"
+        city.body = as_csv(invented_rows(n=30, closed=10), columns=[c for c in collect.EXPECTED_COLUMNS if c not in (name, "closed_photo")])
+        entry = go(store, city, Clock(at(24, 11)))
+        assert entry["outcome"] == "failed"
+        assert entry["reason"] == f"Unexpected City schema: columns missing or renamed: {name}. Nothing was kept and no raw file was set aside."
+        assert manifest(store) == [] and list((store / "snapshots").glob("*")) == []
+
+
+def test_a_removed_never_stored_column_stops_asking_for_a_look_once_it_is_reviewed(tmp_path, city, monkeypatch):
+    city.body = as_csv(invented_rows(), columns=[c for c in collect.EXPECTED_COLUMNS if c != "closed_photo"])
+    go(tmp_path, city, Clock(at(24, 11)))
+    assert (tmp_path / "ATTENTION.txt").exists()
+    monkeypatch.setattr(collect, "ACKNOWLEDGED_DISCARDED_COLUMNS_MISSING", ["closed_photo"])
+    go(tmp_path, city, Clock(at(24, 13)))
+    assert not (tmp_path / "ATTENTION.txt").exists()
+
+
+def test_a_renamed_never_stored_column_is_one_gone_and_one_ignored(tmp_path, city):
+    columns = ["a_secret_new_name" if c == "closure_comments" else c for c in collect.EXPECTED_COLUMNS]
+    city.body = as_csv([dict(row, a_secret_new_name=row["closure_comments"]) for row in invented_rows()], columns=columns)
+    entry = go(tmp_path, city, Clock(at(24, 11)))
+    record = manifest(tmp_path)[0]
+    assert entry["outcome"] == "kept" and record["schema"]["status"] == "additional columns ignored"
+    assert record["schema"]["additional_columns"] == 1 and record["schema"]["discarded_columns_missing"] == ["closure_comments"]
+    everything = "".join(p.read_text(encoding="utf-8") for p in tmp_path.iterdir() if p.is_file())
+    copy = gzip.open(tmp_path / "snapshots" / record["copy"]["file"], "rt", encoding="utf-8").read()
+    assert "a_secret_new_name" not in everything + copy and COMMENT not in everything + copy
+
+
+def shifted(body: bytes, k: int = 700) -> bytes:
+    """In one row, open a quote at the start of close_date that the quoted address of the same row closes. Read loosely the row
+    keeps its number of fields and pieces of the address stand in four kept columns."""
+    lines = body.split(b"\n")
+    cells = [c.replace(",", " ") for c in next(csv.reader([lines[k + 1].decode("utf-8")]))]
+    cells[collect.EXPECTED_COLUMNS.index("close_date")] = '"' + cells[collect.EXPECTED_COLUMNS.index("close_date")]
+    cells[collect.EXPECTED_COLUMNS.index("full_address")] = '"1 SECRETROAD, APT SECRET2, SECRETTOWN, MA, 02118"'
+    lines[k + 1] = ",".join(cells).encode("utf-8")
+    return b"\n".join(lines)
+
+
+def test_a_quotation_mark_out_of_place_keeps_nothing(tmp_path, city):
+    city.body = shifted(city.body)
+    loose = list(csv.reader(io.StringIO(city.body.decode("utf-8"))))
+    assert {len(row) for row in loose} == {len(collect.EXPECTED_COLUMNS)}                       # read loosely, every row has the right number of fields
+    moved = [loose[701][collect.EXPECTED_COLUMNS.index(name)] for name in ("close_date", "target_close_date", "on_time", "report_source")]
+    assert sum("SECRET" in value for value in moved) == 3                                       # and pieces of the address stand in kept columns
+    entry = go(tmp_path, city, Clock(at(24, 11)))
+    assert entry["outcome"] == "failed"
+    assert entry["reason"] == "Unexpected City schema: the file could not be read as comma-separated text. Nothing was kept and no raw file was set aside."
+    assert manifest(tmp_path) == [] and list((tmp_path / "snapshots").glob("*")) == []
+    assert "SECRET" not in "".join(p.read_text(encoding="utf-8") for p in tmp_path.iterdir() if p.is_file())
+
+
+def test_a_kept_field_that_runs_over_a_line_or_is_far_too_long_keeps_nothing(tmp_path, city):
+    for number, value in enumerate(("Invented Hill\nand a second line", "x" * (collect.MAX_KEPT_FIELD + 1))):
+        store = tmp_path / f"store{number}"
+        rows = invented_rows()
+        rows[700]["neighborhood"] = value
+        city.body = as_csv(rows)
+        entry = go(store, city, Clock(at(24, 11)))
+        assert entry["outcome"] == "failed"
+        assert entry["reason"] == (f"Unexpected City schema: a value of neighborhood runs over a line or is longer than {collect.MAX_KEPT_FIELD} characters. "
+                                   "Nothing was kept and no raw file was set aside.")
+        assert manifest(store) == [] and list((store / "snapshots").glob("*")) == []
+    rows = invented_rows()
+    rows[700]["closure_comments"] = "a first line\nand a second, " + "long " * 500                # a never-stored column may hold anything
+    city.body = as_csv(rows)
+    assert go(tmp_path / "comment", city, Clock(at(24, 11)))["outcome"] == "kept"
+
+
+def test_a_file_that_is_not_utf8_text_keeps_nothing(tmp_path, city):
+    city.body = city.body.replace(b"Invented Hill", b"Invented H\xffll", 1)
+    entry = go(tmp_path, city, Clock(at(24, 11)))
+    assert entry["outcome"] == "failed"
+    assert entry["reason"] == "Unexpected City schema: the file is not UTF-8 text. Nothing was kept and no raw file was set aside."
+    assert manifest(tmp_path) == [] and list((tmp_path / "snapshots").glob("*")) == []
 
 
 def test_a_broken_row_leaves_no_half_written_copy(tmp_path, city):
