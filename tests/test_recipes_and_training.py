@@ -137,7 +137,9 @@ class TestBundlesWithTrees:
         chances = [point["probability"] for point in answer.json()["estimate"]["closed_within"]]
         assert len(chances) == 5 and all(0.0 <= c <= 1.0 for c in chances) and chances == sorted(chances)
         facts = client.get("/api/v1/model").json()
-        assert facts["recipe"] == BLEND and facts["provenance"]["trained_as_of"] == str(CUTOFF) and facts["provenance"]["training"]["legacy_cases"] > 3000
+        assert facts["recipe"] == BLEND and facts["provenance"]["trained_as_of"] == str(CUTOFF)
+        assert "training" not in facts["provenance"]
+        assert load_bundle(bundle_dir).manifest["provenance"]["training"]["legacy_cases"] > 3000
 
     def test_one_request_and_a_table_of_requests_get_the_same_answer(self, bundle_dir):
         predictor = Predictor(load_bundle(bundle_dir))
