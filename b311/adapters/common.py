@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from itertools import islice
 from pathlib import Path
-from typing import Dict, Tuple
+from typing import Dict, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
 
 from b311.clock import TRUE_UTC, WALL_CLOCK, local_to_utc, parse_wall_clock, utc_digits_to_local
+from b311.raw_schema import LEGACY_COLUMNS, NEW_SYSTEM_ADAPTER_COLUMNS
 
 MAPPINGS_DIR = Path(__file__).resolve().parent.parent / "mappings"
 
@@ -22,8 +24,26 @@ def load_mapping(name: str) -> pd.DataFrame:
     return pd.read_csv(MAPPINGS_DIR / f"{name}.csv", dtype=str, keep_default_na=False)
 
 
-def read_raw(path: Path, columns: list) -> pd.DataFrame:
-    """Read a raw City CSV as text. Nothing is interpreted at this stage."""
+def read_raw(path: Path, columns: Sequence[str]) -> pd.DataFrame:
+    """Read one known adapter layout. New-system input is projected before pandas sees it."""
+    if tuple(columns) == NEW_SYSTEM_ADAPTER_COLUMNS:
+        from b311.adapters.projected_snapshot import ProjectionError, adapter_rows
+        try:
+            batches = []
+            with Path(path).open("rb") as source:
+                rows = adapter_rows(source)
+                while batch := list(islice(rows, 16_384)):
+                    frame = pd.DataFrame.from_records(batch, columns=columns)
+                    batches.append(frame.mask(frame == ""))
+            if not batches:
+                raise ProjectionError("The new-system file has no records.")
+            return pd.concat(batches, ignore_index=True)
+        except ProjectionError:
+            raise
+        except Exception:
+            raise ProjectionError("The approved new-system projection could not be read.") from None
+    if tuple(columns) != tuple(LEGACY_COLUMNS):
+        raise ValueError("New-system reads require the approved adapter projection.")
     frame = pd.read_csv(
         path,
         dtype=str,

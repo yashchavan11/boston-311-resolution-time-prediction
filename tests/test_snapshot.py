@@ -52,8 +52,8 @@ def new_csv(n_rows: int) -> bytes:
     for i in range(n_rows):
         row = {c: "" for c in NEW_SYSTEM_COLUMNS}
         row["case_id"] = f"BCS-{i:08d}"
-        row["open_date"] = "2026-11-01T00:00:00"
-        row["case_status"] = "Open"
+        row["open_date"] = "2026-11-01 09:00:00+00"
+        row["case_status"] = "In progress"
         lines.append(",".join(row[c] for c in NEW_SYSTEM_COLUMNS))
     return ("\n".join(lines) + "\n").encode("utf-8")
 
@@ -146,6 +146,51 @@ def store(tmp_path):
     return SnapshotStore(tmp_path / "snapshots")
 
 
+def test_new_system_never_persists_the_source_and_records_both_digests(store):
+    import hashlib
+    from b311.raw_schema import NEW_SYSTEM_ARCHIVE_COLUMNS
+    from b311.adapters.new_system import adapt_new_system
+    routes = good_routes()
+    raw = routes["https://example.test/new.csv"]
+    lines = raw.decode().splitlines()
+    i = list(NEW_SYSTEM_COLUMNS).index("closure_comments")
+    row = lines[1].split(",")
+    row[i] = '"SYNTHETIC,RESTRICTED"'
+    lines[1] = ",".join(row)
+    raw = routes["https://example.test/new.csv"] = ("\n".join(lines) + "\n").encode()
+    manifest = snap(store, routes)
+    source = next(r for r in manifest["resources"] if r["family"] == "new_system")
+    assert source["source_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert source["source_size_bytes"] == len(raw) > source["size_bytes"]
+    assert source["header"] == list(NEW_SYSTEM_ARCHIVE_COLUMNS) and len(source["columns"]) == 22
+    assert not store.blob_path(source["source_sha256"]).exists()
+    path = store.blob_path(source["sha256"])
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == source["sha256"]
+    assert verify_snapshot(store)["ok"]
+    assert all(b"SYNTHETIC,RESTRICTED" not in p.read_bytes() for p in store.root.rglob("*") if p.is_file())
+    normalized, _ = adapt_new_system(path)
+    assert len(normalized) == source["row_count"] and normalized.has_submitted_photo.isna().all()
+
+
+def test_unapproved_schema_change_does_not_advance_the_snapshot(store):
+    first = snap(store, good_routes())
+    routes = good_routes()
+    body = routes["https://example.test/new.csv"].splitlines()
+    routes["https://example.test/new.csv"] = b"\n".join([body[0] + b",secret_field_example", *[v + b",discard" for v in body[1:]]])
+    with pytest.raises(SnapshotError, match="require review"):
+        snap(store, routes, when=T0 + timedelta(days=1))
+    assert store.latest_id() == first["snapshot_id"] and not any(store.staging.iterdir())
+    for path in store.root.rglob("*"):
+        if path.is_file():
+            assert b"secret_field_example" not in path.read_bytes()
+
+
+def test_historical_importer_cannot_copy_an_unprojected_new_file(store, tmp_path):
+    from b311.snapshot import import_local_files
+    with pytest.raises(SnapshotError, match="legacy"):
+        import_local_files(store, {"new_system": tmp_path / "never-read.csv"}, "synthetic", "test")
+
+
 # ---------------------------------------------------------------------------
 # Catalog discovery
 # ---------------------------------------------------------------------------
@@ -200,6 +245,17 @@ class TestRefresh:
         assert first["content_hash"] == second["content_hash"]
         assert all(e["unchanged_since_previous"] for e in second["resources"])
         assert len(list(store.blobs.iterdir())) == 3
+
+    def test_partial_refresh_never_promotes_a_pre_projection_manifest(self, store):
+        first = snap(store, good_routes())
+        folder = store.runs / first["snapshot_id"]
+        assert not (folder / "catalog.json").exists()
+        new = next(item for item in first["resources"] if item["family"] == "new_system")
+        new.pop("projection_version")
+        (folder / "manifest.json").write_text(json.dumps(first), encoding="utf-8")
+        with pytest.raises(SnapshotError, match="unprojected"):
+            snap(store, good_routes(), when=T0 + timedelta(days=1), only=["legacy_2026"])
+        assert store.latest_id() == first["snapshot_id"]
 
     def test_changed_live_file_gets_a_new_hash_and_keeps_the_old_bytes(self, store):
         first = snap(store, good_routes())

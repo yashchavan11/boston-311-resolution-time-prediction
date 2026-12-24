@@ -82,6 +82,21 @@ NEW_SYSTEM_COLUMNS: List[str] = [
     "latitude",
 ]
 
+# These names mirror the separate private collector's 22-column policy.
+# Changes to the source layout must never expand the retention list.
+NEW_SYSTEM_ARCHIVE_COLUMNS = (
+    "case_id", "open_date", "case_topic", "service_name", "assigned_department", "assigned_team",
+    "case_status", "closure_reason", "close_date", "target_close_date", "on_time", "report_source",
+    "zip_code", "neighborhood", "public_works_district", "city_council_district",
+    "fire_district", "police_district", "ward", "precinct", "longitude", "latitude",
+)
+NEW_SYSTEM_EXCLUDED_COLUMNS = (
+    "closure_comments", "full_address", "street_number", "street_name", "submitted_photo", "closed_photo",
+)
+# Coordinates provide a presence flag only. The adapter never reads photo links,
+# whether a target was met, or the precinct.
+NEW_SYSTEM_ADAPTER_COLUMNS = tuple(c for c in NEW_SYSTEM_ARCHIVE_COLUMNS if c not in {"on_time", "precinct"})
+
 EXPECTED_COLUMNS: Dict[str, List[str]] = {
     "legacy": LEGACY_COLUMNS,
     "new_system": NEW_SYSTEM_COLUMNS,

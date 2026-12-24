@@ -1,4 +1,4 @@
-"""Take immutable, verifiable snapshots of the City's raw 311 files.
+"""Take immutable, verifiable snapshots of permitted City 311 data.
 
 Why this exists
 ---------------
@@ -9,11 +9,13 @@ later change to an old record can only be noticed, if we keep the exact
 bytes we trained on. So every refresh produces a *snapshot*:
 
 ``<root>/blobs/<sha256>.csv``
-    The raw bytes, named by their SHA-256 hash. Written once, never changed.
-    Two refreshes that fetch identical bytes share one file.
+    For new-system downloads, the approved 22-column CSV. Only its bytes
+    are retained. The historical legacy path is separate. Identical
+    retained bytes share one file named by their SHA-256 hash.
 ``<root>/runs/<snapshot_id>/manifest.json``
-    What was fetched: for each resource its id, URL, retrieval time, size,
-    hash, row count and header, plus the catalog as the City served it.
+    Selected provenance including retrieval, sizes, row counts, retained
+    header and hash. The source digest and projection version distinguish
+    incoming new-system data from the approved bytes.
 ``<root>/LATEST``
     The id of the newest snapshot that passed every check.
 
@@ -56,7 +58,7 @@ from b311.catalog import (
     parse_catalog,
     unknown_resources,
 )
-from b311.raw_schema import MIN_ROWS, compare_header, normalise_header
+from b311.raw_schema import MIN_ROWS, NEW_SYSTEM_ARCHIVE_COLUMNS, compare_header, normalise_header
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_STORE = PROJECT_ROOT / "data" / "snapshots"
@@ -209,6 +211,7 @@ class Download:
     attempts: int
     http_status: int
     final_url_host: str
+    projection: Optional[Dict[str, Any]] = None
 
 
 def download_resource(
@@ -233,12 +236,22 @@ def download_resource(
                 if resp.status_code in (429, 500, 502, 503, 504):
                     raise requests.HTTPError(f"HTTP {resp.status_code}", response=resp)
                 resp.raise_for_status()
+                projection = None
                 with open(dest, "wb") as handle:
-                    for chunk in resp.iter_content(chunk_size=CHUNK_BYTES):
-                        if chunk:
-                            handle.write(chunk)
-                            digest.update(chunk)
-                            size += len(chunk)
+                    chunks = resp.iter_content(chunk_size=CHUNK_BYTES)
+                    if resource.family == "new_system":
+                        from b311.adapters.projected_snapshot import ProjectionError, project_new_system
+                        try:
+                            projection = project_new_system(chunks, handle)
+                        except ProjectionError:
+                            raise SnapshotError("new_system: source layout, timestamps or vocabulary require review") from None
+                        size = projection["source_size_bytes"]
+                    else:
+                        for chunk in chunks:
+                            if chunk:
+                                handle.write(chunk)
+                                digest.update(chunk)
+                                size += len(chunk)
                 declared = resp.headers.get("Content-Length")
                 encoded = resp.headers.get("Content-Encoding", "identity").lower()
                 if declared and encoded in ("identity", "") and int(declared) != size:
@@ -249,6 +262,8 @@ def download_resource(
                 if size == 0:
                     raise SnapshotError(f"{resource.source_key}: empty response")
                 host = requests.utils.urlparse(resp.url).netloc
+                if projection is not None:
+                    return Download(dest, projection["sha256"], projection["size_bytes"], attempt, resp.status_code, host, projection)
                 return Download(dest, digest.hexdigest(), size, attempt, resp.status_code, host)
         except (requests.RequestException, SnapshotError, OSError) as exc:
             last_error = exc
@@ -258,9 +273,7 @@ def download_resource(
             if permanent or attempt == MAX_ATTEMPTS:
                 break
             sleep(2.0 ** attempt)
-    raise SnapshotError(
-        f"{resource.source_key}: download failed after {MAX_ATTEMPTS} attempts: {last_error!r}"
-    )
+    raise SnapshotError(f"{resource.source_key}: download failed after {attempt} attempts ({type(last_error).__name__})") from None
 
 
 def read_catalog(session: requests.Session, sleep: Callable[[float], None] = time.sleep) -> Dict[str, Any]:
@@ -314,31 +327,35 @@ def validate_resource(
     """Raise on anything that would corrupt downstream data. Return warnings."""
     warnings: List[str] = []
     key = resource.source_key
-    diff = compare_header(resource.family, info["header"])
+    if resource.family == "new_system":
+        if tuple(info["header"]) != tuple(NEW_SYSTEM_ARCHIVE_COLUMNS) or len(set(info["header"])) != 22:
+            raise SnapshotError("new_system: only the reviewed 22-column projection may be retained")
+        if info.get("schema", {}).get("needs_review") is not False:
+            raise SnapshotError("new_system: changed source columns require review before refresh")
+        diff = {"missing": [], "unexpected": []}
+    else:
+        diff = compare_header(resource.family, info["header"])
     if diff["missing"]:
         raise SnapshotError(f"{key}: schema change, missing columns {diff['missing']}")
     if diff["unexpected"]:
         warnings.append(f"{key}: new columns {diff['unexpected']}")
     if info["ragged_rows"]:
-        raise SnapshotError(f"{key}: {info['ragged_rows']} rows have the wrong number of fields")
+        raise SnapshotError(f"{key}: records have the wrong number of fields")
     if info["row_count"] < MIN_ROWS[resource.family]:
         raise SnapshotError(
-            f"{key}: only {info['row_count']} rows, below the minimum of "
+            f"{key}: file below the minimum of "
             f"{MIN_ROWS[resource.family]} (incomplete export?)"
         )
     if previous is not None:
         before = int(previous["row_count"])
         after = int(info["row_count"])
         if before > 0 and after < before * (1.0 - MAX_ROW_DROP_FRACTION):
-            message = (
-                f"{key}: row count fell from {before:,} to {after:,} "
-                f"({(before - after) / before:.1%}). The source may be incomplete."
-            )
+            message = f"{key}: row count fell past the review limit. The source may be incomplete."
             if not allow_shrink:
                 raise SnapshotError(message + " Re-run with --allow-shrink to accept it.")
             warnings.append(message + " Accepted by --allow-shrink.")
         elif after < before:
-            warnings.append(f"{key}: row count fell slightly from {before:,} to {after:,}")
+            warnings.append(f"{key}: row count fell slightly")
     return warnings
 
 
@@ -376,7 +393,8 @@ def take_snapshot(
 
         payload = catalog_payload if catalog_payload is not None else read_catalog(sess, sleep)
         catalog = parse_catalog(payload)
-        (stage_dir / "catalog.json").write_text(json.dumps(payload, indent=1), encoding="utf-8")
+        # The manifest below carries reviewed provenance. Do not retain a copy
+        # of the whole catalog or free-form metadata for unrelated resources.
 
         previous_manifest: Optional[Dict[str, Any]] = None
         previous_by_key: Dict[str, Dict[str, Any]] = {}
@@ -410,6 +428,14 @@ def take_snapshot(
                         f"{key} was not requested and no earlier snapshot holds it. "
                         "Run a full refresh first."
                     )
+                if resource.family == "new_system":
+                    from b311.adapters.projected_snapshot import PROJECTION_VERSION
+                    if (tuple(previous.get("columns", ())) != tuple(NEW_SYSTEM_ARCHIVE_COLUMNS)
+                            or tuple(previous.get("header", ())) != tuple(NEW_SYSTEM_ARCHIVE_COLUMNS)
+                            or previous.get("projection_version") != PROJECTION_VERSION
+                            or previous.get("schema", {}).get("needs_review") is not False
+                            or not previous.get("source_sha256")):
+                        raise SnapshotError("Cannot carry forward an unverified or unprojected new-system file")
                 carried = dict(previous)
                 carried["carried_over_from"] = previous.get("carried_over_from") or previous_manifest["snapshot_id"]
                 carried["catalog_last_modified_now"] = resource.catalog_last_modified
@@ -423,14 +449,17 @@ def take_snapshot(
                 continue
 
             log(f"  fetching {key} ...")
-            part = stage_dir / f"{resource.resource_id}.part"
+            part = stage_dir / f"{key}.part"
             t0 = time.time()
             got = download_resource(resource, part, sess, sleep=sleep)
-            info = inspect_csv(part)
+            info = got.projection or inspect_csv(part)
             warnings.extend(validate_resource(resource, info, previous, allow_shrink))
 
             blob = store.blob_path(got.sha256)
             if blob.exists():
+                with blob.open("rb") as stored:
+                    if hashlib.file_digest(stored, "sha256").hexdigest() != got.sha256:
+                        raise SnapshotError("An existing snapshot file failed verification")
                 part.unlink()
             else:
                 os.replace(part, blob)
@@ -447,6 +476,8 @@ def take_snapshot(
                     "retrieved_at_utc": iso_utc(utc_now() if now is None else now),
                     "size_bytes": got.size_bytes,
                     "sha256": got.sha256,
+                    **({field: info[field] for field in ("projection_version", "source_size_bytes", "source_sha256", "schema")}
+                       if got.projection is not None else {}),
                     "row_count": info["row_count"],
                     "header": info["header"],
                     "columns": normalise_header(info["header"]),
@@ -495,7 +526,7 @@ def take_snapshot(
                     "status": "failed",
                     "started_at_utc": iso_utc(started),
                     "failed_at_utc": iso_utc(utc_now()),
-                    "error": f"{type(exc).__name__}: {exc}",
+                    "error": type(exc).__name__,
                     "latest_still_points_to": store.latest_id(),
                 },
                 indent=1,
@@ -531,6 +562,8 @@ def import_local_files(
         return store.load_manifest(snapshot_id)
     entries: List[Dict[str, Any]] = []
     for key in sorted(files):
+        if not key.startswith("legacy_") or not key.removeprefix("legacy_").isdigit():
+            raise SnapshotError("The historical importer only accepts archived legacy years")
         path = Path(files[key])
         digest = hashlib.sha256()
         with open(path, "rb") as handle:
@@ -628,14 +661,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         try:
             manifest = take_snapshot(store, only=args.only, allow_shrink=args.allow_shrink)
         except Exception as exc:  # noqa: BLE001 - report and exit non-zero
-            print(f"REFRESH FAILED: {type(exc).__name__}: {exc}")
+            print(f"Refresh failed ({type(exc).__name__}). Check source integrity, clock and schema.")
             print(f"LATEST still points to: {store.latest_id()}")
             return 1
         print(f"snapshot {manifest['snapshot_id']} complete: "
               f"{len(manifest['resources'])} files, {manifest['total_rows']:,} rows, "
               f"content {manifest['content_hash'][:12]}")
-        for warning in manifest["warnings"]:
-            print(f"WARNING: {warning}")
+        if manifest["warnings"]:
+            print("Warnings were recorded. Review the source metadata before proceeding.")
         return 0
 
     if args.command == "verify":

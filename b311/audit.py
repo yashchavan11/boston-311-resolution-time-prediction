@@ -68,6 +68,7 @@ def table_files(cases: pd.DataFrame, manifest: Dict[str, Any], build_report: Dic
     rows = []
     for key, group in cases.groupby("source_file", observed=True, sort=False):
         entry, rep = by_key[key], adapter[key]
+        withheld = set(rep.get("withheld_fields", ()))
         rows.append(
             {
                 "source_file": key,
@@ -83,11 +84,10 @@ def table_files(cases: pd.DataFrame, manifest: Dict[str, Any], build_report: Dic
                 "sha256_prefix": entry["sha256"][:12],
                 "unparseable_open": rep["unparseable_open"],
                 "unparseable_close": rep["unparseable_close"],
-                "closed_before_opened": rep["date_problems"].get("closed_before_opened", 0),
-                "closed_without_time": rep["date_problems"].get("closed_without_time", 0),
-                "open_with_close_time": rep["date_problems"].get("open_with_close_time", 0),
-                "unmapped_neighborhood_rows": int(sum(rep["unmapped_neighborhood"].values())),
-                "unmapped_channel_rows": int(sum(rep["unmapped_channel"].values())),
+                **{problem: None if "date_problems" in withheld else rep["date_problems"].get(problem, 0)
+                   for problem in ("closed_before_opened", "closed_without_time", "open_with_close_time")},
+                "unmapped_neighborhood_rows": None if "unmapped_neighborhood" in withheld else int(sum(rep["unmapped_neighborhood"].values())),
+                "unmapped_channel_rows": None if "unmapped_channel" in withheld else int(sum(rep["unmapped_channel"].values())),
                 "offset_label_on_open_time": "|".join(sorted((rep.get("offset_labels", {}).get("open_dt") or rep.get("offset_labels", {}).get("open_date") or {}).keys())) or "none",
                 "estimated_clock_shift_hours": rep.get("clock_profile", {}).get("estimated_shift_hours"),
                 "opened_before_6am_pct": None if rep.get("clock_profile", {}).get("overnight_share") is None else round(100 * rep["clock_profile"]["overnight_share"], 1),

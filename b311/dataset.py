@@ -95,9 +95,9 @@ def build_cases(
         else:
             continue
         if report["rows_out"] != entry["row_count"]:
-            raise ValueError(f"{key}: adapter produced {report['rows_out']} rows, snapshot holds {entry['row_count']}")
+            raise ValueError("The adapter and snapshot row counts do not agree")
         report["sha256"] = entry["sha256"]
-        log(f"  normalised {key}: {report['rows_out']:,} rows, {report['closed']:,} closed")
+        log(f"  normalised {key}: row count verified")
         frames.append(cases)
         per_source.append(report)
 
@@ -137,8 +137,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--force", action="store_true", help="rebuild even if cached")
     args = parser.parse_args(argv)
     table, report = build_cases(SnapshotStore(args.store), args.snapshot, args.sources, force=args.force)
-    print(f"build {report['build_id']}: {report['summary']['rows']:,} rows, "
-          f"{report['summary']['closed']:,} closed, records {report['records_hash'][:12]}")
+    print(f"Verified build {report['build_id']}, fingerprint {report['records_hash'][:12]}")
     return 0
 
 

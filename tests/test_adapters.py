@@ -302,9 +302,9 @@ class TestNewSystemAdapter:
             new_row("BCS-00000003", "2026-11-20 10:00:00+00", "2026-11-20 11:00:00+00", closure_reason="Transitioned"),
             new_row("BCS-00000004", "2026-11-20 10:00:00+00", status="Needs Reallocation"),
             new_row("BCS-00000005", "2026-11-20 10:00:00+00", status="Error"),
-            new_row("BCS-00000006", "2026-11-20 10:00:00+00", "2026-11-20 12:00:00+00", closure_reason="Something New",
+            new_row("BCS-00000006", "2026-11-20 10:00:00+00", "2026-11-20 12:00:00+00", closure_reason="",
                     neighborhood="South Boston Waterfront", report_source="Call"),
-            new_row("BCS-00000007", "2026-11-20 10:00:00+00", status="Hold", neighborhood="Narnia"),
+            new_row("BCS-00000007", "2026-11-20 10:00:00+00", status="Submit", neighborhood="Narnia"),
         ]
         path = write_csv(tmp_path / "new.csv", NEW_SYSTEM_COLUMNS, rows)
         return adapt_new_system(path)
@@ -312,7 +312,8 @@ class TestNewSystemAdapter:
     def test_schema_and_validation(self, adapted):
         cases, report = adapted
         assert list(cases.columns) == column_names()
-        assert validate(cases)["rows"] == 7 and report["rows_out"] == 7
+        assert validate(cases)["rows"] == 7 and report["rows_out"] is None
+        assert "rows_out" in report["withheld_fields"]
 
     def test_hour_is_read_as_written_despite_the_utc_label(self, adapted):
         cases, report = adapted
@@ -321,7 +322,8 @@ class TestNewSystemAdapter:
         assert by_id.at["BCS-00000002", "opened_at"].hour == 21
         # 08:15 Boston time in November (EST) is 13:15 UTC, not 08:15 UTC.
         assert by_id.at["BCS-00000001", "opened_at_utc"] == pd.Timestamp("2026-11-20 13:15:00.123456", tz="UTC")
-        assert report["offset_labels"]["open_date"] == {"+00": 7}
+        assert report["offset_labels"]["open_date"] == {}
+        assert "offset_labels.open_date" in report["withheld_fields"]
 
     def test_only_closed_status_counts_as_closed(self, adapted):
         cases, _ = adapted
@@ -334,11 +336,18 @@ class TestNewSystemAdapter:
         cases, _ = adapted
         assert cases.set_index("case_id").at["BCS-00000003", "closure_class"] == "transferred"
 
-    def test_new_values_from_the_city_are_reported(self, adapted):
+    @pytest.mark.parametrize("extra", [{"status": "Hold"}, {"closure_reason": "Something New"}])
+    def test_an_unreviewed_status_or_closure_stops_without_repeating_it(self, tmp_path, extra):
+        row = new_row("BCS-00000006", "2026-11-20 10:00:00+00", "2026-11-20 12:00:00+00", **extra)
+        with pytest.raises(ValueError, match="Unrecognized new-system") as refusal:
+            adapt_new_system(write_csv(tmp_path / "new.csv", NEW_SYSTEM_COLUMNS, [row]))
+        assert next(iter(extra.values())) not in str(refusal.value)
+
+    def test_an_absent_closure_reason_still_counts_and_unmapped_labels_stay_private(self, adapted):
         cases, report = adapted
-        assert report["unknown_status_values"] == {"Hold": 1}
-        assert report["unknown_closure_reasons"] == {"Something New": 1}
-        assert report["unmapped_neighborhood"] == {"Narnia": 1}
+        assert report["unknown_status_values"] == {} and report["unknown_closure_reasons"] == {}
+        assert report["unmapped_neighborhood"] == {} and "unmapped_neighborhood" in report["withheld_fields"]
+        assert "Narnia" not in str(report)
         assert cases.set_index("case_id").at["BCS-00000006", "closure_class"] == "unclassified"
 
     def test_neighborhood_fine_and_group(self, adapted):
