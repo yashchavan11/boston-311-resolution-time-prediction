@@ -602,10 +602,9 @@ def main(argv=None) -> int:
         kept, step, n = here & given[two], np.abs(np.rint((value[two] - value[one]) * 10)), int(here.sum())
         entry = {"first_seen_at": text, "pairs": n}
         if n >= common.SMALL_GROUP:
-            for name, hits in (("_no_estimate_later", here & ~kept), ("_same", kept & (step == 0)), ("_one", kept & (step == 1)), ("_more", kept & (step >= 2))):
+            for name, hits in (("no_estimate_at_the_next_wait", here & ~kept), ("the_same_sentence", kept & (step == 0)), ("one_tenth_apart", kept & (step == 1)), ("two_or_more_tenths_apart", kept & (step >= 2))):
                 entry[name] = int(hits.sum())
-            entry.update({"share_with_no_estimate_at_the_next_wait": entry["_no_estimate_later"] / n, "share_with_the_same_sentence": entry["_same"] / n,
-                          "share_one_tenth_apart": entry["_one"] / n, "share_two_or_more_tenths_apart": entry["_more"] / n})
+                entry["share_with_" + name if name.startswith(("no", "the")) else "share_" + name] = entry[name] / n
         stable_rows.append(entry)
     stable = pd.DataFrame(stable_rows)
 
