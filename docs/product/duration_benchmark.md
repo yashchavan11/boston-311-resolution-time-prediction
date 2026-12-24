@@ -7,8 +7,10 @@ Everything here uses development data only: new-system requests opened before 23
 ```bash
 python benchmarks/duration/run.py      # every contender forecasts the same 63,012 requests (about an hour and a half on a shared PC)
 python benchmarks/duration/score.py    # writes the tables of reports/duration_benchmark/
-python -m pytest tests/test_duration_benchmark.py -q
+python -m pytest tests/test_duration_benchmark.py tests/test_duration_report_rule.py -q    # 94 tests
 ```
+
+Nothing here describes fewer than 11 requests. The rule was strengthened on 23 December 2026, after these tables were first published: a count from 1 to 10 is written as "under 11", and a share is left empty when its numerator, or what is left of its group, is from 1 to 10. `score.py` produced the tables again through that rule on 24 December (`benchmarks/duration/report_rule.py` classifies every column). One cell of the 13 tables is held back, a share that was within ten requests of 100% in `yes_no_by_horizon.csv`. No figure on this page comes from it, and no other number changed. `score.py` no longer prints the tables: read the files.
 
 ## The result in one table
 
