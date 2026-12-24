@@ -103,11 +103,33 @@ class TestTheRulesInOrder:
                                           "longest_horizon_days": 7}, "supported", show=display.DURATION)
         answer = given(age=0.01, status_line="Open for less than a day", new_request_answer=new)
         assert screen(answer) == (4, "just_filed") and answer["headline"] == "About 5 days" and answer["status_line"] == "Open for less than a day"
-        assert answer["sentences"] == [contract.JUST_FILED_SENTENCE, DONE], "it says why the answer for a new request stands here"
+        assert answer["sentences"] == [display.TYPICAL_MEANS, DONE]
+        assert folded(answer)[0] == contract.JUST_FILED_SENTENCE and answer["details"][-1] == display.METHOD_LINK
         without = given(age=0.01, status_line="Open for less than a day")
         assert screen(without) == (4, "too_early") and without["headline"] == "It is too early to compare this request with others."
         no_estimate = given(age=0.01, new_request_answer=display.no_estimate_answer("too_few"))
         assert screen(no_estimate) == (4, "too_early"), "an issue type without an estimate for new requests has nothing to show here either"
+
+    @pytest.mark.parametrize("typical,meaning", [
+        (0.03, display.UNDER_AN_HOUR_MEANS), (1 / 24, display.TYPICAL_MEANS), (0.6, display.TYPICAL_MEANS),
+    ])
+    def test_just_filed_duration_keeps_its_interpretation_and_explains_the_rule_once(self, typical, meaning):
+        filing = display.new_request_answer({"closed_within": [{"days": 1, "probability": 0.7}], "typical_days": typical},
+                                            "supported", show=display.DURATION)
+        answer = given(age=0.02, new_request_answer=filing, record_lines=["Entered by hand."])
+        assert screen(answer) == (4, "just_filed")
+        assert answer["shown"] == filing["shown"] and answer["headline"] == filing["headline"]
+        assert answer["sentences"] == filing["sentences"] == [meaning, DONE]
+        assert contract.JUST_FILED_SENTENCE not in above_the_fold(answer)
+        assert folded(answer).count(contract.JUST_FILED_SENTENCE) == 1 and "Entered by hand." in folded(answer)
+        assert contract.JUST_FILED_SENTENCE not in folded(filing) and answer["details"][-1] == display.METHOD_LINK
+
+    def test_just_filed_frequency_keeps_the_reason_visible(self):
+        filing = display.new_request_answer({"closed_within": [{"days": 7, "probability": 0.63}]}, "supported", show=display.SHARE)
+        answer = given(age=0.02, new_request_answer=filing)
+        assert screen(answer) == (4, "just_filed") and answer["stated"] == filing["stated"]
+        assert answer["sentences"] == [contract.JUST_FILED_SENTENCE, DONE]
+        assert contract.JUST_FILED_SENTENCE not in folded(answer)
 
     def test_rule_5_beyond_30_days_the_primary_answer_alone(self):
         answer = given(age=45.0, status_line="Open for 45 days", still_open=0.4, closed_by_now=0.55)
@@ -242,6 +264,20 @@ class TestTheWordsThatWereScored:
     ])
     def test_the_weekly_sentence_and_the_highest_wording_at_each_age(self, age, chance, words):
         assert given(age=age, week=chance)["sentences"] == [f"{words} similar requests that were still open this long were closed within the next week."]
+
+    @pytest.mark.parametrize("age,p,expected", [
+        (0.5, 0.99, (0.85, 0.95)), (2.0, 0.90, (0.55, 0.65)), (8.0, 0.80, (0.25, 0.35)),
+        (2.0, 0.049, (0.0, 0.05)), (1.0, 0.05, (0.05, 0.15)),
+    ])
+    def test_observed_frequency_is_graded_without_an_age_cap(self, age, p, expected):
+        stated = given(age=age, week=p)["stated"]
+        assert contract._observed_weekly_band(stated["text"]) == expected
+        assert stated["low_share"] <= p <= stated["high_share"], "keep the original forecast mapping"
+        if age == 8.0:
+            low, high = contract._observed_weekly_band(stated["text"])
+            assert stated["high_share"] == 1.0 and not (low <= 0.8 < high)
+        with pytest.raises(ValueError):
+            contract._observed_weekly_band("unknown")
 
     def test_every_worded_chance_lies_in_the_range_its_words_stand_for(self):
         for age in (0.5, 2.0, 9.0):

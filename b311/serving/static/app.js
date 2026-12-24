@@ -4,6 +4,40 @@
 (function () {
   "use strict";
 
+  // Keep the name, accessible description and polite update in sync with
+  // the visible result. Exclude the folded details and the separate actions.
+  function describeAnswer(view, card) {
+    var subject = card.querySelector(".eyebrow");
+    var headline = card.querySelector(".headline");
+    var context = Array.from(card.querySelectorAll(".status-line, .sentences p, .caveat, .stamp"));
+    var labels = [];
+    if (subject) { subject.id = view + "-subject"; labels.push(subject); }
+    headline.id = view + "-headline";
+    labels.push(headline);
+    card.setAttribute("aria-labelledby", labels.map(function (node) { return node.id; }).join(" "));
+    if (context.length) {
+      var ids = context.map(function (node, i) {
+        node.id = view + "-context-" + i;
+        return node.id;
+      });
+      card.setAttribute("aria-describedby", ids.join(" "));
+    }
+    return labels.concat(context).map(function (node) {
+      var text = node.textContent.trim();
+      return text + (/[.?!]$/.test(text) ? "" : ".");
+    }).join(" ");
+  }
+
+  function canRefine(places, refinement, selected) {
+    return !!(Array.isArray(places) && places.length && refinement && (refinement.offered || selected));
+  }
+
+  // These helpers can be tested with invented text nodes without loading a page.
+  if (typeof window === "undefined" && typeof module === "object" && module.exports) {
+    module.exports = { describeAnswer: describeAnswer, canRefine: canRefine };
+    return;
+  }
+
   var Core = window.B311Core;
   var CONFIG = window.B311_CONFIG || {};
   var transport = CONFIG.transport || Core.fetchTransport((CONFIG.apiBase || "") + "/api/v1");
@@ -636,7 +670,6 @@
     clear(box);
     var card = el("article", null, "answer tone-" + answer.tone + " kind-" + answer.kind);
     card.tabIndex = -1;
-    card.setAttribute("aria-labelledby", view + "-headline");
     card.dataset.screen = (answer.contract && answer.contract.screen) || answer.kind;
     main.classList.add("has-result");
     var request = body.request && body.request.issue ? body.request : null;
@@ -652,16 +685,11 @@
     }
     if (answer.status_line) { top.appendChild(el("p", answer.status_line, "status-line")); }
     var headline = el("h2", answer.headline, "headline" + (answer.headline.length > 26 ? " sentence" : ""));
-    headline.id = view + "-headline";
     top.appendChild(headline);
     card.appendChild(top);
     var sentences = el("div", null, "sentences");
     (answer.sentences || []).forEach(function (sentence) { sentences.appendChild(el("p", sentence)); });
-    if (sentences.firstChild) {
-      sentences.id = view + "-explanation";
-      card.setAttribute("aria-describedby", sentences.id);
-      card.appendChild(sentences);
-    }
+    if (sentences.firstChild) { card.appendChild(sentences); }
     (answer.caveats || []).forEach(function (caveat) { card.appendChild(el("p", caveat, "caveat")); });
     var source = body.source || {};
     var when = question.kind === "lookup" ? source.updated_boston_time : body.answered_at_boston_time;
@@ -670,6 +698,7 @@
       if (answer.kind === "no_estimate" && question.kind === "new") { reason = "Checked"; }
       card.appendChild(el("p", reason + " · " + momentText(when) + " Boston time", "stamp"));
     }
+    var spoken = describeAnswer(view, card);
     if (answer.steps) { card.appendChild(drawSteps(answer.steps)); }
 
     // One next action, the same place on every answer. Where a number could not be used, the way round it is a quiet link below.
@@ -684,9 +713,8 @@
     // "I haven't reported it yet": a neighborhood can be chosen under "More details", and only where it would change the
     // line above. Choosing one asks again, and the details stay open so that the next choice is at hand.
     var choice = null;
-    if (question.kind === "new" && body.refine && body.refine.neighborhood) {
-      if ((options.neighborhoods || []).length && (body.refine.neighborhood.offered || question.neighborhood)) { choice = neighborhoodChoice(question); }
-      else if (answer.kind === "new_request") { choice = el("p", "Choosing a neighborhood would not change this estimate.", "same-everywhere"); }
+    if (question.kind === "new" && body.refine && canRefine(options.neighborhoods, body.refine.neighborhood, question.neighborhood)) {
+      choice = neighborhoodChoice(question);
     }
     if (choice || (answer.details && answer.details.length)) {
       var details = drawDetails(answer.details || [], choice);
@@ -701,7 +729,7 @@
       // The neighborhood was changed with the keyboard, which may go on to the next one. Keep the focus where it was
       // and say the new answer aloud instead of moving to it.
       select.focus({ preventScroll: true });
-      announce(view, "Updated. " + answer.headline + (/[.?!]$/.test(answer.headline) ? "" : "."));
+      announce(view, "Updated. " + spoken);
     } else {
       card.focus({ preventScroll: true });
       if (card.scrollIntoView) {

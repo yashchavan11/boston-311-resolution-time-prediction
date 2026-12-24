@@ -150,12 +150,27 @@ def reopened_status_line(anchor: Any, *, as_of: bool = False, now: Any = None) -
 
 
 def estimate_words(chance: float, age_days: float) -> Tuple[str, float, float]:
-    """The chance of the weekly estimate in words, with the range of chances those words stand for at this age."""
+    """Map a forecast to words. This age-capped input range is not a calibration band."""
     if chance < open_screens.VERY_FEW_UNDER:
         return "very few", 0.0, open_screens.VERY_FEW_UNDER
     highest = open_screens.highest_tenth(age_days)
     n = min(open_screens.tenths(chance), highest)
     return f"about {n} in 10", max(open_screens.VERY_FEW_UNDER, (n - 0.5) / 10.0), 1.0 if n == highest else (n + 0.5) / 10.0
+
+
+def _observed_weekly_band(words: str) -> Tuple[float, float]:
+    """O1's uncapped meaning of the displayed weekly phrase, lower inclusive.
+
+    Only for assessing observations. The response keeps the original
+    low_share/high_share mapping for backwards compatibility. At an age cap
+    that mapping includes larger model probabilities than the words imply.
+    """
+    if words == "very few":
+        return 0.0, open_screens.VERY_FEW_UNDER
+    for n in range(1, 10):
+        if words == f"about {n} in 10":
+            return (2 * n - 1) / 20, (2 * n + 1) / 20
+    raise ValueError("Unrecognized weekly phrase")
 
 
 def city_steps() -> Dict[str, Any]:
@@ -264,9 +279,14 @@ def answer(one: Reading, *, status_line: str, method: Dict[str, Any], record_lin
         if not new_request_answer or new_request_answer.get("kind") != "new_request":
             return _finish(built(TOO_EARLY_PRIMARY, tone=NONE, compared=False, why=WHY["no_new_estimate"]), method, 4, TOO_EARLY)
         new = dict(new_request_answer)
-        provenance = [display.text(line) for line in record_lines]
-        new.update(status_line=status_line, sentences=[JUST_FILED_SENTENCE, open_screens.CLOSED_MEANS],
-                   details=[*[block for block in new["details"] if block != display.METHOD_LINK], *provenance, display.METHOD_LINK])
+        details = [block for block in new["details"] if block != display.METHOD_LINK]
+        if new.get("shown") is not None:
+            # Keep the duration explanation visible, including the specific
+            # meaning of "under an hour". The rule 4 reason goes in details.
+            details.insert(0, display.text(JUST_FILED_SENTENCE))
+        else:
+            new["sentences"] = [JUST_FILED_SENTENCE, open_screens.CLOSED_MEANS]
+        new.update(status_line=status_line, details=[*details, *[display.text(line) for line in record_lines], display.METHOD_LINK])
         return _finish(new, method, 4, JUST_FILED)
     if leave_out == NO_COMPARISON:                                                           # section 10
         return _finish(built(SEASONAL_PRIMARY, tone=NONE, compared=False, why=WHY["seasonal"]), method, 0, ISSUE_TYPE)
