@@ -47,7 +47,13 @@ DESCRIBED_DAYS_BACK = list(range(0, 61))
 
 def build(work: Path, now: pd.Timestamp) -> Path:
     bundle = work / "bundle"
-    resident_bundle(bundle, resident_cases(work / "raw", now), now)
+    # Exercise the real restriction paths on invented history. This preview
+    # is a counting fixture and never acquires the real production floor.
+    policy = {"forecasts_released": True, "released_recipe": "curve_daily_time_slot",
+              "limited_services": {"Illegal Graffiti": None}, "longest_horizon_days": 30,
+              "horizon_notes": {"30": "Development data only"}, "basis": "invented demonstration"}
+    cases = resident_cases(work / "raw", now, established_graffiti=True)
+    resident_bundle(bundle, cases, now, policy=policy)
     return bundle
 
 

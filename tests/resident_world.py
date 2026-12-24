@@ -53,7 +53,7 @@ SERVICES = (
 REASONS = {"resolved": "Resolved", "noted": "Noted", "moved": "Transitioned"}
 
 
-def resident_rows(now: pd.Timestamp, seed: int = 311) -> List[dict]:
+def resident_rows(now: pd.Timestamp, seed: int = 311, *, established_graffiti: bool = False) -> List[dict]:
     """The raw rows, as the City's file would hold them, ending a few hours before ``now``."""
     rng = random.Random(seed)
     now = pd.Timestamp(now)
@@ -61,6 +61,8 @@ def resident_rows(now: pd.Timestamp, seed: int = 311) -> List[dict]:
     hours = list(range(24))
     rows, number = [], FIRST_NUMBER
     for name, per_day, outcomes, history_days in SERVICES:
+        if established_graffiti and name == "Illegal Graffiti":
+            history_days = 120  # In the demo the hold, rather than sample size, must decide.
         first_day = (now - pd.Timedelta(days=history_days)).normalize()
         for day in range(history_days + 1):
             for _ in range(per_day):
@@ -87,9 +89,9 @@ def resident_rows(now: pd.Timestamp, seed: int = 311) -> List[dict]:
     return rows
 
 
-def resident_cases(folder: Path, now: pd.Timestamp, seed: int = 311) -> pd.DataFrame:
+def resident_cases(folder: Path, now: pd.Timestamp, seed: int = 311, *, established_graffiti: bool = False) -> pd.DataFrame:
     folder = Path(folder); folder.mkdir(parents=True, exist_ok=True)
-    cases, _ = adapt_new_system(write_csv(folder / "invented.csv", NEW_SYSTEM_COLUMNS, resident_rows(now, seed)))
+    cases, _ = adapt_new_system(write_csv(folder / "invented.csv", NEW_SYSTEM_COLUMNS, resident_rows(now, seed, established_graffiti=established_graffiti)))
     return cases
 
 

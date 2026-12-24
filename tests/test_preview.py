@@ -37,6 +37,16 @@ def preview(recorded, tmp_path_factory):
 
 
 class TestWhatWasRecorded:
+    def test_the_demo_explains_the_accuracy_hold_and_the_unchecked_horizon(self, recorded):
+        data = json.loads(recorded.read_text(encoding="utf-8"))
+        blocked = data["predictions"]["Illegal Graffiti|"]
+        assert blocked["estimate"] is None and blocked["answer"]["reason"] == "held_back"
+        sample, = [s for s in data["samples"]["samples"] if s["issue"] == "Illegal Graffiti"]
+        case = data["lookups"][sample["id"]]["body"]
+        assert case["answer"]["reason"] == "held_back" and case["answer"]["stated"] is None
+        points = data["predictions"]["Needle Pickup|"]["estimate"]["closed_within"]
+        assert [p["days"] for p in points if p.get("validation")] == [30]
+
     def test_every_question_the_preview_offers_has_an_answer_written_by_the_service(self, recorded):
         data = json.loads(recorded.read_text(encoding="utf-8"))
         names = [service["name"] for service in data["options"]["services"]]
