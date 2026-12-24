@@ -1,0 +1,17 @@
+question,population,schedule,requests,method,realized_gain,scale_bound
+primary,all,scheduled,57721,recent,-0.002047949,0.000122352
+primary,all,scheduled,57721,stale,-0.00207504,6.4736e-05
+primary,initial_support,scheduled,45827,recent,-0.001244236,4.1706e-05
+primary,initial_support,scheduled,45827,stale,-0.001364898,1.9766e-05
+8h,all,scheduled,62902,recent,-0.002315253,0.000100018
+8h,all,scheduled,62902,stale,-0.001845813,0.000180537
+8h,initial_support,scheduled,50328,recent,-0.001527154,1.994e-06
+8h,initial_support,scheduled,50328,stale,-0.001653704,1.64e-07
+primary,all,one_publication_late,57721,recent,-0.00166988,0.000212505
+primary,all,one_publication_late,57721,stale,-0.001734081,0.000101152
+primary,initial_support,one_publication_late,45827,recent,-0.001034721,7.4577e-05
+primary,initial_support,one_publication_late,45827,stale,-0.001477533,6.384e-06
+8h,all,one_publication_late,62902,recent,-0.002606826,7.2089e-05
+8h,all,one_publication_late,62902,stale,-0.00154978,0.000253222
+8h,initial_support,one_publication_late,50328,recent,-0.001486564,2.779e-06
+8h,initial_support,one_publication_late,50328,stale,-0.001509928,3.122e-06
