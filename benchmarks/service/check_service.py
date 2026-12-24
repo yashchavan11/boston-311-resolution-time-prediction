@@ -19,37 +19,92 @@ Exit code 0 when everything holds, 1 otherwise. The summary is printed as JSON.
 """
 import argparse
 import json
+import math
 import random
+import re
 import sys
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 
 def _say(text: str) -> None:
     """Also show a failure on the run's summary page, which can be read without signing in (see _annotate.py)."""
-    import _annotate
+    if __package__:
+        from . import _annotate
+    else:
+        import _annotate
     _annotate.say("Service check", text)
+
+
+def _unique(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("Ambiguous JSON response")
+    return obj
+
+
+def _reject_constant(_):
+    raise ValueError("Invalid JSON number")
 
 
 def fetch(base: str, path: str, timeout: float = 30.0):
     request = urllib.request.Request(base.rstrip("/") + path, headers={"Accept": "application/json", "User-Agent": "b311-check"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - the address is given by the operator
-            return response.status, json.loads(response.read().decode("utf-8"))
+            return response.status, json.loads(response.read().decode("utf-8"), object_pairs_hook=_unique, parse_constant=_reject_constant)
     except urllib.error.HTTPError as error:
         body = error.read().decode("utf-8", "replace")
         try:
-            return error.code, json.loads(body)
+            return error.code, json.loads(body, object_pairs_hook=_unique, parse_constant=_reject_constant)
         except ValueError:
-            return error.code, {"raw": body[:200]}
+            return error.code, {}
 
 
 def prediction_path(service: str, neighborhood=None) -> str:
     path = "/api/v1/predictions?service=" + urllib.parse.quote(service)
     return path + ("&neighborhood=" + urllib.parse.quote(neighborhood) if neighborhood else "")
+
+
+def _valid_id(value):
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.+-]{1,150}", value) is not None
+
+
+def _expected_id(filename):
+    """Extract the identity from the caller's verified local pointer."""
+    path = Path(filename)
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 64 * 1024:
+        raise ValueError
+    with path.open(encoding="utf-8") as handle:
+        pointer = json.load(handle, object_pairs_hook=_unique, parse_constant=_reject_constant)
+    if not isinstance(pointer, dict) or not _valid_id(pointer.get("bundle_id")):
+        raise ValueError
+    return pointer["bundle_id"]
+
+
+def _valid_age(value):
+    return type(value) in (float, int) and 0 <= value < math.inf
+
+
+def _ready_problem(status, ready, expected, age_limit):
+    if status != 200 or not isinstance(ready, dict) or ready.get("status") != "ready":
+        return "The service did not return a successful readiness response."
+    if not _valid_id(ready.get("bundle_id")) or (expected is not None and ready["bundle_id"] != expected):
+        return "The service did not confirm the expected bundle ID."
+    if expected is not None and any(ready.get(field) is not False for field in
+                                    ("answering_from_fallback", "refresh_failed", "rolled_back")):
+        return "The expected bundle was not verified as the active publication. Check refresh, rollback and fallback status."
+    age = ready.get("data_age_hours")
+    if not _valid_age(age):
+        return "The service did not return a valid data age."
+    if age_limit is not None and age > age_limit:
+        return "The data age exceeds the configured limit."
+    if expected is not None and any(ready.get(field) is not False for field in ("data_is_stale", "forecasts_withheld")):
+        return "The expected publication did not confirm fresh data and available forecasts."
+    return None
 
 
 def main(argv=None) -> int:
@@ -66,50 +121,44 @@ def main(argv=None) -> int:
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args(argv)
 
-    problems, report = [], {"base": args.base}
+    problems, report = [], {}
     started = time.perf_counter()
 
+    def refuse(message):
+        print(json.dumps({"passed": False, "problems": [message]}))
+        _say(message)
+        return 1
+
     # -- up and ready -------------------------------------------------------------
+    if any(value is not None and not _valid_age(value) for value in
+           (args.wait_ready_seconds, args.max_ready_seconds, args.max_data_age_hours)):
+        return refuse("Readiness and age limits must be finite nonnegative numbers.")
     expected = None
-    if args.expect_bundle_from:
-        with open(args.expect_bundle_from, encoding="utf-8") as handle:
-            expected = json.load(handle)["bundle_id"]
+    if args.expect_bundle_from is not None:
+        try:
+            expected = _expected_id(args.expect_bundle_from)
+        except (OSError, ValueError, RecursionError):
+            return refuse("The expected publication pointer has no valid bundle ID.")
     ready, deadline = None, started + args.wait_ready_seconds
     while True:
         try:
             status, ready = fetch(args.base, "/readyz", timeout=60 if expected else 10)   # a sleeping host may hold the first call while it wakes
-            if status == 200 and ready.get("status") == "ready" and (
-                expected is None or (ready.get("bundle_id") == expected and ready.get("answering_from_fallback") is False
-                                     and ready.get("refresh_failed") is False and ready.get("rolled_back") is False)
-            ):
-                break
-        except Exception as error:  # noqa: BLE001 - a refused connection while starting is expected
-            ready = {"error": type(error).__name__}
-        if time.perf_counter() >= deadline:
+            problem = _ready_problem(status, ready, expected, args.max_data_age_hours)
+        except Exception:  # noqa: BLE001 - a refused connection while starting is expected
+            problem = "The service did not return a successful readiness response."
+        if problem is None:
             break
+        if time.perf_counter() >= deadline:
+            return refuse(problem)
         time.sleep(0.25)
     report["ready_after_seconds"] = round(time.perf_counter() - started, 2)
-    report["ready"] = ready
-    if not ready or ready.get("status") != "ready":
-        print(json.dumps({**report, "problems": ["the service did not become ready"]}, indent=1))
-        said = ready.get("error") or ready.get("status") if isinstance(ready, dict) else ready
-        _say(f"The service at {args.base} did not become ready within {args.wait_ready_seconds:.0f} seconds. Last answer: {said}")
-        return 1
-    if expected is not None and ready.get("bundle_id") != expected:
-        print(json.dumps({**report, "problems": [f"the service is serving {ready.get('bundle_id')}, not the published bundle {expected}"]}, indent=1))
-        _say(f"The service is serving {ready.get('bundle_id')}, not the published bundle {expected}")
-        return 1
-    if expected is not None and any(ready.get(field) is not False for field in
-                                    ("answering_from_fallback", "refresh_failed", "rolled_back")):
-        _say("The expected bundle was not verified as the active publication. Check refresh, rollback and fallback status.")
-        return 1
+    report["ready"] = {field: ready[field] for field in ("status", "bundle_id", "data_age_hours", "answering_from_fallback",
+                       "refresh_failed", "rolled_back", "data_is_stale", "forecasts_withheld") if field in ready}
     if args.max_ready_seconds is not None and report["ready_after_seconds"] > args.max_ready_seconds:
         problems.append(f"ready after {report['ready_after_seconds']} s, over the limit of {args.max_ready_seconds} s")
-    if args.max_data_age_hours is not None and ready.get("data_age_hours", 0) > args.max_data_age_hours:
-        problems.append(f"the data is {ready.get('data_age_hours')} hours old, over the limit of {args.max_data_age_hours}")
     status, alive = fetch(args.base, "/healthz")
-    if status != 200 or alive.get("status") != "alive":
-        problems.append(f"/healthz answered {status} {alive}")
+    if status != 200 or not isinstance(alive, dict) or alive.get("status") != "alive":
+        problems.append("The liveness check failed.")
 
     # -- options ----------------------------------------------------------------------
     status, options = fetch(args.base, "/api/v1/options")
@@ -128,6 +177,8 @@ def main(argv=None) -> int:
     if by_status.get("supported") and not withheld:
         name = by_status["supported"][0]
         status, body = fetch(args.base, prediction_path(name, neighborhoods[0] if neighborhoods else None))
+        if expected is not None and body.get("bundle_id") != expected:
+            return refuse("The sample forecast did not come from the expected publication.")
         points = (body.get("estimate") or {}).get("closed_within", []) if status == 200 else []
         chances = [p["probability"] for p in points]
         report["example"] = {"issue_type_status": "supported", "http": status, "model_version": body.get("model_version"),
@@ -144,6 +195,8 @@ def main(argv=None) -> int:
     for kind in ("limited", "unsupported"):
         if by_status.get(kind):
             status, body = fetch(args.base, prediction_path(by_status[kind][0]))
+            if expected is not None and body.get("bundle_id") != expected:
+                return refuse("The withheld response did not come from the expected publication.")
             if status != 200 or body.get("estimate") is not None:
                 problems.append(f"withholding failed for status {kind} (HTTP {status})")
     status, body = fetch(args.base, prediction_path("no such issue type, typed by a test"))
@@ -168,7 +221,9 @@ def main(argv=None) -> int:
             for name, neighborhood in plan:
                 begun = time.perf_counter()
                 try:
-                    status, _ = fetch(args.base, prediction_path(name, neighborhood))
+                    status, answer = fetch(args.base, prediction_path(name, neighborhood))
+                    if expected is not None and status == 200 and answer.get("bundle_id") != expected:
+                        status = "unexpected publication"
                 except Exception as error:  # noqa: BLE001
                     status = f"{type(error).__name__}"
                 elapsed = (time.perf_counter() - begun) * 1000.0

@@ -951,8 +951,10 @@ class TestTheRehearsalsOwnChecks:
         import os
         done = subprocess.run([sys.executable, str(ROOT / "benchmarks" / "service" / "check_service.py"), "--base", "http://127.0.0.1:9", "--wait-ready-seconds", "0", "--requests", "0"],
                               capture_output=True, text=True, env={**os.environ, "GITHUB_ACTIONS": "true"})
-        assert done.returncode == 1 and json.loads(done.stdout)["problems"] == ["the service did not become ready"]
-        assert done.stderr.startswith("::error title=Service check::The service at http://127.0.0.1:9 did not become ready")
+        problem = "The service did not return a successful readiness response."
+        assert done.returncode == 1 and json.loads(done.stdout) == {"passed": False, "problems": [problem]}
+        assert done.stderr.startswith("::error title=Service check::" + problem)
+        assert "127.0.0.1" not in done.stderr + done.stdout
         quiet = subprocess.run([sys.executable, str(ROOT / "benchmarks" / "service" / "check_service.py"), "--base", "http://127.0.0.1:9", "--wait-ready-seconds", "0", "--requests", "0"],
                                capture_output=True, text=True, env={**os.environ, "GITHUB_ACTIONS": "true", "B311_NO_ANNOTATIONS": "1"})
         assert quiet.returncode == 1 and "::error" not in quiet.stderr + quiet.stdout

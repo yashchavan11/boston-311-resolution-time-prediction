@@ -438,9 +438,20 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             metrics.count("bundle_refresh_failed")
             log.error("bundle refresh failed")
 
+        def note_verified(bundle_id: str, manifest: str, earlier_error: Optional[str]) -> None:
+            # A repaired ACTIVE can contain the same model already held in
+            # memory. No swap occurs, so load() cannot clear the error here.
+            with service.lock:
+                current = service.predictor.bundle if service.predictor is not None else None
+                if current is None or current.bundle_id != bundle_id or current.manifest_sha256 != manifest:
+                    raise BundleError("the serving bundle changed during verification")
+                if service.last_error == earlier_error:
+                    service.last_error = None
+                service.rolled_back_from = None  # a verified publication now matches the operator's choice
+
         refresher = Refresher(source, key, cache, after_load, lambda: service.predictor.bundle.bundle_id if service.predictor else None,
                               interval_seconds=float(os.environ.get("B311_REFRESH_SECONDS", "600")), on_error=note_error,
-                              left_by_the_operator=lambda: service.rolled_back_from)
+                              left_by_the_operator=lambda: service.rolled_back_from, on_verified=note_verified)
         refresher.check()
         if start_refresher:
             refresher.start()
