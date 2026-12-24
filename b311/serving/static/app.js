@@ -685,7 +685,7 @@
     // line above. Choosing one asks again, and the details stay open so that the next choice is at hand.
     var choice = null;
     if (question.kind === "new" && body.refine && body.refine.neighborhood) {
-      if (body.refine.neighborhood.offered || question.neighborhood) { choice = neighborhoodChoice(question); }
+      if ((options.neighborhoods || []).length && (body.refine.neighborhood.offered || question.neighborhood)) { choice = neighborhoodChoice(question); }
       else if (answer.kind === "new_request") { choice = el("p", "Choosing a neighborhood would not change this estimate.", "same-everywhere"); }
     }
     if (choice || (answer.details && answer.details.length)) {
@@ -739,6 +739,7 @@
     if (event.persisted) { start(); }
   });
   window.addEventListener("offline", function () {
+    if (CONFIG.recorded && CONFIG.transport) { return; }  // Saved examples remain available off the network.
     if (asker.busy()) {
       asker.cancel();
       resultBox[mode].removeAttribute("aria-busy");

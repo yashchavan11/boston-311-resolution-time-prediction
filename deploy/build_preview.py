@@ -1,9 +1,13 @@
 """Build a preview of the resident pages that needs no service: the real pages, replaying recorded answers.
 
+    python benchmarks/service/invented_city.py portable local-preview --now 2026-12-24T17:00
     python benchmarks/service/invented_city.py record preview-work/answers.json
     python deploy/build_preview.py preview-work/answers.json preview
 
-The result is a folder of plain files that works from any static host, or
+For a private review without a server, the first command builds a folder
+that opens directly from index.html. That command only generates its own
+invented answers and never takes an input file. The second and third
+commands are for a static server. The result works from a static host, or
 opened through ``python -m http.server``. It is for review: a person can try
 both halves of the product, every state of the lookup and the wording of
 every kind of answer, without the City's data, the released model or a
@@ -36,12 +40,12 @@ STATIC = ROOT / "b311" / "serving" / "static"
 COPIED = ("styles.css", "core.js", "app.js", "methodology.js")
 
 STAND_IN_SCRIPT = r'''/* Preview only: stands in for the estimate service by replaying answers that the service's own code
-   recorded on an invented city (static/answers.json). Nothing here leaves the page. */
+   recorded on an invented city. The answers stay on this page. */
 (function () {
   "use strict";
   var config = window.B311_CONFIG;
   var recorded = null;
-  var loading = fetch("static/answers.json", { cache: "no-store" }).then(function (response) { return response.json(); }).then(function (data) { recorded = data; return data; });
+  var loading = __INVENTED_ANSWERS__.then(function (data) { recorded = data; return data; });
 
   function later(value, ms) { return new Promise(function (resolve) { setTimeout(function () { resolve(value); }, ms); }); }
   function reply(status, body, retryAfter) { return { status: status, body: body, retryAfter: retryAfter || null }; }
@@ -126,9 +130,16 @@ def main(argv=None) -> int:
     parser.add_argument("out", type=Path)
     args = parser.parse_args(argv)
     recorded = json.loads(args.answers.read_text(encoding="utf-8"))
-    for key in ("options", "samples", "model", "predictions", "lookups", "open_requests", "today", "earliest_day"):
-        if key not in recorded:
-            raise SystemExit(f"{args.answers} holds no '{key}': record it again with benchmarks/service/invented_city.py")
+    return build(recorded, args.out)
+
+
+def build(recorded, out: Path, *, portable: bool = False) -> int:
+    required = {"options", "samples", "model", "predictions", "lookups", "open_requests", "today", "earliest_day", "recorded_at_boston_time"}
+    if not isinstance(recorded, dict) or set(recorded) != required:
+        raise SystemExit("This is not the expected set of demo fields. Make a new recording.")
+    for key in ("options", "samples", "model", "predictions", "lookups", "open_requests"):
+        if not isinstance(recorded[key], dict) or not recorded[key]:
+            raise SystemExit("An example is missing or malformed. Make a new recording.")
     if (recorded["options"].get("model_version") != "invented-city" or recorded["options"].get("synthetic") is not True
             or recorded["samples"].get("synthetic") is not True or recorded["model"].get("model_version") != "invented-city"
             or any(sample.keys() != {"id", "issue", "shows"} for sample in recorded["samples"]["samples"])
@@ -139,7 +150,40 @@ def main(argv=None) -> int:
                    if "error" not in row)):
         raise SystemExit("the answers were not recorded on the invented city. A preview must never replay answers about real requests.")
 
-    out = args.out
+    if (recorded["options"].get("features") != {"open_requests": "counted", "lookup": "synthetic", "open_requests_validated": False}
+            or len(recorded["samples"]["samples"]) != len(recorded["lookups"])
+            or any(set(item) != {"body", "status", "retry_after"} or item["status"] not in (200, 503)
+                   for item in recorded["lookups"].values())):
+        raise SystemExit("The demo requires the invented examples and an experimental counting model.")
+    # Nothing supplied to this writer can smuggle a ticket field into an
+    # error or detail block just because its top-level flag says synthetic.
+    def check_fields(value):
+        if isinstance(value, list):
+            for item in value:
+                check_fields(item)
+        elif isinstance(value, dict):
+            for name, item in value.items():
+                if name.lower() in {"reference", "case_id", "ticket", "ticket_number", "description", "address", "latitude", "longitude"}:
+                    raise SystemExit("A forbidden field is present in the recording.")
+                check_fields(item)
+
+    # The model endpoint carries method documentation. Only the version and
+    # data date are used by the demonstration, so omit all other metadata.
+    recorded = {**recorded, "model": {key: recorded["model"][key] for key in ("model_version", "data_cutoff_boston_time")}}
+    check_fields(recorded)
+    names = [item["name"] for item in recorded["options"]["services"]]
+    base = {name + "|" for name in names}
+    with_places = base | {name + "|" + place for name in names for place in recorded["options"]["neighborhoods"]}
+    if set(recorded["predictions"]) not in (base, with_places) or (portable and set(recorded["predictions"]) != with_places):
+        raise SystemExit("The recorded neighborhood choices are incomplete.")
+    if set(recorded["predictions"]) == base:
+        recorded["options"] = {**recorded["options"], "neighborhoods": []}
+    payload = json.dumps(recorded, separators=(",", ":"), sort_keys=True, ensure_ascii=True, allow_nan=False)
+    # JSON.parse treats every key as data. A script loaded from a sibling file
+    # also avoids a browser request for local JSON, which fails on file URLs.
+    loading = ("Promise.resolve(JSON.parse(" + json.dumps(payload) + "))" if portable else
+               'fetch("static/answers.json", { cache: "no-store" }).then(function (response) { return response.json(); })')
+    script = STAND_IN_SCRIPT.replace("__INVENTED_ANSWERS__", loading)
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
         raise SystemExit("Choose a new or empty folder for the preview. Existing files are preserved.")
     (out / "static").mkdir(parents=True)
@@ -150,8 +194,9 @@ def main(argv=None) -> int:
     (out / "static" / "config.js").write_text(
         "/* Written by deploy/build_preview.py: no service behind this copy, and a notice that says so. */\n"
         f"window.B311_CONFIG = {{ apiBase: \"\", notice: {json.dumps(notice)} }};\n", encoding="utf-8", newline="\n")
-    (out / "static" / "preview.js").write_text(STAND_IN_SCRIPT, encoding="utf-8", newline="\n")
-    (out / "static" / "answers.json").write_text(json.dumps(recorded, separators=(",", ":"), sort_keys=True), encoding="utf-8", newline="\n")
+    (out / "static" / "preview.js").write_text(script, encoding="utf-8", newline="\n")
+    if not portable:
+        (out / "static" / "answers.json").write_text(payload, encoding="utf-8", newline="\n")
     stand_in = '  <script src="static/preview.js"></script>\n'
     (out / "index.html").write_text(page("index.html", "Boston 311 Wait Times preview", "index.html", "methodology.html", stand_in), encoding="utf-8", newline="\n")
     methodology = page("methodology.html", "Boston 311 Wait Times preview, how these estimates are made", "index.html", "methodology.html", "")

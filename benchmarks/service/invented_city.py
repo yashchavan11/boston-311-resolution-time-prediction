@@ -15,6 +15,10 @@ request.
         The same, with every answer about one issue type arriving three seconds late: for
         checking by hand that a late answer is never drawn against a newer question.
 
+    python benchmarks/service/invented_city.py portable local-preview --now 2026-12-24T17:00
+        Generate a private demo for index.html, using only the invented city.
+        It needs no server. The date and time stay fixed to the recording.
+
     python benchmarks/service/invented_city.py record preview/answers.json
         Ask the same service every question the preview offers, with the clock held
         still, and write the answers to one file. The preview page replays them
@@ -93,11 +97,17 @@ def serve(args) -> int:
     return 0
 
 
-def record(args) -> int:
+def generate(args) -> dict:
+    with tempfile.TemporaryDirectory(prefix="b311-invented-recording-") as scratch:
+        return _generate(args, Path(scratch))
+
+
+def _generate(args, work: Path) -> dict:
     from fastapi.testclient import TestClient
 
     now = pd.Timestamp(args.now) if args.now else boston_now().floor("min")
-    work = Path(tempfile.mkdtemp(prefix="b311-invented-city-"))
+    if pd.isna(now) or now.tz is not None or now != now.floor("s"):
+        raise SystemExit("Use Boston local time with whole seconds and no time zone suffix.")
     bundle = build(work, now)
 
     client = TestClient(local_app(bundle, now=lambda: now, rate_limit_per_minute=10**9, lookup_rate_limit_per_minute=10**9))
@@ -120,9 +130,28 @@ def record(args) -> int:
             for hour in range(now.hour + 1 if back == 0 else 24 if back == 1 else 0):         # today and yesterday also by the hour, as the page asks for it then
                 recorded["open_requests"][f"{entry['name']}|{day}|{hour:02d}"] = client.get(
                     "/api/v1/open-requests", params={"service": entry["name"], "reported_on": day, "reported_at": f"{hour:02d}:00"}).json()
+    return recorded
+
+
+def portable(args) -> int:
+    from deploy import build_preview
+
     out = Path(args.out)
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        raise SystemExit("Choose a new or empty folder for the preview. Existing files are preserved.")
+    # No input recording or service URL is accepted. Always include all
+    # neighborhood variants so the optional question works without a network.
+    return build_preview.build(generate(args), out, portable=True)
+
+
+def record(args) -> int:
+    out = Path(args.out)
+    if out.exists():
+        raise SystemExit("Choose a new path for the recording. Existing files are preserved.")
+    recorded = generate(args)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(recorded, indent=1, sort_keys=True), encoding="utf-8", newline="\n")
+    with out.open("x", encoding="utf-8", newline="\n") as handle:
+        json.dump(recorded, handle, indent=1, sort_keys=True, allow_nan=False)
     print(json.dumps({"written": str(out), "bytes": out.stat().st_size, "recorded_at": recorded["recorded_at_boston_time"],
                       "predictions": len(recorded["predictions"]), "lookups": len(recorded["lookups"]), "open_requests": len(recorded["open_requests"])}))
     return 0
@@ -142,6 +171,10 @@ def main(argv=None) -> int:
     rec.add_argument("--now", help="the Boston time to hold the clock at, such as 2026-12-24T10:00 (default: now)")
     rec.add_argument("--neighborhoods", action="store_true", help="also record every issue type with every neighborhood")
     rec.set_defaults(action=record)
+    local = commands.add_parser("portable", help="make a private, offline demo that opens with index.html")
+    local.add_argument("out", help="new or empty folder for the demo")
+    local.add_argument("--now", help="Boston local time to show in the demo, such as 2026-12-24T17:00")
+    local.set_defaults(action=portable, neighborhoods=True)
     args = parser.parse_args(argv)
     return args.action(args)
 

@@ -8,6 +8,8 @@ the invented city.
 """
 
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -137,6 +139,62 @@ def test_preview_build_preserves_an_existing_workspace(recorded, tmp_path):
     with pytest.raises(SystemExit, match="empty folder"):
         build_preview.main([str(recorded), str(out)])
     assert keep.read_text(encoding="utf-8") == "preserve"
+
+
+def test_saved_demo_does_not_offer_an_area_without_recorded_answers(preview):
+    data = json.loads((preview / "static" / "answers.json").read_text(encoding="utf-8"))
+    assert not data["options"]["neighborhoods"]
+    assert set(data["model"]) == {"model_version", "data_cutoff_boston_time"}
+
+
+def test_portable_has_no_fetch_and_every_displayed_choice_has_a_local_answer(tmp_path):
+    out = tmp_path / "offline"
+    assert invented_city.main(["portable", str(out), "--now", "2026-12-24T17:00"]) == 0
+    assert (out / "index.html").exists() and (out / "methodology.html").exists()
+    assert not (out / "static" / "answers.json").exists()
+    js = (out / "static" / "preview.js").read_text(encoding="utf-8")
+    assert "fetch(" not in js and "__INVENTED_ANSWERS__" not in js
+    data = json.loads(json.loads(js.split("Promise.resolve(JSON.parse(", 1)[1].split(")).then(function (data)", 1)[0]))
+    assert data["options"]["synthetic"] is True and data["today"] == "2026-12-24"
+    assert data["options"]["neighborhoods"]
+    for service in data["options"]["services"]:
+        for area in ["", *data["options"]["neighborhoods"]]:
+            answer = data["predictions"][service["name"] + "|" + area]
+            assert answer["synthetic"] and answer["request"]["service"] == service["name"]
+            assert (answer["request"]["neighborhood"] or "") == area
+    assert len(data["lookups"]) == len(data["samples"]["samples"]) == 24
+    assert "reference" not in json.dumps(data["samples"])
+    node = shutil.which("node")
+    if node:
+        subprocess.run([node, str(ROOT / "tests" / "js" / "saved_preview.cjs"), str(out)], check=True, timeout=30)
+    with pytest.raises(SystemExit, match="empty folder"):
+        invented_city.main(["portable", str(out)])
+
+
+@pytest.mark.parametrize("change", ["unexpected", "nested", "flag", "partial"])
+def test_bad_or_mixed_recordings_do_not_create_a_preview(recorded, tmp_path, change):
+    data = json.loads(recorded.read_text(encoding="utf-8"))
+    if change == "unexpected":
+        data["private"] = {}
+    elif change == "nested":
+        data["lookups"]["offline"]["body"]["error"]["reference"] = "never copy"
+    elif change == "flag":
+        data["options"]["features"]["open_requests_validated"] = True
+    else:
+        data["predictions"].pop(next(iter(data["predictions"])))
+    with pytest.raises(SystemExit):
+        build_preview.build(data, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_recording_preserves_prior_file_and_refuses_naive_clock_mistakes(tmp_path):
+    held = tmp_path / "stay.json"
+    held.write_text("retain", encoding="utf8")
+    with pytest.raises(SystemExit, match="new path"):
+        invented_city.main(["record", str(held)])
+    assert held.read_text(encoding="utf8") == "retain"
+    with pytest.raises(SystemExit, match="Boston local time"):
+        invented_city.main(["portable", str(tmp_path / "wrong"), "--now", "2026-12-10T10:00Z"])
 
 
 def test_invented_service_is_loopback_only():
