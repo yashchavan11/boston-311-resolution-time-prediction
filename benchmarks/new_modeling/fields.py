@@ -20,6 +20,8 @@ from __future__ import annotations
 
 from typing import Dict
 
+from benchmarks.new_modeling.maturity_fields import TABLES as MATURITY_TABLES
+
 from benchmarks.request_signals.report_fields import COUNT, KEY, OTHER, SETTING, Field, Table, count, follows, quantile, share, stat  # noqa: F401
 
 MANY = "every row is computed on a study population of thousands of requests"
@@ -57,6 +59,7 @@ _STRICT = ("closed_by_the_stated_time", "closed_between_half_and_twice", "not_cl
 _DECIDED = "a word for whether shares of at least 200 requests lie inside the declared limits, or that there are fewer than 200"
 
 REGISTRY: Dict[str, Table] = {
+    **MATURITY_TABLES,
     # ---- the City's target closure date: what it is (target_dates.py) ------------------------------------------------------------------
     "target_dates/coverage.csv": _table({"requests": COUNT, "_with": count(part_of="requests"), "with_a_target": share("requests", k="_with")}),
     # In each population the three rows split its requests, so where one row is held back a second one is too.
