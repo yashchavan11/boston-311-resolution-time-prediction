@@ -23,13 +23,16 @@ from b311.experiments import make_folds
 from benchmarks.new_modeling import common, fields
 from benchmarks.new_modeling import maturity_data as data
 from benchmarks.new_modeling.maturity_fields import TABLES
-from benchmarks.new_modeling.maturity_replay import HOURS, MAIN, METHODS, PRIMARY, Study, StudyError, predict, prepare, require
+from benchmarks.new_modeling.maturity_replay import HOUR, HOURS, MAIN, METHODS, PRIMARY, Study, StudyError, predict, prepare, require
 from benchmarks.request_signals import report_fields as rule
 
 PLAN_COMMIT = "cfa1c6c1ede0948072523be9cd7bf75931fde1eb"
 SEED, DRAWS = 20261224, 4000
 QUESTIONS = {"primary": PRIMARY, "8h": (0,), "30d": (4,)}
-POPS = ("all", "initial_support", "release_eligible")
+# The overlapping post-restriction groups were withheld before any table
+# was released. See docs/product/maturity_reporting.md. No new denominator
+# dimensions are introduced alongside the historical reports.
+POPS = ("all", "initial_support")
 FOLDS = make_folds()
 # The initial-support, seven-day cohort, from reports/request_signals/baselines/scores.csv.
 # Reference values only verify alignment of the original accounting. No saved forecasts.
@@ -81,8 +84,6 @@ def populations(view: Study) -> dict[tuple[str, str], np.ndarray]:
         mature = np.isfinite(view.labels[:, columns]).all(axis=1)
         result[question, "all"] = mature
         result[question, "initial_support"] = mature & view.supported
-        if question != "8h":
-            result[question, "release_eligible"] = mature & (view.offered_month if question == "30d" else view.allowed)
     return result
 
 
@@ -90,7 +91,24 @@ def _check_cohorts(view: Study, masks: dict) -> None:
     expected = {"primary": (57721, 45827), "8h": (62902, 50328), "30d": (42751, 37203)}
     require(len(view.rows) == 63012 and len(np.unique(view.rows)) == len(view.rows), "Window alignment failed")
     for question, pair in expected.items():
-        require(tuple(int(masks[question, p].sum()) for p in POPS[:2]) == pair, "Eligible cohort mismatch")
+        require(tuple(int(masks[question, p].sum()) for p in POPS) == pair, "Eligible cohort mismatch")
+    # Exact prior populations, including horizons that are only checked here.
+    # See request_signals/reconciliation/paired_by_horizon.csv and paired_by_fold.csv.
+    prior = list(masks.values())
+    for hours, expected_sizes in ((4, (62977, 50385)), (24, (62522, 49981)),
+                                  (72, (61062, 48708)), (336, (53200, 43110))):
+        eligible = view.opened[view.rows] + hours * HOUR < data.END_UTC.value
+        groups = [eligible, eligible & view.supported]
+        require(tuple(int(group.sum()) for group in groups) == expected_sizes, "Previous horizon cohort mismatch")
+        prior.extend(groups)
+    folds = _windows(view, masks["primary", "initial_support"])
+    require(tuple(int(mask.sum()) for _, mask in folds) == (6429, 7015, 7821, 5993, 5532, 4987, 5333, 2717),
+            "Previous supported fold mismatch")
+    protect_overlap(prior + [mask for _, mask in folds])
+
+
+def _windows(view: Study, focus: np.ndarray) -> list:
+    return [(f, focus & ((view.dates >= f.train_cutoff) & (view.dates < f.test_end)).to_numpy()) for f in FOLDS]
 
 
 def protect_overlap(masks: list[np.ndarray]) -> None:
@@ -160,7 +178,7 @@ def calibration(p: np.ndarray, y: np.ndarray) -> tuple[float, float]:
 def build_reports(view: Study, control: dict, mature: dict, delayed: tuple[dict, dict]) -> dict[str, pd.DataFrame]:
     masks = populations(view)
     focus = masks["primary", "initial_support"]
-    windows = [(f, focus & ((view.dates >= f.train_cutoff) & (view.dates < f.test_end)).to_numpy()) for f in FOLDS]
+    windows = _windows(view, focus)
     protect_overlap([*masks.values(), *(m for _, m in windows)])
     require(set(control) == set(mature) == set(METHODS) and all(set(p) == {MAIN} for p in delayed),
             "Comparison methods are not paired")
@@ -225,7 +243,8 @@ def _fingerprint() -> str:
         "benchmarks/new_modeling/maturity_fields.py", "benchmarks/new_modeling/maturity_replay.py",
         "benchmarks/new_modeling/common.py", "benchmarks/request_signals/common.py",
         "benchmarks/request_signals/report_fields.py", "b311/features.py", "b311/config.py", "b311/asof.py",
-        "b311/clock.py", "b311/experiments.py", "b311/models.py", "b311/target.py", "docs/product/maturity_plan.md",
+        "b311/clock.py", "b311/experiments.py", "b311/models.py", "b311/target.py",
+        "docs/product/maturity_plan.md", "docs/product/maturity_reporting.md",
     )
     digest = hashlib.sha256()
     for name in paths:
@@ -252,7 +271,7 @@ def check_reports(tables: dict[str, pd.DataFrame]) -> None:
         "fold": {f.name for f in FOLDS}, "availability": {"scheduled", "one_day_late"},
         "horizon_hours": set(HOURS), "block_days": {7, 14},
     }
-    expected_sizes = {"comparisons": 50, "folds": 8, "calibration": 84, "provenance": 1}
+    expected_sizes = {"comparisons": 38, "folds": 8, "calibration": 60, "provenance": 1}
     for key, table in tables.items():
         name = f"maturity/{key}.csv"
         spec = TABLES[name]

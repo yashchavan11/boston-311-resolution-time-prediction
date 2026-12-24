@@ -99,12 +99,22 @@ def test_reports_are_complete_and_safe_through_real_publisher(tmp_path, tables):
         written = pd.read_csv(tmp_path / "maturity" / f"{name}.csv")
         assert not m.rule.check(f"maturity/{name}.csv", written, m.TABLES)
     comparisons = tables["comparisons"]
-    assert not ((comparisons.population == "release_eligible") & (comparisons.question == "8h")).any()
+    assert set(comparisons.population) == set(tables["calibration"].population) == {"initial_support", "all"}
     assert len(comparisons[comparisons.availability == "one_day_late"]) == 1
     matched = comparisons[(comparisons.question == "primary") & (comparisons.population == "initial_support")]
     assert matched.requests.nunique() == 1
     assert matched.requests.iloc[0] == tables["folds"].requests.sum()
     assert (tables["calibration"].query("horizon_hours in [24,72,168]").groupby("population").requests.nunique() == 1).all()
+
+
+def test_no_new_post_restriction_counts_or_inferable_statistics_leave_memory():
+    view, a, b, delayed = invented()
+    base = m.build_reports(view, a, b, delayed)
+    view.allowed[:] = False
+    view.offered_month[:] = False
+    changed = m.build_reports(view, a, b, delayed)
+    for key in base:
+        pd.testing.assert_frame_equal(base[key], changed[key])
 
 
 @pytest.mark.parametrize("case", ["unrecognized", "small", "nan", "unexpected", "bad_model", "incomplete", "extra"])
