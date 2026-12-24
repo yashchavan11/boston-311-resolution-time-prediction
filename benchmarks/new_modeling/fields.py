@@ -212,6 +212,10 @@ REGISTRY.update({
     "service_policy/by_kind.csv": _table({
         "kind": KEY, "_requests": COUNT, "squared_error_of_the_released_model": stat("_requests"), **_CHANGE("_requests", "each_service", "each_kind", "weighted_mix", "hindsight")}),
     "service_policy/choices.csv": _table({"chosen_on": KEY, "method": stat(certified="a choice made on at least 300 past requests of the service: services with fewer are not listed")}),
+    # ---- days on which the City works at holiday pace (days_off.py) ---------------------------------------------------------------------
+    "days_off/days.csv": _table({"day": KEY, "requests": COUNT, "years": OTHER, "belongs_in_the_calendar": stat("requests"),
+                                 **{name.format(h): stat("requests") for h in (8, 24) for name in ("usually_closed_in_{}h_pct", "difference_in_{}h_points", "low_{}h", "high_{}h")}}),
+    "days_off/holiday_weeks.csv": _table({"requests_for": KEY, "requests": COUNT, "usually_closed_in_24h_pct": stat("requests"), "difference_points": stat("requests"), "low": stat("requests"), "high": stat("requests")}),
     # ---- what the file does not say (missing_outcomes.py) ------------------------------------------------------------------------------
     "missing_outcomes/hand_offs.csv": _table({
         "_requests": COUNT, "_closed": count(part_of="_requests"), "closed_in_a_week": share("_requests", k="_closed"), "_ended": count(part_of="_requests"),
@@ -240,6 +244,7 @@ REGISTRY.update({
 RUN = {"experiment": KEY, "recorded_at_utc": KEY, "code": KEY, "code.*": KEY, "code_files_not_in_the_commit.*": KEY, "data.*": KEY, "features_hash": KEY, "seconds": OTHER,
        "settings.*": SETTING}
 LEDGER: Dict[str, Table] = {
+    "days_off": Table({**RUN, "results.belongs_in_the_calendar.*": KEY, "results.difference_in_24h_points.*": stat(certified="a difference of shares over thousands of legacy requests, from the table days.csv")}),
     "missing_outcomes": Table({**RUN, "results.services": OTHER, "results.words_would_change_for.*": KEY}),
     "headroom": Table({**RUN, "results.*": stat(certified="a difference of average scores over tens of thousands of requests")}),
     "service_policy": Table({**RUN, "results.procedures_over_the_bar.*": KEY, "results.difference_pct.*": stat(certified="a difference of average scores over tens of thousands of requests")}),
