@@ -194,6 +194,12 @@ REGISTRY.update({
         "marked": KEY, "requests": COUNT, **_spot("requests"), "before_on_the_same_services": stat("requests"), "after_on_the_same_services": stat("requests"), "after_over_before": stat("requests")}),
     "closure_meaning/again_by_service.csv": _table({
         "marked": KEY, "_requests": COUNT, **_spot("_requests"), "after_over_before": follows("reported_in_the_14_days_before", "reported_in_the_14_days_after")}),
+    # ---- a method for each service (service_policy.py) ----------------------------------------------------------------------------------
+    "service_policy/policies.csv": _table({"procedure": KEY, "_requests": COUNT, "squared_error": stat("_requests"), "difference_pct": stat("_requests"), "low_pct": stat("_requests"), "high_pct": stat("_requests")}),
+    "service_policy/methods.csv": _table({"method": KEY, "_requests": COUNT, "squared_error": stat("_requests"), "difference_pct": stat("_requests"), "low_pct": stat("_requests"), "high_pct": stat("_requests")}),
+    "service_policy/by_kind.csv": _table({
+        "kind": KEY, "_requests": COUNT, "squared_error_of_the_released_model": stat("_requests"), **_CHANGE("_requests", "each_service", "each_kind", "weighted_mix", "hindsight")}),
+    "service_policy/choices.csv": _table({"chosen_on": KEY, "method": stat(certified="a choice made on at least 300 past requests of the service: services with fewer are not listed")}),
     # ---- the life of a request across daily copies (lifecycle.py): one day's counts, already published by the request-signals research ----
     "lifecycle/when_testable.csv": _table({
         "what_happens_to_a_request": KEY, "idea": KEY, "seen_in_one_day": COUNT, "per_day_from": SETTING, "per_day_to": SETTING, "needed": SETTING,
@@ -208,6 +214,7 @@ REGISTRY.update({
 RUN = {"experiment": KEY, "recorded_at_utc": KEY, "code": KEY, "code.*": KEY, "code_files_not_in_the_commit.*": KEY, "data.*": KEY, "features_hash": KEY, "seconds": OTHER,
        "settings.*": SETTING}
 LEDGER: Dict[str, Table] = {
+    "service_policy": Table({**RUN, "results.procedures_over_the_bar.*": KEY, "results.difference_pct.*": stat(certified="a difference of average scores over tens of thousands of requests")}),
     "closure_meaning": Table({**RUN, "results.services_compared": OTHER, "results.after_over_before.*": stat(certified="a ratio of two shares of thousands of requests"),
                               "results.noted_minus_resolved_low": stat(certified="the end of an interval over thousands of requests"),
                               "results.noted_minus_resolved_high": stat(certified="the end of an interval over thousands of requests"),
