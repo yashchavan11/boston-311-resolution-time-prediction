@@ -1,0 +1,113 @@
+# Do two visitors of the staging copy share one rate limit?
+#
+# Two of GitHub's machines, with different public addresses, ask the staging service at the same time.
+# One asks at a slow, steady pace far below the limit. The other asks five times more often than the
+# limit allows, for one minute. If the service counts requests per visitor, the first is never refused
+# and the second is held to the limit. See benchmarks/service/two_visitors.py.
+#
+# The burst is 300 requests in one minute, against a service of our own. The script caps itself at
+# 10 requests a second and 600 in all.
+#
+# When it runs: when this file or the script changes on a product branch, and by hand. Started by a
+# change, it reports what it found and ends well either way, because the finding is the point. Started
+# by hand it fails unless each visitor had their own limit, unless told to report only.
+name: Two visitors, one limit each
+
+on:
+  push:
+    branches: ["product/**"]
+    paths: [".github/workflows/visitor-isolation.yml", "benchmarks/service/two_visitors.py"]
+  workflow_dispatch:
+    inputs:
+      report_only:
+        description: Report what was found and end well, whatever it is
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# "bash" here means bash with -e and pipefail, so a failing command in a pipe fails its step.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: visitor-isolation
+  cancel-in-progress: false
+
+env:
+  TARGET: https://b311-staging-api.onrender.com
+
+jobs:
+  plan:
+    name: Agree on a starting time
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      start: ${{ steps.plan.outputs.start }}
+    steps:
+      - name: Wake the service, and set the start two minutes from now
+        id: plan
+        run: |
+          curl --silent --show-error --max-time 120 --retry 6 --retry-delay 10 --retry-all-errors --output /dev/null "$TARGET/readyz"
+          echo "start=$(( $(date +%s) + 120 ))" >> "$GITHUB_OUTPUT"
+
+  bystander:
+    name: A visitor asking slowly
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      report: ${{ steps.ask.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: One request every two seconds, for almost three minutes
+        id: ask
+        env:
+          START: ${{ needs.plan.outputs.start }}
+        run: |
+          python3 benchmarks/service/two_visitors.py bystander --base "$TARGET" --start "$START" > report.json
+          echo "report=$(cat report.json)" >> "$GITHUB_OUTPUT"
+
+  burst:
+    name: A visitor asking five times too often
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      report: ${{ steps.ask.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Five requests a second for one minute, starting 45 seconds after the bystander
+        id: ask
+        env:
+          START: ${{ needs.plan.outputs.start }}
+        run: |
+          python3 benchmarks/service/two_visitors.py burst --base "$TARGET" --start "$(( START + 45 ))" > report.json
+          echo "report=$(cat report.json)" >> "$GITHUB_OUTPUT"
+
+  verdict:
+    name: Did each visitor have their own limit?
+    needs: [bystander, burst]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the two reports
+        env:
+          BYSTANDER: ${{ needs.bystander.outputs.report }}
+          BURST: ${{ needs.burst.outputs.report }}
+          REPORT_ONLY: ${{ github.event_name == 'push' || inputs.report_only }}
+        run: |
+          if [ "$REPORT_ONLY" = "true" ]; then
+            python3 benchmarks/service/two_visitors.py verdict --report-only
+          else
+            python3 benchmarks/service/two_visitors.py verdict
+          fi
