@@ -53,6 +53,7 @@ from b311.evaluate import brier, calibration_slope_intercept, ece, log_loss, per
 from b311.experiments import git_revision, make_folds
 from b311.stats import paired_block_bootstrap, week_blocks
 from b311.target import CLOSED, horizon_columns, median_days
+from benchmarks.duration import report_rule
 from benchmarks.duration.data import OUTPUTS, REPORTS, data_root, load
 from benchmarks.duration.metrics import (
     average_estimate, capped_outcome, crps_curve, crps_number, curve_range, error_summary, middle_estimate, outcome_groups, range_summary,
@@ -389,9 +390,11 @@ def main(argv=None) -> int:
     tables = {"headline": headline, "paired_differences": paired, "yes_no_by_horizon": yes_no_table, "primary_metric": primary, "by_fold": by_fold,
               "by_outcome": by_outcome, "by_service": by_service, "by_status": by_status, "closed_cases_only": closed_only, "cohorts": cohorts, "fits": fits,
               "stored_forecast_check": stored_check, "repeat_check": repeat_check}
+    # Every table leaves through the small-group rule (report_rule.py): a count from 1 to 10 is written as "under 11", and a value that rests
+    # on such a group, or a share with such a numerator or complement, is left empty.
     for name, table in tables.items():
         if len(table):
-            table.to_csv(reports / f"{name}.csv", index=False, lineterminator="\n")
+            report_rule.write(table, reports, name)
     summary = {
         "what": "Duration benchmark on development data: the original regression approach, a strong regression baseline, the selected survival ensemble "
                 "and the statistical service baseline, on identical requests, inputs and time splits",
@@ -406,24 +409,10 @@ def main(argv=None) -> int:
                                                        [["cases", "mae_middle", "median_ae_middle", "rmse_middle", "bias_middle", "distribution_score"]].iloc[0].items()}
                                                    for m in models if m in THE_FOUR} for population in POPULATIONS} for tau in CAPS},
     }
-    (reports / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8", newline="\n")
+    report_rule.write_json(summary, reports, "summary")
 
-    # ------------------------------------------------------------------ print
-    show = ["label", "cases", "mae_middle", "median_ae_middle", "rmse_middle", "bias_middle", "rmse_average", "bias_average", "distribution_score", "coverage", "claimed_coverage",
-            "mean_width_days"]
-    for tau in CAPS:
-        for population in POPULATIONS:
-            part = headline[(headline["cap_days"] == tau) & (headline["population"] == population)]
-            print(f"\nCAP {tau} DAYS, {population.upper()}"); print(part[[c for c in show if c in part.columns]].round(3).to_string(index=False))
-    print("\nWHO IS SCORED"); print(cohorts.round(4).to_string(index=False))
-    print("\nPRIMARY METRIC OF THE PRODUCT (mean Brier score over 1, 3 and 7 days)"); print(primary.round(4).to_string(index=False))
-    print("\nPAIRED DIFFERENCES AGAINST THE ENSEMBLE (negative = the model is better)")
-    print(paired[paired["reference"] == ENSEMBLE][["cap_days", "population", "metric", "model", "difference", "ci_low", "ci_high", "relative_pct", "calendar_weeks"]].round(4).to_string(index=False))
-    print("\nCLOSED CASES ONLY (the original study's kind of score; NOT live accuracy)"); print(closed_only[["label", "cases", "share_of_all_requests", "mae", "median_ae", "rmse", "bias"]].round(3).to_string(index=False))
-    if len(stored_check):
-        print("\nAGAINST THE FORECASTS STORED WHEN THE MODEL WAS SELECTED"); print(stored_check.to_string(index=False))
-    if len(repeat_check):
-        print("\nA SECOND FIT OF THE SAME FOLDS AGAINST THE FULL RUN"); print(repeat_check.to_string(index=False))
+    # The tables used to be printed here as well. They were printed as computed, before the rule above was applied, so they no longer are:
+    # read the files.
     print(f"\ntables in {reports}", flush=True)
     return 0
 
