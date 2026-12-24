@@ -479,6 +479,9 @@
     if (actions.firstChild) { box.appendChild(actions); }
     resultBox[view].appendChild(box);
     if (view === "reported") { appendStartOver(resultBox[view]); }
+    // The control that was pressed may be gone by now (the form is hidden while a request number is looked up), so the
+    // focus goes to the message. Not while the page is still starting: nothing was pressed then.
+    if (options && view === mode) { box.focus({ preventScroll: true }); }
   }
   function appendStartOver(parent) {
     var holder = el("p", null, "again"), button = el("button", "Check another request", "link");

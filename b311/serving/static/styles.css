@@ -80,9 +80,11 @@ h1:focus, h1:focus-visible, .answer:focus, .answer:focus-visible, .problem:focus
 .skip:focus { left: 0.5rem; top: 0.5rem; }
 
 /* ---- top of the page ------------------------------------------------------------------ */
-.masthead { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-top: 0.85rem; padding-bottom: 0.85rem; }
+.masthead { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-top: 0.25rem; padding-bottom: 0.25rem; }
 .brand { margin: 0; font-weight: 700; }
 .brand a { color: var(--ink); text-decoration: none; }
+/* The two links at the top are small text. Their padding makes them large enough to tap. */
+.brand a, .masthead-link { display: inline-block; padding: 0.65rem 0; }
 .brand-note { margin-left: 0.4rem; font-weight: 400; font-size: 0.9rem; color: var(--muted); white-space: nowrap; }
 .masthead-link { font-size: 0.95rem; white-space: nowrap; }
 
@@ -170,7 +172,7 @@ button.link {
 }
 .chips button:hover, .samples button:hover { border-color: var(--ink); }
 .samples { margin-top: 1rem; }
-.samples summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 0.5rem 0; }
+.samples summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 0.65rem 0; }
 .samples li { flex: 1 1 100%; }
 .samples button { width: 100%; justify-content: space-between; gap: 0.75rem; border-radius: var(--radius); text-align: left; font-weight: 400; }
 .samples .number { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }

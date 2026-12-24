@@ -11,6 +11,10 @@ request.
         parts that are off by default switched on: answers for open requests (from the
         stand-in method) and lookup (of invented requests).
 
+    python benchmarks/service/invented_city.py serve --slow "Pothole=3"
+        The same, with every answer about one issue type arriving three seconds late: for
+        checking by hand that a late answer is never drawn against a newer question.
+
     python benchmarks/service/invented_city.py record preview/answers.json
         Ask the same service every question the preview offers, with the clock held
         still, and write the answers to one file. The preview page replays them
@@ -54,6 +58,19 @@ def serve(args) -> int:
     work = Path(tempfile.mkdtemp(prefix="b311-invented-city-"))
     bundle = build(work, boston_now())
     app = create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", rate_limit_per_minute=600, lookup_rate_limit_per_minute=args.lookups_per_minute)
+    if args.slow:
+        # For trying the pages on a slow connection: answers about one issue type arrive late. A page that draws a late
+        # answer against a newer question shows it here. The delay is in this tool only, never in the service.
+        import asyncio
+        from urllib.parse import unquote_plus
+
+        name, seconds = args.slow.rsplit("=", 1)
+        inner = app
+
+        async def app(scope, receive, send):                      # noqa: F811 - wraps the service
+            if scope["type"] == "http" and name in unquote_plus(scope.get("query_string", b"").decode("latin-1")):
+                await asyncio.sleep(float(seconds))
+            await inner(scope, receive, send)
     print(f"invented city: bundle in {work}, pages at http://{args.host}:{args.port}/", flush=True)
     uvicorn.run(app, host=args.host, port=args.port, access_log=False, log_level="warning")
     return 0
@@ -99,6 +116,7 @@ def main(argv=None) -> int:
     run.add_argument("--host", default="127.0.0.1")
     run.add_argument("--port", type=int, default=8765)
     run.add_argument("--lookups-per-minute", type=int, default=120)
+    run.add_argument("--slow", help='answer late for one issue type, to try the pages on a slow connection: "Pothole=3" waits three seconds')
     run.set_defaults(action=serve)
     rec = commands.add_parser("record", help="write the service's answers on the invented city to one file")
     rec.add_argument("out")

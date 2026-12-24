@@ -126,6 +126,7 @@ class TestTheServiceHoldsItBack:
             answer = client.get("/api/v1/predictions", params={"service": HELD}).json()
             assert answer["status"] == "limited" and answer["estimate"] is None and answer["what_happened_so_far"], f"restart {restart}"
             assert answer["held_back_after_accuracy_check"] is True, "the page must not tell a resident this issue type is too new"
+            assert answer["answer"]["reason"] == "held_back" and "accuracy check" in answer["answer"]["sentences"][0], "and the line a resident reads says so"
             listed = {s["name"]: s["status"] for s in client.get("/api/v1/options").json()["services"]}
             assert listed[HELD] == "limited" and listed["Pothole"] == "supported"
 
@@ -138,8 +139,13 @@ class TestTheServiceHoldsItBack:
         points = {p["days"]: p for p in answer["estimate"]["closed_within"]}
         assert points[30]["validation"] == NOTE and all("validation" not in points[d] for d in (1, 3, 7, 14))
         assert NOTE in answer["notes"]
+        # The redesigned page shows one main line and folds the chances away. The label still sits on the figure itself:
+        # on the 30-day line of the folded chances, which the page prints with its note, and on the main line whenever
+        # that line rests on the 30-day figure (tests/test_resident_answers.py).
+        rows = {row["label"]: row for block in answer["answer"]["details"] if block["type"] == "chances" for row in block["rows"]}
+        assert rows["Within 30 days"]["note"] == NOTE and all(rows[label]["note"] is None for label in rows if label != "Within 30 days")
         page = (Path(__file__).resolve().parents[1] / "b311" / "serving" / "static" / "app.js").read_text(encoding="utf-8")
-        assert "point.validation" in page and '"caveat"' in page, "the page shows the label under the 30-day bar"
+        assert 'if (row.note) { item.appendChild(el("span", row.note, "note")); }' in page, "the page prints the label on the 30-day line itself"
 
     def test_a_published_bundle_without_the_restriction_is_refused_and_the_old_one_keeps_serving(self, run, tmp_path):
         world, store, _, _ = run
