@@ -33,8 +33,9 @@ B311_STATE_REPO          private repository (owner/name) that holds the monitori
 B311_STATE_READ_TOKEN    a token that can read that repository and nothing else (secret, optional)
 B311_NOINDEX             "1" asks search engines not to list this host. Set on the API's own host, whose pages duplicate the
                          separately hosted front end, and on any staging copy
-B311_OPEN_REQUESTS       "standin" answers for requests that are already open with a method that is NOT validated yet, marked
-                         as such in every answer (b311/serving/remaining.py). Default "off": no such answer is given
+B311_OPEN_REQUESTS       "counted" answers for requests that are already open, from the numbers the bundle carries for them
+                         (b311/open_method.py). The method has been checked on past requests only, and every estimate says
+                         so. Default "off": no such answer is given
 B311_LOOKUP              "synthetic" answers lookups by reference number from INVENTED requests only (b311/serving/lookup.py).
                          Default "off". No value makes the service look up a real request: that code does not exist
 B311_LOOKUP_RATE_LIMIT   lookups per minute per client (default 10). Six times as many are allowed per hour
@@ -65,6 +66,7 @@ from starlette.concurrency import run_in_threadpool
 
 from b311 import __version__
 from b311.bundle import BundleError, load_bundle
+from b311.open_method import OpenMethod
 from b311.serving import display, open_contract
 from b311.serving.fetch import Refresher, folder_reader, http_reader, private_release_reader
 from b311.serving.lookup import (
@@ -74,7 +76,6 @@ from b311.serving.lookup import (
 from b311.serving.predictor import (
     EXPIRED_AFTER_HOURS, OFFICIAL_311_URL, STALE_AFTER_HOURS, TIME_STEP_MINUTES, Predictor, UnknownOption, boston_now, load_floor, release_check,
 )
-from b311.serving.remaining import CountingGivenOpen
 
 STATIC = Path(__file__).resolve().parent / "static"
 # What a new request may be shown, per issue type: a typical duration, one share in words, or no number. Set by the check of
@@ -296,8 +297,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
     # anything else is refused at start: a mistyped setting must not quietly switch something on or off.
     open_requests = (open_requests if open_requests is not None else os.environ.get("B311_OPEN_REQUESTS", "off")).strip().lower() or "off"
     lookup = (lookup if lookup is not None else os.environ.get("B311_LOOKUP", "off")).strip().lower() or "off"
-    if open_requests not in ("off", "standin"):
-        raise RuntimeError("B311_OPEN_REQUESTS must be 'off' or 'standin'")
+    if open_requests not in ("off", "counted"):
+        raise RuntimeError("B311_OPEN_REQUESTS must be 'off' or 'counted'")
     if lookup not in ("off", "synthetic"):
         raise RuntimeError("B311_LOOKUP must be 'off' or 'synthetic'. Looking up real requests is not built.")
     display_checks = display_checks if display_checks is not None else load_display_checks()
@@ -525,9 +526,28 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
                 return None
         return bytes(kept)
 
-    def method_in_use(predictor: Predictor):
-        """The method that answers for requests already open, or ``None`` when that part of the product is off."""
-        return CountingGivenOpen.from_predictor(predictor) if open_requests == "standin" else None
+    methods: Dict[str, Optional[OpenMethod]] = {}
+
+    def method_in_use(predictor: Predictor) -> Optional[OpenMethod]:
+        """What answers for requests already open, or ``None``: this part is off, or the bundle in service has no numbers this code can use.
+
+        A bundle built before this part existed, or for another version of
+        the contract, still answers for new requests. Only this part of the
+        page is then not offered, until the next daily bundle.
+        """
+        if open_requests == "off":
+            return None
+        bundle = predictor.bundle
+        if bundle.bundle_id not in methods:
+            methods.clear()
+            try:
+                methods[bundle.bundle_id] = OpenMethod(bundle.open_requests) if bundle.open_requests is not None else None
+            except (ValueError, KeyError, TypeError) as exc:
+                log.error("the bundle's numbers for open requests cannot be used: %s", type(exc).__name__)
+                methods[bundle.bundle_id] = None
+            if methods[bundle.bundle_id] is None:
+                metrics.count("open_requests_unavailable")
+        return methods[bundle.bundle_id]
 
     def new_request_answer(predictor: Predictor, result: Dict[str, Any]) -> Dict[str, Any]:
         """The one line a resident reads for a request not yet made, from the predictor's own answer for it."""
@@ -587,12 +607,13 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
     @app.get(f"{API}/options", tags=["estimates"], summary="Issue types and neighborhoods that can be asked about")
     async def options() -> Dict[str, Any]:
         predictor = require_ready()
+        method = method_in_use(predictor)
         return {"model_version": predictor.bundle.model_version,
                 "data_cutoff_boston_time": predictor.bundle.data_cutoff.strftime("%Y-%m-%dT%H:%M:%S"), **predictor.options(),
                 "common_services": common_services(predictor),
                 # What this deployment offers beyond the estimate for a new request, so the page can show only what works.
-                "features": {"open_requests": open_requests, "lookup": lookup, "reference_example": EXAMPLE_REFERENCE,
-                             "open_requests_validated": False if open_requests == "standin" else None}}
+                "features": {"open_requests": open_requests if method is not None else "off", "lookup": lookup, "reference_example": EXAMPLE_REFERENCE,
+                             "open_requests_validated": method.validated if method is not None else None}}
 
     @app.get(f"{API}/predictions", tags=["estimates"], summary="Estimate when a new case is likely to be closed",
              responses={422: {"description": "Invalid input"}, 429: {"description": "Rate limit reached"}, 503: {"description": "Not ready"}})
@@ -665,6 +686,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         if open_requests == "off":
             raise error("not_enabled")
         predictor = require_ready()                 # before anything is counted: a page waiting for the service to start must not use up its tries
+        if method_in_use(predictor) is None:
+            raise error("not_enabled")
         limited(request, (limiter,))
         if not service_name:
             raise error("missing_service", "service")
@@ -879,8 +902,8 @@ def main() -> int:
     parser.add_argument("--bundle", type=Path, default=os.environ.get("B311_BUNDLE_DIR", "bundles/current"))
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
-    parser.add_argument("--open-requests", choices=["off", "standin"], default=None,
-                        help="'standin' answers for requests already open with a method that is not validated yet (default: B311_OPEN_REQUESTS, else off)")
+    parser.add_argument("--open-requests", choices=["off", "counted"], default=None,
+                        help="'counted' answers for requests already open, from the bundle's own numbers for them (default: B311_OPEN_REQUESTS, else off)")
     parser.add_argument("--lookup", choices=["off", "synthetic"], default=None,
                         help="'synthetic' answers lookups from invented requests only (default: B311_LOOKUP, else off)")
     args = parser.parse_args()

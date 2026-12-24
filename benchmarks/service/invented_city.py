@@ -9,7 +9,7 @@ request.
     python benchmarks/service/invented_city.py serve --port 8765
         The whole service on the invented city, at http://127.0.0.1:8765, with both
         parts that are off by default switched on: answers for open requests (from the
-        stand-in method) and lookup (of invented requests).
+        real method, counted on the invented city) and lookup (of invented requests).
 
     python benchmarks/service/invented_city.py serve --slow "Pothole=3"
         The same, with every answer about one issue type arriving three seconds late: for
@@ -57,7 +57,7 @@ def serve(args) -> int:
     predictor_module.FLOOR_FILE = None
     work = Path(tempfile.mkdtemp(prefix="b311-invented-city-"))
     bundle = build(work, boston_now())
-    app = create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", rate_limit_per_minute=600, lookup_rate_limit_per_minute=args.lookups_per_minute)
+    app = create_app(bundle, admin_token="", open_requests="counted", lookup="synthetic", rate_limit_per_minute=600, lookup_rate_limit_per_minute=args.lookups_per_minute)
     if args.slow:
         # For trying the pages on a slow connection: answers about one issue type arrive late. A page that draws a late
         # answer against a newer question shows it here. The delay is in this tool only, never in the service.
@@ -84,7 +84,7 @@ def record(args) -> int:
     work = Path(tempfile.mkdtemp(prefix="b311-invented-city-"))
     bundle = build(work, now)
 
-    client = TestClient(create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", now=lambda: now, rate_limit_per_minute=10**9,
+    client = TestClient(create_app(bundle, admin_token="", open_requests="counted", lookup="synthetic", now=lambda: now, rate_limit_per_minute=10**9,
                                    lookup_rate_limit_per_minute=10**9))
     options = client.get("/api/v1/options").json()
     samples = client.get("/api/v1/lookups/samples").json()

@@ -442,7 +442,7 @@ def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str
             request["status"] = "reassigned"
             lines.append("The City's record says it is waiting to be assigned to another team." if record.reassignment == "waiting"
                          else "The City's record says it was moved to another team.")
-        line = open_contract.REOPENED if reopened else open_contract.status_line(record.opened_at, anchor, elapsed_days(record.opened_at, anchor), as_of=not current, now=now)
+        line = open_contract.reopened_status_line(anchor, as_of=not current, now=now) if reopened else open_contract.status_line(record.opened_at, anchor, elapsed_days(record.opened_at, anchor), as_of=not current, now=now)
         answer = answer_open(record.service, record.opened_at, known_at, status_line=line, services=services, method=method, source=source, record_lines=lines,
                              asked_at=now, reopened=reopened, new_answer_for=new_answer_for)
     return {"result": "found", "request": request, "source": source, "next": track_action(), "alternative": alternative, "answer": answer}

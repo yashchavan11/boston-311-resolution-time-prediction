@@ -1,31 +1,31 @@
 {
  "about": "Which kind of answer a NEW request may get, per issue type. Set by the check of the displayed words, not by how a curve looks. A fixed list: it is changed by a new check, never recomputed by a job. An issue type that is in neither list gets no number.",
- "basis": "docs/product/new_modeling_research.md, section 2, on the branch research/new-modeling at fec0c6f (24 December 2026). The words of shown_duration, scored on requests of August to November 2026, by a rule committed before any issue type was scored.",
+ "basis": "docs/product/new_modeling_research.md, sections 2.6 and 2.9, on the branch research/new-modeling at 5975d2f (24 December 2026). The displayed words, scored on requests of August to November 2026. A duration is allowed only where at least half of the requests told it were closed between half and twice that time, by a rule committed before it was applied to any issue type.",
  "status": "Exploratory: development data, no winter. The first independent check is on requests of 28 December 2026 to 21 February 2027, after the registered evaluation of 2 March 2027 has run. Whether this list goes live is the owner's decision.",
  "typical_duration": [
-  "Construction Debris",
-  "Dead Animal General",
-  "Fallen Tree or Branches",
-  "Illegal Dumping or Disposal",
   "Improper Trash Storage",
-  "Litter & Debris",
   "Missed Waste Pick-up",
   "Needle Pickup",
-  "Overflowing Trash",
   "Sticker Request",
-  "Trash Placed Out Early",
-  "Wild Animal Issue"
+  "Trash Placed Out Early"
  ],
  "share_sentence": [
+  "Construction Debris",
+  "Dead Animal General",
   "Domestic Animal Issue",
+  "Fallen Tree or Branches",
+  "Illegal Dumping or Disposal",
   "Illegal Parking",
   "Illegally Blocked Sidewalk",
+  "Litter & Debris",
   "Other",
+  "Overflowing Trash",
   "Park Groundskeeping",
   "Pothole",
   "Pruning Request",
   "Sidewalk Repair",
   "Street Light Outage",
-  "Utility Contractor Complaints"
+  "Utility Contractor Complaints",
+  "Wild Animal Issue"
  ]
 }

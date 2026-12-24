@@ -15,12 +15,14 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from b311.open_method import Reading
 from b311.serving import display as d
 from b311.serving import open_contract as contract
 
 T = pd.Timestamp
 SHAPE = {"kind", "status_line", "headline", "tone", "sentences", "steps", "caveats", "details", "shown", "stated"}
-STAND_IN = {"id": "stand-in", "validated": False, "label": "a preview method"}
+UNCHECKED = {"id": "a-method", "validated": False, "label": "a method"}
+DONE = "Closed means the City has ended the case. It does not always mean the work was done."
 
 
 def folded(answer):
@@ -104,10 +106,10 @@ class TestARequestNotYetMade:
     QUICK = [(1, 0.8), (3, 0.9), (7, 0.93), (14, 0.94), (30, 0.95)]
 
     def test_where_the_duration_was_checked_it_is_the_answer_with_one_line_that_says_what_it_is(self):
-        answer = d.new_request_answer(estimate(self.QUICK, typical=3 / 24, low=0.5 / 24, high=2.0), "supported", show=d.DURATION)
-        assert set(answer) == SHAPE and answer["kind"] == "new_request" and answer["headline"] == "About 3 hours" and answer["tone"] == "neutral"
-        assert answer["sentences"] == ["Half of requests like this are closed sooner, and half take longer."] and answer["caveats"] == []
-        assert answer["shown"]["text"] == "about 3 hours" and answer["shown"]["unit"] == "hour" and answer["stated"] is None
+        answer = d.new_request_answer(estimate(self.QUICK, typical=16 / 24, low=0.5 / 24, high=2.0), "supported", show=d.DURATION)
+        assert set(answer) == SHAPE and answer["kind"] == "new_request" and answer["headline"] == "About 16 hours" and answer["tone"] == "neutral"
+        assert answer["sentences"] == ["Half of requests like this are closed sooner, and half take longer.", DONE] and answer["caveats"] == []
+        assert answer["shown"]["text"] == "about 16 hours" and answer["shown"]["unit"] == "hour" and answer["stated"] is None
         assert "Most are closed within 2 days." in folded(answer), "the spread stays, folded"
 
     def test_where_the_sentence_was_checked_it_is_asked_of_the_shortest_time_by_which_most_are_closed(self):
@@ -118,10 +120,15 @@ class TestARequestNotYetMade:
                                 ([(1, 0.0), (3, 0.05), (7, 0.2), (14, 0.7), (30, 0.9)], "About 2 in 10 requests like this are closed within a week."),
                                 ([(1, 0.0), (3, 0.01), (7, 0.03)], "Very few requests like this are closed within a week.")):
             answer = d.new_request_answer(estimate(curve, typical=1.0), "supported", show=d.SHARE)
-            assert answer["headline"] == sentence and answer["sentences"] == [] and answer["shown"] is None, sentence
+            assert answer["headline"] == sentence and answer["sentences"] == [DONE] and answer["shown"] is None, sentence
         assert d.new_request_answer(estimate(self.CURVE), "supported", show=d.SHARE)["stated"] == {"text": "about 6 in 10", "within_days": 7, "low_share": 0.55, "high_share": 0.65}
         text = " ".join(folded(d.new_request_answer(estimate(self.CURVE, typical=5.0, low=1.0, high=21.0), "supported", show=d.SHARE)))
         assert "Most are closed in" not in text, "a duration that was not checked is shown nowhere, not even folded"
+
+    def test_that_closed_is_not_done_stands_under_every_figure_and_is_not_said_twice(self):
+        for show in (d.DURATION, d.SHARE):
+            answer = d.new_request_answer(estimate(self.QUICK, typical=1.0), "supported", show=show)
+            assert answer["sentences"][-1] == DONE and not any("does not always mean" in line for line in folded(answer))
 
     def test_an_issue_type_nobody_checked_gets_no_number_and_that_is_the_default(self):
         for answer in (d.new_request_answer(estimate(self.CURVE, typical=5.0), "supported"), d.new_request_answer(estimate(self.CURVE, typical=5.0), "supported", show=d.NO_NUMBER)):
@@ -146,7 +153,7 @@ class TestARequestNotYetMade:
         evidence = {"cases_on_record": 4321, "on_record_since": "5 Nov 2026", "opened_last_28_days": 321, "open_now": 55}
         answer = d.new_request_answer(estimate([(1, 0.1), (3, 0.3), (7, 0.62)], typical=5.0, low=1.0, high=None, longest=7), "supported", closure_kinds=kinds, evidence=evidence,
                                       show=d.SHARE, data_note="The City's records behind this are older than usual.")
-        assert [block.get("title", block["type"]) for block in answer["details"]] == ["text", "Share marked closed, by time since reporting", "text", "What this is based on", "text", "text", "link"]
+        assert [block.get("title", block["type"]) for block in answer["details"]] == ["text", "Share marked closed, by time since reporting", "text", "What this is based on", "text", "link"]
         assert folded(answer)[0] == "This estimate comes from the City's public records of past requests of this type. It is not a promise by the City."
         kinds_line = folded(answer)[1]
         assert kinds_line.startswith("Of 1,234 recent requests of this type that the City closed: 91% were marked resolved; 6% were marked noted")
@@ -210,8 +217,7 @@ class TestRulesThatHoldForEveryAnswer:
         for share in (0.9, 0.3, 0.1, 0.02):
             for chance in (None, 0.02, 0.28, 0.7):
                 for age, stayed in ((9.0, 5000.0), (9.0, 60.0), (45.0, 5000.0), (0.5, 5000.0)):
-                    yield contract.answer(age_days=age, status_line="Open for some days", open_share=share, closed_share=1 - share, stayed_open=stayed,
-                                          days_on_record=400.0, week_chance=chance, method=STAND_IN)
+                    yield contract.answer(Reading(age, share, 1 - share, stayed, 400.0, chance), status_line="Open for some days", method=UNCHECKED)
         for reason in d.NO_ESTIMATE:
             yield d.no_estimate_answer(reason)
 
@@ -226,7 +232,7 @@ class TestRulesThatHoldForEveryAnswer:
     def test_the_primary_answer_is_one_sentence_or_one_duration_and_little_stands_under_it(self):
         for answer in self.all_answers():
             assert len(answer["headline"]) <= 110 and answer["headline"].count(". ") == 0, answer["headline"]
-            assert len(answer["sentences"]) <= 1 and len(answer["caveats"]) <= 1, answer
+            assert len(answer["sentences"]) <= (2 if answer["kind"] == "new_request" else 1) and len(answer["caveats"]) <= 1, answer
 
     def test_no_answer_shows_a_percentage_or_a_second_figure_above_the_fold(self):
         for answer in self.all_answers():

@@ -95,11 +95,12 @@ def resident_cases(folder: Path, now: pd.Timestamp, seed: int = 311) -> pd.DataF
 
 def resident_bundle(folder: Path, cases: pd.DataFrame, now: pd.Timestamp, recipe: str = "curve_daily_time_slot", trained=None,
                     policy: Optional[dict] = None) -> dict:
-    """A bundle of the counting recipe by default: it needs no training, so a test builds it in about a second."""
+    """A bundle of the counting recipe by default: it needs no training, so a test builds it in about a second. With the numbers for
+    requests that are already open, which a real bundle carries only where bundles are private."""
     cutoff = pd.Timestamp(now) - pd.Timedelta(hours=4, minutes=30)
     extra = {"trained": trained} if trained is not None else {}
     if policy is not None:
         extra["policy"] = policy
     return build_bundle(cases, Path(folder), model_version="invented-city", recipe=recipe, as_of_time=cutoff,
                         evaluation={"summary": "Invented data. These figures say nothing about Boston.", "tables": [], "known_limits": []},
-                        provenance={"snapshot_id": "invented"}, **extra)
+                        provenance={"snapshot_id": "invented"}, open_requests=True, **extra)

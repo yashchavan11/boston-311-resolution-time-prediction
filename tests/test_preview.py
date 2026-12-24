@@ -41,7 +41,7 @@ class TestWhatWasRecorded:
         data = json.loads(recorded.read_text(encoding="utf-8"))
         names = [service["name"] for service in data["options"]["services"]]
         assert data["options"]["model_version"] == "invented-city" and data["options"]["features"] == {
-            "open_requests": "standin", "lookup": "synthetic", "reference_example": "BCS-91234567", "open_requests_validated": False}
+            "open_requests": "counted", "lookup": "synthetic", "reference_example": "BCS-91234567", "open_requests_validated": False}
         assert sorted(data["predictions"]) == sorted(f"{name}|" for name in names)
         assert len(data["open_requests"]) == len(names) * (61 + 11 + 24) and data["today"] == "2026-12-10" and data["earliest_day"] == "2026-10-11", "61 days, and today and yesterday by the hour"
         for sample in data["samples"]["samples"]:
@@ -62,7 +62,7 @@ class TestWhatWasRecorded:
                     seen.add("older status")
             seen.add("screen:" + body["answer"]["contract"]["screen"])
         for situation in ("found", "status:open", "status:closed", "status:reopened", "status:reassigned", "no_longer_listed", "legacy_reference", "not_listed_yet", "check_number",
-                          "example", "not_found", "invalid_reference", "older status", "lookup_unavailable", "samples_only", "screen:weekly_estimate", "screen:primary_only",
+                          "example", "not_found", "invalid_reference", "older status", "lookup_unavailable", "samples_only", "screen:weekly_estimate", "screen:primary_only", "screen:reopened",
                           "screen:unusual_wait", "screen:closed", "screen:data_out_of_date", "screen:issue_type", "screen:not_found"):
             assert situation in seen, situation
 
@@ -104,8 +104,7 @@ class TestTheBuiltPreview:
 
     def test_it_says_what_it_is_at_the_top_of_the_page(self, preview):
         config = (preview / "static" / "config.js").read_text(encoding="utf-8")
-        assert "Preview on invented requests, recorded 2026-12-10. Nothing here is a real request." in config and 'apiBase: ""' in config
-        assert "stand-in method that has not been validated" in config, "the coordinator and the owner asked that the stand-in is labelled clearly"
+        assert "Preview on an invented city, recorded 2026-12-10. No request here is real, and no figure says anything about Boston." in config and 'apiBase: ""' in config
 
     def test_a_number_that_was_not_recorded_gets_the_answer_of_its_kind(self, preview):
         stand_in = (preview / "static" / "preview.js").read_text(encoding="utf-8")

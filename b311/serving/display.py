@@ -66,7 +66,7 @@ import math
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from b311.serving import open_screens
+from b311 import open_screens
 
 HOUR = 1.0 / 24.0
 
@@ -331,20 +331,23 @@ def new_request_answer(estimate: Optional[Dict[str, Any]], status: str, *, held_
     ``show`` says what the check of the displayed words allows for the issue
     type, and there is one primary answer, never two:
 
-    * ``DURATION``: the typical duration, "About 3 hours", with one line that
-      says what it is. Where a request has no such duration, or it rests on
-      a figure that has not had its final check, the sentence instead.
+    * ``DURATION``: the typical duration, "About 16 hours", with one line that
+      says what it is. Where a request has no such duration, or where it
+      rests on a figure that has not had its final check, the sentence
+      instead.
     * ``SHARE``: "About 6 in 10 requests like this are closed within a week."
       Asked of the shortest of a day, 3 days and a week by which at least 65
       in 100 are closed, and of the week where none reaches that.
     * ``NO_NUMBER``: one sentence saying that no estimate is shown. The
       safe answer for an issue type nobody has checked, and the default.
 
-    A single duration describes most requests only for types that close
-    within a day. For the slower ones it fits one request in four, although
-    it is right as a middle. That is why it is not shown for them.
+    A single duration describes most of the requests told it for few issue
+    types only, all of them closed within a day as a rule. For the slower
+    ones it fits one request in four, although it is right as a middle.
 
-    Every other figure goes under "More details".
+    Under either stands the sentence that closed does not always mean done:
+    read quickly, "about 16 hours" sounds like a repair in 16 hours. Every
+    other figure goes under "More details".
     """
     if show not in (DURATION, SHARE, NO_NUMBER):
         raise ValueError(f"unknown kind of answer {show!r}")
@@ -378,14 +381,14 @@ def new_request_answer(estimate: Optional[Dict[str, Any]], status: str, *, held_
 
     chances = chances_block("Share marked closed, by time since reporting", [
         {"label": days_label(p["days"]), "share": float(p["probability"]), "text": percent(float(p["probability"])), "note": p.get("validation")} for p in points])
-    tail = [chances, kinds, based_on, WHAT_CLOSED_MEANS, text(data_note), METHOD_LINK]
+    tail = [chances, kinds, based_on, text(data_note), METHOD_LINK]
     if has_duration:
         shown = shown_duration(float(typical))
         spread = f"Most are closed {span_phrase(shown_duration(float(low)), shown_duration(float(high)))}." if low is not None and high is not None else None
-        return _answer("new_request", capital(shown.phrase), NEUTRAL, [TYPICAL_MEANS], (), [text(ABOUT_NEW), text(spread), *tail], shown)
+        return _answer("new_request", capital(shown.phrase), NEUTRAL, [TYPICAL_MEANS, open_screens.CLOSED_MEANS], (), [text(ABOUT_NEW), text(spread), *tail], shown)
     words = share_words(asked_of[share_days])
     headline = f"{capital(words[0])} requests like this are closed within {horizon_words(share_days)}."
-    return _answer("new_request", headline, NEUTRAL, (), (), [text(ABOUT_NEW), *tail], stated=stated_share(asked_of[share_days], share_days, words))
+    return _answer("new_request", headline, NEUTRAL, [open_screens.CLOSED_MEANS], (), [text(ABOUT_NEW), *tail], stated=stated_share(asked_of[share_days], share_days, words))
 
 
 # ---------------------------------------------------------------------------

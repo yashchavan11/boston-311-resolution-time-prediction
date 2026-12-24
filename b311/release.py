@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from b311 import holdout
+from b311 import holdout, open_method
 from b311.asof import as_of
 from b311.bundle import Bundle, load_bundle, write_bundle
 from b311.closure import NOTED, RESOLVED, TRANSFERRED, UNCLASSIFIED
@@ -245,8 +245,14 @@ def build_bundle(
     provenance: Optional[Dict[str, Any]] = None,
     created_at_utc: Optional[str] = None,
     policy: Optional[Dict[str, Any]] = None,
+    open_requests: bool = False,
 ) -> Dict[str, Any]:
     """Build a bundle from a normalised case table (new-system rows are used).
+
+    ``open_requests`` adds the numbers for requests that are already open
+    (``open_requests.json``). They hold curves for small groups of requests,
+    so a bundle that carries them has to stay private: the default leaves
+    them out, and the publisher refuses a bundle that has them.
 
     ``policy`` is what the final evaluation and the operator decided about
     what may be shown (see ``apply_policy``). A daily build that is given
@@ -327,10 +333,21 @@ def build_bundle(
     provenance.setdefault("cases_counted", int(len(view)))
     if evaluation is None:
         evaluation = carry_from.evaluation if carry_from is not None else {}
+    # What a request that is already open can be told, counted from the same records for the issue types that get a forecast.
+    # A fault here must not cost anyone the day's estimates for new requests: the bundle is then written without this part,
+    # says so in its provenance, and the service reports the part as not available.
+    open_numbers, forecast_types = None, [entry["name"] for entry in services if entry["status"] == SUPPORTED]
+    if open_requests and forecast_types:
+        try:
+            open_numbers = open_method.build(new, cutoff, types=forecast_types)
+            open_method.OpenMethod(open_numbers)
+        except Exception as exc:  # noqa: BLE001 - any fault in this optional part
+            open_numbers = None
+            provenance["open_requests"] = f"not built: {type(exc).__name__}"
     manifest = write_bundle(
         Path(out_dir), model_version=model_version, recipe=recipe, state=state, options=options,
         evidence=service_evidence(view, state, cutoff), evaluation=evaluation, provenance=provenance,
-        curves=curves, trees_text=trees_text, trees_meta=trees_meta, legacy=legacy, created_at_utc=created_at_utc,
+        curves=curves, trees_text=trees_text, trees_meta=trees_meta, legacy=legacy, open_requests=open_numbers, created_at_utc=created_at_utc,
     )
     # A bundle that cannot be loaded and used must never be handed on.
     loaded = load_bundle(Path(out_dir))

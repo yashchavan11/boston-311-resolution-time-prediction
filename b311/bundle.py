@@ -11,6 +11,9 @@ nothing that needs to be executed to be read:
 ``options.json``    services and neighborhoods a resident can choose, with what is supported
 ``evidence.json``   per-service facts shown next to an estimate
 ``evaluation.json`` measured quality, shown on the methodology page
+``open_requests.json`` PRIVATE, and left out unless a build asks for it: what requests did after they had been open for a
+                    while (b311/open_method.py). It holds curves for small groups of requests. A bundle that carries it must
+                    never be published, and b311/ops/publish.py refuses to pack one
 
 Only text formats are used. Formats such as pickle can run code when
 loaded, so a tampered file could take over the server. A bundle is
@@ -109,6 +112,7 @@ def write_bundle(
     trees_text: Optional[str] = None,
     trees_meta: Optional[Dict[str, Any]] = None,
     legacy: Optional[Dict[str, Any]] = None,
+    open_requests: Optional[Dict[str, Any]] = None,
     created_at_utc: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Write a bundle atomically: build it in a temporary folder, then rename."""
@@ -131,6 +135,9 @@ def write_bundle(
     if legacy is not None:
         _write_json(tmp / "legacy.json", legacy)
         files.append("legacy.json")
+    if open_requests is not None:
+        _write_json(tmp / "open_requests.json", open_requests)
+        files.append("open_requests.json")
     manifest = {
         "bundle_format": BUNDLE_FORMAT,
         "model_version": model_version,
@@ -169,6 +176,7 @@ class Bundle:
     curves: Optional[Dict[str, Any]]
     trees_text: Optional[str]
     legacy: Optional[Dict[str, Any]]
+    open_requests: Optional[Dict[str, Any]] = None
 
     @property
     def model_version(self) -> str:
@@ -240,4 +248,5 @@ def load_bundle(folder: Path, expected_manifest_sha256: Optional[str] = None) ->
         curves=read("curves.json") if "curves.json" in listed else None,
         trees_text=(folder / "model.txt").read_text(encoding="utf-8") if "model.txt" in listed else None,
         legacy=read("legacy.json") if "legacy.json" in listed else None,
+        open_requests=read("open_requests.json") if "open_requests.json" in listed else None,
     )

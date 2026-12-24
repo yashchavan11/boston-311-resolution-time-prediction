@@ -154,8 +154,7 @@ def main(argv=None) -> int:
     for name in COPIED:
         shutil.copyfile(STATIC / name, out / "static" / name)
     day = recorded["today"]
-    notice = (f"Preview on invented requests, recorded {day}. Nothing here is a real request. The estimates for open requests come from a "
-              "stand-in method that has not been validated.")
+    notice = f"Preview on an invented city, recorded {day}. No request here is real, and no figure says anything about Boston."
     (out / "static" / "config.js").write_text(
         "/* Written by deploy/build_preview.py: no service behind this copy, and a notice that says so. */\n"
         f"window.B311_CONFIG = {{ apiBase: \"\", notice: {json.dumps(notice)} }};\n", encoding="utf-8", newline="\n")
