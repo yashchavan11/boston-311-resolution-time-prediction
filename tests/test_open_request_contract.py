@@ -2,8 +2,10 @@
 
 Three files are held to account here.
 
-``b311/serving/open_contract.py``  the product's copy of the research's contract, version 0.3: which screen a request
-                                   gets and in which words. Each of its rules has a test named after it.
+``b311/serving/open_screens.py``   the research's contract as code, version 0.4, copied unchanged. The sentences were
+                                   scored by calling it, so a change here would show what nobody scored.
+``b311/serving/open_contract.py``  how the product applies it: which screen a request gets, and what stands around the
+                                   contract's words. Each of its rules has a test named after it.
 ``b311/serving/remaining.py``      the arithmetic "of those still open now, what share is closed within the next week",
                                    checked against simulated requests whose true behaviour is known, and the stand-in
                                    method that reads the bundle's counting curves.
@@ -13,6 +15,7 @@ Three files are held to account here.
 Everything runs on invented requests.
 """
 
+import hashlib
 import math
 import re
 import sys
@@ -26,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from b311.bundle import load_bundle
 from b311.features import calendar_features
-from b311.serving import display, open_contract as contract
+from b311.serving import display, open_contract as contract, open_screens
 from b311.serving.lookup import answer_described, answer_open, source_block
 from b311.serving.predictor import Predictor
 from b311.serving.remaining import CountingGivenOpen, OpenCurves, elapsed_days, open_request
@@ -38,10 +41,11 @@ NOW = T("2026-12-10 13:00")
 STAND_IN = {"id": "stand-in", "validated": False, "label": "a stand-in"}
 CHECKED = {"id": "checked", "validated": True, "label": None}
 WEEKLY_LINE = "About 3 in 10 similar requests that were still open this long were closed within the next week."
+DONE = "Closed means the City has ended the case. It does not always mean the work was done."
 
 
 def given(**changes):
-    base = dict(age_days=9.2, status_line="Open for 9 days", open_share=0.31, closed_share=0.62, stayed_open=4000.0, week_chance=0.28, month_chance=0.59, method=STAND_IN)
+    base = dict(age_days=9.2, status_line="Open for 9 days", open_share=0.31, closed_share=0.62, stayed_open=4000.0, days_on_record=400.0, week_chance=0.28, method=STAND_IN)
     base.update(changes)
     return contract.answer(**base)
 
@@ -61,6 +65,27 @@ def screen(answer):
     return answer["contract"]["rule"], answer["contract"]["screen"]
 
 
+class TestTheScoredWordsAreTheShownWords:
+    def test_the_contract_s_code_is_an_exact_copy_of_what_was_scored(self):
+        # benchmarks/request_signals/open_screens.py on research/request-signals at 7a539fa. A new version of the contract means a new copy
+        # and a new hash here, never an edit of the copy.
+        copied = Path(open_screens.__file__).read_bytes().replace(b"\r\n", b"\n")
+        assert hashlib.sha256(copied).hexdigest() == "a582db692607688a60efc7b8f7e3f806b41e4e741bf44e84e12aa758463a34e0" and open_screens.VERSION == contract.VERSION == "0.4"
+
+    @pytest.mark.parametrize("age", [0.05, 0.5, 0.99, 1.0, 2.0, 3.0, 3.01, 9.0, 30.0, 31.0])
+    @pytest.mark.parametrize("open_share", [0.9, 0.5, 0.21, 0.2, 0.02])
+    def test_the_product_says_what_the_contract_s_code_says(self, age, open_share):
+        for week in (0.0, 0.049, 0.05, 0.3, 0.44, 0.62, 0.97):
+            theirs = open_screens.screen(age, open_share, 4000.0, 400.0, 1 - open_share, week)
+            mine = given(age_days=age, open_share=open_share, closed_share=1 - open_share, week_chance=week)
+            assert mine["contract"]["rule"] == theirs["rule"] and mine["headline"] == theirs["primary"]
+            if theirs["weekly"]:
+                assert mine["sentences"] == [theirs["weekly"]]
+            if theirs["rule"] == 6:
+                assert mine["sentences"] == [theirs["explanation"]]
+            assert [line for line in folded(mine) if line in theirs["details"]] == [line for line in theirs["details"] if line in folded(mine)], "in the same order"
+
+
 # ---------------------------------------------------------------------------
 # Which screen a request gets
 # ---------------------------------------------------------------------------
@@ -68,7 +93,7 @@ def screen(answer):
 class TestTheRulesInOrder:
     def test_rule_4_a_request_reported_within_the_last_hour_is_a_new_request(self):
         new = display.new_request_answer({"closed_within": [{"days": 7, "probability": 0.62}], "typical_days": 5.0, "range_days": {"low": 1.0, "high": None},
-                                          "longest_horizon_days": 7}, "supported", typical_validated=True)
+                                          "longest_horizon_days": 7}, "supported", show=display.DURATION)
         answer = given(age_days=0.01, status_line="Open for less than a day", new_request_answer=new)
         assert screen(answer) == (4, "just_filed") and answer["headline"] == "About 5 days" and answer["status_line"] == "Open for less than a day"
         assert answer["sentences"] == [contract.JUST_FILED_SENTENCE], "it says why the answer for a new request stands here"
@@ -81,17 +106,19 @@ class TestTheRulesInOrder:
         answer = given(age_days=45.0, status_line="Open for 45 days", open_share=0.4, closed_share=0.55)
         assert screen(answer) == (5, "primary_only") and answer["headline"] == "This is taking longer than usual."
         assert answer["sentences"] == [] and answer["steps"] is None and answer["caveats"] == []
-        assert folded(answer)[-1] == contract.WHY["beyond_30_days"]
+        assert folded(answer)[1] == "We have not checked our estimates for requests open more than 30 days."
 
     def test_rule_5_a_wait_beyond_30_days_that_is_also_much_longer_than_usual_gets_the_honest_explanation(self):
         answer = given(age_days=45.0, status_line="Open for 45 days", open_share=0.15, closed_share=0.8)
         assert screen(answer) == (5, "unusual_wait") and answer["headline"] == "This has been open much longer than usual."
-        assert answer["sentences"] == [contract.UNUSUAL_EXPLANATION] and answer["steps"]["quotes"] == list(contract.CITY_QUOTES)
+        assert answer["sentences"] == ["Most requests of this kind are closed sooner than this. We have not checked our estimates for requests open more than 30 days."]
+        assert answer["steps"]["quotes"] == list(contract.CITY_QUOTES), "with rule 5's own reason: rule 6's was measured up to 30 days only"
 
     def test_rule_6_an_unusually_long_wait_gets_an_explanation_and_next_steps_and_no_number(self):
         answer = given(open_share=0.2, closed_share=0.75)
         assert screen(answer) == (6, "unusual_wait") and answer["tone"] == "much_longer"
-        assert answer["headline"] == "This has been open much longer than usual." and answer["sentences"] == [contract.UNUSUAL_EXPLANATION]
+        assert answer["headline"] == "This has been open much longer than usual."
+        assert answer["sentences"] == ["Most requests of this kind are closed sooner than this. Our estimates for waits this long have not been reliable, so we do not show one."]
         assert answer["steps"] == {"intro": contract.CITY_STEPS_INTRO, "quotes": list(contract.CITY_QUOTES), "source": {"label": "Boston 311 on boston.gov", "url": contract.CITY_PAGE}}
         own_words = " ".join([answer["headline"], *answer["sentences"], *answer["caveats"]])       # the City's quoted hours say "seven days a week"
         assert not re.search(r"\d+ in 10|week|month", own_words), "no number and no forecast"
@@ -99,56 +126,65 @@ class TestTheRulesInOrder:
 
     def test_rule_7_too_few_earlier_requests_waited_this_long(self):
         answer = given(stayed_open=99.0)
-        assert screen(answer) == (7, "primary_only") and answer["sentences"] == [] and folded(answer)[-1] == contract.WHY["too_few"]
+        assert screen(answer) == (7, "primary_only") and answer["sentences"] == [] and folded(answer)[1] == "Too few similar requests have waited this long to estimate from."
         assert screen(given(stayed_open=100.0)) == (9, "weekly_estimate")
         assert screen(given(stayed_open=None)) == (9, "weekly_estimate"), "a method that cannot count them is not held back by this rule"
 
-    def test_rule_8_under_one_day_the_primary_answer_alone(self):
-        answer = given(age_days=0.5, status_line="Open for less than a day", open_share=0.8, closed_share=0.18)
-        assert screen(answer) == (8, "primary_only") and answer["headline"] == "This is a usual wait for this kind of request."
-        assert answer["sentences"] == [] and folded(answer)[-1] == contract.WHY["under_a_day"]
-        assert screen(given(age_days=1.0)) == (9, "weekly_estimate")
+    def test_rule_8_an_issue_type_new_on_record_gets_the_primary_answer_alone(self):
+        answer = given(days_on_record=41.9)
+        assert screen(answer) == (8, "primary_only") and answer["sentences"] == []
+        assert folded(answer)[1] == "This kind of request is new in the City's current system, so we cannot estimate it yet."
+        assert screen(given(days_on_record=42.0)) == (9, "weekly_estimate") and screen(given(days_on_record=None)) == (9, "weekly_estimate")
+
+    def test_a_request_open_less_than_a_day_gets_the_weekly_estimate_too_from_one_hour_on(self):
+        assert given(age_days=1.0 / 24.0, open_share=0.9, week_chance=0.93)["sentences"] == [
+            "About 9 in 10 similar requests that were still open this long were closed within the next week."]
+        assert screen(given(age_days=0.0416, open_share=0.9))[0] == 4
 
     def test_rule_9_the_primary_answer_and_one_weekly_estimate(self):
         answer = given()
         assert screen(answer) == (9, "weekly_estimate") and answer["status_line"] == "Open for 9 days"
         assert answer["headline"] == "This is taking longer than usual." and answer["sentences"] == [WEEKLY_LINE] and answer["steps"] is None
-        assert answer["stated"] == {"text": "about 3 in 10", "within_days": 7, "low_share": 0.25, "high_share": 0.35}, "and the words can be scored for what they stand for"
+        assert answer["stated"] == {"text": "about 3 in 10", "within_days": 7, "low_share": 0.25, "high_share": 1.0}, "the highest wording at this age stands for everything above it too"
         assert answer["shown"] is None, "no duration"
 
     def test_the_rules_are_tried_in_the_contract_s_order(self):
         assert screen(given(age_days=45.0, stayed_open=10.0, open_share=0.4))[0] == 5
         assert screen(given(age_days=12.0, stayed_open=10.0, open_share=0.01))[0] == 6, "the unusual wait comes before too little history"
-        assert screen(given(age_days=0.5, stayed_open=10.0, open_share=0.4))[0] == 7
-        assert screen(given(age_days=0.5, stayed_open=5000.0, open_share=0.4))[0] == 8
+        assert screen(given(age_days=0.5, stayed_open=10.0, open_share=0.4, days_on_record=10.0))[0] == 7
         assert screen(given(age_days=0.0, stayed_open=10.0, open_share=1.0))[0] == 4
 
     def test_only_rule_4_ever_uses_the_answer_for_a_new_request(self):
         def never(name):
             raise AssertionError("the answer for a new request was built for a request that is not new")
-        new = display.new_request_answer({"closed_within": [{"days": 7, "probability": 0.62}], "typical_days": None, "range_days": {}, "longest_horizon_days": 7}, "supported")
-        for changes in (dict(), dict(age_days=0.5), dict(age_days=45.0), dict(open_share=0.1), dict(stayed_open=10.0)):
+        new = display.new_request_answer({"closed_within": [{"days": 7, "probability": 0.62}], "typical_days": None, "range_days": {}, "longest_horizon_days": 7}, "supported", show=display.SHARE)
+        for changes in (dict(), dict(age_days=0.5), dict(age_days=45.0), dict(open_share=0.1), dict(stayed_open=10.0), dict(days_on_record=3.0)):
             answer = given(new_request_answer=new, **changes)
             assert answer["headline"] != new["headline"] and "new request" not in str(answer).lower()
         method = type("Method", (), {"id": "m", "validated": True, "label": None, "curves": lambda self, s, o: WHOLE, "service_curves": lambda self, s: WHOLE,
-                                     "earlier_requests": lambda self, s, a: 5000.0})()
-        open_request(method, "Pothole", NOW - pd.Timedelta(days=3), NOW, new_answer_for=never)
+                                     "earlier_requests": lambda self, s, a: 5000.0, "days_on_record": lambda self, s, at: 400.0})()
+        def ask(opened, known, asked=None):
+            return open_request(method, "Pothole", opened, known, status_line="x", asked_at=asked, new_answer_for=never)
+        ask(NOW - pd.Timedelta(days=3), NOW)
+        # Minutes old when the City's file was written, and hours old when somebody asks: it is not a new request any more.
+        later = ask(NOW - pd.Timedelta(hours=6), NOW - pd.Timedelta(hours=5, minutes=30), NOW)
+        assert later["contract"]["rule"] == 9 and later["numbers"]["age_days"] == round(1 / 24, 3), "read at one hour, the youngest age that was checked"
         with pytest.raises(AssertionError):
-            open_request(method, "Pothole", NOW - pd.Timedelta(minutes=20), NOW, new_answer_for=never)
+            ask(NOW - pd.Timedelta(minutes=20), NOW)
 
 
 class TestTheDefaultScreen:
     """What the owner asked for on 24 December 2026: one primary answer, one weekly estimate where supported, and nothing else."""
 
     EVERY = (dict(), dict(open_share=0.8, closed_share=0.1), dict(open_share=0.1), dict(age_days=45.0), dict(age_days=45.0, open_share=0.1), dict(age_days=0.5),
-             dict(stayed_open=10.0), dict(week_chance=0.7, month_chance=0.9), dict(week_chance=0.02, month_chance=0.04), dict(withheld=True), dict(reopened=True))
+             dict(stayed_open=10.0), dict(days_on_record=10.0), dict(week_chance=0.7), dict(week_chance=0.02), dict(withheld=True), dict(reopened=True))
 
     @pytest.mark.parametrize("changes", EVERY)
     def test_it_holds_no_number_of_days_to_go_no_month_and_no_second_share(self, changes):
         answer = given(**changes)
         shown = above_the_fold(answer)
-        assert "more day" not in shown and "more week" not in shown and "month" not in shown and "%" not in shown and "closed by now" not in shown
-        assert len(re.findall(r"in 10|very few|more than half", shown.lower())) <= 1, shown
+        assert "more day" not in shown and "more week" not in shown and "month" not in str(answer) and "%" not in shown and "closed by now" not in shown
+        assert len(re.findall(r"in 10|very few", shown.lower())) <= 1, shown
         assert answer["shown"] is None
 
     @pytest.mark.parametrize("changes", EVERY)
@@ -165,58 +201,48 @@ class TestTheDefaultScreen:
             assert word not in text, word
 
     def test_under_more_details_each_thing_is_said_once_and_in_the_contract_s_order(self):
-        assert folded(given(record_lines=["It was reported on Monday, December 1.", "The file is current to Dec 10, 8:30 AM."])) == [
-            "a stand-in It is not a promise by the City.", "About 6 in 10 requests of this kind are closed by now.",
-            "About 6 in 10 similar requests that were still open this long were closed within the next month.",
-            "Closed in the City's records does not always mean the problem is fixed.",
-            "It was reported on Monday, December 1.", "The file is current to Dec 10, 8:30 AM."]
+        record = ["It was reported on Monday, December 1.", "The file is current to Dec 10, 8:30 AM."]
+        assert folded(given(record_lines=record)) == ["About 6 in 10 requests of this kind are closed by now.",
+                                                      "This is counted from past requests of the same kind. It is not a promise by the City.", DONE, *record]
         assert given()["details"][-1] == display.METHOD_LINK, "and last the way to how it is made"
-        unusual = folded(given(open_share=0.1, closed_share=0.88))
-        assert not any("month" in line or "week" in line for line in unusual), "no forecast is hidden behind the fold either"
+        assert folded(given(open_share=0.1, closed_share=0.88, record_lines=record)) == ["About 9 in 10 requests of this kind are closed by now.", DONE, *record], "no estimate, so nothing about one"
 
     def test_a_figure_from_a_stand_in_says_so_beside_it_and_a_validated_one_does_not(self):
         assert given()["caveats"] == ["Preview: this figure comes from a stand-in method that has not been validated."]
         assert given(method=CHECKED)["caveats"] == [] and given(method=CHECKED)["method"]["validated"] is True
-        assert folded(given(method=CHECKED))[0] == "This is counted from past requests of the same type. It is not a promise by the City."
         assert given(open_share=0.1)["caveats"] == [], "where no figure is shown there is nothing to qualify"
 
     def test_the_estimate_is_withheld_while_the_method_runs_too_high_or_when_the_request_was_reopened(self):
         withheld = given(withheld=True)
-        assert screen(withheld) == (9, "primary_only") and withheld["sentences"] == [] and folded(withheld)[-1] == contract.WHY["withheld"]
+        assert screen(withheld) == (9, "primary_only") and withheld["sentences"] == [] and contract.WHY["withheld"] in folded(withheld)
         reopened = given(reopened=True, status_line=contract.REOPENED)
-        assert screen(reopened) == (0, "primary_only") and reopened["sentences"] == [] and folded(reopened)[-1] == contract.WHY["reopened"]
+        assert screen(reopened) == (0, "primary_only") and reopened["sentences"] == [] and contract.WHY["reopened"] in folded(reopened)
         uncounted = given(week_chance=None)
-        assert screen(uncounted) == (9, "primary_only") and folded(uncounted)[-1] == contract.WHY["not_counted"]
+        assert screen(uncounted) == (9, "primary_only") and contract.WHY["not_counted"] in folded(uncounted)
 
 
-class TestTheWordsThatWillBeScored:
+class TestTheWordsThatWereScored:
     @pytest.mark.parametrize("share,tone,line", [
         (1.0, "usual", "This is a usual wait for this kind of request."), (0.5001, "usual", "This is a usual wait for this kind of request."),
         (0.5, "longer", "This is taking longer than usual."), (0.2001, "longer", "This is taking longer than usual."),
         (0.2, "much_longer", "This has been open much longer than usual."), (0.0, "much_longer", "This has been open much longer than usual."),
     ])
     def test_the_three_primary_answers(self, share, tone, line):
-        assert contract.PRIMARY[contract.band(share)] == (tone, line)
+        answer = given(open_share=share)
+        assert (answer["tone"], answer["headline"]) == (tone, line)
 
-    @pytest.mark.parametrize("chance,sentence", [
-        (0.0, "Very few similar requests that were still open this long were closed within the next week."),
-        (0.0499, "Very few similar requests that were still open this long were closed within the next week."),
-        (0.05, "About 1 in 10 similar requests that were still open this long were closed within the next week."),
-        (0.1499, "About 1 in 10 similar requests that were still open this long were closed within the next week."),
-        (0.15, "About 2 in 10 similar requests that were still open this long were closed within the next week."),
-        (0.28, WEEKLY_LINE),
-        (0.6499, "About 6 in 10 similar requests that were still open this long were closed within the next week."),
-        (0.65, "More than half of similar requests that were still open this long were closed within the next week."),
-        (1.0, "More than half of similar requests that were still open this long were closed within the next week."),
+    @pytest.mark.parametrize("age,chance,words", [
+        (9.0, 0.0499, "Very few"), (9.0, 0.05, "About 1 in 10"), (9.0, 0.15, "About 2 in 10"), (9.0, 0.28, "About 3 in 10"), (9.0, 0.95, "About 3 in 10"),
+        (3.0, 0.55, "About 6 in 10"), (3.0, 0.9, "About 6 in 10"), (3.001, 0.55, "About 3 in 10"), (1.0, 0.9, "About 6 in 10"), (0.99, 0.9, "About 9 in 10"), (0.5, 0.99, "About 9 in 10"),
     ])
-    def test_the_weekly_sentence_word_for_word(self, chance, sentence):
-        assert contract.estimate_sentence(chance) == sentence
+    def test_the_weekly_sentence_and_the_highest_wording_at_each_age(self, age, chance, words):
+        assert given(age_days=age, week_chance=chance)["sentences"] == [f"{words} similar requests that were still open this long were closed within the next week."]
 
     def test_every_worded_chance_lies_in_the_range_its_words_stand_for(self):
-        for step in range(0, 1001):
-            chance = step / 1000.0
-            words, low, high = contract.estimate_words(chance)
-            assert low - 1e-12 <= chance <= high + 1e-12, (chance, words, low, high)
+        for age in (0.5, 2.0, 9.0):
+            for step in range(0, 1001):
+                words, low, high = contract.estimate_words(step / 1000.0, age)
+                assert low - 1e-12 <= step / 1000.0 <= high + 1e-12, (age, step, words, low, high)
 
     def test_the_city_s_words_are_quoted_exactly_and_linked_to_its_page(self):
         # Read on 24 December 2026 from https://www.boston.gov/departments/boston-311. The first quote is the start of a longer sentence.
@@ -270,7 +296,7 @@ class TestAnIssueTypeThatDependsOnTheTimeOfYear:
 
     def test_outside_the_pause_the_primary_answer_stands_alone(self):
         answer = given(leave_out=contract.NO_ESTIMATE)
-        assert screen(answer) == (0, "primary_only") and answer["sentences"] == [] and folded(answer)[-1] == contract.WHY["seasonal"]
+        assert screen(answer) == (0, "primary_only") and answer["sentences"] == [] and contract.WHY["seasonal"] in folded(answer)
         for rule_out in (dict(age_days=45.0), dict(stayed_open=10.0), dict(open_share=0.1)):
             assert screen(given(leave_out=contract.NO_ESTIMATE, **rule_out)) == (0, "primary_only"), "it decides before the rules about long, unusual and thin waits"
         assert given(age_days=0.01, leave_out=contract.NO_COMPARISON)["contract"]["rule"] == 4, "a request less than an hour old is still a new one"
@@ -409,73 +435,94 @@ class TestTheStandIn:
             model = type("M", (), {"counting": None})()
         assert CountingGivenOpen.from_predictor(NoCounting()) is None
 
+    def ask(self, method, service, ago, **more):
+        return open_request(method, service, NOW - ago, NOW, status_line="Open for some days", **more)
+
     def test_which_figures_an_answer_holds_follows_the_screen(self, method):
-        usual = open_request(method, "Pothole", NOW - pd.Timedelta(days=2), NOW)
+        usual = self.ask(method, "Pothole", pd.Timedelta(days=2))
+        chance = method.curves("Pothole", NOW - pd.Timedelta(days=2)).chance_closed_between(2.0, 9.0)
         assert screen(usual) == (9, "weekly_estimate") and usual["headline"] == "This is a usual wait for this kind of request."
-        curves, expected = method.curves("Pothole", NOW - pd.Timedelta(days=2)), usual["numbers"]["chance_within_more_days"]
-        assert set(expected) == {7, 30} and expected[7] == round(curves.chance_closed_between(2.0, 9.0), 3)
-        assert usual["sentences"] == [contract.estimate_sentence(curves.chance_closed_between(2.0, 9.0))]
-        unusual = open_request(method, "Illegal Parking", NOW - pd.Timedelta(days=2), NOW)
-        assert screen(unusual) == (6, "unusual_wait") and unusual["numbers"]["chance_within_more_days"] == {}, "no figure is left in the answer for someone to read"
-        old = open_request(method, "Pothole", NOW - pd.Timedelta(days=40), NOW)
-        assert old["contract"]["rule"] == 5 and old["numbers"]["chance_within_more_days"] == {}
-        thin = open_request(method, "Needle Pickup", NOW - pd.Timedelta(hours=26), NOW)
+        assert usual["numbers"]["chance_within_a_week"] == round(chance, 3) and usual["sentences"] == [open_screens.weekly_sentence(chance, 2.0)]
+        for service, ago, rule in (("Illegal Parking", pd.Timedelta(days=2), 6), ("Pothole", pd.Timedelta(days=40), 5), ("Abandoned Vehicles", pd.Timedelta(days=5), 8)):
+            answer = self.ask(method, service, ago)
+            assert answer["contract"]["rule"] == rule and answer["numbers"]["chance_within_a_week"] is None, "no figure is left in the answer for someone to read"
+        thin = self.ask(method, "Needle Pickup", pd.Timedelta(hours=26))
         assert thin["numbers"]["earlier_requests_that_waited_this_long"] in (None, 10, 20, 30), "and a count is rounded, and never given under 11"
 
-    def test_a_status_from_an_older_file_is_counted_to_that_file(self, method):
-        opened, file_time = NOW - pd.Timedelta(days=9), NOW - pd.Timedelta(days=3)
-        answer = open_request(method, "Pothole", opened, file_time, as_of=True, asked_at=NOW)
-        assert answer["status_line"] == "Open for 6 days as of December 7" and answer["numbers"]["age_days"] == 6.0
-        assert answer["sentences"] == [contract.estimate_sentence(method.curves("Pothole", opened).chance_closed_between(6.0, 13.0))]
+    def test_how_long_a_type_is_on_record_is_an_estimate_from_its_first_request(self, method):
+        assert 36 < method.days_on_record("Abandoned Vehicles", NOW) < 42 and method.days_on_record("Pothole", NOW) > 100
+        assert method.days_on_record("An issue type nobody has heard of", NOW) is None
 
     def test_an_issue_type_the_contract_leaves_out_gets_no_figure_even_when_the_product_forecasts_it(self, method, monkeypatch):
         # Today the product gives Illegal Graffiti no forecast at all, so rule 3 answers first. This is the day after that changes:
         # an issue type with curves of its own, named by the contract as one whose wait depends on the time of year.
         monkeypatch.setitem(contract.SEASONAL_TYPES, "Pothole", ((11, 15), (3, 31)))
-        winter = open_request(method, "Pothole", NOW - pd.Timedelta(days=2), NOW)
+        winter = self.ask(method, "Pothole", pd.Timedelta(days=2))
         assert screen(winter) == (0, "issue_type")
         assert winter["numbers"] == {"age_days": 2.0, "open_share_at_this_age": None, "closed_share_at_this_age": None,
-                                     "earlier_requests_that_waited_this_long": None, "chance_within_more_days": {}}, "no figure is left in the answer for someone to read"
+                                     "earlier_requests_that_waited_this_long": None, "chance_within_a_week": None}, "no figure is left in the answer for someone to read"
         summer_now = T("2026-07-10 13:00")
-        summer = open_request(method, "Pothole", summer_now - pd.Timedelta(days=2), summer_now)
-        assert screen(summer) == (0, "primary_only") and summer["numbers"]["chance_within_more_days"] == {}
+        summer = open_request(method, "Pothole", summer_now - pd.Timedelta(days=2), summer_now, status_line="Open for 2 days")
+        assert screen(summer) == (0, "primary_only") and summer["numbers"]["chance_within_a_week"] is None
 
     def test_with_the_part_switched_off_there_is_no_estimate_and_no_rule_was_reached(self):
-        answer = open_request(None, "Pothole", NOW - pd.Timedelta(days=2), NOW)
+        answer = open_request(None, "Pothole", NOW - pd.Timedelta(days=2), NOW, status_line="Open for 2 days")
         assert answer["kind"] == "no_estimate" and answer["reason"] == "not_switched_on" and "contract" not in answer
 
 
 class TestWhatIsDecidedBeforeAnyCurveIsRead:
+    def answer(self, predictor, method, service, hours_old):
+        return answer_open(service, NOW - pd.Timedelta(days=2), NOW, status_line="Open for 2 days", services=predictor.services, method=method,
+                           source=source_block(NOW - pd.Timedelta(hours=hours_old), NOW))
+
     def test_rule_2_records_past_the_freshness_limit_give_no_estimate_whatever_the_request(self, predictor, method):
-        source = source_block(NOW - pd.Timedelta(hours=100), NOW)
-        answer = answer_open("Pothole", NOW - pd.Timedelta(days=2), NOW, services=predictor.services, method=method, source=source)
+        answer = self.answer(predictor, method, "Pothole", 100)
         assert screen(answer) == (2, "data_out_of_date") and answer["headline"] == "Our copy of the City's records is out of date, so we cannot estimate this request right now."
         assert answer["sentences"] == [] and answer["status_line"] == "Open for 2 days"
 
     def test_rule_3_an_issue_type_without_a_forecast_gets_one_sentence_that_says_why(self, predictor, method):
-        source = source_block(NOW - pd.Timedelta(hours=5), NOW)
-        limited = answer_open("Illegal Graffiti", NOW - pd.Timedelta(days=2), NOW, services=predictor.services, method=method, source=source)
-        assert screen(limited) == (3, "issue_type") and limited["reason"] == "too_new" and limited["sentences"] == []
-        thin = answer_open("Bridge Maintenance", NOW - pd.Timedelta(days=2), NOW, services=predictor.services, method=method, source=source)
-        assert screen(thin) == (3, "issue_type") and thin["reason"] == "too_few"
+        for service, reason in (("Illegal Graffiti", "too_new"), ("Bridge Maintenance", "too_few")):
+            answer = self.answer(predictor, method, service, 5)
+            assert screen(answer) == (3, "issue_type") and answer["reason"] == reason and answer["sentences"] == []
 
-    def test_a_request_described_by_hand_says_that_its_status_was_not_checked(self, predictor, method):
-        body = answer_described("Pothole", T("2026-12-04"), NOW, services=predictor.services, method=method, data_cutoff=predictor.bundle.data_cutoff)
-        assert body["result"] == "described" and body["answer"]["status_line"] == "Open for 6 days"
+
+class TestARequestDescribedByHand:
+    @pytest.fixture
+    def describe(self, predictor, method):
+        return lambda service, day, now=NOW, **more: answer_described(service, T(day), now, services=predictor.services, method=method, data_cutoff=predictor.bundle.data_cutoff, **more)
+
+    def test_it_says_that_its_status_was_not_checked(self, describe):
+        body = describe("Pothole", "2026-12-04")
+        assert body["result"] == "described" and body["answer"]["status_line"] == "Open for 6 days" and body["alternative"] is None
         assert "You told us it was reported on Friday, December 4. We did not check the City's records for this request." in folded(body["answer"])
-        yesterday = answer_described("Pothole", T("2026-12-09"), NOW, services=predictor.services, method=method, data_cutoff=predictor.bundle.data_cutoff)
-        assert yesterday["answer"]["status_line"] == "Open for 1 day" and yesterday["answer"]["numbers"]["age_days"] >= 1.0, "from yesterday back it is past the first day"
+        assert body["next"] == {"label": "Track your request with Boston 311", "url": "https://311.boston.gov/"}
 
-    def test_a_request_described_as_reported_today_is_never_given_the_estimate_for_a_new_one(self, predictor, method):
-        quick = answer_described("Illegal Parking", NOW.normalize(), NOW, services=predictor.services, method=method, data_cutoff=predictor.bundle.data_cutoff)
-        assert screen(quick["answer"]) == (8, "too_early") and quick["answer"]["headline"] == "It is too early to compare this request with others."
-        assert contract.WHY["day_only"] in folded(quick["answer"])
-        slow = answer_described("Sidewalk Repair", NOW.normalize(), NOW, services=predictor.services, method=method, data_cutoff=predictor.bundle.data_cutoff)
-        assert screen(slow["answer"]) == (8, "primary_only") and slow["answer"]["headline"] == "This is a usual wait for this kind of request.", "where the answer is the same at every hour"
-        assert quick["answer"]["status_line"] == slow["answer"]["status_line"] == "Open for less than a day"
-        midnight = answer_described("Sidewalk Repair", T("2026-12-10"), T("2026-12-10 00:20"), services=predictor.services, method=method, data_cutoff=predictor.bundle.data_cutoff)
-        assert midnight["answer"]["kind"] == "open_request" and "new request" not in str(midnight["answer"]), "twenty minutes after midnight it is still a request already made"
+    def test_with_a_time_the_contract_s_rules_apply_from_the_first_hour_on(self, describe):
+        five_hours = describe("Missed Waste Pick-up", "2026-12-10", at_time=(8, 0))
+        assert screen(five_hours["answer"]) == (9, "weekly_estimate") and five_hours["answer"]["status_line"] == "Open for less than a day" and five_hours["answer"]["numbers"]["age_days"] == 0.208
+        late_yesterday = describe("Missed Waste Pick-up", "2026-12-09", at_time=(20, 0))
+        assert late_yesterday["answer"]["status_line"] == "Open for less than a day" and late_yesterday["answer"]["headline"] == "This is a usual wait for this kind of request."
+        early_yesterday = describe("Missed Waste Pick-up", "2026-12-09", at_time=(2, 0))
+        assert early_yesterday["answer"]["status_line"] == "Open for 1 day" and early_yesterday["answer"]["headline"] == "This is taking longer than usual.", "the hour changes the answer"
 
-    def test_the_next_step_is_the_city_s_own_and_there_is_one(self, predictor, method):
-        body = answer_described("Pothole", T("2026-11-20"), NOW, services=predictor.services, method=method, data_cutoff=predictor.bundle.data_cutoff)
-        assert body["next"] == {"label": "Track your request with Boston 311", "url": "https://311.boston.gov/"} and body["alternative"] is None
+    def test_without_a_time_today_and_yesterday_get_only_what_holds_at_every_hour(self, describe):
+        def never(name):
+            raise AssertionError("the answer for a new request was built for a request that may be hours old")
+        for day, line in (("2026-12-10", "Open for less than a day"), ("2026-12-09", "Open since yesterday")):
+            slow = describe("Sidewalk Repair", day, new_answer_for=never)
+            assert slow["answer"]["headline"] == "This is a usual wait for this kind of request." and slow["answer"]["status_line"] == line
+            assert slow["answer"]["sentences"] == ["Very few similar requests that were still open this long were closed within the next week."] and slow["alternative"] is None
+        differs = describe("Missed Waste Pick-up", "2026-12-09", new_answer_for=never)
+        assert differs["answer"]["contract"]["screen"] == "too_early" and differs["answer"]["headline"] == "It is too early to compare this request with others."
+        assert differs["alternative"] == {"label": "Add about what time it was", "action": "time"} and contract.WHY["hour_unknown"] in folded(differs["answer"])
+
+    def test_where_only_the_estimate_depends_on_the_hour_the_primary_answer_stands_alone(self, describe):
+        body = describe("Pothole", "2026-12-10")
+        assert body["answer"]["contract"] == {"version": "0.4", "rule": None, "screen": "primary_only"} and body["answer"]["sentences"] == [] and body["answer"]["caveats"] == []
+        assert folded(body["answer"])[0] == contract.WHY["hour_unknown"] and not any("in 10" in line or "Very few" in line for line in folded(body["answer"]))
+        assert body["alternative"]["action"] == "time"
+
+    def test_before_one_in_the_morning_a_request_reported_today_is_a_new_request_whatever_the_minute(self, describe):
+        new = display.new_request_answer({"closed_within": [{"days": 7, "probability": 0.62}], "typical_days": None, "range_days": {}, "longest_horizon_days": 7}, "supported", show=display.SHARE)
+        body = describe("Pothole", "2026-12-10", now=T("2026-12-10 00:20"), new_answer_for=lambda name: new)
+        assert screen(body["answer"]) == (4, "just_filed") and body["answer"]["headline"] == new["headline"]

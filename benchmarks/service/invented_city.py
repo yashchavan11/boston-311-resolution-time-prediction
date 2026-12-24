@@ -39,7 +39,7 @@ import pandas as pd
 from b311.serving import predictor as predictor_module
 from b311.serving.app import create_app
 from b311.serving.predictor import boston_now
-from tests.resident_world import DISPLAY_CHECKS, resident_bundle, resident_cases
+from tests.resident_world import resident_bundle, resident_cases
 
 # The described requests the preview can answer: these many days back from the day of recording.
 DESCRIBED_DAYS_BACK = list(range(0, 61))
@@ -57,8 +57,7 @@ def serve(args) -> int:
     predictor_module.FLOOR_FILE = None
     work = Path(tempfile.mkdtemp(prefix="b311-invented-city-"))
     bundle = build(work, boston_now())
-    app = create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", display_checks=DISPLAY_CHECKS, rate_limit_per_minute=600,
-                     lookup_rate_limit_per_minute=args.lookups_per_minute)
+    app = create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", rate_limit_per_minute=600, lookup_rate_limit_per_minute=args.lookups_per_minute)
     if args.slow:
         # For trying the pages on a slow connection: answers about one issue type arrive late. A page that draws a late
         # answer against a newer question shows it here. The delay is in this tool only, never in the service.
@@ -85,8 +84,8 @@ def record(args) -> int:
     work = Path(tempfile.mkdtemp(prefix="b311-invented-city-"))
     bundle = build(work, now)
 
-    client = TestClient(create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", display_checks=DISPLAY_CHECKS, now=lambda: now,
-                                   rate_limit_per_minute=10**9, lookup_rate_limit_per_minute=10**9))
+    client = TestClient(create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", now=lambda: now, rate_limit_per_minute=10**9,
+                                   lookup_rate_limit_per_minute=10**9))
     options = client.get("/api/v1/options").json()
     samples = client.get("/api/v1/lookups/samples").json()
     recorded = {"recorded_at_boston_time": now.strftime("%Y-%m-%dT%H:%M:%S"), "today": now.strftime("%Y-%m-%d"),
@@ -104,8 +103,11 @@ def record(args) -> int:
         recorded["lookups"][reference] = {"status": reply.status_code, "body": reply.json(), "retry_after": reply.headers.get("retry-after")}
     days = [(now.normalize() - pd.Timedelta(days=back)).strftime("%Y-%m-%d") for back in DESCRIBED_DAYS_BACK]
     for entry in options["services"]:
-        for day in days:
+        for back, day in enumerate(days):
             recorded["open_requests"][f"{entry['name']}|{day}"] = client.get("/api/v1/open-requests", params={"service": entry["name"], "reported_on": day}).json()
+            for hour in range(now.hour + 1 if back == 0 else 24 if back == 1 else 0):         # today and yesterday also by the hour, as the page asks for it then
+                recorded["open_requests"][f"{entry['name']}|{day}|{hour:02d}"] = client.get(
+                    "/api/v1/open-requests", params={"service": entry["name"], "reported_on": day, "reported_at": f"{hour:02d}:00"}).json()
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(recorded, indent=1, sort_keys=True), encoding="utf-8", newline="\n")

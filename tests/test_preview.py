@@ -43,7 +43,7 @@ class TestWhatWasRecorded:
         assert data["options"]["model_version"] == "invented-city" and data["options"]["features"] == {
             "open_requests": "standin", "lookup": "synthetic", "reference_example": "BCS-91234567", "open_requests_validated": False}
         assert sorted(data["predictions"]) == sorted(f"{name}|" for name in names)
-        assert len(data["open_requests"]) == len(names) * 61 and data["today"] == "2026-12-10" and data["earliest_day"] == "2026-10-11"
+        assert len(data["open_requests"]) == len(names) * (61 + 11 + 24) and data["today"] == "2026-12-10" and data["earliest_day"] == "2026-10-11", "61 days, and today and yesterday by the hour"
         for sample in data["samples"]["samples"]:
             assert sample["reference"] in data["lookups"]
         assert {entry["status"] for entry in data["lookups"].values()} == {200, 422, 503}
@@ -72,6 +72,8 @@ class TestWhatWasRecorded:
         weekly = [answer for answer in answers if (answer.get("contract") or {}).get("screen") == "weekly_estimate"]
         assert len(weekly) > 50
         for answer in answers:
+            if (answer.get("contract") or {}).get("screen") == "just_filed":
+                continue                                   # reported within the last hour: the answer for a new request, which may be a duration
             assert answer["shown"] is None and "more day" not in str(answer["headline"]) + str(answer["sentences"]), "no number of days to go, anywhere"
         for answer in weekly:
             assert len(answer["sentences"]) == 1 and answer["sentences"][0].endswith("were closed within the next week.")

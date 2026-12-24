@@ -33,7 +33,7 @@ Privacy rules this module keeps
   team, no free text.
 * A status is only as fresh as the file it came from. From today's file it
   reads "Open for 9 days". From an older file it reads "Open for 8 days as
-  of December 23", and every figure is counted to that date.
+  of December 23". Every figure is counted to the time of the file.
 * A reference is not proof that the person asking owns the request. The
   answer therefore holds only what the City already publishes about the
   request, and offers no action on it.
@@ -225,6 +225,7 @@ SAMPLES: Tuple[_Sample, ...] = (
     _Sample(90_000_114, "An issue type that shows counts only", ("limited", ("Illegal Graffiti",)), days_ago=3),
     _Sample(90_000_115, "A quick type of request, still open after 2 days", ("supported", _QUICK), days_ago=2),
     _Sample(90_000_116, "A less common type, open for 3 days", ("supported", _RARE), days_ago=3),
+    _Sample(90_000_117, "A type of request that is new in the City's system", ("supported", ("Abandoned Vehicles",)), days_ago=5),
     _Sample(90_000_120, "The City's records are 3 days old", ("supported", _MIDDLE), days_ago=9, source_hours_old=80),
     _Sample(90_000_121, "The lookup is temporarily unavailable", ("supported", _MIDDLE), days_ago=1, unavailable=True),
     _Sample(90_000_122, "The City's records are too old to estimate from", ("supported", _MIDDLE), days_ago=9, source_hours_old=120),
@@ -345,26 +346,23 @@ def reported_line(opened_at: pd.Timestamp, now: pd.Timestamp, told: bool = False
     return f"You told us it was reported on {day}. We did not check the City's records for this request." if told else f"It was reported on {day}."
 
 
-def answer_open(service: str, opened_at: pd.Timestamp, anchor: pd.Timestamp, *, services: Dict[str, Dict[str, Any]], method: Optional[OpenRequestMethod],
-                source: Dict[str, Any], record_lines: Sequence[str] = (), status_line: Optional[str] = None, age_days: Optional[float] = None,
-                as_of: bool = False, asked_at: Optional[pd.Timestamp] = None, reopened: bool = False, new_answer_for=None) -> Dict[str, Any]:
+def answer_open(service: str, opened_at: pd.Timestamp, known_open_at: pd.Timestamp, *, status_line: str, services: Dict[str, Dict[str, Any]],
+                method: Optional[OpenRequestMethod], source: Dict[str, Any], record_lines: Sequence[str] = (), asked_at: Optional[pd.Timestamp] = None,
+                reopened: bool = False, new_answer_for=None) -> Dict[str, Any]:
     """The answer for a request that is open, whether it was looked up or described by hand.
 
-    ``anchor`` is the moment the request is known to be open at (see
-    ``remaining.open_request``). Rules 2 and 3 of the contract are decided
-    here, before any curve is read: data that is too old, and an issue type
-    that gets no forecast. The rest is ``remaining.open_request``.
+    Rules 2 and 3 of the contract are decided here, before any curve is
+    read: data that is too old, and an issue type that gets no forecast.
+    The rest is ``remaining.open_request``.
     """
-    age = max(0.0, elapsed_days(opened_at, anchor)) if age_days is None else float(age_days)
-    line = status_line or open_contract.status_line(pd.Timestamp(opened_at), pd.Timestamp(anchor), age, as_of=as_of, now=asked_at if asked_at is not None else anchor)
     record = [display.text(sentence) for sentence in record_lines]
     if source.get("is_expired"):
-        return open_contract.tag(display.no_estimate_answer("data_too_old", status_line=line, details=[*record, display.METHOD_LINK]), 2, open_contract.OUT_OF_DATE)
+        return open_contract.tag(display.no_estimate_answer("data_too_old", status_line=status_line, details=[*record, display.METHOD_LINK]), 2, open_contract.OUT_OF_DATE)
     reason = unsupported_reason(services.get(service))
     if reason is not None:
-        return open_contract.tag(display.no_estimate_answer(reason, status_line=line, details=[*record, display.METHOD_LINK]), 3, open_contract.ISSUE_TYPE)
-    return open_request(method, service, opened_at, anchor, status_line=line, record_lines=record_lines, age_days=age_days, as_of=as_of, asked_at=asked_at,
-                        reopened=reopened, new_answer_for=new_answer_for)
+        return open_contract.tag(display.no_estimate_answer(reason, status_line=status_line, details=[*record, display.METHOD_LINK]), 3, open_contract.ISSUE_TYPE)
+    return open_request(method, service, opened_at, known_open_at, status_line=status_line, asked_at=asked_at, record_lines=record_lines, reopened=reopened,
+                        new_answer_for=new_answer_for)
 
 
 def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str, Dict[str, Any]], method: Optional[OpenRequestMethod],
@@ -416,7 +414,8 @@ def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str
     source = source_block(record.as_of, now)
     closed = record.closed_at is not None
     current = source["is_from_today"]
-    anchor = now if current else min(pd.Timestamp(record.as_of), now)
+    known_at = min(pd.Timestamp(record.as_of), now)               # the request is known to be open at the time of the City's file, and not later
+    anchor = now if current else known_at                         # the days are counted to today, or to the day of an older file
     request = {"issue": record.service, "reported_on": record.opened_at.strftime("%Y-%m-%d"), "city_status": record.city_status,
                "status": "closed" if closed else "open", "status_as_of": anchor.strftime("%Y-%m-%d"), "status_is_from_today": bool(current),
                "closed_on": record.closed_at.strftime("%Y-%m-%d") if closed else None}
@@ -443,14 +442,14 @@ def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str
             request["status"] = "reassigned"
             lines.append("The City's record says it is waiting to be assigned to another team." if record.reassignment == "waiting"
                          else "The City's record says it was moved to another team.")
-        answer = answer_open(record.service, record.opened_at, anchor, services=services, method=method, source=source, record_lines=lines,
-                             status_line=open_contract.REOPENED if reopened else None, as_of=not current, asked_at=now, reopened=reopened,
-                             new_answer_for=new_answer_for)
+        line = open_contract.REOPENED if reopened else open_contract.status_line(record.opened_at, anchor, elapsed_days(record.opened_at, anchor), as_of=not current, now=now)
+        answer = answer_open(record.service, record.opened_at, known_at, status_line=line, services=services, method=method, source=source, record_lines=lines,
+                             asked_at=now, reopened=reopened, new_answer_for=new_answer_for)
     return {"result": "found", "request": request, "source": source, "next": track_action(), "alternative": alternative, "answer": answer}
 
 
 def answer_described(service: str, opened_on: pd.Timestamp, now: pd.Timestamp, *, services: Dict[str, Dict[str, Any]], method: Optional[OpenRequestMethod],
-                     data_cutoff: pd.Timestamp) -> Dict[str, Any]:
+                     data_cutoff: pd.Timestamp, at_time: Optional[Tuple[int, int]] = None, new_answer_for=None) -> Dict[str, Any]:
     """The answer for a request the resident describes by hand: its issue type and the day it was reported.
 
     This is the manual path, for when the number is not at hand or cannot
@@ -458,15 +457,14 @@ def answer_described(service: str, opened_on: pd.Timestamp, now: pd.Timestamp, *
     resident's word that the request is still open, and "More details" says
     so.
 
-    Only a day is asked for. From yesterday back the request is taken as
-    reported at noon and as open for at least a day, and the status line is
-    written from the day alone. A request reported today has no hour, and
-    within the first day the hour is most of what matters. Such a request
-    is never given the estimate for a new request: it may be many hours
-    old. It gets the primary answer where that answer is the same at every
-    hour of the day (more than half of the issue type is still open even
-    after a whole day), and otherwise a sentence saying it is too early to
-    compare.
+    ``at_time`` is the hour and minute, if the resident gave one. The page
+    asks for it only when the day is today or yesterday, because then the
+    hours matter. Without it, such a request gets what is true at every
+    hour it could have been reported: the primary answer if that is the
+    same at all of them, the weekly estimate if that is too, and otherwise
+    a sentence saying it is too early to compare. For an earlier day it is
+    taken as reported at noon, at most half a day off. A request described
+    without a time is never given the estimate for a new request.
     """
     now = pd.Timestamp(now)
     day = pd.Timestamp(opened_on).normalize()
@@ -478,15 +476,29 @@ def answer_described(service: str, opened_on: pd.Timestamp, now: pd.Timestamp, *
     request = {"issue": service, "reported_on": day.strftime("%Y-%m-%d"), "city_status": None, "status": "open", "status_as_of": None,
                "status_is_from_today": None, "closed_on": None}
     given = dict(services=services, method=method, source=source, record_lines=lines)
-    if days <= 0:
-        longest = min(max(elapsed_days(day, now), open_contract.JUST_FILED_DAYS), 0.999)       # it cannot have been open longer than since midnight
-        line = open_contract.OPEN_FOR.format(duration=open_contract.LESS_THAN_A_DAY)
-        answer = answer_open(service, day, now, age_days=longest, status_line=line, **given)
-        contract = answer.get("contract") or {}
-        usual_all_day = contract.get("screen") == open_contract.PRIMARY_ONLY and (answer.get("numbers") or {}).get("open_share_at_this_age", 0.0) > open_contract.USUAL_ABOVE
-        if answer.get("kind") == "open_request" and not usual_all_day:
-            answer = open_contract.too_early(status_line=line, method=answer["method"], record_lines=lines)
-    else:
+
+    def answer_at(opened_at: pd.Timestamp, line: str, new=None) -> Dict[str, Any]:
+        return answer_open(service, opened_at, now, status_line=line, new_answer_for=new, **given)
+
+    if at_time is not None:
+        opened_at = min(day + pd.Timedelta(hours=at_time[0], minutes=at_time[1]), now)
+        answer = answer_at(opened_at, open_contract.status_line(opened_at, now, elapsed_days(opened_at, now)), new_answer_for)
+    elif days >= 2:
         opened_at = day + pd.Timedelta(hours=12)
-        answer = answer_open(service, opened_at, now, age_days=max(1.0, elapsed_days(opened_at, now)), **given)
-    return {"result": "described", "request": request, "source": source, "next": track_action(), "alternative": None, "answer": answer}
+        answer = answer_at(opened_at, open_contract.status_line(opened_at, now, elapsed_days(opened_at, now)))
+    else:
+        # Today or yesterday, at an hour nobody told: asked for every third hour it could have been, and only what holds at all of them is said.
+        line = open_contract.OPEN_FOR.format(duration=open_contract.LESS_THAN_A_DAY) if days <= 0 else "Open since yesterday"
+        if elapsed_days(day, now) < open_contract.JUST_FILED_DAYS:
+            answer = answer_at(day, line, new_answer_for)                 # not yet one o'clock in the morning: whatever the minute, it is a new request
+        else:
+            latest = min(now - pd.Timedelta(hours=1), day + pd.Timedelta(hours=23, minutes=59))
+            answers = [answer_at(moment, line) for moment in pd.date_range(day, latest, freq="3h").append(pd.DatetimeIndex([latest]))]
+            answer = answers[len(answers) // 2]
+            differs = len({(one["headline"], tuple(one["sentences"])) for one in answers}) > 1
+            if answer["kind"] == "open_request" and differs:
+                same_primary = len({one["headline"] for one in answers}) == 1 and not any(one["steps"] for one in answers)
+                answer = open_contract.day_only(answer) if same_primary else open_contract.too_early(status_line=line, method=answer["method"], record_lines=lines)
+    hour_matters = at_time is None and any(block.get("text") == open_contract.WHY["hour_unknown"] for block in answer["details"])
+    return {"result": "described", "request": request, "source": source, "next": track_action(), "answer": answer,
+            "alternative": {"label": "Add about what time it was", "action": "time"} if hour_matters else None}

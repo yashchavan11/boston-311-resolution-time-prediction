@@ -77,8 +77,8 @@ from b311.serving.predictor import (
 from b311.serving.remaining import CountingGivenOpen
 
 STATIC = Path(__file__).resolve().parent / "static"
-# Which lines, exactly as they are displayed, have been validated. It ships with the code, like the release floor. Today it
-# names none, so a new request is answered with one chance the final evaluation checked and with no typical duration.
+# What a new request may be shown, per issue type: a typical duration, one share in words, or no number. Set by the check of
+# the displayed words. It ships with the code, like the release floor, and an issue type it does not name gets no number.
 DISPLAY_CHECKS_FILE = Path(__file__).resolve().parent / "display_checks.json"
 API = "/api/v1"
 MAX_TIME_SHIFT_HOURS = 36.0
@@ -88,6 +88,7 @@ MAX_DESCRIBED_AGE_DAYS = 730         # a request described by hand may be at mos
 COMMON_SERVICES = 6                  # how many of the busiest issue types the page offers as shortcuts
 REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{8,40}")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+CLOCK_TIME = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 DISCLAIMER = ("Independent project, not affiliated with the City of Boston. This is an estimate of when the "
               "City records a case as closed. It is not a promise that a problem will be fixed by any date.")
 
@@ -117,6 +118,7 @@ ERRORS = {
     "not_json": (415, "Send the lookup as JSON, with the header Content-Type: application/json."),
     "origin_not_allowed": (403, "Lookups are answered for this project's own pages only."),
     "invalid_request_id": (422, "'request_id' must be random text of 8 to 40 letters, digits, - or _. It must not be a request number."),
+    "invalid_clock_time": (422, "'reported_at' must be a time of day such as 14:30, and not in the future."),
     "invalid_date": (422, "'reported_on' must be a day such as 2026-12-14, not in the future and at most two years back."),
     "lookup_unavailable": (503, "The lookup is not available right now. Nothing is known about the request either way."),
 }
@@ -273,10 +275,12 @@ def load_display_checks() -> Dict[str, Any]:
     return json.loads(DISPLAY_CHECKS_FILE.read_text(encoding="utf-8"))
 
 
-def typical_duration_validated(checks: Optional[Dict[str, Any]], service: str) -> bool:
-    """Whether "About 5 days", as displayed, has been validated for this issue type. Anything unclear is taken as no."""
-    rule = (checks or {}).get("typical_duration") or {}
-    return rule.get("all") is True or service in set(rule.get("services") or [])
+def new_request_form(checks: Optional[Dict[str, Any]], service: str) -> str:
+    """Which kind of answer a new request of this issue type may get. An issue type that is not named gets no number."""
+    checks = checks or {}
+    if service in (checks.get("typical_duration") or []):
+        return display.DURATION
+    return display.SHARE if service in (checks.get("share_sentence") or []) else display.NO_NUMBER
 
 
 def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = None, rate_limit_per_minute: int = 60,
@@ -532,7 +536,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         stale = "The City's records behind this are older than usual." if result.get("data_is_stale") and result["estimate"] is not None else None
         return display.new_request_answer(result["estimate"], result["status"], held_back=bool(info.get("held_back_by_policy")),
                                           counts=result.get("what_happened_so_far"), closure_kinds=result.get("closure_kinds"), evidence=result.get("evidence"),
-                                          typical_validated=typical_duration_validated(display_checks, name), data_note=stale)
+                                          show=new_request_form(display_checks, name), data_note=stale)
 
     def new_answer_for(predictor: Predictor, moment: pd.Timestamp):
         """A request less than an hour old is a new request, and the contract gives it that answer, citywide. This builds it."""
@@ -649,6 +653,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         request: Request,
         service_name: Optional[str] = Query(None, alias="service", description="Issue type, exactly as listed by /options"),
         reported_on: Optional[str] = Query(None, description="The day the request was reported, such as 2026-12-14 (Boston date)"),
+        reported_at: Optional[str] = Query(None, description="About what time of that day, such as 14:30. Only needed for today and yesterday, when the hours matter."),
         request_id: Optional[str] = Query(None, description="Any short random text. It is returned unchanged, so a page can match answers to questions."),
     ) -> Dict[str, Any]:
         """The fallback for a resident who does not have the reference number at hand: issue type and day of reporting.
@@ -682,8 +687,15 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         except ValueError:
             metrics.count("invalid_date")
             raise error("invalid_date", "reported_on")
+        at_time = None
+        if reported_at:
+            told = CLOCK_TIME.fullmatch(reported_at)
+            at_time = (int(told.group(1)), int(told.group(2))) if told else None
+            if at_time is None or day + pd.Timedelta(hours=at_time[0], minutes=at_time[1]) > current:
+                metrics.count("invalid_clock_time")
+                raise error("invalid_clock_time", "reported_at")
         body = await run_in_threadpool(answer_described, service_name, day, current, services=predictor.services, method=method_in_use(predictor),
-                                       data_cutoff=predictor.bundle.data_cutoff)
+                                       data_cutoff=predictor.bundle.data_cutoff, at_time=at_time, new_answer_for=new_answer_for(predictor, current))
         metrics.count(f"open_request_{body['answer']['kind']}")
         for name in open_contract.counter_names(body["answer"]):          # which rule decided and which screen was shown: counts only
             metrics.count(name)

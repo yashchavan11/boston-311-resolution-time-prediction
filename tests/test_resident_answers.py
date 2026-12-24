@@ -101,46 +101,51 @@ class TestTheWordsForAShare:
 
 class TestARequestNotYetMade:
     CURVE = [(1, 0.1), (3, 0.3), (7, 0.62), (14, 0.8), (30, 0.93)]
+    QUICK = [(1, 0.8), (3, 0.9), (7, 0.93), (14, 0.94), (30, 0.95)]
 
-    def test_where_the_duration_was_validated_it_is_the_whole_answer(self):
-        answer = d.new_request_answer(estimate(self.CURVE, typical=5.01, low=1.0, high=21.0), "supported", typical_validated=True)
-        assert set(answer) == SHAPE and answer["kind"] == "new_request" and answer["headline"] == "About 5 days" and answer["tone"] == "neutral"
-        assert answer["sentences"] == ["That is the typical time until the City marks a request like this closed."] and answer["caveats"] == []
-        assert answer["shown"] == {"text": "about 5 days", "unit": "day", "count": 5, "low_days": 4.5, "high_days": 5.5} and answer["stated"] is None
-        assert "Most are closed in a day to 3 weeks." in folded(answer), "the spread stays, folded"
+    def test_where_the_duration_was_checked_it_is_the_answer_with_one_line_that_says_what_it_is(self):
+        answer = d.new_request_answer(estimate(self.QUICK, typical=3 / 24, low=0.5 / 24, high=2.0), "supported", show=d.DURATION)
+        assert set(answer) == SHAPE and answer["kind"] == "new_request" and answer["headline"] == "About 3 hours" and answer["tone"] == "neutral"
+        assert answer["sentences"] == ["Half of requests like this are closed sooner, and half take longer."] and answer["caveats"] == []
+        assert answer["shown"]["text"] == "about 3 hours" and answer["shown"]["unit"] == "hour" and answer["stated"] is None
+        assert "Most are closed within 2 days." in folded(answer), "the spread stays, folded"
 
-    def test_everywhere_else_one_checked_share_and_no_duration(self):
-        answer = d.new_request_answer(estimate(self.CURVE, typical=5.01, low=1.0, high=21.0), "supported")
-        assert set(answer) == SHAPE and answer["headline"] == "About 6 in 10 requests like this are closed within a week." and answer["sentences"] == []
-        assert answer["shown"] is None and answer["stated"] == {"text": "about 6 in 10", "within_days": 7, "low_share": 0.55, "high_share": 0.65}
-        assert "Most are closed in" not in " ".join(folded(answer)), "nor under More details: a duration that was not validated is not shown anywhere"
+    def test_where_the_sentence_was_checked_it_is_asked_of_the_shortest_time_by_which_most_are_closed(self):
+        for curve, sentence in ((self.QUICK, "About 8 in 10 requests like this are closed within a day."),
+                                ([(1, 0.5), (3, 0.66), (7, 0.8)], "About 7 in 10 requests like this are closed within 3 days."),
+                                ([(1, 0.5), (3, 0.6499), (7, 0.8)], "About 8 in 10 requests like this are closed within a week."),
+                                (self.CURVE, "About 6 in 10 requests like this are closed within a week."),
+                                ([(1, 0.0), (3, 0.05), (7, 0.2), (14, 0.7), (30, 0.9)], "About 2 in 10 requests like this are closed within a week."),
+                                ([(1, 0.0), (3, 0.01), (7, 0.03)], "Very few requests like this are closed within a week.")):
+            answer = d.new_request_answer(estimate(curve, typical=1.0), "supported", show=d.SHARE)
+            assert answer["headline"] == sentence and answer["sentences"] == [] and answer["shown"] is None, sentence
+        assert d.new_request_answer(estimate(self.CURVE), "supported", show=d.SHARE)["stated"] == {"text": "about 6 in 10", "within_days": 7, "low_share": 0.55, "high_share": 0.65}
+        text = " ".join(folded(d.new_request_answer(estimate(self.CURVE, typical=5.0, low=1.0, high=21.0), "supported", show=d.SHARE)))
+        assert "Most are closed in" not in text, "a duration that was not checked is shown nowhere, not even folded"
 
-    def test_the_share_is_for_the_first_time_by_which_at_least_half_are_closed(self):
-        quick = d.new_request_answer(estimate([(1, 0.97), (3, 0.99)], longest=3), "supported")
-        assert quick["headline"] == "Almost all requests like this are closed within a day."
-        three = d.new_request_answer(estimate([(1, 0.05), (3, 0.51), (7, 0.6)], longest=7), "supported")
-        assert three["headline"] == "About 5 in 10 requests like this are closed within 3 days."
-        slow = d.new_request_answer(estimate([(1, 0.01), (3, 0.03), (7, 0.08), (14, 0.15), (30, 0.31)]), "supported")
-        assert slow["headline"] == "About 3 in 10 requests like this are closed within a month.", "where no checked time reaches one half, the longest one"
-        rare = d.new_request_answer(estimate([(1, 0.0), (3, 0.01), (7, 0.02), (14, 0.03)], longest=14), "supported")
-        assert rare["headline"] == "Very few requests like this are closed within 2 weeks."
+    def test_an_issue_type_nobody_checked_gets_no_number_and_that_is_the_default(self):
+        for answer in (d.new_request_answer(estimate(self.CURVE, typical=5.0), "supported"), d.new_request_answer(estimate(self.CURVE, typical=5.0), "supported", show=d.NO_NUMBER)):
+            assert answer["kind"] == "no_estimate" and answer["reason"] == "not_checked" and answer["headline"] == "There are too few recent requests of this type to check an estimate, so none is shown."
+            assert not any(block["type"] == "chances" for block in answer["details"]) and "%" not in str(answer), "and no unchecked figure waits under More details"
+        with pytest.raises(ValueError):
+            d.new_request_answer(estimate(self.CURVE), "supported", show="everything")
 
-    def test_a_figure_that_has_not_had_its_final_check_never_leads_while_a_checked_one_can(self):
-        note = {30: "The 30-day figure is validated on development data only."}
-        curve = estimate([(1, 0.0), (3, 0.1), (7, 0.2), (14, 0.4), (30, 0.7)], typical=19.0, low=3.0, high=None, notes=note)
-        for validated in (True, False):
-            answer = d.new_request_answer(curve, "supported", typical_validated=validated)
-            assert answer["headline"] == "About 4 in 10 requests like this are closed within 2 weeks." and answer["shown"] is None, "19 days rests on the 30-day figure"
-        chances = [block for block in answer["details"] if block["type"] == "chances"][0]
-        assert chances["rows"][-1] == {"label": "Within 30 days", "share": 0.7, "text": "70%", "note": note[30]}, "the full label stays on the figure itself"
-        only = d.new_request_answer(estimate([(30, 0.7)], notes=note), "supported")
-        assert only["headline"].endswith("within a month.") and only["caveats"] == ["Less certain: this figure has not had its final check yet."]
+    def test_a_checked_type_without_a_duration_for_this_request_gets_the_sentence_and_never_more_than(self):
+        no_middle = d.new_request_answer(estimate([(1, 0.1), (3, 0.2), (7, 0.3)]), "supported", show=d.DURATION)
+        assert no_middle["headline"] == "About 3 in 10 requests like this are closed within a week." and "More than" not in str(no_middle)
+        note = {30: "not checked on reserved cases"}
+        resting = d.new_request_answer(estimate([(1, 0.0), (3, 0.1), (7, 0.2), (14, 0.4), (30, 0.7)], typical=19.0, notes=note), "supported", show=d.DURATION)
+        assert resting["headline"].endswith("within a week.") and resting["shown"] is None, "19 days rests on the 30-day figure, which has not had its final check"
+        chances = [block for block in resting["details"] if block["type"] == "chances"][0]
+        assert chances["rows"][-1] == {"label": "Within 30 days", "share": 0.7, "text": "70%", "note": note[30]}, "its label stays on the figure itself"
+        unchecked_week = d.new_request_answer(estimate([(1, 0.1), (3, 0.2), (7, 0.3)], notes={7: "x"}), "supported", show=d.SHARE)
+        assert unchecked_week["kind"] == "no_estimate", "without a checked week there is no sentence left"
 
     def test_the_folded_details_hold_the_chances_the_kinds_of_closure_and_the_evidence(self):
         kinds = {"closed_cases": 1234, "resolved": 0.91, "noted": 0.06, "transferred": 0.02, "not_stated": 0.001}
         evidence = {"cases_on_record": 4321, "on_record_since": "5 Nov 2026", "opened_last_28_days": 321, "open_now": 55}
         answer = d.new_request_answer(estimate([(1, 0.1), (3, 0.3), (7, 0.62)], typical=5.0, low=1.0, high=None, longest=7), "supported", closure_kinds=kinds, evidence=evidence,
-                                      data_note="The City's records behind this are older than usual.")
+                                      show=d.SHARE, data_note="The City's records behind this are older than usual.")
         assert [block.get("title", block["type"]) for block in answer["details"]] == ["text", "Share marked closed, by time since reporting", "text", "What this is based on", "text", "text", "link"]
         assert folded(answer)[0] == "This estimate comes from the City's public records of past requests of this type. It is not a promise by the City."
         kinds_line = folded(answer)[1]
@@ -197,16 +202,16 @@ class TestARequestTheCityHasClosed:
 class TestRulesThatHoldForEveryAnswer:
     def all_answers(self):
         note = {30: "not checked yet"}
-        for validated in (True, False):
-            yield d.new_request_answer(estimate([(1, 0.1), (3, 0.3), (7, 0.62), (14, 0.8), (30, 0.93)], typical=5.0, low=1.0, high=21.0, notes=note), "supported", typical_validated=validated)
-        yield d.new_request_answer(estimate([(1, 0.0), (3, 0.1), (7, 0.2), (14, 0.3), (30, 0.4)], notes=note), "supported")
+        for show in (d.DURATION, d.SHARE, d.NO_NUMBER):
+            yield d.new_request_answer(estimate([(1, 0.1), (3, 0.3), (7, 0.62), (14, 0.8), (30, 0.93)], typical=5.0, low=1.0, high=21.0, notes=note), "supported", show=show)
+            yield d.new_request_answer(estimate([(1, 0.0), (3, 0.1), (7, 0.2), (14, 0.3), (30, 0.4)], notes=note), "supported", show=show)
         for status in ("limited", "unsupported", "unavailable"):
             yield d.new_request_answer(None, status)
         for share in (0.9, 0.3, 0.1, 0.02):
             for chance in (None, 0.02, 0.28, 0.7):
                 for age, stayed in ((9.0, 5000.0), (9.0, 60.0), (45.0, 5000.0), (0.5, 5000.0)):
                     yield contract.answer(age_days=age, status_line="Open for some days", open_share=share, closed_share=1 - share, stayed_open=stayed,
-                                          week_chance=chance, month_chance=chance, method=STAND_IN)
+                                          days_on_record=400.0, week_chance=chance, method=STAND_IN)
         for reason in d.NO_ESTIMATE:
             yield d.no_estimate_answer(reason)
 

@@ -19,7 +19,7 @@ Three things are kept apart on purpose:
 
 ``OpenCurves``              the arithmetic above, on any pair of curves;
 ``b311.serving.open_contract``  when an estimate may be shown and in which words
-                            (the research's contract, version 0.3);
+                            (the research's contract, version 0.4);
 ``OpenRequestMethod``       where the curves come from.
 
 THE METHOD IN THIS FILE IS A STAND-IN
@@ -28,11 +28,13 @@ THE METHOD IN THIS FILE IS A STAND-IN
 already carries (issue type and time of filing, recounted from every City
 file). The contract's own method differs in three ways this bundle cannot
 supply yet: its curves are split by weekday of filing, recent weeks count
-more, and the result is multiplied by a ratio counted on the last eight
-weeks (0.81 on the build of 22 November 2026: unrescaled, the counting
-forecast says about a fifth too much). The number of earlier requests that
-waited as long, which rule 7 of the contract needs, is estimated here from
-two totals the bundle carries and is not a count.
+more, and the result is multiplied by one of two ratios counted on the last
+eight weeks, for requests open less than a day and for the others (between
+0.8 and 1.02 on the builds checked: unrescaled, the counting forecast says
+too much). Two numbers the rules need are not in the bundle either and are
+estimated here from what is: how many earlier requests waited as long
+(rule 7), from two totals, and how long the issue type has been on record
+(rule 8), from its first request instead of its twentieth.
 
 So the stand-in's numbers are too hopeful by about a fifth and must not be
 shown to residents as real estimates. It exists so that the product's
@@ -147,6 +149,9 @@ class OpenRequestMethod(Protocol):
     def earlier_requests(self, service: str, age_days: float) -> Optional[float]:
         """How many requests of the issue type were filed at least ``age_days`` before the data ends, or ``None`` if not known."""
 
+    def days_on_record(self, service: str, at: pd.Timestamp) -> Optional[float]:
+        """Days from the issue type's twentieth request in the City's current system to ``at``, or ``None`` if not known."""
+
     # Optional: ``withheld``. A method that watches how its estimates have turned out sets it to True while they run
     # too high (the contract's section 8), and the page then gives the primary answer only. Left out, it is taken as False.
 
@@ -192,55 +197,55 @@ class CountingGivenOpen:
         recent_per_day = float(facts.get("opened_last_28_days") or 0.0) / 28.0
         return max(0.0, float(facts["cases_on_record"]) - recent_per_day * float(age_days))
 
-    def facts(self) -> Dict[str, Any]:
-        return {"id": self.id, "validated": self.validated, "label": self.label}
+    def days_on_record(self, service: str, at: pd.Timestamp) -> Optional[float]:
+        """An estimate: since the type's first request on record. The contract counts from the twentieth, which the bundle does not carry."""
+        since = (self.evidence.get(service) or {}).get("on_record_since")
+        return None if not since else max(0.0, (pd.Timestamp(at) - pd.to_datetime(since, format="%d %b %Y")).total_seconds() / 86400.0)
 
 
-def open_request(method: Optional[OpenRequestMethod], service: str, opened_at: pd.Timestamp, now: pd.Timestamp, *,
-                 status_line: Optional[str] = None, record_lines: Sequence[str] = (), age_days: Optional[float] = None, as_of: bool = False,
-                 asked_at: Optional[pd.Timestamp] = None, reopened: bool = False, new_answer_for=None) -> Dict[str, Any]:
+def open_request(method: Optional[OpenRequestMethod], service: str, opened_at: pd.Timestamp, known_open_at: pd.Timestamp, *, status_line: str,
+                 asked_at: Optional[pd.Timestamp] = None, record_lines: Sequence[str] = (), reopened: bool = False, new_answer_for=None) -> Dict[str, Any]:
     """The answer for one open request: the numbers from whichever method is in use, the rules and words from the contract.
 
-    ``now`` is the moment the request is known to be open at. For a status
-    read from today's file, or taken on the resident's word, that is the
-    moment of asking. For a status from an older file it is the date of that
-    file, with ``as_of`` set and ``asked_at`` the moment of asking, and the
-    days are counted to it. ``age_days`` replaces the elapsed time for a
-    request whose hour of reporting is not known. ``record_lines`` are
-    sentences about the record itself for "More details".
-    ``new_answer_for`` is a function from an issue type to the product's
-    answer for a new request of that type. Rule 4 uses it for a request less
-    than an hour old and no other rule uses it at all, so it is called only
-    then: building that answer reads the whole table of forecasts, which is
-    far too much work to do for every lookup.
+    ``known_open_at`` is the moment the request is known to be open at, and
+    every number is read at the age it had then: the moment of asking when
+    the resident says it is open, and the time of the City's file when the
+    file says so. ``asked_at`` is the moment of asking, if that is another.
+
+    ``record_lines`` are sentences about the record itself for "More
+    details". ``new_answer_for`` is a function from an issue type to the
+    product's answer for a new request of that type. Only a request reported
+    within the hour before the question gets that answer, so it is called
+    only then: building it may compute a whole table of forecasts. A request
+    that was minutes old when the file was written, and is older now, is
+    read at one hour, the youngest age that was checked.
     """
     if method is None:
         return display.no_estimate_answer("not_switched_on", status_line=status_line)        # this part of the product is off: no rule was reached
-    age = max(0.0, elapsed_days(opened_at, now)) if age_days is None else max(0.0, float(age_days))
-    line = status_line or open_contract.status_line(pd.Timestamp(opened_at), pd.Timestamp(now), age, as_of=as_of, now=asked_at if asked_at is not None else now)
-    leave_out = open_contract.left_out(service, pd.Timestamp(opened_at).date(), pd.Timestamp(now).date())
+    age = max(0.0, elapsed_days(opened_at, known_open_at))
+    just_filed = elapsed_days(opened_at, asked_at if asked_at is not None else known_open_at) < open_contract.JUST_FILED_DAYS
+    if not just_filed:
+        age = max(age, open_contract.JUST_FILED_DAYS)
+    leave_out = open_contract.left_out(service, pd.Timestamp(opened_at).date(), pd.Timestamp(known_open_at).date())
     curves, whole = method.curves(service, opened_at), method.service_curves(service)
     if curves is None or whole is None:
-        return open_contract.tag(display.no_estimate_answer("too_few", status_line=line), 3, open_contract.ISSUE_TYPE)
+        return open_contract.tag(display.no_estimate_answer("too_few", status_line=status_line), 3, open_contract.ISSUE_TYPE)
     at_age = whole.at(age)
     earlier = method.earlier_requests(service, age)
     stayed_open = None if earlier is None else float(earlier) * float(at_age["open"])
     week = curves.chance_closed_between(age, age + open_contract.WEEK_DAYS)
-    month = curves.chance_closed_between(age, age + open_contract.MONTH_DAYS)
     answer = open_contract.answer(
-        age_days=age, status_line=line, open_share=float(at_age["open"]), closed_share=float(at_age["closed"]), stayed_open=stayed_open,
-        week_chance=week, month_chance=month, record_lines=record_lines, leave_out=leave_out, reopened=reopened,
-        withheld=bool(getattr(method, "withheld", False)),
-        new_request_answer=new_answer_for(service) if new_answer_for is not None and age < open_contract.JUST_FILED_DAYS else None,
+        age_days=min(age, open_contract.JUST_FILED_DAYS / 2.0) if just_filed else age, status_line=status_line, open_share=float(at_age["open"]),
+        closed_share=float(at_age["closed"]), stayed_open=stayed_open, days_on_record=method.days_on_record(service, known_open_at), week_chance=week,
+        record_lines=record_lines, leave_out=leave_out, reopened=reopened, withheld=bool(getattr(method, "withheld", False)),
+        new_request_answer=new_answer_for(service) if just_filed and new_answer_for is not None else None,
         method={"id": method.id, "validated": method.validated, "label": method.label})
     # The numbers behind the answer, for whoever reads the API. What the contract does not let the page say is not given here
     # either: a figure left in the answer would still be read by someone.
     screen = answer["contract"]["screen"]
     compared = screen in (open_contract.WEEKLY, open_contract.PRIMARY_ONLY, open_contract.UNUSUAL_WAIT)
-    estimated = screen == open_contract.WEEKLY
     answer["numbers"] = {"age_days": round(age, 3), "open_share_at_this_age": round(float(at_age["open"]), 3) if compared else None,
                          "closed_share_at_this_age": round(float(at_age["closed"]), 3) if compared else None,
                          "earlier_requests_that_waited_this_long": None if not compared or stayed_open is None or stayed_open < 11 else int(round(stayed_open, -1)),
-                         "chance_within_more_days": {open_contract.WEEK_DAYS: round(float(week), 3),
-                                                     **({open_contract.MONTH_DAYS: round(float(month), 3)} if month is not None else {})} if estimated else {}}
+                         "chance_within_a_week": round(float(week), 3) if screen == open_contract.WEEKLY else None}
     return answer

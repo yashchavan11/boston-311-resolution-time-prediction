@@ -50,6 +50,9 @@
   var describeForm = document.getElementById("describe-form");
   var reportedOn = document.getElementById("reported-on");
   var reportedOnError = document.getElementById("reported-on-error");
+  var reportedAtField = document.getElementById("reported-at-field");
+  var reportedAt = document.getElementById("reported-at");
+  var reportedAtError = document.getElementById("reported-at-error");
   var reportedOff = document.getElementById("reported-off");
   var samples = document.getElementById("samples");
   var planningForm = document.getElementById("planning-form");
@@ -219,7 +222,7 @@
   }
   function resetReported() {
     lookupForm.reset(); describeForm.reset(); describedCombo.reset();
-    fieldError(referenceError, referenceInput, ""); fieldError(reportedOnError, reportedOn, "");
+    fieldError(referenceError, referenceInput, ""); fieldError(reportedOnError, reportedOn, ""); showTimeField();
     setDescribeOpen(false);
     reportedAsk.hidden = false;
   }
@@ -257,9 +260,8 @@
     reportedOff.hidden = lookupOn || describeOn;
     samples.hidden = features().lookup !== "synthetic";
     setDescribeOpen(!describeForm.hidden && describeOn);
-    var today = CONFIG.today || Core.bostonToday();          // a recorded preview holds its clock still and says which day it is
-    reportedOn.max = today;
-    reportedOn.min = CONFIG.earliestDay || (parseInt(today.slice(0, 4), 10) - 2) + today.slice(4);
+    reportedOn.max = today();                                 // a recorded preview holds its clock still and says which day it is
+    reportedOn.min = CONFIG.earliestDay || (parseInt(today().slice(0, 4), 10) - 2) + today().slice(4);
   }
 
   // ---- the lists the page needs ----------------------------------------------------------------
@@ -402,6 +404,11 @@
       fieldError(reportedOnError, reportedOn, "Choose the day you reported it. It cannot be in the future or more than two years ago.");
       reportedOn.focus(); return;
     }
+    if (reply.status === 422 && error.field === "reported_at") {
+      restoreForm(view, false);
+      fieldError(reportedAtError, reportedAt, "That time is in the future. Choose about when you reported it, or leave it empty.");
+      reportedAt.focus(); return;
+    }
     if (reply.status === 429) {
       drawProblem(view, "Too many tries", ["Too many requests came from this connection. Please wait" + (reply.retryAfter ? " about " + reply.retryAfter + " seconds" : " a moment") + ", then try again."],
                   function () { askAgain(view); }, []);
@@ -443,23 +450,43 @@
     return button;
   }
 
+  // For a request described without a time where the hour matters: back to the form as it was, at the time field.
+  function addTimeButton(label) {
+    var button = el("button", label, "link");
+    button.type = "button";
+    button.addEventListener("click", function () { forget("reported"); reportedAsk.hidden = false; setDescribeOpen(true); reportedAt.focus(); });
+    return button;
+  }
+
   // The only thing this page ever writes to its own address: the name of the other half of the product.
   function goPlanning() { window.location.hash = "#planning"; }
 
   lookupForm.addEventListener("submit", function (event) { event.preventDefault(); submitLookup(); });
   referenceInput.addEventListener("input", function () { fieldError(referenceError, referenceInput, ""); });
   noNumberButton.addEventListener("click", function () { setDescribeOpen(true); describedCombo.input.focus(); });
-  reportedOn.addEventListener("input", function () { fieldError(reportedOnError, reportedOn, ""); });
+  // The time of day is asked for only when the hours matter: for a request reported today or yesterday.
+  function today() { return CONFIG.today || Core.bostonToday(); }
+  function showTimeField() {
+    var day = reportedOn.value, yesterday = new Date(today() + "T12:00:00Z");
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    var asked = !!day && day <= today() && day >= yesterday.toISOString().slice(0, 10);
+    reportedAtField.hidden = !asked;
+    if (!asked) { reportedAt.value = ""; }
+    fieldError(reportedAtError, reportedAt, "");
+  }
+  reportedOn.addEventListener("input", function () { fieldError(reportedOnError, reportedOn, ""); showTimeField(); });
+  reportedAt.addEventListener("input", function () { fieldError(reportedAtError, reportedAt, ""); });
   describeForm.addEventListener("submit", function (event) {
     event.preventDefault();
     describedCombo.close();
     if (!describedCombo.value() && !describedCombo.settle(false)) { describedCombo.fail("Choose what you reported from the list."); return; }
-    var day = reportedOn.value, today = CONFIG.today || Core.bostonToday();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today) {
-      fieldError(reportedOnError, reportedOn, day > today ? "That day is in the future. Choose the day you reported it." : "Choose the day you reported it.");
+    var day = reportedOn.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today()) {
+      fieldError(reportedOnError, reportedOn, day > today() ? "That day is in the future. Choose the day you reported it." : "Choose the day you reported it.");
       reportedOn.focus(); return;
     }
-    ask("reported", { kind: "described", service: describedCombo.value(), reportedOn: day }, { eyebrow: describedCombo.value() });
+    var time = reportedAtField.hidden ? "" : reportedAt.value.slice(0, 5);
+    ask("reported", { kind: "described", service: describedCombo.value(), reportedOn: day, reportedAt: time }, { eyebrow: describedCombo.value() });
   });
   planningForm.addEventListener("submit", function (event) {
     event.preventDefault();
@@ -571,7 +598,10 @@
     // One next action, the same place on every answer. Where a number could not be used, the way round it is a quiet link below.
     var next = el("div", null, "next");
     if (body.next && body.next.url) { next.appendChild(officialLink(body.next.label, body.next.url, false)); }
-    if (body.alternative && body.alternative.action === "describe" && features().open_requests !== "off") { next.appendChild(describeButton(body.alternative.label, "link")); }
+    if (body.alternative && features().open_requests !== "off") {
+      if (body.alternative.action === "describe") { next.appendChild(describeButton(body.alternative.label, "link")); }
+      if (body.alternative.action === "time") { next.appendChild(addTimeButton(body.alternative.label)); }
+    }
     if (next.firstChild) { card.appendChild(next); }
 
     // "I haven't reported it yet": a neighborhood can be chosen under "More details", and only where it would change the

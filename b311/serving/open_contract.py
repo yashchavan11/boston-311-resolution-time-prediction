@@ -1,16 +1,21 @@
-"""What may be shown to a resident whose request is already open: the contract, in one place.
+"""What may be shown to a resident whose request is already open: the contract, as the product applies it.
 
-This file is the product's copy of ``docs/product/open_request_contract.md``
-on the branch ``research/request-signals`` (version 0.3, 24 December 2026,
-read at commit 15c08be). The research that owns the remaining-time method
-wrote that contract and will change it. When it does, this file is the one
-to edit: the thresholds, the order of the rules and every sentence a
-resident reads about an open request are here and nowhere else.
+The contract is ``docs/product/open_request_contract.md`` on the branch
+``research/request-signals`` (version 0.4, 24 December 2026, commit
+7a539fa). Its rules and its sentences also exist as code there, and that
+file is copied here unchanged as ``b311/serving/open_screens.py``. The
+sentences were scored by calling that file, so a resident reads exactly
+what was scored. When the contract changes: copy the new file, and update
+the hash that ``tests/test_open_request_contract.py`` holds it to.
+
+This file adds what the product needs around it: the shape of an answer
+(``b311.serving.display``), how to reach the City, the cases the contract
+leaves out by name, and marks by which answers can be counted.
 
 The screen
 ----------
-The owner decided its shape on 24 December 2026 and the contract gives it
-word for word. Above the fold there is nothing but::
+The owner decided its shape on 24 December 2026. Above the fold there is
+nothing but::
 
     {Issue type} · {reference, if one was given}
     {Status line}
@@ -23,41 +28,31 @@ word for word. Above the fold there is nothing but::
 
     More details
 
-No number of days to go, no monthly figure, no second chance and no "N in
-10 are closed by now" above the fold. A number of days was tried in version
-0.1 and dropped: it was right as a middle (51% closed by the stated time)
-and wrong as it is read (39% closed in half that time, 36% still open after
-three times it).
-
 Which screen a request gets
 ---------------------------
 The rules are tried in order and the first that applies decides.
 
-1. The City's file records the request as closed      -> Closed
-2. The City's file is older than the freshness limit   -> No estimate: data out of date
-3. The issue type gets no forecast                     -> No estimate: issue type
-4. Reported less than an hour ago                      -> Just filed: the answer for a new request, which is what this is
-5. Open for more than 30 days                          -> Primary answer only
-6. At most one in five of the type still open this long -> Unusually long wait: primary answer, an explanation, next steps
-7. Fewer than 100 earlier requests waited this long    -> Primary answer only
-8. Open for less than one day                          -> Primary answer only
-9. Otherwise                                           -> Primary answer and the weekly estimate
+1. The City's file records the request as closed        -> Closed
+2. The City's file is older than the freshness limit     -> No estimate: data out of date
+3. The issue type gets no forecast                       -> No estimate: issue type
+4. Reported less than an hour ago                        -> Just filed: the answer for a new request, which is what this is
+5. Open for more than 30 days                            -> Primary answer only
+6. At most one in five of the type still open this long  -> Unusually long wait: primary answer, an explanation, next steps
+7. Fewer than 100 earlier requests waited this long      -> Primary answer only
+8. The issue type is on record for less than six weeks   -> Primary answer only
+9. Otherwise                                             -> Primary answer and the weekly estimate
 
 Rules 1 to 3 are decided before any curve is read, by the code that knows
 the request's status and the state of the data (``b311.serving.lookup``).
-Rules 4 to 9 are decided in ``answer`` below.
+Rules 4 to 9 are decided by ``open_screens.choose``, called in ``answer``.
 
 A request that is known to be open is never given the estimate for a new
 request. Rule 4 is the only place where that estimate appears, and a request
 reported within the last hour is a new request.
 
-Why rule 6: where more than a fifth of an issue type is still open at the
-request's age the counting method is within about a point. Where at most a
-fifth is still open it says 5 to 7 points too much, and about twice too much
-for the most unusual waits (13.2% said, 6.1% happened), however much history
-there is. Someone who has waited unusually long is the one most likely to
-act on a number, so that is where a wrong one does most harm. Under the
-rules 74% of the checked moments get a weekly estimate.
+A request's age is counted to the moment its status is known for: now, when
+the resident says it is open, and the time of the City's file, when the file
+says so.
 
 Two things section 9 of the contract leaves out, tagged as rule 0 here: a
 request the City closed and opened again gets the primary answer only, and
@@ -73,22 +68,19 @@ is worded by the same rules. The method in use today is a stand-in.
 Where the product differs from the contract's text, and why
 -----------------------------------------------------------
 * "Open for 8 days as of December 23" where the contract writes "Open as of
-  22 December" and says the days are counted to that date. The product says
-  the count and the date together, with the month first as Boston writes it.
+  22 December". The product says the count and the date together, with the
+  month first as Boston writes it.
+* Days in the status line are days of the calendar, as a resident counts
+  them, and "less than a day" until 24 hours have passed. The contract's
+  code counts whole elapsed days. The numbers always use elapsed time.
 * A request open for more than 30 days whose wait is also much longer than
-  usual gets the screen of rule 6, not the bare primary answer of rule 5.
-  The owner asked that an unusually long wait gets an honest explanation and
-  next steps, and no wait is longer than these. No number is shown either way.
-* "Closed by now", under "More details", is said from the share the City
-  marked closed. Where requests are handed to another team, the share no
-  longer open is larger than the share closed.
+  usual gets an explanation and next steps, not the bare primary answer of
+  rule 5. The owner asked for that on an unusually long wait, and no wait is
+  longer than these. The explanation gives rule 5's own reason, because the
+  reason of rule 6 was measured on waits up to 30 days only.
 * The one button leads to the City's tracking page, never to the City's page
   for one case. A link to one case would put the request number into an
   address, which the owner's rules forbid until he decides otherwise.
-* A request described by hand as reported today has a day and no hour. It
-  gets the primary answer only where that answer is the same at every hour
-  of the day, and otherwise a sentence saying it is too early to compare
-  (``lookup.answer_described``).
 """
 
 from __future__ import annotations
@@ -96,68 +88,48 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from b311.serving import display
+from b311.serving import display, open_screens
 from b311.serving.display import LONGER, MUCH_LONGER, NONE, USUAL
 
-VERSION = "0.3"
+VERSION = open_screens.VERSION
+JUST_FILED_DAYS = open_screens.NEW_UNDER_DAYS      # rule 4: younger than this is a new request
+WEEK_DAYS = int(open_screens.WEEK)
+USUAL_ABOVE, UNUSUAL_OPEN_SHARE = open_screens.USUAL_ABOVE, open_screens.UNUSUAL_AT_MOST
 
-# ---- thresholds (section 4 of the contract) ----------------------------------------------------------------------
-JUST_FILED_DAYS = 1.0 / 24.0       # rule 4: younger than this is a new request
-MAX_AGE_DAYS = 30.0                # rule 5: nothing was checked beyond 30 days
-UNUSUAL_OPEN_SHARE = 0.2           # rule 6: at most one in five of the type still open this long
-MIN_STAYED_OPEN = 100.0            # rule 7: earlier requests of the type that had stayed open this long
-MIN_CHECKED_AGE_DAYS = 1.0         # rule 8: nothing under one day has been checked yet
-WEEK_DAYS, MONTH_DAYS = 7, 30      # the weekly estimate, and the monthly figure under "More details"
+TONE_OF = {open_screens.USUAL_WAIT: USUAL, open_screens.LONGER: LONGER, open_screens.MUCH_LONGER: MUCH_LONGER}
 
-# ---- the primary answer (section 5): from the share of the issue type still open at this age -----------------------
-USUAL_ABOVE = 0.5                  # more than half still open -> a usual wait. A fifth to a half -> longer. A fifth or less -> much longer
-PRIMARY = {
-    1: (USUAL, "This is a usual wait for this kind of request."),
-    2: (LONGER, "This is taking longer than usual."),
-    3: (MUCH_LONGER, "This has been open much longer than usual."),
-}
-
-# ---- the weekly estimate (section 5) -------------------------------------------------------------------------------
-VERY_FEW_BELOW = 0.05              # under 5% is worded "very few". From 5% up it is never less than "about 1 in 10"
-MORE_THAN_HALF_FROM = 0.65         # 65% or more is worded "more than half". Nothing above that was seen often enough to check
-ESTIMATE = "{share} similar requests that were still open this long were closed within the next {period}."
-
-# ---- the screens ---------------------------------------------------------------------------------------------------
+# ---- the screens, by the names they are counted under --------------------------------------------------------------
 WEEKLY, PRIMARY_ONLY, UNUSUAL_WAIT, JUST_FILED = "weekly_estimate", "primary_only", "unusual_wait", "just_filed"
 CLOSED, OUT_OF_DATE, ISSUE_TYPE, NOT_FOUND, TOO_EARLY = "closed", "data_out_of_date", "issue_type", "not_found", "too_early"
 SCREENS = (WEEKLY, PRIMARY_ONLY, UNUSUAL_WAIT, JUST_FILED, CLOSED, OUT_OF_DATE, ISSUE_TYPE, NOT_FOUND, TOO_EARLY)
+SCREEN_OF = {open_screens.ESTIMATE: WEEKLY, open_screens.PRIMARY_ONLY: PRIMARY_ONLY, open_screens.UNUSUAL: UNUSUAL_WAIT, open_screens.JUST_FILED: JUST_FILED}
 
 RULES = {0: "left out by section 9: reopened, or an issue type whose wait depends on the time of year",
          1: "closed in the City's file", 2: "the City's file is too old", 3: "the issue type gets no forecast", 4: "reported less than an hour ago",
          5: "open for more than 30 days", 6: "at most one in five still open this long", 7: "too few earlier requests waited this long",
-         8: "open for less than one day", 9: "the weekly estimate"}
+         8: "the issue type is new on record", 9: "the weekly estimate"}
 
-# ---- sentences -----------------------------------------------------------------------------------------------------
+# ---- sentences the contract leaves to the product ------------------------------------------------------------------
 OPEN_FOR = "Open for {duration}"
 OPEN_AS_OF = "Open for {duration} as of {date}"
 LESS_THAN_A_DAY = "less than a day"
 REOPENED = "Reopened by the City"
-TRACK = "Track your request with Boston 311"
+TRACK = open_screens.NEXT_ACTION
 
-UNUSUAL_EXPLANATION = ("Most requests of this kind are closed sooner than this. For waits this unusual, past requests are too different from one another "
-                       "to give a reliable estimate.")
 JUST_FILED_SENTENCE = "This request was reported within the last hour, so this is the estimate for a new request of its type."
 TOO_EARLY_PRIMARY = "It is too early to compare this request with others."
 SEASONAL_PRIMARY = "We do not have an estimate for this type of request at this time of year."
+UNUSUAL_BEYOND_30 = f"Most requests of this kind are closed sooner than this. {open_screens.WHY_NO_ESTIMATE[5]}"
 STAND_IN = "Preview: this figure comes from a stand-in method that has not been validated."
 
-# Under "More details", each said once and none of them a sentence of the default screen.
-ABOUT = "This is counted from past requests of the same type."
-CLOSED_BY_NOW = "{share} requests of this kind are closed by now."
+# Why there is no estimate, under "More details". Rules 5, 7 and 8 are the contract's own sentences.
 WHY = {
-    "beyond_30_days": "No estimate is given because this request has been open for more than 30 days, and our estimates were only checked for the first 30.",
-    "too_few": "No estimate is given because too few requests of this kind have waited this long.",
-    "under_a_day": "No estimate is given because this request has been open for less than a day, and our estimates were only checked from one day on.",
-    "reopened": "No estimate is given because the City closed this request and opened it again, and our estimates were not checked on reopened requests.",
-    "withheld": "No estimate is given right now because recent estimates have been running too high.",
-    "not_counted": "No estimate could be counted for this request.",
-    "seasonal": "No estimate is given because how long requests of this kind wait changes with the time of year, and our estimates do not account for that yet.",
-    "day_only": "Only the day it was reported is known, and for this kind of request the first hours matter.",
+    **open_screens.WHY_NO_ESTIMATE,
+    "reopened": "The City closed this request and opened it again. We have not checked our estimates for reopened requests.",
+    "withheld": "Our recent estimates have been running too high, so we do not show one right now.",
+    "not_counted": "We could not count an estimate for this request.",
+    "seasonal": "How long requests of this kind wait changes with the time of year, and our estimates do not account for that yet.",
+    "hour_unknown": "Only the day it was reported is known, and for this kind of request the hour matters.",
     "no_new_estimate": "It was reported within the last hour, and there is no estimate for a new request of this type.",
 }
 
@@ -182,11 +154,11 @@ NO_ESTIMATE, NO_COMPARISON = "no_estimate", "no_comparison"     # what is left o
 def status_line(opened_at: Any, anchor: Any, age_days: float, *, as_of: bool = False, now: Any = None) -> str:
     """How long the request has been open: "Open for 9 days", or "Open for 8 days as of December 23" for an older status.
 
-    ``anchor`` is the moment the status is known for: the moment of asking
+    ``anchor`` is the moment the days are counted to: the moment of asking
     when the City's file is from today or the resident gave the day, and the
     date of the file when it is older. Days are days of the calendar, so
     that a request reported on the 15th reads "9 days" on the 24th at any
-    hour. Under one elapsed day it is "less than a day".
+    hour. Until one whole day has passed it is "less than a day".
     """
     days = (anchor.date() - opened_at.date()).days
     duration = LESS_THAN_A_DAY if age_days < 1.0 else "1 day" if days <= 1 else f"{days:,} days"
@@ -195,34 +167,13 @@ def status_line(opened_at: Any, anchor: Any, age_days: float, *, as_of: bool = F
     return OPEN_FOR.format(duration=duration)
 
 
-def band(open_share: float) -> int:
-    """Which of the three primary answers: 1 a usual wait, 2 longer than usual, 3 much longer than usual."""
-    return 1 if open_share > USUAL_ABOVE else 2 if open_share > UNUSUAL_OPEN_SHARE else 3
-
-
-def estimate_words(chance: float) -> Tuple[str, float, float]:
-    """The chance of the weekly estimate in words, with the range of chances those words stand for."""
-    chance = float(chance)
-    if chance < VERY_FEW_BELOW:
-        return "very few", 0.0, VERY_FEW_BELOW
-    if chance >= MORE_THAN_HALF_FROM:
-        return "more than half", MORE_THAN_HALF_FROM, 1.0
-    n = max(1, display._half_up(chance * 10))
-    return f"about {n} in 10", max(VERY_FEW_BELOW, (n - 0.5) / 10.0), min(MORE_THAN_HALF_FROM, (n + 0.5) / 10.0)
-
-
-def estimate_sentence(chance: float, period: str = "week") -> str:
-    """ "About 3 in 10 similar requests that were still open this long were closed within the next week."
-
-    The past tense is deliberate. The sentence reports what happened to
-    earlier requests. It does not say what will happen to this one.
-    """
-    words = estimate_words(chance)[0]
-    return ESTIMATE.format(share=display.capital(words) + (" of" if words == "more than half" else ""), period=period)
-
-
-def closed_by_now(closed_share: float) -> str:
-    return CLOSED_BY_NOW.format(share=display.capital(display.share_words(closed_share)[0]))
+def estimate_words(chance: float, age_days: float) -> Tuple[str, float, float]:
+    """The chance of the weekly estimate in words, with the range of chances those words stand for at this age."""
+    if chance < open_screens.VERY_FEW_UNDER:
+        return "very few", 0.0, open_screens.VERY_FEW_UNDER
+    highest = open_screens.highest_tenth(age_days)
+    n = min(open_screens.tenths(chance), highest)
+    return f"about {n} in 10", max(open_screens.VERY_FEW_UNDER, (n - 0.5) / 10.0), 1.0 if n == highest else (n + 0.5) / 10.0
 
 
 def city_steps() -> Dict[str, Any]:
@@ -262,16 +213,12 @@ def left_out(service: str, opened_on: date, asked_on: date) -> Optional[str]:
     return NO_COMPARISON if touches_window(window[0], window[1], min(opened_on, asked_on), asked_on) else NO_ESTIMATE
 
 
-def _about(method: Dict[str, Any]) -> str:
-    return f"{method.get('label') or ABOUT} {display.NOT_A_PROMISE}"
-
-
-def _details(method: Dict[str, Any], record_lines: Sequence[str], *, closed_share: Optional[float] = None, month: Optional[str] = None,
-             why: Optional[str] = None) -> List[Optional[Dict[str, Any]]]:
-    """ "More details" in the order of section 5: what this is, the share behind the primary answer, the month, that closed
-    is not fixed, where the record and the numbers are from, why there is no estimate, and the way to the method."""
-    return [display.text(_about(method)), display.text(closed_by_now(closed_share)) if closed_share is not None else None, display.text(month),
-            display.text(display.CLOSED_NOT_FIXED), *[display.text(line) for line in record_lines], display.text(why), display.METHOD_LINK]
+def _details(record_lines: Sequence[str], *, closed_share: Optional[float] = None, estimate: bool = False, why: Optional[str] = None) -> List[Optional[Dict[str, Any]]]:
+    """ "More details" in the order of section 5: the share behind the primary answer, what the estimate is, why there is none,
+    that closed is not done, where the record and the numbers are from, and the way to the method. Each is said once."""
+    return [display.text(open_screens.closed_by_now_sentence(closed_share)) if closed_share is not None else None,
+            display.text(open_screens.NOT_A_PROMISE) if estimate else None, display.text(why), display.text(open_screens.CLOSED_MEANS),
+            *[display.text(line) for line in record_lines], display.METHOD_LINK]
 
 
 def _finish(built: Dict[str, Any], method: Dict[str, Any], rule: Optional[int], screen: str) -> Dict[str, Any]:
@@ -280,15 +227,25 @@ def _finish(built: Dict[str, Any], method: Dict[str, Any], rule: Optional[int], 
 
 
 def too_early(*, status_line: str, method: Dict[str, Any], record_lines: Sequence[str] = ()) -> Dict[str, Any]:
-    """For a request described by hand as reported today, where the primary answer would depend on the hour: say it is too early."""
-    built = display._answer("open_request", TOO_EARLY_PRIMARY, NONE, (), (), _details(method, record_lines, why=WHY["day_only"]), status_line=status_line)
-    return _finish(built, method, 8, TOO_EARLY)
+    """For a request described by its day alone, where the primary answer depends on the hour: say it is too early."""
+    built = display._answer("open_request", TOO_EARLY_PRIMARY, NONE, (), (), _details(record_lines, why=WHY["hour_unknown"]), status_line=status_line)
+    return _finish(built, method, None, TOO_EARLY)
 
 
-def answer(*, age_days: float, status_line: str, open_share: float, closed_share: float, stayed_open: Optional[float],
-           week_chance: Optional[float], month_chance: Optional[float], method: Dict[str, Any], record_lines: Sequence[str] = (),
-           leave_out: Optional[str] = None, withheld: bool = False, reopened: bool = False,
-           new_request_answer: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def day_only(built: Dict[str, Any]) -> Dict[str, Any]:
+    """The same answer without the weekly estimate, for a request described by its day where the estimate depends on the hour."""
+    details = [block for block in built["details"] if block.get("text") not in {open_screens.NOT_A_PROMISE, *WHY.values()}]
+    details.insert(0, display.text(WHY["hour_unknown"]))
+    # The share closed by now depends on the hour as well, so it goes too.
+    details = [block for block in details if not str(block.get("text", "")).endswith("requests of this kind are closed by now.")]
+    kept = dict(built, sentences=[], caveats=[], stated=None, details=details)
+    kept.pop("numbers", None)
+    return tag(kept, None, PRIMARY_ONLY)
+
+
+def answer(*, age_days: float, status_line: str, open_share: float, closed_share: float, stayed_open: Optional[float], days_on_record: Optional[float],
+           week_chance: Optional[float], method: Dict[str, Any], record_lines: Sequence[str] = (), leave_out: Optional[str] = None, withheld: bool = False,
+           reopened: bool = False, new_request_answer: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Rules 4 to 9 for one open request, and the screen that goes with the rule that applies.
 
     age_days            how long the request has been open, in days, up to the moment its status is known for
@@ -296,8 +253,8 @@ def answer(*, age_days: float, status_line: str, open_share: float, closed_share
     open_share          of the issue type, the share still open at this age (the issue type's own curve)
     closed_share        of the issue type, the share marked closed by this age
     stayed_open         how many earlier requests of the type had stayed open this long, or ``None`` if not known
+    days_on_record      days since the issue type's twentieth request in the City's current system, or ``None`` if not known
     week_chance         of requests like this one still open at this age, the share closed within 7 more days, if it can be counted
-    month_chance        the same for 30 more days. Shown under "More details" only
     method              {"id", "validated", "label"} of the method that made the numbers
     record_lines        sentences for "More details" about the record itself: when it was reported, where its status is from
     leave_out           what ``left_out`` says for this issue type and these days: ``None``, ``NO_ESTIMATE`` or ``NO_COMPARISON``
@@ -307,56 +264,36 @@ def answer(*, age_days: float, status_line: str, open_share: float, closed_share
     """
     if leave_out not in (None, NO_ESTIMATE, NO_COMPARISON):
         raise ValueError(f"unknown leave_out {leave_out!r}")
-    validated = bool(method.get("validated"))
+    unlimited = float("inf")                                 # what is not known does not hold an estimate back. Each method says what it cannot count
+    chosen = open_screens.choose(age_days, open_share, unlimited if stayed_open is None else stayed_open, unlimited if days_on_record is None else days_on_record)
+    primary = open_screens.primary_answer(open_share)
+    tone = TONE_OF[primary]
 
-    def details(compared: bool, month: Optional[str] = None, why: Optional[str] = None) -> List[Optional[Dict[str, Any]]]:
-        return _details(method, record_lines, closed_share=closed_share if compared else None, month=month, why=why)
+    def built(headline: str, sentence: Optional[str] = None, *, tone: str = tone, caveat: Optional[str] = None, compared: bool = True, estimate: bool = False,
+              why: Optional[str] = None, steps: Optional[Dict[str, Any]] = None, stated: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        return display._answer("open_request", headline, tone, [sentence], [caveat], _details(record_lines, closed_share=closed_share if compared else None, estimate=estimate, why=why),
+                               status_line=status_line, steps=steps, stated=stated)
 
-    def finish(built: Dict[str, Any], rule: Optional[int], screen: str) -> Dict[str, Any]:
-        return _finish(built, method, rule, screen)
-
-    if age_days < JUST_FILED_DAYS:                                                           # rule 4
+    if chosen.rule == 4:
         if not new_request_answer or new_request_answer.get("kind") != "new_request":
-            return finish(display._answer("open_request", TOO_EARLY_PRIMARY, NONE, (), (), details(False, why=WHY["no_new_estimate"]),
-                                          status_line=status_line), 4, TOO_EARLY)
-        built = dict(new_request_answer)
-        built.update(status_line=status_line, sentences=[JUST_FILED_SENTENCE])
-        return finish(built, 4, JUST_FILED)
-
+            return _finish(built(TOO_EARLY_PRIMARY, tone=NONE, compared=False, why=WHY["no_new_estimate"]), method, 4, TOO_EARLY)
+        new = dict(new_request_answer)
+        new.update(status_line=status_line, sentences=[JUST_FILED_SENTENCE])
+        return _finish(new, method, 4, JUST_FILED)
     if leave_out == NO_COMPARISON:                                                           # section 9
-        return finish(display._answer("open_request", SEASONAL_PRIMARY, NONE, (), (), details(False, why=WHY["seasonal"]), status_line=status_line),
-                      0, ISSUE_TYPE)
-
-    which = band(open_share)
-    tone, primary = PRIMARY[which]
-
-    def primary_only(rule: int, why: str) -> Dict[str, Any]:
-        return finish(display._answer("open_request", primary, tone, (), (), details(True, why=why), status_line=status_line), rule, PRIMARY_ONLY)
-
-    def unusual_wait(rule: int, why: Optional[str] = None) -> Dict[str, Any]:
-        return finish(display._answer("open_request", primary, tone, [UNUSUAL_EXPLANATION], (), details(True, why=why), status_line=status_line,
-                                      steps=city_steps()), rule, UNUSUAL_WAIT)
-
+        return _finish(built(SEASONAL_PRIMARY, tone=NONE, compared=False, why=WHY["seasonal"]), method, 0, ISSUE_TYPE)
     if leave_out == NO_ESTIMATE:                                                             # section 9
-        return primary_only(0, WHY["seasonal"])
+        return _finish(built(primary, why=WHY["seasonal"]), method, 0, PRIMARY_ONLY)
     if reopened:                                                                             # section 9
-        return primary_only(0, WHY["reopened"])
-    if age_days > MAX_AGE_DAYS:                                                              # rule 5
-        return unusual_wait(5, WHY["beyond_30_days"]) if which == 3 else primary_only(5, WHY["beyond_30_days"])
-    if open_share <= UNUSUAL_OPEN_SHARE:                                                     # rule 6
-        return unusual_wait(6)
-    if stayed_open is not None and stayed_open < MIN_STAYED_OPEN:                            # rule 7
-        return primary_only(7, WHY["too_few"])
-    if age_days < MIN_CHECKED_AGE_DAYS:                                                      # rule 8
-        return primary_only(8, WHY["under_a_day"])
-    if withheld:                                                                             # section 8
-        return primary_only(9, WHY["withheld"])
-    if week_chance is None:
-        return primary_only(9, WHY["not_counted"])
-
-    # Rule 9: the primary answer and the weekly estimate.
-    month = estimate_sentence(float(month_chance), "month") if month_chance is not None else None
-    built = display._answer("open_request", primary, tone, [estimate_sentence(float(week_chance))], [None if validated else STAND_IN],
-                            details(True, month=month), status_line=status_line,
-                            stated=display.stated_share(float(week_chance), WEEK_DAYS, estimate_words(float(week_chance))))
-    return finish(built, 9, WEEKLY)
+        return _finish(built(primary, why=WHY["reopened"]), method, 0, PRIMARY_ONLY)
+    if chosen.rule == 5 and tone == MUCH_LONGER:                                             # the owner's rule for unusually long waits (see the top of this file)
+        return _finish(built(primary, UNUSUAL_BEYOND_30, steps=city_steps()), method, 5, UNUSUAL_WAIT)
+    if chosen.rule == 6:
+        return _finish(built(primary, open_screens.UNUSUAL_WHY, steps=city_steps()), method, 6, UNUSUAL_WAIT)
+    if chosen.rule in (5, 7, 8):
+        return _finish(built(primary, why=WHY[chosen.rule]), method, chosen.rule, PRIMARY_ONLY)
+    if withheld or week_chance is None:                                                      # section 8, or a method that cannot count this one
+        return _finish(built(primary, why=WHY["withheld" if withheld else "not_counted"]), method, 9, PRIMARY_ONLY)
+    chance = float(week_chance)
+    return _finish(built(primary, open_screens.weekly_sentence(chance, age_days), caveat=None if method.get("validated") else STAND_IN, estimate=True,
+                         stated=display.stated_share(chance, WEEK_DAYS, estimate_words(chance, age_days))), method, 9, WEEKLY)

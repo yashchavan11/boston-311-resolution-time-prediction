@@ -49,6 +49,9 @@ test("a reference number is sent in the body of a POST and never in an address",
   assert.deepEqual(request.body, { reference: "BCS-90000103", request_id: "id-12345678" });
   const described = core.requestFor({ kind: "described", service: "Litter & Debris", reportedOn: "2026-12-14" }, "id-12345678");
   assert.equal(described.path, "/open-requests?service=Litter%20%26%20Debris&reported_on=2026-12-14&request_id=id-12345678");
+  const timed = { kind: "described", service: "Pothole", reportedOn: "2026-12-14", reportedAt: "08:30" };
+  assert.equal(core.requestFor(timed, "id-12345678").path, "/open-requests?service=Pothole&reported_on=2026-12-14&reported_at=08%3A30&request_id=id-12345678");
+  assert.ok(!core.sameQuestion(timed, { ...timed, reportedAt: "" }) && core.sameQuestion({ ...timed, reportedAt: undefined }, { ...timed, reportedAt: "" }), "another time is another question");
   const fresh = core.requestFor({ kind: "new", service: "Pothole", neighborhood: "South Boston" }, "x");
   assert.equal(fresh.path, "/predictions?service=Pothole&neighborhood=South%20Boston");
   assert.equal(core.requestFor({ kind: "new", service: "Pothole", neighborhood: "" }, "x").path, "/predictions?service=Pothole");

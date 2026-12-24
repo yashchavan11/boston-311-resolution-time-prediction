@@ -49,9 +49,10 @@ Rules that hold for every answer
 --------------------------------
 * One primary answer. No second chance, range, count or model fact beside
   it. Those go under ``details``.
-* A duration for a new request is shown only where that line, as it is
-  displayed, has been validated (``typical_validated``). Everywhere else the
-  answer states one chance that the final evaluation checked.
+* A new request gets a duration only for issue types where that line, word
+  for word, has been checked against what happened, and one share in words
+  for issue types where that sentence has been. The two lists are in
+  ``display_checks.json``. Every other issue type gets no number.
 * No calendar date is produced for something that has not happened yet. A
   date reads as a promise, and nothing here is one.
 * "Closed" is the City's record of a request, not a repair. An answer about
@@ -64,6 +65,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from b311.serving import open_screens
 
 HOUR = 1.0 / 24.0
 
@@ -281,7 +284,6 @@ def facts_block(title: str, rows: Sequence[Sequence[Any]]) -> Optional[Dict[str,
 # The last thing under "More details": the way to the page that says how the estimates are made. The page knows its address.
 METHOD_LINK = {"type": "link", "label": "How these estimates are made", "page": "methodology"}
 
-CLOSED_NOT_FIXED = "Closed in the City's records does not always mean the problem is fixed."
 WHAT_CLOSED_MEANS = text("Closed means the City recorded the request as closed. It does not always mean the problem is fixed, and a request can be "
                          "closed with no work recorded.")
 NOT_A_PROMISE = "It is not a promise by the City."
@@ -291,7 +293,10 @@ NOT_A_PROMISE = "It is not a promise by the City."
 # A request that has not been made yet
 # ---------------------------------------------------------------------------
 
-TYPICAL_MEANS = "That is the typical time until the City marks a request like this closed."
+# What a new request of an issue type may be shown. The two lists behind these are b311/serving/display_checks.json.
+DURATION, SHARE, NO_NUMBER = "duration", "share", "no_number"
+SHARE_DAYS, SHARE_FROM = (1, 3, 7), 0.65        # the sentence is asked of a day, 3 days or a week: the shortest by which this share is closed, else the week
+TYPICAL_MEANS = "Half of requests like this are closed sooner, and half take longer."
 ABOUT_NEW = f"This estimate comes from the City's public records of past requests of this type. {NOT_A_PROMISE}"
 
 
@@ -319,23 +324,30 @@ def _whole(evidence: Optional[Dict[str, Any]], key: str) -> Optional[str]:
 
 
 def new_request_answer(estimate: Optional[Dict[str, Any]], status: str, *, held_back: bool = False, counts: Optional[Sequence[Dict[str, Any]]] = None,
-                       closure_kinds: Optional[Dict[str, Any]] = None, evidence: Optional[Dict[str, Any]] = None, typical_validated: bool = False,
+                       closure_kinds: Optional[Dict[str, Any]] = None, evidence: Optional[Dict[str, Any]] = None, show: str = NO_NUMBER,
                        data_note: Optional[str] = None) -> Dict[str, Any]:
     """The answer for "I am about to report this". ``estimate`` is the predictor's own estimate block, or ``None``.
 
-    One of two primary answers, and never both:
+    ``show`` says what the check of the displayed words allows for the issue
+    type, and there is one primary answer, never two:
 
-    * a typical duration ("About 5 days"), only where ``typical_validated``
-      says that this line, as displayed, has been validated for the issue
-      type, and only where it rests on a figure that has had its final check;
-    * otherwise one chance the final evaluation checked, in words: "About 6
-      in 10 requests like this are closed within a week." The horizon is the
-      first checked one by which at least half are closed, so that the
-      sentence says something about the usual case. Where no checked horizon
-      reaches one half it is the longest checked one.
+    * ``DURATION``: the typical duration, "About 3 hours", with one line that
+      says what it is. Where a request has no such duration, or it rests on
+      a figure that has not had its final check, the sentence instead.
+    * ``SHARE``: "About 6 in 10 requests like this are closed within a week."
+      Asked of the shortest of a day, 3 days and a week by which at least 65
+      in 100 are closed, and of the week where none reaches that.
+    * ``NO_NUMBER``: one sentence saying that no estimate is shown. The
+      safe answer for an issue type nobody has checked, and the default.
+
+    A single duration describes most requests only for types that close
+    within a day. For the slower ones it fits one request in four, although
+    it is right as a middle. That is why it is not shown for them.
 
     Every other figure goes under "More details".
     """
+    if show not in (DURATION, SHARE, NO_NUMBER):
+        raise ValueError(f"unknown kind of answer {show!r}")
     based_on = facts_block("What this is based on", [
         ("Requests of this type on record", _whole(evidence, "cases_on_record")),
         ("In the City's new system since", (evidence or {}).get("on_record_since")),
@@ -356,27 +368,24 @@ def new_request_answer(estimate: Optional[Dict[str, Any]], status: str, *, held_
     points = sorted(estimate["closed_within"], key=lambda p: p["days"])
     typical = estimate.get("typical_days")
     low, high = (estimate.get("range_days") or {}).get("low"), (estimate.get("range_days") or {}).get("high")
-    noted = {int(p["days"]): p["validation"] for p in points if p.get("validation")}
-    checked = [p for p in points if int(p["days"]) not in noted]
+    noted = {int(p["days"]) for p in points if p.get("validation")}                 # horizons whose figure has not had its final check
+    asked_of = {int(p["days"]): float(p["probability"]) for p in points if int(p["days"]) in SHARE_DAYS and int(p["days"]) not in noted}
+    share_days = next((days for days in sorted(asked_of) if asked_of[days] >= SHARE_FROM), SHARE_DAYS[-1])
+    resting_on = next((int(p["days"]) for p in points if float(p["probability"]) >= 0.5), None)
+    has_duration = show == DURATION and typical is not None and resting_on is not None and resting_on not in noted
+    if show == NO_NUMBER or not (has_duration or share_days in asked_of):
+        return no_estimate_answer("not_checked", details=[kinds, based_on, WHAT_CLOSED_MEANS, text(data_note), METHOD_LINK])
+
     chances = chances_block("Share marked closed, by time since reporting", [
         {"label": days_label(p["days"]), "share": float(p["probability"]), "text": percent(float(p["probability"])), "note": p.get("validation")} for p in points])
     tail = [chances, kinds, based_on, WHAT_CLOSED_MEANS, text(data_note), METHOD_LINK]
-
-    # The typical time rests on the first horizon by which half are closed. If that figure has not had its final check,
-    # the duration read off it has not been validated either, whatever the issue type.
-    resting_on = next((int(p["days"]) for p in points if float(p["probability"]) >= 0.5), None)
-    if typical_validated and typical is not None and resting_on is not None and resting_on not in noted:
+    if has_duration:
         shown = shown_duration(float(typical))
         spread = f"Most are closed {span_phrase(shown_duration(float(low)), shown_duration(float(high)))}." if low is not None and high is not None else None
         return _answer("new_request", capital(shown.phrase), NEUTRAL, [TYPICAL_MEANS], (), [text(ABOUT_NEW), text(spread), *tail], shown)
-
-    usable = checked or points                      # a bundle whose every horizon is labelled still has to say something, and its label goes with it
-    point = next((p for p in usable if float(p["probability"]) >= 0.5), usable[-1])
-    words = share_words(float(point["probability"]))
-    headline = f"{capital(words[0])} requests like this are closed within {horizon_words(int(point['days']))}."
-    unchecked = "Less certain: this figure has not had its final check yet." if int(point["days"]) in noted else None
-    return _answer("new_request", headline, NEUTRAL, (), [unchecked], [text(ABOUT_NEW), *tail],
-                   stated=stated_share(float(point["probability"]), int(point["days"]), words))
+    words = share_words(asked_of[share_days])
+    headline = f"{capital(words[0])} requests like this are closed within {horizon_words(share_days)}."
+    return _answer("new_request", headline, NEUTRAL, (), (), [text(ABOUT_NEW), *tail], stated=stated_share(asked_of[share_days], share_days, words))
 
 
 # ---------------------------------------------------------------------------
@@ -387,8 +396,9 @@ NO_ESTIMATE = {
     "too_new": "This type of request is too new in the City's system for us to estimate.",
     "held_back": "We do not show estimates for this type of request, because they missed their last accuracy check.",
     "too_few": "There are too few recent requests of this type for a reliable estimate.",
+    "not_checked": "There are too few recent requests of this type to check an estimate, so none is shown.",
     # The contract's own sentence for a request that is already open, and the same thing said of a request not yet made.
-    "data_too_old": "Our copy of the City's records is out of date, so we cannot estimate this request right now.",
+    "data_too_old": open_screens.STALE_DATA,
     "data_too_old_new": "Our copy of the City's records is out of date, so we cannot give an estimate right now.",
     "not_switched_on": "Estimates for requests that are already open are not switched on here yet.",
 }
@@ -405,7 +415,7 @@ def no_estimate_answer(reason: str, *, details: Sequence[Optional[Dict[str, Any]
 # A request the City has closed, and a number that was not found
 # ---------------------------------------------------------------------------
 
-CLOSED_MEANS = "Closed means the City has ended the case. It does not always mean the work was done."
+CLOSED_MEANS = open_screens.CLOSED_MEANS
 STILL_THERE = "If the problem is still there, you can report it to Boston 311 again."
 
 
@@ -421,7 +431,7 @@ def closed_request_answer(closure_class: str, open_days: Optional[float], closed
     request can be opened again.
     """
     records = f"The City's records of {records_as_of} show" if records_as_of else "The City's records show"
-    headline = f"{records} this request as closed on {calendar_day(closed_at, now)}."
+    headline = f"{records} this request as closed on {calendar_day(closed_at, now)}."          # the contract's sentence, with the day of an older file added
     how = CLOSURE_WORDS.get(closure_class, CLOSURE_WORDS["unclassified"])
     lasted = f"It was open for {elapsed_phrase(open_days)}." if open_days is not None else None
     return _answer("closed_request", headline, CLOSED, [CLOSED_MEANS], (), [text(how), text(lasted), *[text(line) for line in record_lines], text(STILL_THERE)])

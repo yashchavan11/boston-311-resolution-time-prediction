@@ -46,17 +46,11 @@ SERVICES = (
     ("Litter & Debris", 9, [(0.62, "resolved", 4, 40), (0.18, "resolved", 40, 6 * DAYS), (0.08, "noted", 1, 20), (0.12, "open", 0, 0)], 120),
     ("Sidewalk Repair", 5, [(0.10, "resolved", 3 * DAYS, 14 * DAYS), (0.12, "resolved", 30 * DAYS, 80 * DAYS), (0.05, "moved", 1 * DAYS, 5 * DAYS),
                            (0.73, "open", 0, 0)], 120),
-    ("Abandoned Vehicles", 4, [(0.25, "resolved", 5 * DAYS, 13 * DAYS), (0.30, "resolved", 13 * DAYS, 29 * DAYS), (0.45, "open", 0, 0)], 120),
+    ("Abandoned Vehicles", 8, [(0.25, "resolved", 5 * DAYS, 13 * DAYS), (0.30, "resolved", 13 * DAYS, 29 * DAYS), (0.45, "open", 0, 0)], 38),    # under six weeks on record
     ("Illegal Graffiti", 20, [(0.50, "resolved", 6, 3 * DAYS), (0.50, "open", 0, 0)], 12),          # busy, but only twelve days old: counts, no estimate
     ("Bridge Maintenance", 0, [], 0),                                                                # five requests in all: no number at all
 )
 REASONS = {"resolved": "Resolved", "noted": "Noted", "moved": "Transitioned"}
-
-# Which issue types of the invented city count as having "a typical duration that was validated as displayed". In the
-# real product a check of the displayed line decides that, and today it names none. Here three are named so that both
-# forms of the answer for a new request can be seen and tested: a duration, and one chance in words.
-DISPLAY_CHECKS = {"basis": "Invented, so that both forms of the answer for a new request can be seen.",
-                  "typical_duration": {"all": False, "services": ["Illegal Parking", "Missed Waste Pick-up", "Pothole"]}}
 
 
 def resident_rows(now: pd.Timestamp, seed: int = 311) -> List[dict]:

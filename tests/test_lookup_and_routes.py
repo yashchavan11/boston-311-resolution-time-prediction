@@ -29,7 +29,7 @@ from b311.serving.app import create_app
 from b311.serving.predictor import Predictor
 from b311.bundle import load_bundle
 from b311.serving.remaining import CountingGivenOpen
-from tests.resident_world import DISPLAY_CHECKS, resident_bundle, resident_cases
+from tests.resident_world import resident_bundle, resident_cases
 
 T = pd.Timestamp
 NOW = T("2026-12-10 13:00")
@@ -46,8 +46,7 @@ def bundle_dir(tmp_path_factory):
 
 
 def app_for(bundle_dir, **settings):
-    given = dict(admin_token="admin", now=lambda: NOW, open_requests="standin", lookup="synthetic", display_checks=DISPLAY_CHECKS, rate_limit_per_minute=10_000,
-                 lookup_rate_limit_per_minute=10_000)
+    given = dict(admin_token="admin", now=lambda: NOW, open_requests="standin", lookup="synthetic", rate_limit_per_minute=10_000, lookup_rate_limit_per_minute=10_000)
     given.update(settings)
     return TestClient(create_app(bundle_dir, **given))
 
@@ -145,6 +144,7 @@ SITUATIONS = [
     ("BCS-90000104", "found", "open", "open_request", 5, "unusual_wait"),                 # open beyond 30 days
     ("BCS-90000106", "found", "open", "open_request", 6, "unusual_wait"),                 # a quick type, half a day old
     ("BCS-90000115", "found", "open", "open_request", 6, "unusual_wait"),                 # an unusually long wait
+    ("BCS-90000117", "found", "open", "open_request", 8, "primary_only"),                 # an issue type new in the City's system
     ("BCS-90000120", "found", "open", "open_request", 9, "weekly_estimate"),              # the City's records are three days old
     ("BCS-90000122", "found", "open", "no_estimate", 2, "data_out_of_date"),              # and too old to estimate from
     ("999900001234", "legacy_reference", None, "lookup_miss", None, "not_found"),         # an old legacy reference
@@ -244,14 +244,21 @@ class TestOlderRecords:
 
     def test_a_request_just_filed_is_answered_as_a_new_one_only_within_its_first_hour(self, predictor):
         asked = []
-        new = lk.display.new_request_answer({"closed_within": [{"days": 7, "probability": 0.62}], "typical_days": None, "range_days": {}, "longest_horizon_days": 7}, "supported")
+        new = lk.display.new_request_answer({"closed_within": [{"days": 7, "probability": 0.62}], "typical_days": None, "range_days": {}, "longest_horizon_days": 7}, "supported", show="share")
         method = CountingGivenOpen.from_predictor(predictor)
         index = lambda age: type("One", (), {"synthetic": False, "updated_at": lambda s: NOW, "highest_number": lambda s: 10**9, "numbers_per_day": lambda s: None,
                                              "find": lambda s, r: lk.CaseRecord("Pothole", NOW - age, NOW)})()
         young = lk.answer_lookup("BCS-00900103", index=index(pd.Timedelta(minutes=40)), services=predictor.services, method=method, now=NOW, new_answer_for=lambda name: asked.append(name) or new)
         assert young["answer"]["contract"]["screen"] == "just_filed" and asked == ["Pothole"] and young["answer"]["status_line"] == "Open for less than a day"
         later = lk.answer_lookup("BCS-00900103", index=index(pd.Timedelta(hours=5)), services=predictor.services, method=method, now=NOW, new_answer_for=lambda name: asked.append(name) or new)
-        assert later["answer"]["contract"]["rule"] == 8 and asked == ["Pothole"], "from one hour on the answer for a new request is not even built"
+        assert later["answer"]["contract"]["rule"] == 9 and asked == ["Pothole"], "from one hour on the answer for a new request is not even built"
+
+    def test_the_age_is_counted_to_the_time_of_the_file_and_the_days_to_today_only_for_today_s_file(self, predictor):
+        opened = NOW - pd.Timedelta(days=9, hours=2)
+        today = self.answer(predictor, lk.CaseRecord("Pothole", opened, NOW - pd.Timedelta(hours=7)))
+        assert today["answer"]["status_line"] == "Open for 9 days" and today["answer"]["numbers"]["age_days"] == round(9 + 2 / 24 - 7 / 24, 3)
+        older = self.answer(predictor, lk.CaseRecord("Pothole", opened, NOW - pd.Timedelta(hours=30)))
+        assert older["answer"]["status_line"] == "Open for 8 days as of December 9" and older["answer"]["numbers"]["age_days"] == round(9 + 2 / 24 - 30 / 24, 3)
 
 
 # ---------------------------------------------------------------------------
@@ -450,6 +457,15 @@ class TestLimitsAndBadInput:
         assert reply.status_code == 422 and reply.json()["error"]["code"] == code and reply.json()["error"].get("field") == field
         assert "Dragons" not in reply.text and "Tuesday" not in reply.text
 
+    def test_a_time_of_day_is_read_as_a_time_and_never_as_one_still_to_come(self, client):
+        def ask(day, time):
+            return client.get("/api/v1/open-requests", params={"service": "Missed Waste Pick-up", "reported_on": day, "reported_at": time})
+        assert ask("2026-12-10", "08:00").json()["answer"]["numbers"]["age_days"] == 0.208 and ask("2026-12-10", "13:00").status_code == 200
+        for day, time in (("2026-12-10", "13:01"), ("2026-12-10", "25:00"), ("2026-12-10", "8:00"), ("2026-12-10", "noon"), ("2026-12-09", "12:60")):
+            reply = ask(day, time)
+            assert reply.status_code == 422 and reply.json()["error"] == {"code": "invalid_clock_time", "field": "reported_at",
+                                                                         "message": "'reported_at' must be a time of day such as 14:30, and not in the future."}, (day, time)
+
     def test_a_described_request_echoes_what_it_answered_for(self, client):
         body = client.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-04"}).json()
         assert body["kind"] == "open_request" and body["synthetic"] is False and body["result"] == "described"
@@ -512,30 +528,40 @@ class TestAPageOnAnotherAddress:
 # ---------------------------------------------------------------------------
 
 class TestARequestNotYetMade:
-    def test_a_typical_duration_is_shown_only_where_that_line_was_validated_as_displayed(self, client, bundle_dir):
-        body = client.get("/api/v1/predictions", params={"service": "Pothole"}).json()
+    def test_a_checked_type_gets_its_duration_and_everything_the_route_returned_before_is_still_there(self, client):
+        body = client.get("/api/v1/predictions", params={"service": "Missed Waste Pick-up"}).json()
         assert {"estimate", "notes", "closure_kinds", "evidence", "status", "model_version"} <= set(body), "nothing the route returned before is gone"
-        assert body["answer"]["kind"] == "new_request" and body["answer"]["headline"].startswith("About ") and body["answer"]["headline"].endswith(" days")
+        assert body["answer"]["kind"] == "new_request" and body["answer"]["headline"] == "About a day"
         assert body["answer"]["shown"]["low_days"] <= body["estimate"]["typical_days"] < body["answer"]["shown"]["high_days"], "the line shown is the estimate's own typical time, in words"
-        assert body["answer"]["sentences"] == ["That is the typical time until the City marks a request like this closed."] and body["answer"]["stated"] is None
+        assert body["answer"]["sentences"] == ["Half of requests like this are closed sooner, and half take longer."] and body["answer"]["stated"] is None
         assert body["next"] == {"label": "Report it to Boston 311", "url": "https://www.boston.gov/departments/boston-311"}
-        # The file that ships with the service names no issue type yet, so the real service shows one checked share and no duration.
-        shipped = TestClient(create_app(bundle_dir, admin_token="admin", now=lambda: NOW)).get("/api/v1/predictions", params={"service": "Pothole"}).json()["answer"]
-        assert shipped["headline"] == "About 6 in 10 requests like this are closed within a week." and shipped["shown"] is None
-        assert shipped["stated"] == {"text": "about 6 in 10", "within_days": 7, "low_share": 0.55, "high_share": 0.65} and shipped["sentences"] == []
 
-    def test_the_shipped_list_of_validated_lines_is_well_formed_and_anything_unclear_is_no(self):
+    def test_a_type_whose_sentence_was_checked_gets_the_sentence_and_one_nobody_checked_no_number(self, client):
+        pothole = client.get("/api/v1/predictions", params={"service": "Pothole"}).json()["answer"]
+        assert pothole["headline"] == "About 6 in 10 requests like this are closed within a week." and pothole["shown"] is None and pothole["sentences"] == []
+        assert pothole["stated"] == {"text": "about 6 in 10", "within_days": 7, "low_share": 0.55, "high_share": 0.65}
+        quick = client.get("/api/v1/predictions", params={"service": "Illegal Parking"}).json()["answer"]
+        assert quick["headline"] == "About 9 in 10 requests like this are closed within a day.", "it closes in hours, and its duration did not pass the check"
+        slow = client.get("/api/v1/predictions", params={"service": "Sidewalk Repair"}).json()
+        assert slow["answer"]["headline"] == "Very few requests like this are closed within a week." and slow["estimate"]["typical_days"] is None
+        unchecked = client.get("/api/v1/predictions", params={"service": "Abandoned Vehicles"}).json()
+        assert unchecked["answer"]["reason"] == "not_checked" and unchecked["refine"]["neighborhood"]["offered"] is False
+        assert unchecked["estimate"] is not None, "the figures stay in the API, where they always were. The page shows none"
+
+    def test_the_list_that_ships_is_the_research_s_and_an_unnamed_type_gets_no_number(self):
         from b311.serving import app as service
         checks = service.load_display_checks()
-        assert checks["basis"] and set(checks["typical_duration"]) == {"all", "services"}
-        for unclear in (None, {}, {"typical_duration": None}, {"typical_duration": {"all": "yes"}}, {"typical_duration": {"all": 1, "services": None}}):
-            assert service.typical_duration_validated(unclear, "Pothole") is False
-        assert service.typical_duration_validated({"typical_duration": {"all": False, "services": ["Pothole"]}}, "Pothole") is True
-        assert service.typical_duration_validated({"typical_duration": {"all": True, "services": []}}, "Anything") is True
+        durations, sentences = checks["typical_duration"], checks["share_sentence"]
+        assert len(durations) == 12 and len(sentences) == 10 and not set(durations) & set(sentences) and "Illegal Graffiti" not in durations + sentences
+        assert checks["status"].startswith("Exploratory") and "owner's decision" in checks["status"]
+        audited = Path(__file__).resolve().parents[1] / "reports" / "data_audit" / "20261222T165551Z" / "new_system_services.csv"
+        known = set(pd.read_csv(audited).iloc[:, 0])
+        assert set(durations + sentences) <= known, "each is an issue type of the City's new system, spelled as the City spells it"
+        assert service.new_request_form(checks, "Needle Pickup") == "duration" and service.new_request_form(checks, "Pothole") == "share"
+        for unclear in (None, {}, checks):
+            assert service.new_request_form(unclear, "An issue type added next month") == "no_number"
 
-    def test_a_slow_type_gets_a_share_and_a_thin_one_a_sentence_that_says_why(self, client):
-        slow = client.get("/api/v1/predictions", params={"service": "Sidewalk Repair"}).json()
-        assert slow["answer"]["headline"] == "About 1 in 10 requests like this are closed within a month." and slow["estimate"]["typical_days"] is None
+    def test_a_type_held_back_or_too_thin_gets_a_sentence_that_says_why(self, client):
         counts = client.get("/api/v1/predictions", params={"service": "Illegal Graffiti"}).json()
         assert counts["answer"]["kind"] == "no_estimate" and counts["answer"]["reason"] == "too_new" and counts["refine"]["neighborhood"]["offered"] is False
         assert client.get("/api/v1/predictions", params={"service": "Bridge Maintenance"}).json()["answer"]["reason"] == "too_few"
@@ -547,8 +573,8 @@ class TestARequestNotYetMade:
         chosen = client.get("/api/v1/predictions", params={"service": "Pothole", "neighborhood": "Roxbury"}).json()
         assert chosen["refine"]["neighborhood"] == {"offered": False, "chosen": "Roxbury"} and chosen["answer"]["headline"] == body["answer"]["headline"]
         # Make one neighborhood slower in the table the service reads, and the question appears: for a duration, and for a share.
-        for service, column, change in (("Pothole", "typical_days", 9.0), ("Litter & Debris", "closed_within_3d", -0.3)):
-            app = create_app(bundle_dir, admin_token="admin", now=lambda: NOW, display_checks=DISPLAY_CHECKS)
+        for service, column, change in (("Missed Waste Pick-up", "typical_days", 9.0), ("Pothole", "closed_within_7d", -0.3)):
+            app = create_app(bundle_dir, admin_token="admin", now=lambda: NOW)
             table = app.state.service.predictor.table_at(NOW.floor("5min"))
             table.loc[(service, "Roxbury"), column] = float(table.loc[(service, ""), column]) + change
             differs = TestClient(app).get("/api/v1/predictions", params={"service": service}).json()

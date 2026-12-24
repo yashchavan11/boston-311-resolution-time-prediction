@@ -183,7 +183,8 @@ const CHECKS = [
     const seen = await tab.evaluate(`${HELPERS} $("reference-input").value = "BCS-90000103"; $("lookup-button").click(); await until(() => document.querySelector("#reported-result .headline"));
       const details = document.querySelector("#reported-result details.more"); details.querySelector("summary").click(); await wait(50);
       return { open: details.open, lines: Array.from(details.querySelectorAll(".block p")).map((p) => p.textContent), method: details.querySelector("a").getAttribute("href"), overflow: overflow() };`);
-    expect(seen.open && !seen.overflow && seen.lines[1].endsWith("requests of this kind are closed by now.") && seen.lines[2].endsWith("were closed within the next month."), "the details are not the contract's: " + JSON.stringify(seen));
+    expect(seen.open && !seen.overflow && seen.lines[0].endsWith("requests of this kind are closed by now.") && seen.lines[1] === "This is counted from past requests of the same kind. It is not a promise by the City." &&
+           !seen.lines.some((line) => /month/.test(line)), "the details are not the contract's: " + JSON.stringify(seen));
     expect(seen.method === "/methodology", "the way to the method is missing: " + seen.method);
   }],
   ["without the number, the issue type and the day are enough, and the page says the status was not checked", async (tab) => {
@@ -195,6 +196,23 @@ const CHECKS = [
     expect(seen.chosen === "Sidewalk Repair" && seen.headline, "the described request got no answer: " + JSON.stringify(seen));
     expect(seen.folded.includes("We did not check the City's records for this request.") && !seen.overflow, "the page does not say that the status was not checked: " + seen.folded);
     expect(seen.folded.includes("It is not a promise by the City."), "an estimate for an open request must say it is no promise: " + seen.folded);
+  }],
+  ["the time of day is asked for only when the hours matter, and an answer that needs it leads back to it", async (tab) => {
+    const seen = await tab.evaluate(`${HELPERS} $("no-number-button").click(); const input = $("described-service-input"); input.focus(); input.value = "Missed"; input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      const boston = (back) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() - back * 86400000));
+      const choose = (back) => { $("reported-on").value = boston(back); $("reported-on").dispatchEvent(new Event("input", { bubbles: true })); return !$("reported-at-field").hidden; };
+      const offered = { threeDays: choose(3), yesterday: choose(1) };
+      $("describe-button").click(); await until(() => document.querySelector("#reported-result .headline"));
+      const first = { headline: text("#reported-result .headline"), way: Array.from(document.querySelectorAll(".next button")).map((b) => b.textContent).join() };
+      const again = document.querySelector(".next button"); if (again) { again.click(); await wait(50); }
+      const back = { focus: document.activeElement.id, service: $("described-service-input").value, day: $("reported-on").value === boston(1) };
+      $("reported-at").value = "03:00"; $("describe-button").click(); await until(() => document.querySelector("#reported-result .headline"));
+      return { offered, first, back, timed: text("#reported-result .status-line") + " / " + text("#reported-result .headline"), overflow: overflow() };`);
+    expect(!seen.offered.threeDays && seen.offered.yesterday, "the time of day is asked for at the wrong moment: " + JSON.stringify(seen.offered));
+    expect(seen.first.headline === "It is too early to compare this request with others." && seen.first.way === "Add about what time it was", "without a time: " + JSON.stringify(seen.first));
+    expect(seen.back.focus === "reported-at" && seen.back.service === "Missed Waste Pick-up" && seen.back.day, "the way back lost what was entered: " + JSON.stringify(seen.back));
+    expect(/^Open for (1 day|less than a day) \/ This /.test(seen.timed) && !seen.overflow, "with a time there is an answer: " + seen.timed);
   }],
   ["the keyboard alone reaches the field, chooses an issue type and gets an answer", async (tab) => {
     await tab.key("Tab", "Tab", 9);

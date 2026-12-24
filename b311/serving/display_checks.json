@@ -1,7 +1,31 @@
 {
- "basis": "No displayed line for a new request has been validated as displayed yet. That check is in progress in the duration research. Until it reports, a new request is answered with one chance the final evaluation checked, and with no typical duration.",
- "typical_duration": {
-  "all": false,
-  "services": []
- }
+ "about": "Which kind of answer a NEW request may get, per issue type. Set by the check of the displayed words, not by how a curve looks. A fixed list: it is changed by a new check, never recomputed by a job. An issue type that is in neither list gets no number.",
+ "basis": "docs/product/new_modeling_research.md, section 2, on the branch research/new-modeling at fec0c6f (24 December 2026). The words of shown_duration, scored on requests of August to November 2026, by a rule committed before any issue type was scored.",
+ "status": "Exploratory: development data, no winter. The first independent check is on requests of 28 December 2026 to 21 February 2027, after the registered evaluation of 2 March 2027 has run. Whether this list goes live is the owner's decision.",
+ "typical_duration": [
+  "Construction Debris",
+  "Dead Animal General",
+  "Fallen Tree or Branches",
+  "Illegal Dumping or Disposal",
+  "Improper Trash Storage",
+  "Litter & Debris",
+  "Missed Waste Pick-up",
+  "Needle Pickup",
+  "Overflowing Trash",
+  "Sticker Request",
+  "Trash Placed Out Early",
+  "Wild Animal Issue"
+ ],
+ "share_sentence": [
+  "Domestic Animal Issue",
+  "Illegal Parking",
+  "Illegally Blocked Sidewalk",
+  "Other",
+  "Park Groundskeeping",
+  "Pothole",
+  "Pruning Request",
+  "Sidewalk Repair",
+  "Street Light Outage",
+  "Utility Contractor Complaints"
+ ]
 }

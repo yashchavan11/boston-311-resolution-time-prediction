@@ -15,6 +15,7 @@ keyboard alone gets an answer.
 """
 
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -60,7 +61,7 @@ def test_the_pages_work_in_a_real_browser():
         if done.returncode == 2:
             pytest.skip(done.stderr.strip().splitlines()[-1] if done.stderr.strip() else "no browser or too old a Node")
         assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
-        assert "8 of 8 checks passed" in done.stdout, done.stdout[-2000:]
+        assert re.search(r"^(\d+) of \1 checks passed", done.stdout, flags=re.M), done.stdout[-2000:]
     finally:
         service.terminate()
         try:

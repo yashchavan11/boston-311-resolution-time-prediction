@@ -67,7 +67,7 @@
 
   // ---- questions ---------------------------------------------------------------------------
   // A question is a plain object: {kind: "new", service, neighborhood}
-  //                               {kind: "described", service, reportedOn}
+  //                               {kind: "described", service, reportedOn, reportedAt}
   //                               {kind: "lookup", reference}      (reference: the canonical form)
   // Two more kinds fetch what the page itself needs, through the same patient asking:
   //                               {kind: "options"}   the lists of issue types and neighborhoods
@@ -75,7 +75,7 @@
   function sameQuestion(a, b) {
     if (!a || !b || a.kind !== b.kind) { return false; }
     if (a.kind === "new") { return a.service === b.service && (a.neighborhood || "") === (b.neighborhood || ""); }
-    if (a.kind === "described") { return a.service === b.service && a.reportedOn === b.reportedOn; }
+    if (a.kind === "described") { return a.service === b.service && a.reportedOn === b.reportedOn && (a.reportedAt || "") === (b.reportedAt || ""); }
     if (a.kind === "lookup") { return a.reference === b.reference; }
     return a.kind === "options" || a.kind === "samples";
   }
@@ -91,7 +91,8 @@
     }
     if (question.kind === "described") {
       return { method: "GET", path: "/open-requests?service=" + encodeURIComponent(question.service) +
-               "&reported_on=" + encodeURIComponent(question.reportedOn) + "&request_id=" + encodeURIComponent(id) };
+               "&reported_on=" + encodeURIComponent(question.reportedOn) + (question.reportedAt ? "&reported_at=" + encodeURIComponent(question.reportedAt) : "") +
+               "&request_id=" + encodeURIComponent(id) };
     }
     if (question.kind === "lookup") {
       return { method: "POST", path: "/lookups", body: { reference: question.reference, request_id: id } };

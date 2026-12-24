@@ -86,7 +86,10 @@ STAND_IN_SCRIPT = r'''/* Preview only: stands in for the estimate service by rep
       return body ? reply(200, copy(body)) : refused("unknown_service", "The issue type is not in the list.", "service");
     }
     if (path.indexOf("/open-requests") === 0) {
-      body = recorded.open_requests[asked.service + "|" + asked.reported_on];
+      if (asked.reported_at && asked.reported_on === recorded.today && asked.reported_at > recorded.recorded_at_boston_time.slice(11, 16)) {
+        return refused("invalid_clock_time", "'reported_at' must be a time of day such as 14:30, and not in the future.", "reported_at");
+      }
+      body = recorded.open_requests[asked.service + "|" + asked.reported_on + (asked.reported_at ? "|" + asked.reported_at.slice(0, 2) : "")];     // recorded by the hour
       if (!body) { return refused("outside_preview", "This preview holds answers for requests reported in the two months before " + recorded.today + "."); }
       body = copy(body);
       if (!body.error) { body.request_id = asked.request_id || null; }
