@@ -1,0 +1,9 @@
+requests_for,weekday,requests,usually_closed_in_24h_pct,difference_points,low,high
+missed collections,Tuesday,2429,88.6,-0.8,-2.9,2.0
+missed collections,Wednesday,2373,86.5,2.3,0.3,4.2
+missed collections,Thursday,2319,88.2,-0.0,-2.1,2.9
+missed collections,Friday,3007,62.5,25.3,20.2,30.2
+everything else,Tuesday,47891,49.6,0.1,-1.2,1.4
+everything else,Wednesday,46151,50.6,0.1,-1.2,1.3
+everything else,Thursday,42424,49.4,1.2,-0.1,3.0
+everything else,Friday,39874,42.6,2.9,1.5,4.1

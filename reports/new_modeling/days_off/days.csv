@@ -1,0 +1,11 @@
+day,requests,years,usually_closed_in_8h_pct,difference_in_8h_points,low_8h,high_8h,usually_closed_in_24h_pct,difference_in_24h_points,low_24h,high_24h,belongs_in_the_calendar
+federal holidays (the yardstick),35066,11,45.3,-20.6,-24.8,-17.5,55.9,-7.4,-8.7,-6.2,is in it
+Patriots' Day,3678,11,41.5,-21.7,-26.5,-16.6,53.6,-9.0,-13.2,-5.1,yes
+"Evacuation Day, 17 March",4700,8,41.2,-1.9,-7.5,3.2,49.9,-4.0,-11.3,2.2,no
+"Bunker Hill Day, 17 June",5273,8,38.4,-0.4,-2.4,1.6,47.5,-0.5,-2.0,0.9,no
+day after Thanksgiving,4281,11,40.2,-0.1,-2.0,1.7,45.3,3.9,2.3,5.8,no
+Christmas Eve,2008,6,54.1,-18.4,-33.2,-6.1,63.8,-27.5,-41.0,-17.2,yes
+New Year's Eve,2519,6,48.8,-5.9,-9.1,-2.2,59.1,-10.7,-14.8,-7.0,yes
+weekdays from 26 to 30 December,17856,11,42.8,0.8,-3.8,6.1,53.8,2.1,-2.1,7.9,no
+day before a federal holiday,20471,11,44.9,-3.7,-6.2,-1.7,56.2,-11.3,-13.8,-9.1,yes
+Tuesday after a Monday holiday,50320,11,40.1,-0.8,-3.2,1.2,51.5,0.1,-1.1,1.4,no
