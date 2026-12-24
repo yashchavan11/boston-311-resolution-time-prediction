@@ -1,0 +1,2 @@
+study,plan,reference,contract,method,snapshot,build,input_sha256,study_sha256,python,numpy,pandas,pyarrow,started_at_utc,elapsed_seconds,seed,draws
+O1,e6c555763fdb6d642491ac18db4c36ce4b4954c3,f44cf1a7ee85b9b3b6b723ee8ca6339ad642ec4d,0.4.2,open-counting-rescaled-1,20261222T165551Z,43de3fae260fbbf4-s1.0.0-mbf66bcef-all,1717e1188ffe9cf0494f158b37d7283d837c46427d753e60067f9123106e1ff2,21ff47628d39c17386a1f9f8d68c7ffa57ad309a4cf10647dbf4fd11ecf50bda,3.11.9,1.26.4,3.0.2,23.0.1,2026-12-24T21:26:30Z,98.4,20261224,4000

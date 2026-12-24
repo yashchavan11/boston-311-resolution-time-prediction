@@ -1,0 +1,4 @@
+age,sentence,requests,weeks,observed,observed_low,observed_high,point_check,interval_check
+12 hours,About 9 in 10 similar requests that were still open this long were closed within the next week.,1553,13,0.889,0.848691,0.92318,inside,overlaps
+7 or 14 days,About 1 in 10 similar requests that were still open this long were closed within the next week.,1200,13,0.117,0.098966,0.136817,inside,inside
+7 or 14 days,Very few similar requests that were still open this long were closed within the next week.,1041,13,0.018,0.011422,0.026289,inside,inside

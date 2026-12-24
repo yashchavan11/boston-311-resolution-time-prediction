@@ -1,0 +1,4 @@
+age,requests,weeks,probability_brier,sentence_brier,uncapped_rounding_brier,sentence_minus_probability,difference_low,difference_high,probability_optimism,sentence_optimism,optimism_low,optimism_high
+12 hours,3078,13,0.151621,0.152495,0.153161,0.000874,-0.000966,0.002298,0.025521,0.005848,-0.022927,0.037578
+2 days,1022,13,0.154349,0.155295,0.155295,0.000945,-0.000247,0.002204,-0.005963,-0.001419,-0.018262,0.013347
+7 or 14 days,2819,13,0.08136,0.081951,,0.000592,0.000235,0.00099,-0.001788,0.004479,-0.005637,0.015193

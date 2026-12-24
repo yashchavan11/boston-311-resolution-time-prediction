@@ -110,6 +110,24 @@ def test_small_number_of_clipped_phrases_cannot_be_recovered_from_two_scores():
         rep.checked(name, frame)
 
 
+@pytest.mark.parametrize("kept_per_age_week, verdict", [(10, "insufficient"), (20, "shadow check only")])
+def test_pause_requires_enough_evidence_and_cannot_trigger_a_release(kept_per_age_week, verdict):
+    obs = example()
+    for age in (168, 336):
+        for week in range(13):
+            affected = np.flatnonzero((obs.weeks == week) & (obs.ages == age) & obs.paused)
+            restore = affected[kept_per_age_week:]
+            obs.raw[restore] = 0.30
+            obs.nearest[restore] = 3
+            obs.paused[restore] = False
+    table = rep.checked("pause", rep.build_tables(obs)["pause"])
+    assert table.iloc[0].decision == verdict
+    if verdict == "insufficient":
+        assert table[["observed_low", "observed_high"]].isna().all().all()
+    else:
+        assert table.iloc[0].lost_coverage <= 0.05 and table.iloc[0].observed_low >= 0.35
+
+
 def test_seemingly_safe_phrase_with_a_tiny_complement_is_not_released():
     obs = example()
     mask = (obs.ages == 48) & (obs.wording == 1)

@@ -1,0 +1,19 @@
+age,stage,requests
+12 hours,assigned,8004
+12 hours,still_open,3862
+12 hours,unsupported_or_held,639
+12 hours,weekly_sentence,3078
+12 hours,unusually_long,54
+12 hours,limited_history,91
+2 days,assigned,8137
+2 days,still_open,1820
+2 days,unsupported_or_held,484
+2 days,weekly_sentence,1022
+2 days,unusually_long,301
+2 days,limited_history,13
+7 or 14 days,assigned,32275
+7 or 14 days,still_open,5234
+7 or 14 days,unsupported_or_held,1248
+7 or 14 days,weekly_sentence,2819
+7 or 14 days,unusually_long,1053
+7 or 14 days,limited_history,114
