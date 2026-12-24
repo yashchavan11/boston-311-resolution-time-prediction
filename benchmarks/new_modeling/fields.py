@@ -185,9 +185,29 @@ REGISTRY.update({
     "fast_and_slow/split_or_not.csv": _table(_CONTEST),
 })
 
+_spot = lambda group: {"_before": count(part_of=group), "reported_in_the_14_days_before": share(group, k="_before"), "_after": count(part_of=group),
+                       "reported_in_the_14_days_after": share(group, k="_after")}
+
+REGISTRY.update({
+    # ---- what a closure means, and whether the record stays (closure_meaning.py) --------------------------------------------------------
+    "closure_meaning/again_at_the_spot.csv": _table({
+        "marked": KEY, "requests": COUNT, **_spot("requests"), "before_on_the_same_services": stat("requests"), "after_on_the_same_services": stat("requests"), "after_over_before": stat("requests")}),
+    "closure_meaning/again_by_service.csv": _table({
+        "marked": KEY, "_requests": COUNT, **_spot("_requests"), "after_over_before": follows("reported_in_the_14_days_before", "reported_in_the_14_days_after")}),
+    "closure_meaning/resolved_share.csv": _table({"in_the_two_weeks_after": KEY, "times": OTHER}),
+    "closure_meaning/records_later.csv": _table({"cases": count(part_of="_of"), "of": KEY, "_of": COUNT, "share": share("_of", k="cases")}),
+    "closure_meaning/still_open_in_march.csv": _table({
+        "still_open_in_march": KEY, "cases": COUNT, "_closed": count(part_of="cases"), "closed_by_22_november": share("cases", k="_closed"), "_type": count(part_of="cases"),
+        "type_changed": share("cases", k="_type")}),
+})
+
 RUN = {"experiment": KEY, "recorded_at_utc": KEY, "code": KEY, "code.*": KEY, "code_files_not_in_the_commit.*": KEY, "data.*": KEY, "features_hash": KEY, "seconds": OTHER,
        "settings.*": SETTING}
 LEDGER: Dict[str, Table] = {
+    "closure_meaning": Table({**RUN, "results.services_compared": OTHER, "results.after_over_before.*": stat(certified="a ratio of two shares of thousands of requests"),
+                              "results.noted_minus_resolved_low": stat(certified="the end of an interval over thousands of requests"),
+                              "results.noted_minus_resolved_high": stat(certified="the end of an interval over thousands of requests"),
+                              "results.resolved_share_held": OTHER, "results.resolved_share_checks": OTHER, "results.legacy_cases_in_both_copies": COUNT}),
     "fast_and_slow": Table({**RUN, "results.services": OTHER, "results.candidates_over_the_bar.*": KEY,
                             "results.all_requests_pct.*": stat(certified="a difference of average scores over tens of thousands of requests")}),
     "target_forecasts": Table({**RUN, "results.target_met_requests": COUNT, "results.released_against_the_record_pct": stat("results.target_met_requests"),

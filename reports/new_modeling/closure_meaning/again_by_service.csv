@@ -1,0 +1,51 @@
+service,marked,reported_in_the_14_days_before,reported_in_the_14_days_after,after_over_before
+Broken Park Equipment,resolved,0.29,0.19,0.66
+Broken Park Equipment,noted,0.57,0.3,0.53
+Construction Debris,resolved,0.22,0.21,0.95
+Construction Debris,noted,0.23,0.18,0.78
+Dead Animal General,resolved,0.152,0.102,0.67
+Dead Animal General,noted,0.18,0.17,0.94
+Domestic Animal Issue,resolved,0.129,0.093,0.72
+Domestic Animal Issue,noted,0.15,0.1,0.67
+Fallen Tree or Branches,resolved,0.113,0.062,0.55
+Fallen Tree or Branches,noted,0.37,0.15,0.41
+Illegal Dumping or Disposal,resolved,0.236,0.218,0.92
+Illegal Dumping or Disposal,noted,0.23,0.2,0.87
+Illegal Graffiti,resolved,0.22,0.13,0.59
+Illegal Graffiti,noted,0.26,0.1,0.38
+Illegal Parking,resolved,0.609,0.561,0.92
+Illegal Parking,noted,0.7,0.64,0.91
+Illegally Blocked Sidewalk,resolved,0.24,0.24,1.0
+Illegally Blocked Sidewalk,noted,0.21,0.16,0.76
+Improper Trash Storage,resolved,0.374,0.355,0.95
+Improper Trash Storage,noted,0.31,0.26,0.84
+Litter & Debris,resolved,0.387,0.35,0.9
+Litter & Debris,noted,0.377,0.368,0.98
+Missed Waste Pick-up,resolved,0.16,0.145,0.91
+Missed Waste Pick-up,noted,0.47,0.19,0.4
+Other,resolved,0.23,0.14,0.61
+Other,noted,0.34,0.26,0.76
+Overflowing Trash,resolved,0.371,0.335,0.9
+Overflowing Trash,noted,0.29,0.25,0.86
+Overgrown Weeds,resolved,0.34,0.31,0.91
+Overgrown Weeds,noted,0.2,0.12,0.6
+Park Groundskeeping,resolved,0.244,0.204,0.84
+Park Groundskeeping,noted,0.26,0.19,0.73
+Planting Request,resolved,0.11,,
+Planting Request,noted,0.18,0.12,0.67
+Pothole,resolved,0.309,0.158,0.51
+Pothole,noted,0.16,0.2,1.25
+Pruning Request,resolved,0.065,0.047,0.72
+Pruning Request,noted,0.17,0.09,0.53
+Sidewalk Repair,resolved,0.22,0.16,0.73
+Sidewalk Repair,noted,0.29,0.25,0.86
+Street Light Outage,resolved,0.26,0.082,0.32
+Street Light Outage,noted,0.28,0.11,0.39
+Trash Placed Out Early,resolved,0.503,0.457,0.91
+Trash Placed Out Early,noted,0.49,0.46,0.94
+Tree or Stump Removal,resolved,0.06,0.04,0.67
+Tree or Stump Removal,noted,0.16,0.08,0.5
+Unauthorized Signage,resolved,0.17,0.13,0.76
+Unauthorized Signage,noted,0.36,0.15,0.42
+Wild Animal Issue,resolved,0.085,0.053,0.62
+Wild Animal Issue,noted,0.11,0.08,0.73

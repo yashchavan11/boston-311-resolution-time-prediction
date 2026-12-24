@@ -16,6 +16,7 @@ python benchmarks/new_modeling/target_dates.py        # section 1: what the City
 python benchmarks/new_modeling/displayed_duration.py  # section 2: which services may show one typical duration (9 seconds)
 python benchmarks/new_modeling/target_forecasts.py    # section 3: does the City's target improve a forecast? (8 seconds)
 python benchmarks/new_modeling/fast_and_slow.py       # section 4: quick and very long requests, and modeling them apart (41 seconds)
+python benchmarks/new_modeling/closure_meaning.py     # section 5: what a closure means, and whether the record stays (30 seconds)
 ```
 
 ## 1. The City's target closure date: what it is
@@ -361,3 +362,52 @@ A forecast was split into its level (is it closed within 30 days at all) and its
 - **What would help is not in the public file:** whether a work order exists, which crew has it, and where the crew is in its round.
 - **For the page:** in the quick services, a request still open after a month is unlikely ever to be closed in the record. That supports the sentence without a number for unusually long waits, and next steps instead.
 - **For how the product counts:** a fifth of the "long" requests are hand-offs. The page already says that a handed-off request may continue under another number. It should not be described as waiting.
+
+## 5. What a closure means, and whether the record stays
+
+**The question.** Yash asked for the distinction between administrative closure and actual resolution, and about reassigned and reopened cases. The file says that a request was closed and whether it was marked resolved or noted (acknowledged, no work recorded). It never says whether the problem was gone.
+
+**Two sources that had not been used.** The same spot before and after a closure, for 54,994 closed development requests in 25 services. And two pictures of 2.5 million legacy cases of 2015 to 2024, taken nine months apart (March and December 2026). Tables are in [`reports/new_modeling/closure_meaning/`](../../reports/new_modeling/closure_meaning/). Everything here is descriptive.
+
+### 5.1 "Noted" is not followed by more complaints than "resolved"
+
+Another request of the same service within about 30 metres, on the same mix of services (`again_at_the_spot.csv`):
+
+| Marked | In the 14 days before it was filed | In the 14 days after it was closed | After over before |
+|---|---|---|---|
+| Resolved | 25.8% | 21.5% | 0.83 |
+| Noted | 30.4% | 23.0% | 0.76 |
+
+- **After the closure the two are nearly alike:** 21.5% against 23.0%. If "noted" meant that nothing was done, its spots should be reported again far more often. They are not.
+- **What differs is before.** A request closed as noted more often follows another one at the same spot: 47% for Missed Waste Pick-up against 16%, 37% for Fallen Tree against 11% (`again_by_service.csv`). "Noted" is often how the City closes a second report of something it already knows about.
+- **Neither means that the spot stays clear.** One in five spots marked resolved is reported again within two weeks: 6% for a fallen tree, 16% for a pothole, 35% for litter, 56% for illegal parking, where it is mostly another car.
+
+I expected the opposite, and had planned to propose a forecast of "resolved" alone. The evidence does not support treating noted closures as unfinished work.
+
+### 5.2 The share marked resolved moves too much to be promised
+
+Stated from the last eight weeks, "N% were marked resolved" was still within 10 points in the next two weeks in 91 of 122 service-windows, 75%. The weekly sentence of section 2 holds in 88%. So it can be told as what happened ("of the 1,200 closed in the last eight weeks, 78% were marked resolved") and not as what to expect.
+
+### 5.3 A closed record stays closed
+
+Of 2.3 million legacy cases closed in March, nine months later (`records_later.csv`):
+
+- fewer than 11 were open again;
+- 35 had another closing time, 15 another team queue, fewer than 11 another department, none another type.
+
+In the new system one day apart, no closed case was open again. **Reopened cases are too rare to model or to plan a feature for.** The page's sentence for them is enough.
+
+### 5.4 An open record can stay open for years, and can vanish
+
+- **183,290 cases of 2015 to 2024 were still open in March 2026**, 7% of all. One in eight of them was closed in the following eight months (`still_open_in_march.csv`).
+- **Where the team queue had changed, 44% were closed; where it had not, 12%.** Only 1.2% had a change, and the two pictures do not say which came first: a case may be moved because someone is dealing with it. It is a reason to follow reassignments in the daily copies, and not yet a finding.
+- **2.2% of the cases in the March files were gone by December.** A third of them were still open. By far the most common kinds are general comments and street light outages, so this is a clean-up of the old files and not a random loss. The December files also hold 77,593 cases of those years (3.0%) that the March files did not. Both matter for anything counted from the legacy files, and the work on missing data returns to them.
+
+### 5.5 Conclusion
+
+- **Keep the event as it is:** resolved and noted together. Splitting them would claim a difference in outcome that the spots do not show.
+- **Keep saying that closed does not always mean fixed.** For litter and parking the page could say it with a number: about 1 in 3 and more than 1 in 2 spots are reported again within two weeks.
+- **Do not build anything for reopened cases.**
+- **Reassignment is the one signal left worth following,** for requests that are already open. It can only be seen in daily copies.
+
+**Cost.** 30 seconds. **Status.** Descriptive, on development requests and on legacy cases.
