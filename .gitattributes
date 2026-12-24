@@ -1,0 +1,2 @@
+# Keep per-request evaluation files out of source archives.
+reports/**/stored_forecasts.parquet export-ignore

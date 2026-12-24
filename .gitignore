@@ -97,3 +97,6 @@ bundles/
 # The monitoring store: case registry, forecast log, run records and the key for case identifiers.
 # It holds case-level records and a secret, so it never enters Git. Its durable copy is the job's artifact storage.
 data/ops/
+
+# Reports shared from this checkout must contain only reviewed aggregates.
+reports/**/*.parquet
