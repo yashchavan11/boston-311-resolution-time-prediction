@@ -46,6 +46,24 @@ things were added once the first results were known, and are weaker evidence for
    "about 7 in 10" are said to close, and the week where none reaches that. It is checked like the weekly sentence: at
    least 200 requests in eight weeks, within 10 points.
 
+THE STRICT RULE, after an independent review
+--------------------------------------------
+The review of 24 December 2026 found that the rule above lets an hour pass that nobody checked: "about 3 hours" counts as right if the
+request is closed within a day of it, and only 40% of such requests are closed between half and twice the time said. The review is
+right. Yash allows a duration only where it is accurate as displayed, and an hour that is displayed has to be right as an hour.
+
+What follows was written down and committed before it was applied to any service. (The 40%, and 63% for durations of 12 hours to a day,
+were known for all services together.)
+
+A service keeps its typical duration only if, on the same requests and with no allowance of a day:
+    1. at least 200 requests could be checked;
+    2. between 40% and 60% were closed by the stated time;
+    3. at least half were closed between half and twice the stated time;
+    4. at most one in five were still not closed after three times the stated time.
+Every other answered service gets a sentence: "About N in 10 requests like this are closed within a day", or within 3 days or a week
+where fewer than about 7 in 10 are said to close in a day. The sentence is held to the rule already in use: at least 200 requests in
+eight weeks, and the share the words state within 10 points of what happened. How often it was within 5 points is reported beside it.
+
 What a check needs
 ------------------
 A request can be checked once it has been watched for three times the stated time, and at least a day past it. That
@@ -68,6 +86,11 @@ what_broke.csv        (added) a qualified service in the two weeks after: did it
 share_sentence.csv    (added) "about N in 10 are closed within a day / 3 days / a week", for requests not given a duration
 sentence_by_service.csv (added) that sentence for every answered service without a typical duration, on 23 November 2026
 coverage_now.csv      (added) what the choice of 23 November would show, on the mix of requests of the four weeks before it
+strict_by_service.csv (after the review) every service that had a typical duration: the strict rule, the sentence, and which of the two to show
+strict_later.csv      (after the review) the strict rule tested on the two weeks after each choice
+day_words.csv         (after the review) the sentence as worded, for all answered requests of services whose sentence had passed its check
+day_words_later.csv   (after the review) how often a sentence that had passed was still right in the two weeks after
+coverage_strict.csv   (after the review) what the page would show under the strict rule, on the requests of the four weeks before 23 November
 more_than.csv         "More than a month" and its shorter forms: how many were closed before that
 range_words.csv       the page's second sentence ("Most are closed in A to B") against what happened
 
@@ -198,7 +221,8 @@ def judged(stated: np.ndarray, closed_after: np.ndarray, watched: np.ndarray) ->
     return pd.DataFrame({
         "known": ~np.isnan(stated) & (watched >= np.nan_to_num(until, nan=np.inf)),
         "by_half": closed_after <= 0.5 * stated, "by_stated": closed_after <= stated, "by_twice": closed_after <= 2.0 * stated, "by_three_times": closed_after <= 3.0 * stated,
-        "about_then": (closed_after >= earliest) & (closed_after <= latest), "badly_late": closed_after > until})
+        "about_then": (closed_after >= earliest) & (closed_after <= latest), "badly_late": closed_after > until,
+        "half_to_twice": (closed_after > 0.5 * stated) & (closed_after <= 2.0 * stated), "after_three_times": closed_after > 3.0 * stated})
 
 
 # ---------------------------------------------------------------------------
@@ -238,6 +262,12 @@ def weekly_verdict(said_share: np.ndarray, closed: np.ndarray, limits: "Limits")
     if len(closed) < limits.min_checked or len(closed) == 0:
         return TOO_FEW
     return HOLDS if abs(float(np.mean(said_share)) - float(np.mean(closed))) <= WEEKLY_TOLERANCE else OFF
+
+
+def strict_verdict(part: pd.DataFrame, min_checked: Optional[int] = None) -> str:
+    """The strict rule: the same limits, with the hour held to the hour and no allowance of a day."""
+    strict = {"checked": len(part), "by_stated": part["by_stated"].mean(), "about_then": part["half_to_twice"].mean(), "badly_late": part["after_three_times"].mean()}
+    return verdict_of(strict, DECLARED if min_checked is None else replace(DECLARED, min_checked=min_checked))
 
 
 def checked_by(said: pd.DataFrame, moment: pd.Timestamp, window_days: float) -> pd.DataFrame:
@@ -556,6 +586,57 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                   for what, mask in ((DURATION, first), ("the sentence, for a day, 3 days or a week", second & ~first), (NOTHING, month & ~first & ~second))]
     display(publish(pd.DataFrame(table_rows), folder, "coverage_now", groups, "requests"), view_of="displayed_duration/coverage_now.csv", title="(ADDED) WHAT THE CHOICE OF 23 NOVEMBER WOULD SHOW, on the requests of the four weeks before")
 
+    # ---------------------------------------------------------------- after the review: the strict rule, and the sentence for every answered request
+    strict_then = {}
+    for moment_name, moment in [(fold.name, cutoff_to_utc(fold.train_cutoff)) for fold in checks] + [("2026-11-23", now)]:
+        of_window = checked_by(released[released["opened_utc"] < moment], moment, DECLARED.window_days)
+        strict_then[moment_name] = {name: strict_verdict(part) for name, part in of_window.groupby("service")}
+    strict_now = strict_then["2026-11-23"]
+    table_rows = []
+    for name in sorted(window["service"].unique(), key=lambda s: -int((window["service"] == s).sum())):
+        mine, rows_of = window[window["service"] == name], rows_now & (base["service"] == name).to_numpy()
+        usual = pd.Series([f"{w} within {WITHIN[int(h)]}" for w, h in zip(worded_then[rows_of], asked[rows_of])]).value_counts()
+        row = with_shares({"service": name, "show": DURATION if strict_now.get(name) == QUALIFIES else f"the sentence" if held_now.get(name) == HOLDS else NOTHING, "_checked": len(mine),
+                           "usual_duration": mine["phrase"].value_counts().index[0]}, mine, {"by_stated": "closed_by_the_stated_time", "half_to_twice": "closed_between_half_and_twice", "after_three_times": "not_closed_after_three_times"},
+                          ["half_to_twice", "after_three_times", "by_stated"])
+        row.update({"strict_verdict": strict_now.get(name, TOO_FEW), "usual_sentence": usual.index[0] if len(usual) else np.nan, "_asked": int(rows_of.sum()),
+                    "said": round(float(said_then[rows_of].mean()), 3) if rows_of.any() else np.nan, "_closed": int(in_that_time[rows_of].sum()),
+                    "closed_in_that_time": float(in_that_time[rows_of].mean()) if rows_of.any() else np.nan, "sentence": held_now.get(name, TOO_FEW)})
+        table_rows.append(row)
+    display(write(pd.DataFrame(table_rows), folder, "strict_by_service"), view_of="displayed_duration/strict_by_service.csv", title="AFTER THE REVIEW: the hour held to the hour, and the sentence, on 23 November 2026")
+
+    all_later = released[released["fold"].astype(str) >= FIRST_CHECK]
+    strict_choice = pd.Series([strict_then[f].get(s) == QUALIFIES for f, s in zip(all_later["fold"].astype(str), all_later["service"])], index=all_later.index)
+    part = all_later[all_later["known"] & strict_choice]
+    table_rows = [with_shares({"group": "services that had qualified under the strict rule", "checked": len(part), "services": int(part["service"].nunique()),
+                               "_group": groups.add("strict_later", "qualified", part.index.to_numpy(), {"by_stated": part["by_stated"].to_numpy()})}, part,
+                              {"by_stated": "closed_by_the_stated_time", "half_to_twice": "closed_between_half_and_twice", "after_three_times": "not_closed_after_three_times"}, ["half_to_twice", "after_three_times", "by_stated"])]
+    display(publish(pd.DataFrame(table_rows), folder, "strict_later", groups, "checked", {"by_stated": "closed_by_the_stated_time"}), view_of="displayed_duration/strict_later.csv", title="THE STRICT RULE TESTED on the two weeks after each choice")
+
+    passed = (standing == HOLDS).to_numpy() & later_answered.to_numpy() & (watched >= asked)
+    table_rows = []
+    for days, period in WITHIN.items():
+        for text in scale:
+            part = passed & (asked == days) & (worded_then == text)
+            if part.any():
+                table_rows.append(with_shares({"within": period, "worded": text, "requests": int(part.sum()), "_group": groups.add("day_words", f"{text} within {period}", np.flatnonzero(part), {"in that time": in_that_time[part]})},
+                                              pd.DataFrame({"closed": in_that_time[part]}), {"closed": "closed_in_that_time"}, ["closed"]))
+    display(publish(pd.DataFrame(table_rows), folder, "day_words", groups, "requests", {"in that time": "closed_in_that_time"}, within=[]), view_of="displayed_duration/day_words.csv",
+            title="THE SENTENCE AS WORDED, for every answered request of a service whose sentence had passed its check")
+    gaps = []
+    for fold in checks:
+        mine = passed & (base["fold"].astype(str) == fold.name).to_numpy()
+        gaps += [abs(float(said_then[index].mean()) - float(in_that_time[index].mean())) for index in base[mine].groupby("service").groups.values() if len(index) >= 100]
+    gaps = np.array(gaps)
+    counted = pd.DataFrame([{"in_the_two_weeks_after": "within 5 points", "times": int((gaps <= 0.05).sum())}, {"in_the_two_weeks_after": "within 10 points", "times": int((gaps <= WEEKLY_TOLERANCE).sum())},
+                            {"in_the_two_weeks_after": "all checks (a service with 100 or more requests in a window)", "times": len(gaps)}])
+    display(write(counted, folder, "day_words_later"), view_of="displayed_duration/day_words_later.csv", title="A SENTENCE THAT HAD PASSED, IN THE TWO WEEKS AFTER")
+    keeps = {name for name, verdict in strict_now.items() if verdict == QUALIFIES}
+    first = month & given & base["service"].isin(keeps).to_numpy()
+    table_rows = [{"shown": what, "requests": int(mask.sum()), "_all": int(month.sum()), "share_of_answered_requests": float(mask.sum() / month.sum()), "_group": groups.add("coverage_strict", what, np.flatnonzero(mask))}
+                  for what, mask in ((DURATION, first), ("the sentence, for a day, 3 days or a week", second & ~first), (NOTHING, month & ~first & ~second))]
+    display(publish(pd.DataFrame(table_rows), folder, "coverage_strict", groups, "requests"), view_of="displayed_duration/coverage_strict.csv", title="WHAT THE PAGE WOULD SHOW UNDER THE STRICT RULE, on the requests of the four weeks before 23 November")
+
     table_rows = []
     for limit in sorted({float(v) for v in longest[~np.isnan(longest)]}):
         told = answered & np.isnan(typical[RELEASED]) & (longest == limit) & (watched >= limit)
@@ -599,6 +680,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     record_run("displayed_duration", snapshot, {"rule": DECLARED.__dict__, "variants": list(VARIANTS), "first_check": FIRST_CHECK, "held_back": list(HELD_BACK)}, results, clock.time() - started)
     say(f"\nof {len(enough)} times that a service had qualified and had 100 or more requests in the two weeks after, it still met the rule {still} times")
     say(f"of {len(weekly_enough)} times that a service was given the weekly sentence and had 100 or more requests in the two weeks after, the sentence still held {sum(v == HOLDS for v in weekly_enough)} times")
+    say(f"under the strict rule these keep a typical duration: {', '.join(sorted(keeps)) or 'none'}")
     say(f"tables in {folder.relative_to(ROOT).as_posix()}; {clock.time() - started:.0f}s")
     return 0
 

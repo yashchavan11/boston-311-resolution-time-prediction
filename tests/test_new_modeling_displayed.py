@@ -145,6 +145,20 @@ def test_the_sharper_sentence_takes_the_shortest_time_by_which_most_are_said_to_
     assert dd.tenths_said(np.array([dd.MOST]))[0] == 0.7 and dd.tenths_said(np.array([dd.MOST - 1e-9]))[0] == 0.6
 
 
+def test_the_strict_rule_holds_the_hour_to_the_hour():
+    # Told "about 3 hours". Half close within 3 hours, most of the others the next morning: right to the day, wrong to the hour.
+    told, closed = np.full(400, 3 / 24), np.r_[np.full(100, 0.5 / 24), np.full(100, 2 / 24), np.full(200, 20 / 24)]
+    j = dd.judged(told, closed, np.full(400, 30.0))
+    assert dd.verdict_of(dd.measures(j), dd.DECLARED) == dd.QUALIFIES                             # the first rule let it pass
+    assert j["half_to_twice"].mean() == 0.25 and j["after_three_times"].mean() == 0.5 and dd.strict_verdict(j) == dd.NOT_AS_READ
+    # Told "about 16 hours" and closed between 9 and 30 hours: right as an hour figure too.
+    j = dd.judged(np.full(400, 16 / 24), np.r_[np.full(200, 12 / 24), np.full(200, 24 / 24)], np.full(400, 30.0))
+    assert dd.strict_verdict(j) == dd.QUALIFIES and dd.strict_verdict(j.iloc[:150]) == dd.TOO_FEW
+    text = " ".join(dd.__doc__.split())
+    for words in ("was written down and committed before it was applied to any service", "at least half were closed between half and twice the stated time;", "with no allowance of a day"):
+        assert words in text
+
+
 # ---- what may be written side by side -------------------------------------------------------------------------------------------
 
 def test_a_share_is_left_out_if_subtracting_it_from_another_gives_a_small_group():

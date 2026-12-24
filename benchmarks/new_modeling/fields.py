@@ -53,6 +53,7 @@ def _shares_of(group: str, *names: str) -> Dict[str, Field]:
 
 
 _JUDGED = ("closed_by_the_stated_time", "closed_about_then", "badly_late")
+_STRICT = ("closed_by_the_stated_time", "closed_between_half_and_twice", "not_closed_after_three_times")
 _DECIDED = "a word for whether shares of at least 200 requests lie inside the declared limits, or that there are fewer than 200"
 
 REGISTRY: Dict[str, Table] = {
@@ -133,6 +134,14 @@ REGISTRY: Dict[str, Table] = {
         "measure": KEY, "requests": COUNT, "released": stat("requests"), "other": stat("requests"), "difference": stat("requests"), "ci_low": stat("requests"), "ci_high": stat("requests")}),
     "displayed_duration/weekly_words.csv": _table({"shown": KEY, "worded": KEY, "requests": COUNT, **_shares_of("requests", "closed_in_a_week")}, rows_split=(("requests", ("shown",)),)),
     "displayed_duration/coverage_now.csv": _table({"shown": KEY, "requests": COUNT, "_all": COUNT, "share_of_answered_requests": share("_all", k="requests")}, rows_split=(("requests", ()),)),
+    # After the independent review: the strict rule and the sentence. No count per service, because by_service.csv gives one of nearly the same requests.
+    "displayed_duration/strict_by_service.csv": _table({
+        "show": stat(certified=_DECIDED), "_checked": COUNT, "usual_duration": stat("_checked"), **_shares_of("_checked", *_STRICT), "strict_verdict": stat(certified=_DECIDED),
+        "_asked": COUNT, "usual_sentence": stat("_asked"), "said": stat("_asked"), "_closed": count(part_of="_asked"), "closed_in_that_time": share("_asked", k="_closed"), "sentence": stat(certified=_DECIDED)}),
+    "displayed_duration/strict_later.csv": _table({"checked": COUNT, "services": OTHER, **_shares_of("checked", *_STRICT)}),
+    "displayed_duration/day_words.csv": _table({"within": KEY, "worded": KEY, "requests": COUNT, **_shares_of("requests", "closed_in_that_time")}, rows_split=(("requests", ()),)),
+    "displayed_duration/day_words_later.csv": _table({"in_the_two_weeks_after": KEY, "times": OTHER}),
+    "displayed_duration/coverage_strict.csv": _table({"shown": KEY, "requests": COUNT, "_all": COUNT, "share_of_answered_requests": share("_all", k="requests")}, rows_split=(("requests", ()),)),
     # Counts of services in two-week windows, not of requests.
     "displayed_duration/what_broke.csv": _table({"in_the_two_weeks_after": KEY, "times": OTHER}),
     "displayed_duration/share_sentence.csv": _table({"at_the_last_check": KEY, "within": KEY, "worded": KEY, "requests": COUNT, **_shares_of("requests", "closed_in_that_time")},
