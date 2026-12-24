@@ -126,33 +126,59 @@ class TestEveryWorkflow:
 class TestTheScheduledJobs:
     TEXT = (ROOT / ".github" / "workflows" / "jobs.yml").read_text(encoding="utf-8")
 
-    def test_no_rehearsal_switch_reaches_them(self):
-        for switch in ("B311_STATE_DRAFT", "B311_PUBLIC_DRAFT", "B311_LOCAL_TEST", "B311_STATE_RELEASE", "B311_PUBLIC_RELEASE", "B311_PUBLIC_REPO", "B311_PUBLIC_TOKEN",
-                       "--skip-refresh", "rehearsal", "staging"):
-            assert switch not in self.TEXT, f"{switch} is for rehearsals only"
+    def test_the_only_destination_is_the_existing_private_store(self):
+        for switch in ("B311_STATE_DRAFT", "B311_PUBLIC_DRAFT", "B311_LOCAL_TEST", "B311_STATE_RELEASE",
+                       "B311_PUBLIC_RELEASE", "--skip-refresh", "rehearsal-"):
+            assert switch not in self.TEXT
+        assert "contents: read" in self.TEXT and "contents: write" not in self.TEXT
+        assert "github.token" not in self.TEXT
+        publish = step(self.TEXT, "Publish the signed bundle")
+        assert "B311_PUBLIC_REPO: ${{ vars.B311_STATE_REPO }}" in publish
+        assert "B311_PUBLIC_TOKEN: ${{ secrets.B311_STATE_TOKEN }}" in publish
+        assert "B311_STORE_KEY" not in publish and "B311_BUNDLE_KEY" not in publish
+        assert "B311_ADMIN_TOKEN" not in publish and "B311_MATCH_SALT" not in publish
+        assert self.TEXT.count("B311_PUBLIC_TOKEN:") == 1
 
     def test_the_command_runs_without_the_storage_token_and_without_the_store_key(self):
         command = step(self.TEXT, "Run the command")
         assert "B311_BUNDLE_KEY" in command and "B311_MATCH_SALT" in command
         assert "B311_STATE_TOKEN" not in command and "B311_STORE_KEY" not in command and "github.token" not in command
 
-    def test_only_the_publishing_step_holds_the_run_s_own_token(self):
-        assert self.TEXT.count("github.token") == 1 and "github.token" in step(self.TEXT, "Publish the signed bundle")
-        assert "B311_STATE_TOKEN" not in step(self.TEXT, "Publish the signed bundle"), "the public step never holds the private storage's token"
+    def test_a_status_request_reads_only(self):
+        assert "default: status" in self.TEXT and "queue: max" in self.TEXT
+        assert "vars.B311_JOBS_ENABLED == 'true'" in self.TEXT
+        assert "if: env.INPUT_COMMAND == 'start'" in step(self.TEXT, "Verify an initial empty destination")
+        status = step(self.TEXT, "Read status without any remote write")
+        assert "if: env.INPUT_COMMAND == 'status'" in status and "secrets." not in status
+        assert "if: env.INPUT_COMMAND != 'status'" in step(self.TEXT, "Run the command")
+        assert "if: steps.command.outcome == 'success'" in step(self.TEXT, "Classify the command result")
 
-    def test_the_order_is_load_run_store_save_publish_then_the_watchdog(self):
-        order = [self.TEXT.index(f"python -m b311.ops.hosted {action}") for action in ("check-setup", "load", "run", "save-output", "save\n", "publish", "heartbeat")]
+    def test_persistence_and_publication_depend_on_positive_evidence(self):
+        order = [self.TEXT.index("python -m b311.ops." + action) for action in
+                 ("hosted check-setup", "hosted load", "hosted run", "job_checks classify", "hosted save-output",
+                  "job_checks save", "job_checks publish", "job_checks archive", "job_checks verify", "job_checks heartbeat")]
         assert order == sorted(order)
+        for name in ("Save and independently restore state", "Store only the classified private receipt"):
+            fragment = step(self.TEXT, name)
+            assert "if: steps.gate.outcome == 'success'" in fragment
+            assert '["persist","publish","incident"]' in fragment
+        assert "if: steps.saved.outcome == 'success' && steps.gate.outputs.disposition == 'publish'" in step(self.TEXT, "Publish the signed bundle")
+        assert "exit_code != '1'" not in self.TEXT
+        archive = step(self.TEXT, "Verify a clean download")
+        assert "if: steps.uploaded.outcome == 'success'" in archive
+        assert "B311_STATE_READ_TOKEN" in archive and "B311_BUNDLE_RELEASE: service-data" in archive
+        assert "B311_STATE_TOKEN" not in archive and "B311_PUBLIC_TOKEN" not in archive and "B311_STORE_KEY" not in archive
+        assert "if: steps.archive.outcome == 'success'" in step(self.TEXT, "Confirm the loaded model")
 
-    def test_a_crash_saves_nothing_and_publishes_nothing(self):
-        for name in ("Save the state, encrypted, under a new name", "Publish the signed bundle"):
-            assert "if: steps.command.outcome == 'success' && steps.command.outputs.exit_code != '1'" in step(self.TEXT, name)
-        assert "if: always() && steps.command.outcome == 'success'" in step(self.TEXT, "Store what the command printed, privately")
-
-    def test_the_watchdog_hears_only_of_a_completed_daily_run(self):
-        watchdog = step(self.TEXT, "Tell the outside watchdog that the daily job completed")
-        assert "(github.event_name == 'schedule' || inputs.command == 'daily') && (steps.command.outputs.exit_code == '0' || steps.command.outputs.exit_code == '2')" in watchdog
-        assert "always()" not in watchdog, "a run whose state could not be saved or published is not reported as completed"
+    def test_the_watchdog_hears_only_of_a_confirmed_daily_run(self):
+        watchdog = step(self.TEXT, "Tell the outside watchdog")
+        assert "steps.checked.outcome == 'success' && steps.checked.outputs.confirmed && env.INPUT_COMMAND == 'daily'" in watchdog
+        assert "CONFIRMED_DAY: ${{ steps.checked.outputs.confirmed }}" in watchdog and "always()" not in watchdog
+        assert "B311_HEARTBEAT_URL" in watchdog and "B311_BUNDLE_KEY" not in watchdog
+        verifier = step(self.TEXT, "Confirm the loaded model")
+        assert "secrets." not in verifier and "B311_SERVICE_URL" in verifier
+        report = step(self.TEXT, "Report")
+        assert "OUTCOME: ${{ job.status }}" in report and "incident)" in report and "exit 1" in report
 
 
 @pytest.mark.parametrize("file", ["staging.yml", "staging-site.yml"])

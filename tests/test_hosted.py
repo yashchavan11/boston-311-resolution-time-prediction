@@ -178,11 +178,12 @@ class TestTheWorkflowFiles:
 
     JOBS = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "jobs.yml"
 
-    def test_the_form_offers_exactly_the_commands_the_helper_knows(self):
+    def test_the_form_omits_only_training_that_requires_a_development_store(self):
         import re
         text = self.JOBS.read_text(encoding="utf-8")
         options = re.search(r"options: \[([^\]]+)\]", text).group(1)
-        assert {name.strip() for name in options.split(",")} == set(hosted.COMMANDS)
+        assert {name.strip() for name in options.split(",")} == set(hosted.COMMANDS) - {"train-candidate"}
+        assert "train-candidate" not in text
         inputs = set(re.findall(r"^      (\w+):\n        description:", text, flags=re.MULTILINE))
         fields = {field for spec in hosted.COMMANDS.values() for field, _, _ in spec}
         assert fields <= inputs, f"the form has no field for {sorted(fields - inputs)}"

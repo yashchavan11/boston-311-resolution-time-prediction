@@ -1,38 +1,10 @@
-# The scheduled jobs: the daily refresh, and every operator command, on GitHub's machines.
-#
-# A runner starts empty. What the jobs remember travels in one encrypted archive. It is kept on a release
-# of a PRIVATE repository, together with the monitoring summary and what each command printed. Only the
-# signed model bundle is attached to this repository's public release "service-data", which is where the
-# web service fetches it. Nothing is ever committed to either repository.
-#
-# It runs only from the default branch. Scheduled runs need no input. Everything else is started by hand
-# from the Actions tab ("Run workflow"), one command per run.
-#
-# Secrets (Settings, Secrets and variables, Actions):
-#   B311_STATE_TOKEN    a fine-grained token that can read and write Contents of the private state repository, and nothing else
-#   B311_STORE_KEY      encrypts the state archive
-#   B311_BUNDLE_KEY     signs published bundles; the web service holds the same value
-#   B311_MATCH_SALT     the key behind case identifiers; must be the value used by the final evaluation
-#   B311_HEARTBEAT_URL  optional: the address of an outside watchdog, called after each completed daily run
-#   B311_ADMIN_TOKEN    optional: lets the daily job read the web service's own counters
-#   B311_ALERT_WEBHOOK  optional: an address that also receives alerts
-# Variables:
-#   B311_STATE_REPO     the private state repository, as owner/name
-#   B311_SERVICE_URL    public address of the web service, for the daily health probe
-#
-# How an alert reaches the owner: a run that ends with a critical alert open, or that crashes, is marked
-# failed, and GitHub emails the person who last changed the schedule below. A run that never starts (a
-# schedule GitHub switched off, for example) cannot report itself. The outside watchdog notices it,
-# because it stops hearing from the job.
-#
-# What a command prints is not written to this log, which anyone can read. It is stored on the private
-# release as output-<time>-<command>.txt.
+# Dormant production template. Staging and the research collector have separate private writers.
+# Enabling the scheduled writer requires a reviewed release and explicit owner approval.
+# No approved model, incident log or command output belongs in the public repository.
 name: Scheduled jobs
 
 on:
   schedule:
-    # Twice a day, Boston time, off the hour. The City refreshes its file in the morning. The second run
-    # catches a late file. A run that finds the same file again changes nothing.
     - cron: "40 9 * * *"
       timezone: "America/New_York"
     - cron: "40 13 * * *"
@@ -40,37 +12,36 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: What to run
+        description: Operation on the approved private state
         type: choice
-        default: daily
-        options: [daily, status, test-alert, weekly-report, start, train-candidate, approve, decline, rollback, activate, limit, restore, pause, resume]
+        default: status
+        options: [status, daily, test-alert, weekly-report, start, approve, decline, rollback, activate, limit, restore, pause, resume]
       recipe:
-        description: "start, train-candidate: the model recipe"
+        description: Approved initial recipe
         type: string
         default: blend_slot_curve_joint_gbm
       name:
-        description: "train-candidate, approve, decline: the candidate's name"
+        description: Reviewed candidate name
         type: string
       model_version:
-        description: "start: a version label (optional)"
+        description: Initial version label
         type: string
       by:
-        description: "approve, decline, limit, restore: your name"
+        description: Operator name
         type: string
       reason:
-        description: "rollback, activate, decline, limit, restore, pause: the reason, in a sentence"
+        description: Reason for the operator decision
         type: string
       service:
-        description: "limit, restore: the issue type, exactly as the site lists it"
+        description: Service name as listed
         type: string
       bundle_id:
-        description: "activate: the id of an earlier bundle"
+        description: Known earlier bundle ID
         type: string
 
 permissions:
-  contents: write   # to attach the bundle to the public release. No commit is made.
+  contents: read
 
-# "bash" here means bash with -e and pipefail, so a failing command in a pipe fails its step.
 defaults:
   run:
     shell: bash
@@ -78,22 +49,24 @@ defaults:
 concurrency:
   group: b311-jobs
   cancel-in-progress: false
+  queue: max
 
 env:
   B311_PUBLISH_DIR: published
   B311_STATE_REPO: ${{ vars.B311_STATE_REPO }}
+  INPUT_COMMAND: ${{ github.event_name == 'schedule' && 'daily' || inputs.command }}
 
 jobs:
   run:
     name: ${{ github.event_name == 'schedule' && 'daily (scheduled)' || inputs.command }}
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && (inputs.command == 'status' || vars.B311_JOBS_ENABLED == 'true')
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          persist-credentials: false   # no step pushes, so the run's token is not left on disk
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.11"
           cache: pip
@@ -101,7 +74,8 @@ jobs:
       - name: Install the pinned packages
         run: python -m pip install -r requirements/jobs.txt
 
-      - name: Check that the keys and the private storage are configured
+      - name: Verify an initial empty destination
+        if: env.INPUT_COMMAND == 'start'
         env:
           B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
           B311_BUNDLE_KEY: ${{ secrets.B311_BUNDLE_KEY }}
@@ -110,16 +84,18 @@ jobs:
         run: python -m b311.ops.hosted check-setup
 
       - name: Load the stored state
-        # Storage that cannot be read stops the run here. It is never taken for "nothing stored yet".
         env:
           B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
           B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
-          INPUT_COMMAND: ${{ github.event_name == 'schedule' && 'daily' || inputs.command }}
         run: python -m b311.ops.hosted load
+
+      - name: Read status without any remote write
+        if: env.INPUT_COMMAND == 'status'
+        run: python -m b311.ops status
 
       - name: Run the command
         id: command
-        # This step holds neither the storage token nor the encryption key: it does not need them.
+        if: env.INPUT_COMMAND != 'status'
         env:
           B311_BUNDLE_KEY: ${{ secrets.B311_BUNDLE_KEY }}
           B311_MATCH_SALT: ${{ secrets.B311_MATCH_SALT }}
@@ -127,7 +103,6 @@ jobs:
           B311_ALERT_WEBHOOK: ${{ secrets.B311_ALERT_WEBHOOK }}
           B311_SERVICE_URL: ${{ vars.B311_SERVICE_URL }}
           B311_TRIGGER: ${{ github.event_name == 'schedule' && 'schedule' || 'manual' }}
-          INPUT_COMMAND: ${{ github.event_name == 'schedule' && 'daily' || inputs.command }}
           INPUT_RECIPE: ${{ inputs.recipe }}
           INPUT_NAME: ${{ inputs.name }}
           INPUT_MODEL_VERSION: ${{ inputs.model_version }}
@@ -136,54 +111,84 @@ jobs:
           INPUT_SERVICE: ${{ inputs.service }}
           INPUT_BUNDLE_ID: ${{ inputs.bundle_id }}
         run: |
-          set +e
-          python -m b311.ops.hosted run
-          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
-          exit 0
+          code=0
+          python -m b311.ops.hosted run || code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
 
-      - name: Store what the command printed, privately
-        # "The command ran" is asked of the step itself. A step that did not run has no exit status, and GitHub counts
-        # a missing value as equal to '0', so a comparison with the status alone can be true for a step that was skipped.
-        if: always() && steps.command.outcome == 'success'
-        env:
-          B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
-          INPUT_COMMAND: ${{ github.event_name == 'schedule' && 'daily' || inputs.command }}
-        run: python -m b311.ops.hosted save-output
-
-      - name: Save the state, encrypted, under a new name
-        # A crash (status 1) leaves the stored state exactly as it was. Every other ending saves it.
-        if: steps.command.outcome == 'success' && steps.command.outputs.exit_code != '1'
-        env:
-          B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
-          B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
-        run: python -m b311.ops.hosted save
-
-      - name: Publish the signed bundle
-        # After the state is safe. Only bundle-*.tar.gz, ACTIVE.json and FALLBACK.json ever go to the public release.
-        if: steps.command.outcome == 'success' && steps.command.outputs.exit_code != '1'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python -m b311.ops.hosted publish
-
-      - name: Tell the outside watchdog that the daily job completed
-        if: steps.command.outcome == 'success' && (github.event_name == 'schedule' || inputs.command == 'daily') && (steps.command.outputs.exit_code == '0' || steps.command.outputs.exit_code == '2')
-        env:
-          B311_HEARTBEAT_URL: ${{ secrets.B311_HEARTBEAT_URL }}
-        run: python -m b311.ops.hosted heartbeat
-
-      - name: Report
-        if: always()
+      - name: Classify the command result
+        id: gate
+        if: steps.command.outcome == 'success'
         env:
           EXIT_CODE: ${{ steps.command.outputs.exit_code }}
-          COMMAND: ${{ github.event_name == 'schedule' && 'daily' || inputs.command }}
+        run: python -m b311.ops.job_checks classify
+
+      - name: Store only the classified private receipt
+        if: steps.gate.outcome == 'success' && contains(fromJSON('["persist","publish","incident"]'), steps.gate.outputs.disposition)
+        env:
+          B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
+        run: python -m b311.ops.hosted save-output
+
+      - name: Save and independently restore state
+        id: saved
+        if: steps.gate.outcome == 'success' && contains(fromJSON('["persist","publish","incident"]'), steps.gate.outputs.disposition)
+        env:
+          EXIT_CODE: ${{ steps.command.outputs.exit_code }}
+          B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
+          B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
+        run: python -m b311.ops.job_checks save
+
+      - name: Publish the signed bundle
+        id: uploaded
+        if: steps.saved.outcome == 'success' && steps.gate.outputs.disposition == 'publish'
+        env:
+          EXIT_CODE: ${{ steps.command.outputs.exit_code }}
+          B311_PUBLIC_REPO: ${{ vars.B311_STATE_REPO }}
+          B311_PUBLIC_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
+        run: python -m b311.ops.job_checks publish
+
+      - name: Verify a clean download through the private reader
+        id: archive
+        if: steps.uploaded.outcome == 'success'
+        env:
+          EXIT_CODE: ${{ steps.command.outputs.exit_code }}
+          B311_STATE_READ_TOKEN: ${{ secrets.B311_STATE_READ_TOKEN }}
+          B311_BUNDLE_KEY: ${{ secrets.B311_BUNDLE_KEY }}
+          B311_BUNDLE_RELEASE: service-data
+        run: python -m b311.ops.job_checks archive
+
+      - name: Confirm the loaded model and source day
+        id: checked
+        if: steps.archive.outcome == 'success'
+        env:
+          EXIT_CODE: ${{ steps.command.outputs.exit_code }}
+          B311_SERVICE_URL: ${{ vars.B311_SERVICE_URL }}
+        run: python -m b311.ops.job_checks verify
+
+      - name: Tell the outside watchdog about a current publication
+        if: steps.checked.outcome == 'success' && steps.checked.outputs.confirmed && env.INPUT_COMMAND == 'daily'
+        env:
+          EXIT_CODE: ${{ steps.command.outputs.exit_code }}
+          CONFIRMED_DAY: ${{ steps.checked.outputs.confirmed }}
+          B311_HEARTBEAT_URL: ${{ secrets.B311_HEARTBEAT_URL }}
+        run: python -m b311.ops.job_checks heartbeat
+
+      - name: Report
+        if: always() && env.INPUT_COMMAND != 'status'
+        env:
+          DECISION: ${{ steps.gate.outputs.disposition }}
+          OUTCOME: ${{ job.status }}
         run: |
-          if [ "$COMMAND" = "test-alert" ] && [ "$EXIT_CODE" = "0" ]; then
-            echo "::error title=TEST ALERT, no action needed::This run is marked failed on purpose, to check that a failed run reaches you by email. Nothing is wrong."
+          if [ "$OUTCOME" != success ]; then
+            echo "::error::The operation stopped. Verify stored and served versions independently."
             exit 1
           fi
-          case "$EXIT_CODE" in
-            0) echo "::notice::$COMMAND finished. What it printed is on the private release." ;;
-            3) echo "::notice::The jobs are paused. Nothing was changed." ;;
-            2) echo "::error title=Critical alert open::The job ran and a critical alert is open. Open the operator page of the service, or read the output on the private release."; exit 1 ;;
-            *) echo "::error title=The job failed::$COMMAND did not finish. The stored state was left as it was and the service keeps its last bundle. The reason is in the step that failed, or in the output on the private release."; exit 1 ;;
+          if [ "$INPUT_COMMAND" = test-alert ]; then
+            echo "::error::Requested alert test. No model was published."
+            exit 1
+          fi
+          case "$DECISION" in
+            persist|publish) echo "::notice::The approved operation finished." ;;
+            paused) echo "::notice::The operator paused this job." ;;
+            incident) echo "::error::Critical alert. No publication or freshness signal was sent."; exit 1 ;;
+            *) echo "::error::The operation did not complete. Review the last verified state."; exit 1 ;;
           esac
