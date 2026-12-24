@@ -300,18 +300,17 @@ class TestTheShippedFloorIsTheEvaluationsDecision:
         root = Path(__file__).resolve().parents[1]
         assert "COPY b311 b311" in (root / "Dockerfile").read_text(encoding="utf-8") and "!b311/" in (root / ".dockerignore").read_text(encoding="utf-8")
 
-    def test_after_the_thirty_day_check_the_label_goes_or_the_figure_goes(self, tmp_path):
-        folder = tmp_path / "reports" / "final_evaluation"
-        folder.mkdir(parents=True)
-        (folder / "summary.json").write_text("{}\n", encoding="utf-8")
-        log = folder / "unlock_log.jsonl"
-        number = holdout.record_started({"candidate": "m"}, log_path=log)
-        holdout.record_completed(number, ["reports/final_evaluation/summary.json"], log_path=log, root=tmp_path, checks=["x"],
-                                 decision={"release": "m", "services_released_as_limited": [HELD], "show_14_and_30_day_figures": True})
-        assert holdout.release_floor(log, tmp_path)["labelled_horizons"] == [30]
-        (folder / holdout.THIRTY_DAY_RESULT).write_text(json.dumps({"passed": True, "run_at_utc": "2027-01-20T15:00:00Z"}), encoding="utf-8")
-        passed = holdout.release_floor(log, tmp_path)
+    def test_after_the_thirty_day_check_the_label_goes_or_the_figure_goes(self, tmp_path, monkeypatch):
+        from b311 import followup
+        from tests.test_followup import invented, reviewed
+
+        passing = invented(tmp_path / "pass", monkeypatch, mean=0.5)
+        assert holdout.release_floor(passing.log, passing.root)["labelled_horizons"] == [30]
+        followup.execute(passing.digest)
+        passed = reviewed(passing, monkeypatch)
         assert passed["labelled_horizons"] == [] and passed["longest_horizon_days"] == 30 and passed["limited_services"] == [HELD]
-        (folder / holdout.THIRTY_DAY_RESULT).write_text(json.dumps({"passed": False, "run_at_utc": "2027-01-20T15:00:00Z"}), encoding="utf-8")
-        failed = holdout.release_floor(log, tmp_path)
+        failing = invented(tmp_path / "fail", monkeypatch, mean=0.7)
+        followup.execute(failing.digest)
+        failed = reviewed(failing, monkeypatch)
         assert failed["longest_horizon_days"] == 14 and failed["labelled_horizons"] == [], "a failed check removes the 30-day figure"
+        assert failed["limited_services"] == [HELD]

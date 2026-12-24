@@ -196,12 +196,14 @@ def release_policy(log_path: Optional[Path] = None, root: Optional[Path] = None)
     long_horizons = bool(decision.get("show_14_and_30_day_figures"))
     longest, notes = (30, {"30": THIRTY_DAY_NOTE}) if long_horizons else (7, {})
     basis = f"final evaluation, run {record['run_number']}, completed {record['completed_at_utc']}"
-    # The 30-day check of 20 January 2027 settles the 30-day figure: it loses its label, or it is removed.
-    later = _log(log_path).parent / THIRTY_DAY_RESULT
-    if long_horizons and later.is_file():
-        outcome = json.loads(later.read_text(encoding="utf-8"))
-        longest, notes = (30, {}) if outcome.get("passed") else (14, {})
-        basis += f"; 30-day check of {str(outcome.get('run_at_utc', ''))[:10]}: {'passed' if outcome.get('passed') else 'failed, 30-day figure removed'}"
+    # Only a reviewed completion for the frozen source can change this horizon.
+    # Missing, early, failed and malformed records leave the existing restriction intact.
+    if long_horizons:
+        from b311.followup import reviewed_result
+        outcome = reviewed_result(_log(log_path), record)
+        if outcome is not None:
+            longest, notes = (30, {}) if outcome["passed"] else (14, {})
+            basis += f"; 30-day check of {outcome['run_at_utc'][:10]}: {'passed' if outcome['passed'] else 'failed, 30-day figure removed'}"
     return {
         "forecasts_released": released is not None,
         "released_recipe": released,

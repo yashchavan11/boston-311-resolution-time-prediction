@@ -32,7 +32,9 @@ fe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fe)
 
 T = pd.Timestamp
-START, END = T("2026-10-09 00:00"), T("2026-10-19 08:30")
+# Give the invented seven-day cohort enough examples on both sides of the
+# event to compare the saved score without exposing a small complement.
+START, END = T("2026-10-08 00:00"), T("2026-10-19 08:30")
 CANDIDATE = "curve_daily_time_slot"
 HEADER = {"candidate": CANDIDATE, "reference": fe.REFERENCE, "no_skill_baseline": fe.NO_SKILL, "snapshot_id": "synthetic"}
 KEY = b"a test key that is long enough to be accepted"
@@ -304,4 +306,7 @@ class TestTheLaterCheckOnStoredForecasts:
     def test_the_real_check_refuses_to_run_before_it_is_due(self):
         source = (ROOT / "benchmarks" / "new_system" / "thirty_day_check.py").read_text(encoding="utf-8")
         assert later.DUE == pd.Timestamp("2027-01-20") and later.LIMIT == 0.05
-        assert "if data_end < DUE" in source and "already exists" in source
+        guards = (ROOT / "b311" / "followup.py").read_text(encoding="utf-8")
+        assert "followup.execute(" in source
+        assert "if data_end < DUE" in guards and "already exists" in guards and "utc_to_local(_now()) >= DUE" in guards
+        assert "build_cases(" not in source and "rerun-reason" not in source
