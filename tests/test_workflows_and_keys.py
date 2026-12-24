@@ -193,6 +193,14 @@ class TestNoKeyInGitOrInTheImage:
                 line = line.split("#", 1)[0].strip()
                 assert not line or line.startswith("-r ") or re.fullmatch(r"[A-Za-z0-9_.\-\[\]]+==[A-Za-z0-9_.+!\-]+", line), f"{path.name}: {line!r} is not an exact pin"
 
+    @pytest.mark.parametrize("blueprint", ["render.yaml", "deploy/render.staging.yaml"])
+    def test_on_the_host_requests_are_counted_per_visitor_and_the_pages_build_without_python(self, blueprint):
+        text = (ROOT / blueprint).read_text(encoding="utf-8")
+        assert re.search(r"- key: B311_CLIENT_ADDRESS_HEADER\n\s+value: cf-connecting-ip", text), "count requests by the address the host's edge states"
+        assert re.search(r'- key: B311_TRUSTED_PROXY_HOPS\n\s+value: "1"', text), "the cautious fallback stays: never a guessed number of proxies"
+        assert re.search(r'- key: SKIP_INSTALL_DEPS\n\s+value: "true"', text), "the static site is plain files and must not install the Python stack"
+        assert "B311_RATE_LIMIT" not in text, "the limit itself is not loosened in a blueprint"
+
     def test_the_hosting_blueprint_holds_no_secret_value(self):
         text = (ROOT / "render.yaml").read_text(encoding="utf-8")
         for key in ("B311_BUNDLE_KEY", "B311_ADMIN_TOKEN", "B311_STATE_READ_TOKEN", "B311_STATE_REPO"):

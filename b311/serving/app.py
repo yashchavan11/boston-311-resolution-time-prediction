@@ -24,7 +24,10 @@ B311_BUNDLE_KEY          the key the job signs bundles with (secret)
 B311_BUNDLE_CACHE        where downloaded bundles are unpacked (default: a temporary folder)
 B311_REFRESH_SECONDS     how often to look for a new bundle (default 600)
 B311_ADMIN_TOKEN         token for /admin and the operator page (secret)
-B311_TRUSTED_PROXY_HOPS  number of proxies in front of the service, for rate limiting by client address
+B311_CLIENT_ADDRESS_HEADER  a header in which the host's own edge states the visitor's address, and which a visitor cannot
+                         supply (on Render: cf-connecting-ip, set by Cloudflare, which refuses a request that brings its own).
+                         When set and present, requests are counted per that address. See client_of
+B311_TRUSTED_PROXY_HOPS  number of proxies in front of the service, for rate limiting by client address when no such header is set
 B311_RATE_LIMIT          predictions per minute per client (default 60)
 B311_ALLOWED_ORIGINS     which web pages may read the public API from a browser. Default "*": any page, since the API is public,
                          read-only and uses no cookies. A comma-separated list of addresses narrows it. The /admin routes are never opened
@@ -40,6 +43,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import hmac
+import ipaddress
 import logging
 import os
 import json
@@ -49,18 +53,19 @@ import threading
 import time
 from collections import defaultdict, deque
 from pathlib import Path
-from typing import Any, Deque, Dict, Optional
+from typing import Any, Deque, Dict, List, Optional, Tuple
 
 import pandas as pd
 from fastapi import FastAPI, Header, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from b311 import __version__
 from b311.bundle import BundleError, load_bundle
 from b311.serving.fetch import Refresher, folder_reader, http_reader, private_release_reader
 from b311.serving.predictor import (
-    EXPIRED_AFTER_HOURS, OFFICIAL_311_URL, STALE_AFTER_HOURS, Predictor, UnknownOption, boston_now, load_floor, release_check,
+    EXPIRED_AFTER_HOURS, OFFICIAL_311_URL, STALE_AFTER_HOURS, TIME_STEP_MINUTES, Predictor, UnknownOption, boston_now, load_floor, release_check,
 )
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -172,6 +177,7 @@ class Service:
         self.previous: Optional[Predictor] = None
         self.loaded_at: Optional[float] = None
         self.last_error: Optional[str] = None
+        self.warmed_in_seconds: Optional[float] = None
         self.lock = threading.Lock()
 
     def load(self) -> Dict[str, Any]:
@@ -203,6 +209,32 @@ class Service:
             self.bundle_dir, self.pinned = previous_dir, previous_pin
             raise
 
+    def warm(self, moment, in_background: bool = True) -> None:
+        """Compute the answers for the current time step now, so that the first visitor does not wait for them.
+
+        The first table after a start is the slow one: 11.5 seconds on a
+        free host that had just woken (measured on staging, 24 December
+        2026), against a tenth of a second afterwards. It is computed in
+        its own thread, so the service is ready, and answers its health
+        checks, while it runs. A visitor who asks before it is done waits
+        for the same computation, not for a second one.
+        """
+        predictor = self.predictor
+        if predictor is None:
+            return
+
+        def work() -> None:
+            started = time.perf_counter()
+            try:
+                predictor.table_at(pd.Timestamp(moment).floor(f"{TIME_STEP_MINUTES}min"))
+                self.warmed_in_seconds = round(time.perf_counter() - started, 2)
+            except Exception as exc:  # noqa: BLE001 - warming is a courtesy. A request computes the table itself if this failed
+                log.error("warming the first answers failed: %s", type(exc).__name__)
+        if in_background:
+            threading.Thread(target=work, name="warm-first-answers", daemon=True).start()
+        else:
+            work()
+
     def try_load(self) -> bool:
         try:
             self.load(); return True
@@ -220,30 +252,85 @@ class Service:
             return True
 
 
-def client_of(request: Request, trusted_proxy_hops: int = 0) -> str:
-    """The address used for rate limiting.
+def rate_key(address: str) -> Optional[str]:
+    """The form of an address that requests are counted under, or None if it is not one address.
 
-    ``X-Forwarded-For`` can be written by anyone, so it is ignored unless
-    the deployment says how many proxies it sits behind. With N trusted
-    proxies the client is the N-th address from the right: everything to
-    the left of it was supplied by the client itself.
+    An IPv4 address is counted as it is. An IPv6 visitor usually holds a
+    whole /64 network and can change the rest of the address at will, so
+    IPv6 is counted per /64.
     """
+    try:
+        parsed = ipaddress.ip_address(address.strip())
+    except ValueError:
+        return None
+    if parsed.version == 6:
+        if parsed.ipv4_mapped is not None:
+            return str(parsed.ipv4_mapped)
+        return str(ipaddress.IPv6Network((int(parsed) >> 64 << 64, 64)))
+    return str(parsed)
+
+
+def describe_client(request: Request, trusted_proxy_hops: int = 0, address_header: Optional[str] = None) -> Tuple[str, List[str]]:
+    """The address a request is counted under for rate limiting, and what was seen on the way, as counter names.
+
+    Where the address comes from, in this order:
+
+    1. ``address_header``, when the deployment names one. It must be a
+       header that the host's own edge sets and that a visitor cannot
+       supply. On Render that is ``cf-connecting-ip``: Cloudflare sets it,
+       and refuses a request that arrives with its own copy (checked on
+       staging on 24 December 2026: HTTP 403, error 1000). It is used only
+       when it appears once and holds one valid address.
+    2. ``X-Forwarded-For``, when the deployment says how many proxies it
+       sits behind. Anyone can write that header, and every proxy appends
+       to it, so with N trusted proxies the client is the N-th address
+       from the right. A wrong N counts requests per proxy, which lumps
+       unrelated visitors together.
+    3. The address of whoever opened the connection.
+
+    The second value is a list of counter names. They say which source was
+    used, how many addresses the proxies reported, and where the edge's
+    address sits among them. They are counts for the operator. No address
+    is ever part of a counter name, stored or logged.
+    """
+    seen: List[str] = []
     peer = request.client.host if request.client else "unknown"
-    if trusted_proxy_hops <= 0:
-        return peer
     forwarded = [part.strip() for part in request.headers.get("x-forwarded-for", "").split(",") if part.strip()]
-    if len(forwarded) >= trusted_proxy_hops:
-        return forwarded[-trusted_proxy_hops][:64]
-    return peer
+    seen.append(f"forwarded_addresses_{min(len(forwarded), 5)}")
+    if address_header:
+        values = request.headers.getlist(address_header)
+        key = rate_key(values[0]) if len(values) == 1 else None
+        if not values:
+            seen.append("edge_address_absent")
+        elif key is None:
+            seen.append("edge_address_unusable")
+        else:
+            keys = [rate_key(value) for value in forwarded]
+            places = [len(keys) - index for index, value in enumerate(keys) if value == key]      # 1 = the last one, added by the nearest proxy
+            seen.append(f"edge_address_is_forwarded_number_{min(places[-1], 5)}_from_the_right" if places else "edge_address_not_among_forwarded")
+            seen.append("counted_by_edge_address")
+            return key, seen
+    if trusted_proxy_hops > 0 and len(forwarded) >= trusted_proxy_hops:
+        seen.append("counted_by_forwarded_address")
+        return (rate_key(forwarded[-trusted_proxy_hops]) or forwarded[-trusted_proxy_hops][:64]), seen
+    seen.append("counted_by_connection_address")
+    return (rate_key(peer) or peer), seen
+
+
+def client_of(request: Request, trusted_proxy_hops: int = 0, address_header: Optional[str] = None) -> str:
+    """The address used for rate limiting. See ``describe_client``."""
+    return describe_client(request, trusted_proxy_hops, address_header)[0]
 
 
 def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = None, rate_limit_per_minute: int = 60,
                pinned_manifest_sha256: Optional[str] = None, now=boston_now, trusted_proxy_hops: Optional[int] = None,
-               bundle_source=None, bundle_key: Optional[bytes] = None, start_refresher: bool = True, monitoring_file: Optional[Path] = None) -> FastAPI:
+               bundle_source=None, bundle_key: Optional[bytes] = None, start_refresher: bool = True, monitoring_file: Optional[Path] = None,
+               client_address_header: Optional[str] = None, warm_in_background: bool = True) -> FastAPI:
     bundle_dir = bundle_dir or (Path(os.environ["B311_BUNDLE_DIR"]) if os.environ.get("B311_BUNDLE_DIR") else None)
     admin_token = admin_token if admin_token is not None else os.environ.get("B311_ADMIN_TOKEN")
     pinned = pinned_manifest_sha256 or os.environ.get("B311_BUNDLE_SHA256") or None
     hops = trusted_proxy_hops if trusted_proxy_hops is not None else int(os.environ.get("B311_TRUSTED_PROXY_HOPS", "0") or 0)
+    address_header = (client_address_header if client_address_header is not None else os.environ.get("B311_CLIENT_ADDRESS_HEADER", "")).strip().lower() or None
 
     app = FastAPI(
         title="Boston 311 closure estimate",
@@ -256,8 +343,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
     metrics = Metrics()
     limiter = RateLimiter(int(os.environ.get("B311_RATE_LIMIT", rate_limit_per_minute)))
     app.state.service, app.state.metrics, app.state.limiter = service, metrics, limiter
-    if bundle_dir is not None:
-        service.try_load()
+    if bundle_dir is not None and service.try_load():
+        service.warm(now(), warm_in_background)
 
     # Optional: follow the bundles the scheduled job publishes.
     refresher = None
@@ -287,6 +374,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
 
         def after_load(folder: Path) -> Dict[str, Any]:
             loaded = service.load_from(folder)
+            if not loaded.get("unchanged"):
+                service.warm(now(), warm_in_background)
             if private_monitoring is None:
                 try:                                              # a local folder or a private mirror may carry the summary next to the bundle
                     monitoring_cache["summary"] = json.loads(source("monitoring.json", 5 * 1024 * 1024).decode("utf-8"))
@@ -417,10 +506,12 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         neighborhood: Optional[str] = Query(None, description="Neighborhood, exactly as listed by /options. Leave out for a citywide estimate."),
         at: Optional[str] = Query(None, description="Boston local time of the request. Defaults to now."),
     ) -> Dict[str, Any]:
-        # How many addresses the proxies in front of the service reported. A count only, never an address. It shows
-        # whether B311_TRUSTED_PROXY_HOPS matches the host the service actually runs on.
-        metrics.count(f"forwarded_addresses_{min(len([p for p in request.headers.get('x-forwarded-for', '').split(',') if p.strip()]), 5)}")
-        wait = limiter.allow(client_of(request, hops))
+        # Whose request this is counted as, and counts of what the proxies in front reported. Counts only, never an address.
+        # They show whether the address settings match the host the service actually runs on.
+        client, seen = describe_client(request, hops, address_header)
+        for name in seen:
+            metrics.count(name)
+        wait = limiter.allow(client)
         if wait is not None:
             metrics.count("rate_limited")
             raise error("rate_limited", headers={"Retry-After": str(int(wait) + 1)})
@@ -444,7 +535,9 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
                 metrics.count("invalid_time")
                 raise error("invalid_time", "at")
         try:
-            result = predictor.predict(service_name, neighborhood or None, moment)
+            # In a worker thread: the first answer of a time step computes a whole table, and the service must keep
+            # answering its health checks and other visitors while it does.
+            result = await run_in_threadpool(predictor.predict, service_name, neighborhood or None, moment)
         except UnknownOption as exc:
             metrics.count(f"unknown_{exc.field}")            # counted, never recorded
             raise error(f"unknown_{exc.field}", exc.field)
@@ -480,6 +573,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             metrics.count("reload_failed")
             status, message = ERRORS["reload_failed"]
             raise ApiError(status, "reload_failed", f"{message} Reason: {service.last_error}")
+        if not loaded.get("unchanged"):
+            service.warm(now(), warm_in_background)
         metrics.count("reload_ok")
         return {"status": "loaded", **loaded}
 
@@ -523,7 +618,9 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         age = None if predictor is None else round((now() - predictor.bundle.data_cutoff).total_seconds() / 3600, 1)
         return {
             "service": {**metrics.snapshot(), "ready": predictor is not None, "last_bundle_error": service.last_error,
-                        "bundle_refresh": refresher.last_result if refresher is not None else None},
+                        "bundle_refresh": refresher.last_result if refresher is not None else None,
+                        "first_answers_computed_in_seconds": service.warmed_in_seconds,
+                        "requests_counted_by": {"edge_header": address_header, "trusted_proxies": hops}},
             "bundle": None if predictor is None else {"bundle_id": predictor.bundle.bundle_id, "model_version": predictor.bundle.model_version,
                                                       "recipe": predictor.bundle.recipe, "data_cutoff_boston_time": str(predictor.bundle.data_cutoff),
                                                       "data_age_hours": age, "loaded_at_unix": service.loaded_at},

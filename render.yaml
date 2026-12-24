@@ -41,7 +41,13 @@ services:
         sync: false
       - key: B311_STATE_READ_TOKEN
         sync: false
-      # Render puts one proxy in front of the service. Needed to rate-limit by visitor, not by proxy.
+      # Whose request is it? Render's edge is Cloudflare, which states the visitor's address in this header and refuses a
+      # request that brings its own copy. Requests are counted per that address. Without it, the service would count per
+      # proxy address and one visitor could use up the limit of others (seen on staging on 23 December 2026).
+      - key: B311_CLIENT_ADDRESS_HEADER
+        value: cf-connecting-ip
+      # Used only for a request that arrives without that header, which the public path never does: count it under the
+      # address the nearest proxy reports. That groups such requests together, which is the cautious side.
       - key: B311_TRUSTED_PROXY_HOPS
         value: "1"
       # This host also serves the pages. The front end below is the one to be found, so this one asks not to be listed.
@@ -65,6 +71,10 @@ services:
           name: boston-311-api
           type: web
           envVarKey: RENDER_EXTERNAL_HOSTNAME
+      # The build is one shell script. Without this, Render looks for a list of Python packages in the repository and
+      # installs the whole machine-learning stack for a site of plain files (seen on staging: that build was cancelled).
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
     headers:
       - path: /*
         name: X-Content-Type-Options
