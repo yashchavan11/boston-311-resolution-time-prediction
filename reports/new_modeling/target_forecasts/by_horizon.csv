@@ -1,0 +1,36 @@
+model,compared_with,horizon_days,difference_pct,low_pct,high_pct
+curve of all services with that target,service's own curve,1,46.12839057779949,41.456990043294255,49.58962435374003
+"service's curve, current target only",service's own curve,1,-0.9198370660805638,-1.3052138158966824,-0.5360723834951397
+"service's curve, started from its target",service's own curve,1,-0.6489892439536832,-1.174769248785672,-0.21878370992785545
+"service's curve, scaled start",service's own curve,1,-1.148409720483324,-1.8367303532409605,-0.41522833825952404
+"released model with: service's curve, current target only",released model,1,-0.2807811385272146,-0.44728215049211356,-0.14460741479566175
+"released model with: service's curve, started from its target",released model,1,-0.2289547626177419,-0.47063821082024315,-0.04092133478884916
+"released model with: service's curve, scaled start",released model,1,-0.4001200744701731,-0.7362674913402408,-0.07447003140246668
+curve of all services with that target,service's own curve,3,44.13148661594542,39.78202351598973,47.604456367018244
+"service's curve, current target only",service's own curve,3,-0.9674684098437,-1.494700535277599,-0.5228554471470636
+"service's curve, started from its target",service's own curve,3,-0.8486277877331104,-1.6458021390908915,-0.23812490760060057
+"service's curve, scaled start",service's own curve,3,-1.4138281704422575,-2.3920726151118976,-0.5083200204449618
+"released model with: service's curve, current target only",released model,3,-0.34208220898529407,-0.6251042404948632,-0.1344513707611104
+"released model with: service's curve, started from its target",released model,3,-0.35398276537776985,-0.7590685109139416,-0.06434257220404684
+"released model with: service's curve, scaled start",released model,3,-0.614952297366547,-1.197497138347137,-0.14716225060476135
+curve of all services with that target,service's own curve,7,36.31750060761038,33.05032268698762,40.12313563389533
+"service's curve, current target only",service's own curve,7,-0.7577721431235594,-1.3402495132952863,-0.3688485558480856
+"service's curve, started from its target",service's own curve,7,-0.6862315880200076,-1.4846050251857632,-0.11167773863816083
+"service's curve, scaled start",service's own curve,7,-0.9899553088784402,-2.130132771880184,-0.2359947294717439
+"released model with: service's curve, current target only",released model,7,-0.29033791303701595,-0.6263669638825634,-0.08936708014881431
+"released model with: service's curve, started from its target",released model,7,-0.3284264818775448,-0.7911253575747728,-0.03615605488573062
+"released model with: service's curve, scaled start",released model,7,-0.6081378769796958,-1.3973294119554398,-0.10375580860118458
+curve of all services with that target,service's own curve,14,31.80360518512029,28.01497925098674,35.449795300306036
+"service's curve, current target only",service's own curve,14,-0.7276174561068935,-1.2122046134254902,-0.35314394418911077
+"service's curve, started from its target",service's own curve,14,-0.6217550253411314,-1.2442334689379926,-0.136211897278311
+"service's curve, scaled start",service's own curve,14,-0.19476294116156484,-1.4817025878822727,0.9585787479371499
+"released model with: service's curve, current target only",released model,14,-0.3024362700444909,-0.6202111744674976,-0.08928258620280076
+"released model with: service's curve, started from its target",released model,14,-0.29135346328038303,-0.6847531162743099,-0.0478190504376523
+"released model with: service's curve, scaled start",released model,14,-0.2954745502429302,-1.2955491760737454,0.38245424688708307
+curve of all services with that target,service's own curve,30,31.24577767588357,26.9729799414611,35.26529880237311
+"service's curve, current target only",service's own curve,30,-0.9460214707358129,-1.3654123235572182,-0.603627189291171
+"service's curve, started from its target",service's own curve,30,-0.5309415743443154,-1.252649179190438,0.04212328715463228
+"service's curve, scaled start",service's own curve,30,0.18387423163710645,-1.0277410382810424,1.8018436083917455
+"released model with: service's curve, current target only",released model,30,-0.2940187322699868,-0.598544810982143,-0.08943984872703047
+"released model with: service's curve, started from its target",released model,30,-0.2736817666303411,-0.7222165938230878,-0.0017187771796075908
+"released model with: service's curve, scaled start",released model,30,-0.3103777220314041,-1.4619172580503732,0.6150258673301248

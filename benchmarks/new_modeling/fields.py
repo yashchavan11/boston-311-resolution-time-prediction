@@ -159,6 +159,7 @@ REGISTRY.update({
     "target_forecasts/target_met_later.csv": _table({"in_the_two_weeks_after": KEY, "times": OTHER}),
     "target_forecasts/primary.csv": _table({
         "requests": COUNT, "primary_brier": stat("requests"), "difference_pct": stat("requests"), "low_pct": stat("requests"), "high_pct": stat("requests")}),
+    "target_forecasts/target_itself.csv": _table({"_requests": COUNT, "difference_pct": stat("_requests"), "low_pct": stat("_requests"), "high_pct": stat("_requests")}),
     "target_forecasts/by_horizon.csv": _table({"_requests": COUNT, "difference_pct": stat("_requests"), "low_pct": stat("_requests"), "high_pct": stat("_requests")}),
     "target_forecasts/policy_change.csv": _table({
         "_requests": COUNT, "squared_error_of_the_service_curve": stat("_requests"), "difference_pct": stat("_requests"), "low_pct": stat("_requests"), "high_pct": stat("_requests")}),

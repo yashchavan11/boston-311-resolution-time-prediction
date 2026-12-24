@@ -29,6 +29,13 @@ What would count as success was written down and committed before the first run.
    Success: it recovers more of what full history would give than the scaled start does during the first two weeks, with an
    interval that excludes zero, and it does no harm on the real requests.
 
+ADDED AFTER THE FIRST RUN (the three questions were committed at 168df43 and have not been changed)
+   ``target_itself.csv``. Counting only the cases under the current target looked 4% better on services with little
+   history, most of which have only ever had one target. So the target could not be the reason. That method also leans on the
+   service's own cases twice, and so half as much on the all-services curve. The table sets each use of the target beside
+   the same method without the target. The same holds in part for the start from the target: a service with an unusual
+   target is pooled mostly with itself. So that one is also set beside the curve that leans half as much on all services.
+
 A service's target on a given morning is the most common target among its requests of the four weeks before (or of all time
 before, if it had none in those weeks). No request's own target is used: a resident asks before filing.
 
@@ -40,6 +47,7 @@ target_met_by_service.csv  question 1: the sentence for each answered service on
 target_met_later.csv       question 1: how often the sentence still held in the two weeks after it had passed its check
 primary.csv                question 2 and the real requests of question 3: the product's primary metric, by population
 by_horizon.csv             the same by horizon, all requests
+target_itself.csv          (added) each use of the target against the same method without it
 policy_change.csv          the three street-light services, whose target changed in April 2026: one event, so a description
 made_young.csv             question 3: large services made to look new
 
@@ -92,7 +100,7 @@ AT_ITS_WORD, RECORD = "the target at its word", "the service's record, last eigh
 NAMES = {
     RELEASED: "released model", REFERENCE: "service's own curve", "target_alone": "curve of all services with that target", "word": AT_ITS_WORD, "record": RECORD,
     "same_target": "service's curve, current target only", "target_start": "service's curve, started from its target", "scaled_start": "service's curve, scaled start",
-    "target_scaled": "service's curve, started from its target and scaled",
+    "target_scaled": "service's curve, started from its target and scaled", "less_pull": "service's curve, leaning half as much on all services",
 }
 START_NAMES = {"knows_nothing": "all services, nothing else", "release_start": "released start", "scaled_start": "scaled start", "split_scaled": "scaled start, two speeds",
                "team_start": "target start", "team_scaled": "target start, scaled", "team_split_scaled": "target start, scaled, two speeds", "full_history": "full history"}
@@ -205,6 +213,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "target_start": group_chances(of_service, SERVICE_PRIOR, toward=from_target),
         "scaled_start": group_chances(of_service, SERVICE_PRIOR, toward=scaled_start(of_service, SCALE_EVIDENCE)),
         "target_scaled": group_chances(of_service, SERVICE_PRIOR, toward=scaled_start(of_service, SCALE_EVIDENCE, base=from_target)),
+        "less_pull": group_chances(of_service, SERVICE_PRIOR, toward=reference),                             # the control for "same_target": the same double use of the service's cases, any target
     }
     as_stored = lambda name: np.vstack(stored[name]["cif"].to_numpy()).astype("float64")
     mine, at_slot = service_code[rows], service_code[rows] * K + slot[rows]
@@ -336,6 +345,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     written = publish(primary_table, folder, "primary", groups, "requests")
     display(written[written["compared_with"].notna()][["population", "model", "requests", "primary_brier", "difference_pct", "low_pct", "high_pct"]], view_of="target_forecasts/primary.csv",
             title="2. WHAT THE TARGET ADDS: change in the primary metric, percent, negative is better", float_format=lambda v: f"{v:.4f}" if abs(v) < 1 else f"{v:.2f}")
+
+    table_rows = []
+    for population, mask in populations.items():
+        for idea, control in (("same_target", "less_pull"), ("target_start", REFERENCE), ("target_start", "less_pull"), ("target_scaled", "scaled_start")):
+            for where, losses in (("counting alone", alone), ("inside the released model", blended)):
+                d_, level = paired(losses[idea][mask], losses[control][mask], opened_rows[mask]), float(losses[control][mask].mean())
+                table_rows.append({"population": population, "model": NAMES[idea], "compared_with": NAMES[control], "what": where, "_requests": int(mask.sum()),
+                                   "difference_pct": 100.0 * d_["difference"] / level, "low_pct": 100.0 * d_["ci_low"] / level, "high_pct": 100.0 * d_["ci_high"] / level})
+    itself = pd.DataFrame(table_rows)
+    display(write(itself, folder, "target_itself"), view_of="target_forecasts/target_itself.csv", title="(ADDED) WHAT THE TARGET ITSELF ADDS: each use of it against the same method without it, percent",
+            float_format=lambda v: f"{v:.2f}")
 
     table_rows = []
     for h in HORIZONS:

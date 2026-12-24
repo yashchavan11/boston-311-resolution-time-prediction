@@ -14,6 +14,7 @@ Every run is a line in [`reports/new_modeling/ledger.jsonl`](../../reports/new_m
 ```bash
 python benchmarks/new_modeling/target_dates.py        # section 1: what the City's target is, and how often it is met (16 seconds)
 python benchmarks/new_modeling/displayed_duration.py  # section 2: which services may show one typical duration (9 seconds)
+python benchmarks/new_modeling/target_forecasts.py    # section 3: does the City's target improve a forecast? (8 seconds)
 ```
 
 ## 1. The City's target closure date: what it is
@@ -241,3 +242,67 @@ On the requests of the four weeks before 23 November this shows a typical durati
 - **A month has passed** since the last request used here. The reserved weeks after 23 November were not looked at.
 
 **Cost.** 9 seconds on one core, no training. **For residents.** Twelve kinds of request keep a single, honest time. The rest stop showing a number that fits one request in four. **Decision recommended.** Adopt the rule and the list, and replace the duration by the sentence everywhere else.
+
+## 3. Does the City's target improve a forecast?
+
+**The question.** Section 1 found that the target is a fixed number of days per service, set at filing. It cannot tell two requests of one service apart. Three uses are left: a forecast of whether the target will be met, a signal that a policy has changed, and a starting point for a service the system has barely seen.
+
+**What would count as success** was committed at `168df43`, before the first run.
+
+| Use | Success means | Result |
+|---|---|---|
+| The chance that the target is met | A lower squared error than the service's own record of the last eight weeks, with an interval that excludes zero | **Yes, by a little:** −2.1% (−2.7 to −1.5) |
+| What the target adds to the released model | At least 2% better on the primary metric | **No:** −0.3% at best |
+| A starting point for a new service | Recovers more of what full history would give than the scaled start does, in the first two weeks | **No** |
+
+**Population and period.** Development requests of the eight two-week windows from 3 August to 22 November 2026: 47,183 answered requests whose target had come due for the first use, 57,721 requests for the second, 19 large services made to look new for the third. Intervals from resampled weeks. A service's target on a morning is the most common one among its requests of the four weeks before. No request's own target is used, because a resident asks before filing.
+
+### 3.1 Will it be closed by the City's target?
+
+| Forecast of "closed by the target" | Squared error | Against the service's record |
+|---|---|---|
+| The released model, read at the service's target | 0.1288 | −2.1% (−2.7 to −1.5) |
+| The service's record: the share closed in time over the last eight weeks | 0.1316 | |
+| The service's own counting curve | 0.1316 | 0.0% (−0.3 to 0.3) |
+| A curve of all services with the same target | 0.1835 | +39% |
+| The target at its word: always met | 0.2539 | +93% |
+
+**As a sentence it holds.** "The City aims to close these within 3 days. About 9 in 10 are." After passing the check of section 2 (200 requests, within 10 points), it still held in 85 of 94 two-week windows. The words against what happened are within 6 points at every step (`target_met_words.csv`). On 23 November it holds for 22 services, from Sidewalk Repair (1 day, about 1 in 10) to Needle Pickup (3 days, almost all) (`target_met_by_service.csv`).
+
+A page does not need the model for this. The service's own record says nearly the same.
+
+### 3.2 What the target adds
+
+**Nothing for answered requests:** every use of it is within 0.02% of the released model. Over all requests the best is −0.3%, and all of that comes from services with little history.
+
+**That small gain is not the target's either.** This was checked after the first run, because one result looked too good: counting only cases under the current target was 4% better on services that are not answered, most of which have only ever had one target. The same method without the target does exactly as well (`target_itself.csv`).
+
+| On services under 30 days old, counting alone | Against the released start | Against the same method without the target |
+|---|---|---|
+| Counting only the current target's cases | −8.8% | +0.2% (−0.2 to 0.7) |
+| Starting from services with the same target | −8.1% | +1.0% (−3.8 to 4.6) |
+
+What helped was leaning half as much on the all-services curve. That is a fault of the released starting point, already known from the earlier research, where the scaled start repairs it better (−13.2% on the same requests).
+
+**The one change of policy.** Street Light Outage went from 3 days to 14 in April 2026. Counting only cases since then improves its 30-day forecast by 4.7% (1.3 to 8.5). Letting recent weeks count more does the same without knowing about the change (4.2%, 1.1 to 7.7). For the two smaller street-light services it does not help, and for one it is worse. One event is a description and not a test (`policy_change.csv`).
+
+### 3.3 A starting point for a new service
+
+Large services were made to look as if they had started 1, 3, 7, 14 or 28 days ago. Percent of the gain of full history that each start recovers (`made_young.csv`):
+
+| Start | 1 day | 3 days | 7 days | 14 days | 28 days |
+|---|---|---|---|---|---|
+| Released: all services | 30.5 | 71.2 | 91.4 | 96.8 | 99.5 |
+| Services with the same target | 31.8 | 69.6 | 90.6 | 96.6 | 99.5 |
+| Scaled to the service's own speed | 67.2 | 87.4 | 96.4 | 98.1 | 100.0 |
+| Same target, and scaled | 67.5 | 87.7 | 96.6 | 98.2 | 100.0 |
+
+The target start is no better than the released one. Put under the scaled start it changes the score by −0.1% at one day of history (−1.2 to 0.9). Services with the same target are not alike: Sidewalk Repair and Trash Placed Out Early both have one day.
+
+### 3.4 Conclusion
+
+- **For forecasting, the City's target is closed as a source.** Every use was compared with the strongest method that does without it, and none is better.
+- **For residents it can be a true sentence** where the check holds. It is a second number on a page that should have one, and for slow services it reads as a complaint about the City ("aims for 1 day, about 1 in 10 are"). Recommendation: at most in "More details", worded as an aim with its record and never as a promise. Not on the default screen.
+- **For requests that are already open** the time until the target is the request's age minus a constant, so it adds nothing there either.
+
+**Cost.** 8 seconds on one core. **Status.** Exploratory, on development windows used many times. The two negative results are the firmer ones: they had every chance to look good. **Decision recommended.** Do not add the target to the model.

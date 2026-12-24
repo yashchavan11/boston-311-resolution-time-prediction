@@ -1,0 +1,31 @@
+service,target_days,said,closed_by_the_target,sentence
+Litter & Debris,1.0,0.834,0.796,holds
+Missed Waste Pick-up,1.0,0.861,0.817,holds
+Dead Animal General,1.0,0.913,0.916,holds
+Illegal Parking,3.0,0.953,0.938,holds
+Trash Placed Out Early,1.0,0.91,0.889,holds
+Illegal Dumping or Disposal,1.0,0.878,0.831,holds
+Improper Trash Storage,1.0,0.91,0.897,holds
+Sidewalk Repair,1.0,0.107,0.142,holds
+Needle Pickup,3.0,0.975,0.97,holds
+Street Light Outage,14.0,0.419,0.41,holds
+Overflowing Trash,1.0,0.837,0.8,holds
+Pothole,1.0,0.269,0.3,holds
+Domestic Animal Issue,3.0,0.805,0.77,holds
+Illegally Blocked Sidewalk,1.0,0.726,0.69,holds
+Other,1.0,0.653,0.69,holds
+Utility Contractor Complaints,1.0,0.214,0.27,holds
+Fallen Tree or Branches,3.0,0.915,0.91,holds
+Wild Animal Issue,3.0,0.899,0.87,holds
+Pruning Request,3.0,0.351,0.39,holds
+Sticker Request,1.0,0.875,0.87,holds
+Park Groundskeeping,2.0,0.508,0.5,holds
+Construction Debris,1.0,0.835,0.79,holds
+Tree or Stump Removal,3.0,0.396,0.36,too few to check
+Broken Park Equipment,2.0,0.287,0.19,too few to check
+Unauthorized Signage,1.0,0.813,0.77,too few to check
+Overgrown Weeds,1.0,0.899,0.87,too few to check
+Parks General Request,2.0,0.442,0.6,too few to check
+Abandoned Vehicles,3.0,0.1,,too few to check
+Unauthorized Vending,1.0,0.88,,too few to check
+Street Light Knockdown,1.0,0.574,,too few to check

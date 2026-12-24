@@ -1,0 +1,41 @@
+population,model,compared_with,what,difference_pct,low_pct,high_pct
+all requests,"service's curve, current target only","service's curve, leaning half as much on all services",counting alone,0.010549147212905327,-0.06040769333174983,0.08532596727675691
+all requests,"service's curve, current target only","service's curve, leaning half as much on all services",inside the released model,0.009726237013803728,-0.003747360154677194,0.02676188252067476
+all requests,"service's curve, started from its target",service's own curve,counting alone,-0.7000172034636477,-1.4223741407059947,-0.17032233490200283
+all requests,"service's curve, started from its target",service's own curve,inside the released model,-0.29812702749106096,-0.6760462351095232,-0.044293761511528446
+all requests,"service's curve, started from its target","service's curve, leaning half as much on all services",counting alone,0.1660190194932327,-0.23511321764342186,0.4770608861903544
+all requests,"service's curve, started from its target","service's curve, leaning half as much on all services",inside the released model,0.007329265658636882,-0.1693754533573421,0.14041855759361685
+all requests,"service's curve, started from its target and scaled","service's curve, scaled start",counting alone,-0.10420549762455622,-0.33475713334021534,0.03688224963927274
+all requests,"service's curve, started from its target and scaled","service's curve, scaled start",inside the released model,-0.06575572938248271,-0.17560264286959876,-0.0026510808229910244
+answered requests,"service's curve, current target only","service's curve, leaning half as much on all services",counting alone,-0.009991047079726903,-0.08317892780477867,0.05771615208474199
+answered requests,"service's curve, current target only","service's curve, leaning half as much on all services",inside the released model,-0.0002607004234462229,-0.003488989914563429,0.002879235118024695
+answered requests,"service's curve, started from its target",service's own curve,counting alone,0.03529688950500005,-0.0003175958147332286,0.07559342236444694
+answered requests,"service's curve, started from its target",service's own curve,inside the released model,0.0016387925255117515,-0.01389976723373985,0.01208012060249293
+answered requests,"service's curve, started from its target","service's curve, leaning half as much on all services",counting alone,-0.019884849995061158,-0.10882894357312835,0.05438037293493176
+answered requests,"service's curve, started from its target","service's curve, leaning half as much on all services",inside the released model,-0.01010772479329367,-0.03203274353172252,0.008382433200688176
+answered requests,"service's curve, started from its target and scaled","service's curve, scaled start",counting alone,0.004512882965148973,-0.00730618887309098,0.017420003828341024
+answered requests,"service's curve, started from its target and scaled","service's curve, scaled start",inside the released model,-0.0012639180711603879,-0.005106531325690682,0.00143201742092644
+not answered,"service's curve, current target only","service's curve, leaning half as much on all services",counting alone,0.0924163815661536,-0.07677581200701157,0.30346945925022084
+not answered,"service's curve, current target only","service's curve, leaning half as much on all services",inside the released model,0.05171613597774066,-0.01594287044053,0.14152079011789429
+not answered,"service's curve, started from its target",service's own curve,counting alone,-3.5011880430813824,-8.421866768414928,-1.0019102780627633
+not answered,"service's curve, started from its target",service's own curve,inside the released model,-1.5379576244920956,-4.2494393864787945,-0.22461503812192482
+not answered,"service's curve, started from its target","service's curve, leaning half as much on all services",counting alone,0.9069777189951768,-1.2468000066221565,2.3994431663653404
+not answered,"service's curve, started from its target","service's curve, leaning half as much on all services",inside the released model,0.08064277862610279,-0.9640912293347481,0.7651219993800907
+not answered,"service's curve, started from its target and scaled","service's curve, scaled start",counting alone,-0.5437000285848865,-2.142283804073749,0.15552469442236738
+not answered,"service's curve, started from its target and scaled","service's curve, scaled start",inside the released model,-0.33993408471548425,-1.161222774492602,-0.006467671818405223
+service under 30 days old,"service's curve, current target only","service's curve, leaning half as much on all services",counting alone,0.20117404704099062,-0.22188205065678765,0.6517970835258373
+service under 30 days old,"service's curve, current target only","service's curve, leaning half as much on all services",inside the released model,0.11197359119319591,-0.0430176711390372,0.2971609123382198
+service under 30 days old,"service's curve, started from its target",service's own curve,counting alone,-8.104684871322702,-13.959341470454724,-2.5200676879356205
+service under 30 days old,"service's curve, started from its target",service's own curve,inside the released model,-3.8145787683202226,-7.228838556317854,-0.8178955456142808
+service under 30 days old,"service's curve, started from its target","service's curve, leaning half as much on all services",counting alone,0.9665557768081013,-3.7548701786211707,4.561562424217724
+service under 30 days old,"service's curve, started from its target","service's curve, leaning half as much on all services",inside the released model,-0.19034514089074625,-2.2940984683644476,1.4967525588754005
+service under 30 days old,"service's curve, started from its target and scaled","service's curve, scaled start",counting alone,-1.7464359222544095,-4.391155617123974,0.05119749186866975
+service under 30 days old,"service's curve, started from its target and scaled","service's curve, scaled start",inside the released model,-0.9922653707957261,-2.267407367771898,-0.15135004169068625
+under 100 cases of the service so far,"service's curve, current target only","service's curve, leaning half as much on all services",counting alone,0.44912928262012175,0.0828492449556346,0.8460774954454536
+under 100 cases of the service so far,"service's curve, current target only","service's curve, leaning half as much on all services",inside the released model,0.19028237944648538,0.018677397439120145,0.3630755183942106
+under 100 cases of the service so far,"service's curve, started from its target",service's own curve,counting alone,-9.017571396671066,-16.67251362279165,-2.8024722963073403
+under 100 cases of the service so far,"service's curve, started from its target",service's own curve,inside the released model,-4.2744005161868746,-8.814215356282903,-0.7337590752695899
+under 100 cases of the service so far,"service's curve, started from its target","service's curve, leaning half as much on all services",counting alone,3.0085169181225737,-2.726837684035665,7.6826082052915705
+under 100 cases of the service so far,"service's curve, started from its target","service's curve, leaning half as much on all services",inside the released model,0.5046278529982666,-2.1990801007441125,2.4798826856961687
+under 100 cases of the service so far,"service's curve, started from its target and scaled","service's curve, scaled start",counting alone,-1.2251801734046193,-5.174319643757692,1.3372478097051148
+under 100 cases of the service so far,"service's curve, started from its target and scaled","service's curve, scaled start",inside the released model,-0.8437718878633104,-2.7652083772778364,0.26527209977762534
