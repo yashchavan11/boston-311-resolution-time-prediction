@@ -15,6 +15,8 @@ This is the record of the request-signals research: what was asked, what was che
 6. **The check on new requests runs by itself.** The protocol's evaluation is automated step by step and was rehearsed on development requests (section 20). It is scheduled in a private repository for 2 March 2027 and needs nobody's computer. In the rehearsal the protocol's own tolerance for still-open forecasts fails for every recipe, so its "worth a shadow run" line is likely to say no.
 7. **A path to a commercial API exists for two providers, and has never been used** (section 22). Nothing was sent to anyone and nothing was spent.
 8. **The time of year matters where the City stops work on a date, and nowhere else** (section 23). On earlier winters of the legacy system, a counting forecast that knows the City's graffiti pause (15 November to 31 March) is 4.6% better for graffiti filed in it (1.1 to 8.4), and 14% to 22% better in weeks 3 to 8 of the pause. Of 26 other services, 1 gains, and little. The reserved period lay inside that pause.
+9. **Why an open request is told too much, and what does not repair it** (section 24). Each point of a closing curve is within tolerance, and of the steps between its points after the first day only 72% to 85% happens. Most of the gap the rehearsal found (28.3% said, 20.5% closed) is six weeks, 28 September to 8 November, in which a few services closed far fewer of their open requests than before, and then caught up. Three repairs were tried on top of the one in section 21. None is better than multiplying by one ratio, and none moves the unusual waits.
+10. **What a page can honestly say to someone whose request is open** (section 24, and the contract in `open_request_contract.md`). A number of days is right as a middle and wrong as it will be read: about half are closed by it, about four in five are closed in under half the time or still open after twice as long, and it moves later as the request ages. What holds within about 3 points is a chance in words ("about 4 in 10 are closed within a week") and how unusual the wait is ("about 9 in 10 of this kind are closed by now"). Where at most one request in five of the issue type is still open after this long, no estimate should be given: that is 26% of the moments checked. All of it on development requests.
 
 Everything can be regenerated. Tables are in [`reports/request_signals/`](../../reports/request_signals/), and every run is a line in `ledger.jsonl` there with the data version and the code revision. `paired_experiments.csv` gathers every paired comparison in one table, `source_inventory.csv` every source, and `feature_availability.csv` when each piece of information is known.
 
@@ -31,6 +33,7 @@ python benchmarks/request_signals/horizons.py               # the first hours, p
 python benchmarks/request_signals/city_file_changes.py by-day   # each stored copy of the City's file against the one before it
 python benchmarks/request_signals/still_open.py             # a request that is already open: nine waits, the next 1, 3 and 7 days
 python benchmarks/request_signals/seasons.py                # the time of year on earlier winters, with the graffiti pause as the declared test
+python benchmarks/request_signals/open_answer.py            # what an open request can be told: why counting says too much, three repairs, what the page would show
 python benchmarks/request_signals/prototype/build.py        # the local prototype's numbers
 python benchmarks/request_signals/prospective/rehearse.py   # the protocol's evaluation, rehearsed on development requests
 python benchmarks/request_signals/api_labeling/estimate.py  # what a commercial API would cost, for two providers. Makes no call
@@ -684,6 +687,10 @@ Nothing here changes the release. These are the positions the evidence supports 
 - **I expected the neighborhood to matter for a request that is already open.** As one more split it improves the answer by 0.17%. Alone it improves nothing.
 - **I summarised my own table wrongly.** On 23 December I wrote, in the short version above and in a message to Yash, that the counting forecast for a request that is already open "is not beaten by any model fitted to the question". The table in section 21 showed the average of the queue trees and that forecast ahead by 1.36%, with an interval from 0.66 to 2.04, and the text beside the table said so. I had let the choice (keep the simpler method, because the gain is small) turn into a statement about the scores. Yash checked the table against the sentence and caught it. The short version and RS45 now state what was measured and what was chosen as two things.
 - **I expected the workload of the team behind an open request to say something about when it closes.** Twenty-two numbers about the usual team and department, as of the moment of asking, gave trees that score no better than the trees without them.
+- **I expected the 28.3% against 20.5% to be a flaw in how a curve is counted.** There is one, and it is the smaller part: the steps of a curve are a little too large in ordinary weeks. Most of the gap is six weeks in which a few services closed far fewer of their open requests than before (section 24). The rehearsal happened to sit on those weeks.
+- **I expected a forecast from the recent pace of closing at each age to beat steps of a curve.** It is 1.5% worse, and a ratio taken where the request is, by service and age, is 0.9% worse. A service that closed little in the last eight weeks often closes a great deal in the next two.
+- **I wrote three tables from which a count under 11 could be worked out by subtraction, and the check passed all three.** Each was fine on its own and gave something away beside a total that another table, or another row, publishes. I found it by reading the tables before pushing them, regrouped them, and took back the commit that held them. Section 19.
+- **A sentence of mine said that every moment with little history behind it is also an unusual wait.** The table beside it said that a few are not. I corrected the sentence, and then saw that the table itself gave that small number away.
 - **I expected a counting forecast to go wrong only where it has little history.** It also says twice what happens for waits that fewer than one request in twenty of the service reaches. Unusual waits and thin history go together, and the two tables of section 21 cannot say which of them is the cause.
 
 ## 19. The small-group rule: what was broken, what the audit found, what was done
@@ -754,6 +761,18 @@ All but the first two lines are in tables I had published before the review, and
 **The prototype's withdrawn question** has its own switch (`PILOT_QUESTION_WITHDRAWN` in `pause.py`). Lifting the pause on resident content would not bring it back. That takes a separate decision.
 
 **What could not be undone, again.** Earlier commits still hold the tables as they were, and Yash has decided that history is not rewritten. Messages in the project thread and the first-findings document quoted some of the by-service shares that are now held back.
+
+### Totals that another table publishes
+
+On 24 December the first tables of section 24 were read before they were pushed. Three of them let a count under 11 be worked out by subtraction, although each passed the check:
+
+- A table crossed two groupings and had a cell under 11, held back as it should be. Its row total and its column total are in section 21's tables, so the cell was a total minus the other cells.
+- A table listed the worded numbers of days and, as one more row, the total over all wordings. One wording was under 11.
+- A table gave three periods for each issue type with one period's share held back. The share for the whole time is in section 21's table by issue type, and shares are written with every decimal, so the count behind the held-back share was the whole minus the other two periods.
+
+None of the three left the computer they were made on. They were regrouped so that no cell is small in the first place: three bands by three, one wording for 1 to 3 days, and an issue type listed only if all three of its periods can be shown. The study now stops if a cell of the crossed table is ever under 11, the registry says that the wordings add up to their total, and the commit that held the first tables was taken back before anything was pushed.
+
+**RS69. A table whose totals are published anywhere else is grouped so that none of its cells is small.** The check works on one table at a time. It can be told about totals inside a table and it cannot know about totals in another one. Rejected: relying on the check for this. What it cannot see has to be looked for by reading, in three places: a cell beside its margins, a part beside its whole, and a period beside the whole time.
 
 ## 20. The evaluation, automated, and its rehearsal
 
@@ -927,7 +946,7 @@ The comparator answers from the requests of the same service that had, by the mo
 
 With fewer than 100 earlier requests behind it the comparator says 12% to 17% where 6% to 11% were closed, and it cannot be told apart from a single curve for every service: both intervals include zero. From 300 on it is within about a point of what happened and clearly better than the single curve. Over all moments one curve for every service is 12.6% worse than the comparator (7.3 to 17.9), so it is no fallback for the thin cases either.
 
-**RS63. An answer for an open request needs at least 300 earlier requests of the service that had stayed open as long, until a better method is shown.** Below that the page should say that too few requests of this kind have waited this long to give a number, and give the share of the service still open as a fact. This is a reading of one table on development requests, made after seeing it. It is the rule to carry into the next check, not a result.
+**RS63. An answer for an open request needs at least 300 earlier requests of the service that had stayed open as long, until a better method is shown.** Below that the page should say that too few requests of this kind have waited this long to give a number, and give the share of the service still open as a fact. This is a reading of one table on development requests, made after seeing it. It is the rule to carry into the next check, not a result. Section 24 looked closer and replaced it (RS68): the wait being unusual is what matters, and the history rule became a floor of 100.
 
 ### The next two days, and how much longer
 
@@ -1106,3 +1125,150 @@ So the time of year is not a general input for the counting forecast. The recent
 **RS60. A season split is worth having only where the City has said that it stops work on a date.** Graffiti removal is the one such case found. The recommendation is for the next check on new requests, not for this one: give Illegal Graffiti a counting curve split by the City's stated pause, with the legacy winters as its history, since the new system has no winter of its own yet. The protocol of section 13 is frozen and is not changed. Its window, 28 December to 21 February, lies wholly inside a pause.
 
 **What this does not show.** That the released model would gain. Its trees are given the month and the day of the year and were fitted with legacy requests beside the new ones, so they may already know the pause. The counting forecast is half of the released blend and the whole of the simple comparator, and it knows nothing of the calendar beyond the weekday and the hour. And it does not show why graffiti missed the accuracy check in the reserved period: it offers one explanation that fits, from requests that are not the reserved ones.
+
+## 24. What a resident whose request is open can be told
+
+Section 21 left three things open: why the counting forecast says too much, whether that can be repaired, and what a page built on it would actually put in front of a resident. `open_answer.py` takes them in turn on the moments of section 21 (72,426, development requests only). Its comparator is recomputed and has to come out at the published 0.081289 or nothing is written. Tables in `reports/request_signals/open_answer/`. Everything here was written after section 21 had been read and is scored on the same requests: it is exploratory, and nothing in it is a validated result.
+
+### Why the counting forecast says too much
+
+The rehearsal of section 20 found that of requests still open after a day, 20.5% were closed by day 3 where the protocol's shared forecast said 28.3%. Yash asked why, and whether the rescaled method of section 21 repairs it.
+
+**Each point of the curve is within tolerance, and its steps are too large.** The service curve as counted at filing, for the 20,727 supportable requests of the rehearsal's six weeks:
+
+| Closed after day | And by day | Requests watched that long | Closed in the step | The curve's step | What happened over the step |
+|---|---|---|---|---|---|
+| 0 | 1 | 20,727 | 70.6% | 71.0% | 0.99 |
+| 1 | 3 | 20,727 | 5.5% | 6.6% | 0.85 |
+| 3 | 7 | 20,727 | 2.5% | 3.4% | 0.74 |
+| 7 | 14 | 20,727 | 1.6% | 2.2% | 0.72 |
+| 14 | 30 | 10,934 | 1.6% | 1.6% | 0.96 |
+
+A new request is told 71% for one day, 78% for three and 81% for seven where 71%, 76% and 79% happened: inside the tolerance of 5 points every time. A request still open after a day is told a step of the curve divided by what is left open, and between day 1 and day 14 only 72% to 85% of each step happened. The same curve is right for one question and well off for the other.
+
+**The protocol's five cohorts, under every forecast of this study** (the rehearsal's window):
+
+| Still open after (days) | Closed by day | Requests | Closed | The protocol's shared forecast | Service and weekday curve | Comparator of section 21 | Ratio by service and age | Ratio by forecast level | Recent pace |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 3 | 5,597 | 20.5% | 28.3% | 27.8% | 25.8% | 26.1% | 25.0% | 25.3% |
+| 3 | 7 | 4,377 | 12.1% | 16.6% | 16.6% | 15.2% | 15.3% | 15.3% | 15.2% |
+| 5 | 7 | 4,016 | 4.5% | 6.0% | 6.0% | 5.5% | 5.9% | 5.9% | 5.8% |
+| 7 | 14 | 3,828 | 8.6% | 12.5% | 12.8% | 11.7% | 11.9% | 12.0% | 12.2% |
+| 14 | 30 | 2,004 | 8.6% | 10.9% | 11.1% | 10.3% | 12.0% | 10.4% | 10.8% |
+
+The rescaled comparator closes about 33% of the gap on the first cohort (28.3% to 25.8%, where 20.5% happened). It does not repair it, and neither does anything else in the table.
+
+**Most of the gap is six slow weeks.** The comparator takes its ratio from the eight weeks before each two-week fold. Beside it, the ratio that then held in the fold, for the 7-day question:
+
+| Fold begins | Moments | Counting forecast before any ratio | Closed within 7 more days | Ratio from the eight weeks before | Ratio that held |
+|---|---|---|---|---|---|
+| 3 August | 5,613 | 27.8% | 25.3% | 0.92 | 0.91 |
+| 17 August | 8,668 | 20.7% | 20.4% | 0.97 | 0.98 |
+| 31 August | 9,828 | 19.8% | 17.2% | 0.97 | 0.87 |
+| 14 September | 9,214 | 17.3% | 18.0% | 0.95 | 1.04 |
+| 28 September | 9,637 | 19.7% | 15.6% | 0.96 | 0.79 |
+| 12 October | 10,252 | 17.9% | 14.3% | 0.95 | 0.79 |
+| 26 October | 13,023 | 18.4% | 13.1% | 0.90 | 0.71 |
+| 9 November | 6,191 | 18.8% | 16.9% | 0.87 | 0.90 |
+
+Until mid-September what happened was 0.87 to 1.04 of the counting forecast. From 28 September to 8 November it was 0.71 to 0.79. Those are exactly the six weeks the rehearsal was run on. A ratio counted on the eight weeks before follows such a stretch with a delay, and has caught up by the fold of 9 November.
+
+**It is not one service, and service by service the swings are larger and they reverse.** What happened over the counting forecast for 7 days, with the share of open requests closed within the week:
+
+| Issue type | 3 August to 27 September | 28 September to 8 November | 9 to 22 November |
+|---|---|---|---|
+| Every service | 0.95 (20% closed) | 0.76 (14% closed) | 0.90 (17% closed) |
+| Missed Waste Pick-up | 0.95 (68% closed) | 0.36 (10% closed) | 1.43 (44% closed) |
+| Litter & Debris | 0.86 (38% closed) | 0.59 (16% closed) | 1.79 (36% closed) |
+| Illegal Parking | none | 0.31 (13% closed) | 0.55 (13% closed) |
+| Street Light Outage | 1.64 (23% closed) | 0.89 (13% closed) | 0.78 (10% closed) |
+| Sidewalk Repair | 0.58 (2% closed) | 1.07 (3% closed) | 0.75 (2% closed) |
+| Pruning Request | 0.83 (12% closed) | 0.72 (9% closed) | 1.49 (18% closed) |
+| Illegal Graffiti | 0.79 (14% closed) | 1.10 (15% closed) | 1.90 (26% closed) |
+| Pothole | 0.95 (33% closed) | 0.92 (29% closed) | 0.86 (28% closed) |
+
+Of Missed Waste Pick-up requests that were still open, 68% were closed within a week before the stretch and 10% in it. Litter & Debris went from 38% to 16% and back to 36%. Illegal Parking has no moments in this study before 28 September: its requests are among the scored ones only from then on. For its open requests the curve said about three times what happened.
+
+Three things follow. The closing of requests that are already open comes in episodes: a service lets open requests wait and later clears them. No forecast that looks back can know the next episode, and the last one is a poor guide because the swings reverse. And the protocol's tolerance for still-open cohorts, 0.05 on each cohort of 500 or more, will fail in any window that holds such a stretch, whichever recipe is used. The rehearsal sat on one.
+
+**RS64. The protocol stays exactly as it is, and this explanation is kept apart from it.** Yash's decision of 23 December 2026. Nothing of the frozen evaluation was changed, run or read for this section, and no request of the reserved period or of the protocol's window is in it. What happened in those services in those six weeks is not in the data, and this work does not ask the City.
+
+### Three repairs, and none is better
+
+| Forecast | Next 1, 3 and 7 days | Against the comparator | Next 14 days | Next 30 days | Says for the most unusual waits, where 6.6% closed in a week |
+|---|---|---|---|---|---|
+| Counting by service and weekday, no ratio | 0.0820 | not compared | 0.1409 | 0.1614 | 14.3% |
+| The comparator: one ratio for every request | 0.0813 | the comparator | 0.1390 | 0.1605 | 13.6% |
+| The ratio by service and age, pooled upward | 0.0820 | +0.88% (+0.38 to +1.51) | 0.1405 | 0.1620 | 13.7% |
+| The ratio by how high the forecast is (added after a trial) | 0.0813 | +0.07% (−0.38 to +0.51) | 0.1393 | 0.1610 | 13.8% |
+| The recent pace of closing at each age | 0.0825 | +1.48% (+0.88 to +2.18) | 0.1395 | 0.1592 | 12.6% |
+
+Mean squared gap, lower is better. A positive difference is worse than the comparator. The 14-day and 30-day columns are on the moments watched that long.
+
+- **The ratio where the request is.** The comparator multiplies by one ratio for every request. Here the ratio is taken for the request's service and age, pulled toward the ratio of its usual department at that age, toward the ratio of all services at that age, and toward the comparator's one ratio, each level counting as 20 expected closings of the level above. It is +0.88% against the comparator (+0.38 to +1.51): clearly worse. The table of services above says why. A service that closed little in the last eight weeks often closes a great deal in the next two.
+- **The ratio by how high the forecast is.** The usual repair of a forecast that says too much when it says a lot. +0.07% (−0.38 to +0.51): no different from the comparator.
+- **The recent pace.** No step of a curve at all: for the request's service, the closings of the last eight weeks at each age over the request-days spent at that age, pulled toward the comparator where there is little to count. +1.48% (+0.88 to +2.18): clearly worse for a week ahead. For a month ahead it is −0.75% (−1.83 to +0.41), which is not a difference.
+- **None moves the most unusual waits.** Where fewer than one request in twenty of the service is still open, 6.6% closed within a week and the four forecasts say 12.6% to 14.3%. That holds at every amount of history: with 300 or more earlier requests behind the answer the comparator still says 12.5% where 6.1% closed (`delay_by_history.csv`).
+
+**RS65. Every setting of a forecast was fixed in the file before a table was written, and one repair was added after a trial.** The eight weeks, the weight of each level, the limits of a ratio and the bands of further days are in `open_answer.py` as first committed (`c3af8bd`), and none was tuned. After that first recorded run three tables were regrouped, a fifth set of rules was added, and the worded tables were cut to the proposed rules (`e934675` and the commit after it): the forecasts and their scores came out unchanged, and section 19 says why the tables had to change. The ratio by forecast level was added after a private trial run showed the comparator saying too much mostly where it says a lot. It was therefore chosen on the requests it is scored on, and it gained nothing.
+
+**RS66. The comparator stays, and the unusual waits are handled by not answering.** With section 21's ratio by band of delay that makes four attempts at a repair. Rejected: a fifth. The explanation above says the error is not a steady bias that a better average would remove.
+
+### What the page would show
+
+Three lines are possible for a request that is still open. **A number of days**, when the forecast reaches one half within 30 more days: the middle of the remaining time, rounded as a person would say it. **No number of days**, when it does not: "most requests like this are still open a month from now". **No estimate**, when a rule says the forecast is not to be trusted. With the comparator, on the 72,426 moments:
+
+| Rules | A number of days | Of those, closed within 7 days against what was said | No number of days | Closed within 7 days against what was said | Of those, closed within 30 days | No estimate |
+|---|---|---|---|---|---|---|
+| No rule: every moment gets an estimate | 19.2% | 44.7% against 48.3% | 80.8% | 10.3% against 11.3% | 20.5% | 0.0% |
+| Both rules of contract 0.1 | 10.6% | 41.7% against 40.4% | 54.9% | 11.5% against 11.2% | 22.6% | 34.5% |
+| The history rule alone (300 earlier requests) | 14.0% | 44.2% against 46.4% | 59.9% | 11.7% against 11.6% | 22.6% | 26.1% |
+| The delay rule with a floor of 100 earlier requests (proposed) | 12.6% | 40.8% against 39.6% | 61.2% | 11.3% against 11.3% | 22.8% | 26.1% |
+
+- **The delay rule does the work.** With it the 7-day chance is within about a point of what happened on both lines, and "most are still open a month from now" is true for 77% of the requests it is said to. Without any rule the moments given a number of days are told 48.3% where 44.7% closed.
+- **The history rule adds refusals and no accuracy.** Unusual waits and thin history are mostly the same moments: of the 6,325 moments with fewer than 100 earlier requests behind them, 589 lie outside the waits that the delay rule already refuses (`delay_by_history.csv`). The history rule of 300 with the delay rule leaves 34% of moments without an estimate, and the delay rule with a floor of 100 earlier requests 26%.
+
+**A number of days is right as a middle and wrong as a description.** The rounded number as the page would word it, under the proposed rules, against what happened. All four measures are on the same moments: those watched for three times the stated time, so that every one of them can be known. A request still open at the end of that time counts as not closed, never as left out.
+
+| Stated | Moments | Closed within half the stated time | Within the stated time | Within twice | Within three times |
+|---|---|---|---|---|---|
+| About 1 to 3 more days | 297 | 28% | 44% | 59% | 63% |
+| About 4 to 7 more days | 1,293 | 38% | 52% | 61% | 66% |
+| About 8 to 10 more days | 1,296 | 41% | 51% | 61% | 63% |
+| About 2 more weeks | 1,275 | 42% | 53% | 60% | 65% |
+| About 3 more weeks | 1,026 | 36% | 47% | 58% | 62% |
+| About a month more | 235 | 37% | 48% | 52% | 56% |
+| **Every number shown** | 5,422 | 39% | 51% | 60% | 64% |
+
+- **As a middle it holds.** 51% are closed by the stated time, where a middle should have 50%.
+- **As "about N more days" it does not.** 39% are already closed in half the stated time, and 36% are still open after three times the stated time. Only 21% close between half and twice the stated time. Requests that are still open are two groups, one that is closed soon and one that stays, and the middle lies between them where few requests are.
+- **The number moves, and only one way.** With no rule applied, of requests given a number at one of the nine ages, 31% are given none at the next age they reach open. Of the rest, the stated end has moved later by more than two days and more than half the stated time for 49%, by 4 days at the median, and earlier for none.
+
+**A chance in words holds.** The comparator's chance worded as "about N in 10 are closed within a week" and "within a month", under the delay rule with the floor:
+
+| Worded as | Moments, for a week | Closed within the week | Moments, for a month | Closed within the month |
+|---|---|---|---|---|
+| Very few (under 1 in 20) | 14,176 | 2.2% | 4,276 | 2.9% |
+| About 1 in 10 | 16,599 | 10.9% | 7,481 | 6.4% |
+| About 2 in 10 | 9,560 | 18.2% | 6,539 | 20.7% |
+| About 3 in 10 | 7,164 | 31.0% | 6,859 | 33.1% |
+| About 4 in 10 | 2,998 | 39.0% | 5,945 | 40.6% |
+| About 5 in 10 | 2,425 | 47.2% | 3,752 | 47.2% |
+| About 6 in 10 | 552 | 60.5% | 2,936 | 60.9% |
+| About 7 in 10 | 37 | 40.5% | 1,783 | 70.4% |
+| About 8 in 10 | none |  | 242 | 77.7% |
+| About 9 in 10 | none |  | none |  |
+
+Where at least 500 moments stand behind a wording, what happened is within 3.2 points of the chance behind the words.
+
+**"N in 10 are closed by now" holds.** For every supportable scored request and each of the nine waits, the share of its service that the curve states as closed by then, against whether it was: over all waits the stated share is between 2.7 points under and 1.8 points over what happened in every band. Ten days after filing, where the curve says at least 19 in 20 are closed, 95.9% were.
+
+**RS67. Recommended for the main line of an open request: how unusual the wait is, and two chances in words. Not a number of days.** Yash's brief of 23 December gives "About 4 more days" as the kind of line he wants. The evidence is that such a line is honest as a middle and misleading as it will be read: about four requests in five are closed in under half the stated time or are still open after twice as long. What holds within a few points is "about N in 10 requests like yours are closed within a week, and about M in 10 within a month", and "this is taking longer than most: about N in 10 of this kind are closed by now". This is a recommendation and the choice is Yash's. If a number of days is shown, it has to be worded as the middle it is ("half of the requests like yours were closed within N more days, and many took much longer"), and never stand alone.
+
+**RS68. The delay rule stays and the history rule becomes a floor.** No estimate where at most one request in five of the issue type is still open after this long. The rule of 300 earlier requests (RS63) is withdrawn in favour of a floor of 100: below 100 this study has only 589 moments of usual waits, where the comparator said 14.0% and 11.9% closed, too few to say more. With these two rules 74% of moments get an estimate (13% could be given a number of days, and 61% only that most are still open a month on) and 26% get none. Rejected: keeping the rule of 300, which refuses 8% more of the moments for no gain in what is shown. Like RS63 this is a reading of tables on development requests, made after seeing them.
+
+### What follows
+
+1. The contract for the product (`open_request_contract.md`) goes to version 0.2 with these rules, these wordings and the measures behind them.
+2. Whatever is shown to open requests has to be watched by issue type, week by week, as what happened over what was said. A stretch like the six weeks above shows as a ratio near 0.7 within two to three weeks, and the page should say less while it lasts.
+3. Still experimental. The next check on requests that did not exist when this was written has to score the lines as worded: the chance in words, the share closed by now, and the share of requests given no estimate.
