@@ -142,7 +142,9 @@ jobs:
           exit 0
 
       - name: Store what the command printed, privately
-        if: always() && steps.command.outputs.exit_code != ''
+        # "The command ran" is asked of the step itself. A step that did not run has no exit status, and GitHub counts
+        # a missing value as equal to '0', so a comparison with the status alone can be true for a step that was skipped.
+        if: always() && steps.command.outcome == 'success'
         env:
           B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
           INPUT_COMMAND: ${{ github.event_name == 'schedule' && 'daily' || inputs.command }}
@@ -150,7 +152,7 @@ jobs:
 
       - name: Save the state, encrypted, under a new name
         # A crash (status 1) leaves the stored state exactly as it was. Every other ending saves it.
-        if: steps.command.outputs.exit_code != '1'
+        if: steps.command.outcome == 'success' && steps.command.outputs.exit_code != '1'
         env:
           B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
           B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
@@ -158,13 +160,13 @@ jobs:
 
       - name: Publish the signed bundle
         # After the state is safe. Only bundle-*.tar.gz and ACTIVE.json ever go to the public release.
-        if: steps.command.outputs.exit_code != '1'
+        if: steps.command.outcome == 'success' && steps.command.outputs.exit_code != '1'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python -m b311.ops.hosted publish
 
       - name: Tell the outside watchdog that the daily job completed
-        if: (github.event_name == 'schedule' || inputs.command == 'daily') && (steps.command.outputs.exit_code == '0' || steps.command.outputs.exit_code == '2')
+        if: steps.command.outcome == 'success' && (github.event_name == 'schedule' || inputs.command == 'daily') && (steps.command.outputs.exit_code == '0' || steps.command.outputs.exit_code == '2')
         env:
           B311_HEARTBEAT_URL: ${{ secrets.B311_HEARTBEAT_URL }}
         run: python -m b311.ops.hosted heartbeat

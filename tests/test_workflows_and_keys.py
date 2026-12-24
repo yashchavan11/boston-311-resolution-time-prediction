@@ -79,6 +79,17 @@ class TestEveryWorkflow:
                 rest = re.sub(rf"-e {key}(?=\s|$)|for name in [^\n]*", "", script)
                 assert key not in rest, f"{path.name}: {key} is used inside a script"
 
+    def test_a_step_that_did_not_run_is_never_taken_for_one_that_ended_well(self, path):
+        # GitHub counts a missing value as equal to '0'. A condition that compares a step's output with a number-like text
+        # is therefore true for a step that was skipped. Seen on 24 December 2026, in the staging refresh: a run that had
+        # decided there was nothing to do went on to the step that stores the state.
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip().startswith("if:"):
+                continue
+            for step, text in re.findall(r"steps\.([\w-]+)\.outputs\.[\w-]+\s*[!=]=\s*'([^']*)'", line):
+                if re.fullmatch(r"\d*", text):
+                    assert f"steps.{step}.outcome == 'success'" in line, f"{path.name}: the condition must also ask whether the step ran: {line.strip()}"
+
     def test_a_failing_command_in_a_pipe_fails_its_step(self, path):
         # GitHub's default shell has no pipefail: "check | tee file" passes when the check fails. Naming bash turns pipefail on.
         assert re.search(r"^defaults:\n  run:\n    shell: bash$", path.read_text(encoding="utf-8"), flags=re.M), f"{path.name} must set the default shell to bash"
@@ -126,8 +137,8 @@ class TestTheScheduledJobs:
 
     def test_a_crash_saves_nothing_and_publishes_nothing(self):
         for name in ("Save the state, encrypted, under a new name", "Publish the signed bundle"):
-            assert "if: steps.command.outputs.exit_code != '1'" in step(self.TEXT, name)
-        assert "if: always() && steps.command.outputs.exit_code != ''" in step(self.TEXT, "Store what the command printed, privately")
+            assert "if: steps.command.outcome == 'success' && steps.command.outputs.exit_code != '1'" in step(self.TEXT, name)
+        assert "if: always() && steps.command.outcome == 'success'" in step(self.TEXT, "Store what the command printed, privately")
 
     def test_the_watchdog_hears_only_of_a_completed_daily_run(self):
         watchdog = step(self.TEXT, "Tell the outside watchdog that the daily job completed")

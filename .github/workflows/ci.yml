@@ -13,7 +13,7 @@ name: CI
 
 on:
   push:
-    branches: [main, product/boston-311]
+    branches: [main, "product/**"]   # the release branch, and any branch cut from it for review
   pull_request:
   workflow_dispatch:
 
