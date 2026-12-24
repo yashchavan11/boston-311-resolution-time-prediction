@@ -159,7 +159,7 @@ jobs:
         run: python -m b311.ops.hosted save
 
       - name: Publish the signed bundle
-        # After the state is safe. Only bundle-*.tar.gz and ACTIVE.json ever go to the public release.
+        # After the state is safe. Only bundle-*.tar.gz, ACTIVE.json and FALLBACK.json ever go to the public release.
         if: steps.command.outcome == 'success' && steps.command.outputs.exit_code != '1'
         env:
           GITHUB_TOKEN: ${{ github.token }}

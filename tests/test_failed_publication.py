@@ -193,6 +193,23 @@ class TestWhatTheJobPublishes:
         assert send(github, three_days.folders[2])[0] == {"published": third, "fallback": second, "changed": False}
         assert len([call for call in github.calls if call[1] in ("POST", "DELETE")]) == before, "the same publication again writes nothing"
 
+    def test_the_rehearsal_on_github_checks_both_pointers(self, three_days):
+        # The rehearsal insisted on one pointer and would have failed on its first run with this code.
+        import importlib.util
+        path = Path(__file__).resolve().parents[1] / "benchmarks" / "service" / "rehearsal_storage.py"
+        spec = importlib.util.spec_from_file_location("rehearsal_storage_for_pointers", path)
+        rehearsal = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rehearsal)
+        github = a_release_after(three_days, 2)
+        store = hosted.public_store(ENV, opener=github, plain_opener=github.cdn, sleep=lambda seconds: None)
+        rehearsal.check_pointers(store)
+        named = json.loads(github.data(RELEASE, FALLBACK))["archive"]
+        for asset in github.releases[101]["assets"].values():
+            if asset["name"] == named:
+                github.content[asset["id"]] = github.content[asset["id"]][::-1]        # same size, other contents: last night's fault
+        with pytest.raises(AssertionError, match="FALLBACK.json names contents that are not the stored ones"):
+            rehearsal.check_pointers(store)
+
     def test_old_archives_are_thinned_and_never_one_a_pointer_names(self, three_days):
         github = a_release_after(three_days, 1)
         for day in range(1, 21):

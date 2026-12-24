@@ -50,7 +50,7 @@ def inspect(env, states_expected: int, outputs_expected: int) -> dict:
         states = [n for n in state_names if hosted.STATE_NAME.match(n)]
         outputs = [n for n in state_names if hosted.OUTPUT_NAME.match(n)]
         other = sorted(set(state_names) - set(states) - set(outputs))
-        complete = len(states) >= states_expected and len(outputs) >= outputs_expected and hosted.POINTER in public_names
+        complete = len(states) >= states_expected and len(outputs) >= outputs_expected and {hosted.POINTER, hosted.FALLBACK} <= set(public_names)
         if complete or waited >= 30:        # the listing can be a few seconds behind the uploads of the step before
             break
         time.sleep(3); waited += 3
@@ -58,9 +58,9 @@ def inspect(env, states_expected: int, outputs_expected: int) -> dict:
     assert len(outputs) == outputs_expected, f"expected {outputs_expected} stored outputs, found {outputs}"
     assert other == ["monitoring.json"], f"unexpected files beside the states and outputs: {other}"
     bundles = [n for n in public_names if hosted.PUBLIC_ARCHIVE.match(n)]
-    assert sorted(public_names) == sorted(bundles + [hosted.POINTER]) and bundles, f"the public release must hold bundles and one pointer only, found {public_names}"
-    pointer = json.loads(public.read(hosted.POINTER, 64 * 1024).decode("utf-8"))
-    assert pointer["archive"] in bundles, "the public pointer names an archive that is not there"
+    assert sorted(public_names) == sorted(bundles + [hosted.POINTER, hosted.FALLBACK]) and bundles, \
+        f"the public release must hold bundles and the two pointers only, found {public_names}"
+    check_pointers(public)
 
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
@@ -89,6 +89,16 @@ def inspect(env, states_expected: int, outputs_expected: int) -> dict:
              "lines in the last output": len(printed.splitlines()), "monitoring summary keys": sorted(summary)[:12],
              "public release holds": sorted(public_names), "what a visitor without a token gets": hidden}
     return facts
+
+
+def check_pointers(public) -> None:
+    """Each of the two published pointers names an archive that is on the release, with the contents the pointer states."""
+    import hashlib
+    for name in (hosted.POINTER, hosted.FALLBACK):
+        pointer = json.loads(public.read(name, 64 * 1024).decode("utf-8"))
+        assert pointer["archive"] in public.names(), f"{name} names an archive that is not there"
+        stored = public.read(pointer["archive"], hosted.MAX_ARCHIVE_BYTES)
+        assert hashlib.sha256(stored).hexdigest() == pointer["archive_sha256"], f"{name} names contents that are not the stored ones"
 
 
 def self_test(env, store=None, later_step=None) -> dict:
