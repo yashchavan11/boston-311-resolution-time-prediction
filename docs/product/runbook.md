@@ -2,7 +2,7 @@
 
 How to run, check, change and undo things once the service is set up. Setting it up is in `deployment.md`.
 
-**Status on 23 December 2026:** nothing is deployed and no scheduled job is registered. The commands below have run in tests, on this PC, and in rehearsals on GitHub.
+**Status on 24 December 2026:** a staging copy is deployed and refreshes itself on a schedule. It is operated from the private repository `boston-311-state`, and the section "Staging" below says how. Production is not deployed and not authorized. Where this runbook names the workflow "Scheduled jobs" of this repository, that is the plan for production: on staging the same commands are run by "Refresh staging data" and "Operate staging" in the private repository.
 
 ## The parts
 
@@ -58,7 +58,7 @@ There are two alarms. **GitHub emails you** when a run crashes or ends with a cr
 | What arrived | What it means | First thing to do |
 |---|---|---|
 | Healthchecks.io: the check is down | no daily run completed for a day. The schedule was switched off, GitHub dropped the runs, the jobs are paused, or every run failed | Actions tab. If the workflow shows as disabled, enable it. If the jobs are paused, `resume`. Otherwise open the last run |
-| GitHub: "The job failed" at "Load the stored state" | the private repository could not be read | most often the token expired. Make a new one (`deployment.md`, step 2) and replace the secret `B311_STATE_TOKEN` |
+| GitHub: "The job failed" at "Load the stored state" | the private repository could not be read | in the plan for production, most often an expired token: make a new one and replace the secret `B311_STATE_TOKEN`. Staging has no such token, its runs use their own |
 | GitHub: "The job failed" at "Check that the keys..." | a secret is missing, or the storage cannot be written to | the message names which |
 | GitHub: "The job failed" at "Publish the signed bundle" | the public release is missing or cannot be written | the state is already saved. The next run publishes |
 | GitHub: "The job failed" elsewhere | the command crashed | the run's page names the kind of error. The full text is in the newest `output-...` file on the private repository. The stored state was left as it was |
@@ -130,19 +130,47 @@ A different recipe cannot be promoted this way. It needs its own evaluation on c
 
 ## Staging
 
-`.github/workflows/staging-site.yml` rebuilds a staging copy from scratch on the private repository each time its file changes, and checks the staging services from outside when their addresses are set. `.github/workflows/staging.yml` is a rehearsal that needs no secret and publishes nothing: it keeps its files on unpublished releases of this repository and deletes them when it ends. If a rehearsal is cancelled by hand, look under Releases for a draft named `rehearsal-...` and delete it.
+Staging is run from the private repository `boston-311-state`. Its README has the addresses. Everything below is in that repository's Actions tab.
+
+| Workflow | What it is for |
+|---|---|
+| Refresh staging data | the daily refresh. Looks at 11:10, 14:10 and 18:10 Boston time, and can be started by hand |
+| Operate staging | a form for one command: `status`, `weekly-report`, `test-alert`, `limit`, `restore`, `rollback`, `activate`, `pause`, `resume`, `train-candidate`, `approve`, `decline` |
+| Check deployed staging | compares the model in service with the signed release, sends paced requests, checks the operator page and the pages in a browser. Trains nothing |
+| Staging site | the first build. It starts staging over. **Never use it for a refresh** |
+
+**A refresh is not a retraining.** A refresh fetches the City's current file, registers new cases, stores their forecasts, scores old ones and rebuilds the counts in the bundle. It reuses the trees of the model in service. A new model exists only after `train-candidate`, and it serves only after `approve` by a named person with a reason.
+
+**What a look does.** It asks the City's catalog when its live file was last replaced and asks the staging service which file it answers from. It refreshes only when the City has a file that staging does not have, or when the staging service is running without a bundle. Otherwise it stops in seconds and downloads nothing. A run started by hand always refreshes.
+
+**After every publish the run starts the service's own code** with the staging host's settings and requires it to load the bundle from the release, the way a starting service does. A check from outside is not enough: it can pass on a service that loaded its bundle earlier (this happened on 24 December 2026, see the decision log, C29).
+
+| A staging run says | It means | Do |
+|---|---|---|
+| "No new City file today" (the 18:10 look fails) | the City's catalog shows no file newer than the one in service, and the data is more than a day old | nothing at once. The page warns at 48 hours and withholds forecasts at 96. Check Analyze Boston if it lasts |
+| "Not published yet" | an earlier look found nothing newer | nothing. A later look tries again |
+| "Staging has no bundle" | the service was running without a bundle, and the run published it again | read the run. If "Stored bundle verified" follows, it is repaired |
+| "The stored bundle cannot be loaded" | what is on the release would be refused by a starting service | start "Refresh staging data" by hand. If it fails the same way, the signing key on Render and in the repository's secrets may differ |
+| "Stored archive replaced" | the stored archive had other contents than the one about to be named. It was replaced | nothing. Until staging runs the product code with the reproducible archive, every publish of an unchanged bundle says this |
+| "A critical alert is open" | the daily job ran and an alert of the table above is open | the operator page lists it |
+| "The staging jobs are paused" | someone ran `pause` | `resume` in the form |
+
+`.github/workflows/staging.yml` in this repository is a rehearsal that needs no secret and publishes nothing: it keeps its files on unpublished releases of this repository and deletes them when it ends. If a rehearsal is cancelled by hand, look under Releases for a draft named `rehearsal-...` and delete it. `.github/workflows/visitor-isolation.yml` checks from two machines that two visitors of staging do not share one rate limit. `.github/workflows/staging-site.yml` here is superseded by the private repository's workflow of the same name.
 
 ## Dates
 
 - **20 January 2027: the 30-day check.** Take a snapshot (`python -m b311.snapshot refresh --only new_system`), then run `python benchmarks/new_system/thirty_day_check.py` on the PC that holds `data\ops\match_salt`. It refuses to run earlier, writes its result once, and applies the rule written in `final_evaluation.md`. If it passes, the 30-day label goes. If it fails, the 30-day figure goes. Then run `python -m b311.holdout`, which rewrites `b311/release_floor.json` from the result, and commit both files. The next bundle follows them.
+- **23 March 2027: the read-only token that Render uses for staging expires.** Before then, make a new fine-grained token with the same settings (only the private repository, Contents read-only), set it as `B311_STATE_READ_TOKEN` on the staging API service on Render, and delete the old one. Until it is replaced the staging service keeps the bundle it has and cannot load a new one, and the operator page loses its private summary.
 - **Weekly:** read `weekly-report`.
-- **Before a token's expiry date:** replace it. GitHub emails you first.
+- **Before any other token's expiry date:** replace it. GitHub emails you first.
 
 ## Things that will bite
 
-- **GitHub switches a schedule off after 60 days without activity in the repository.** A scheduled run is not activity. Healthchecks.io tells you within a day. Re-enable the workflow in the Actions tab. Any push resets the clock.
-- **Scheduled runs can be late or dropped** when GitHub is busy. That is why there are two a day.
-- **A free web host sleeps.** The pages appear at once and say the estimate service is waking up. The first estimate after a quiet spell takes about a minute.
+- **GitHub switches a schedule off after 60 days without activity in a public repository.** A scheduled run is not activity. Healthchecks.io tells you within a day. Re-enable the workflow in the Actions tab. Any push resets the clock. GitHub states this rule for public repositories, so it concerns production's schedule here and not staging's, which is in a private repository.
+- **Scheduled runs can be late or dropped** when GitHub is busy. That is why staging looks three times a day.
+- **A free web host sleeps.** The pages appear at once and say the estimate service is waking up. Measured on staging on 24 December 2026 from a PC: ready 37 seconds after the first request, then 11.5 seconds for the first estimate, then under a tenth of a second. The 11.5 seconds are addressed on the branch `product/staging-reliability` and not yet measured again.
+- **A service that restarts fetches its bundle again.** A fault in what is stored shows only then. That is why the staging runs start the service's own code after publishing.
+- **GitHub counts a missing value as equal to '0' in a workflow condition.** A condition that reads a step's exit status must also ask whether the step ran. A test holds every workflow here to that.
 - **Two free services share 750 hours a month on Render.** Suspend staging when it is not in use.
 - **The raw City files of 22 December 2026 exist on one PC.** They are what the final evaluation ran on, and the City's file changes daily. Back up `data\snapshots`.
 - **`data\ops\match_salt` on that PC** is the only copy of the key behind the stored forecasts until it is in the repository's secrets. Back it up too.

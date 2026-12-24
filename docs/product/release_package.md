@@ -2,14 +2,14 @@
 
 What is proposed, what it costs, what was checked and how, what could go wrong, and how to undo it. This is the document to approve before anything becomes public.
 
-**Status on 23 December 2026.** Nothing is public. `main` is unchanged. No account, token, secret or service exists yet. Section 9 says which claims rest on tests, which on rehearsals on GitHub, and which cannot be shown before the owner's steps or before the merge.
+**Status on 24 December 2026.** Nothing is public and `main` is unchanged. A staging copy exists since 23 December: the owner approved it and built it, in a private repository of its own (`deployment.md`). It refreshes itself on a schedule since 24 December. Production is not authorized. Section 9 says which claims rest on tests, which on rehearsals, which on the staging copy, and which are still open. Changes made after the release branch was frozen at `04cf983` are on the branch `product/staging-reliability`, waiting for review, and are marked as such below.
 
 ## 1. What is asked
 
 Two approvals. They can be given together or one at a time.
 
-1. **Staging.** The owner's steps 1 to 6 of `deployment.md`. They create a private repository, two tokens, five secrets and two free services on Render. The staging copy is reachable by anyone who has its address, but it is not linked from anywhere, it says "Staging copy" at the top, it asks search engines not to list it, and its model bundle stays on the private repository. This is what the cold-start measurement needs.
-2. **The public beta.** Merging `product/boston-311` into `main`, creating the public release `service-data` by hand, the first start, and the two public services (steps 7 to 12).
+1. **Staging. Given, and done.** The staging copy is reachable by anyone who has its address, but it is not linked from anywhere, it says "Staging copy" at the top, it asks search engines not to list it, and its model bundle stays on the private repository.
+2. **The public beta. Not asked yet.** Merging into `main`, creating the public release `service-data` by hand, the first start, and the two public services. Before it is asked, the steps for production in `deployment.md` are to be rewritten to follow staging's arrangement, the branch `product/staging-reliability` reviewed, and the open rows of section 9 closed.
 
 ## 2. What a visitor gets
 
@@ -34,7 +34,8 @@ No custom domain is proposed. One can be added later without changing anything e
 | Service | Plan | What is free | What would create a charge |
 |---|---|---|---|
 | Render | Hobby workspace, free web service, static site | 750 running hours a month, 5 GB of outbound traffic, static sites | adding a payment method. Without one, Render pauses the services when an allowance is used up |
-| GitHub Actions | standard runners on a public repository | unlimited minutes | making this repository private, or choosing larger runners |
+| GitHub Actions, this repository | standard runners on a public repository | unlimited minutes | making this repository private, or choosing larger runners |
+| GitHub Actions, the private staging repository | standard runners | about 2,000 minutes a month for the account's private repositories together. Staging uses about 200 | adding a payment method. Without one, GitHub stops running workflows at that amount |
 | GitHub release files | public and private repositories | no quota on release files (each under 2 GB) | nothing |
 | Healthchecks.io | Hobbyist | 20 checks | nothing |
 
@@ -67,7 +68,7 @@ What was looked at, the control in place, and how it is checked.
 | A faulty job publishes more than the evaluation allowed | the service has its own floor, shipped in its code, and refuses such a bundle | 19 tests, and CI, which starts the real container |
 | Text typed into the "Run workflow" form runs as a command | each field reaches the job as one argument and never passes through a shell | tests |
 | A stored state is lost or overwritten | a new name every run, six kept, checked after upload. Storage that cannot be read stops the run. A run never saves over a state newer than the one it loaded | tests, with real encryption |
-| The public API is abused | read-only, no cookies, no accounts. 60 estimates a minute per visitor, input lengths capped, answers precomputed. Security headers on every answer. Other pages may read the public routes and never the operator's | tests |
+| The public API is abused | read-only, no cookies, no accounts. 60 estimates a minute, input lengths capped, answers precomputed. Security headers on every answer. Other pages may read the public routes and never the operator's. **"Per visitor" is not true on staging today:** requests are counted per proxy address, so visitors share three limits of 60 (measured, section 9). The fix is on the review branch | tests, and a check from two machines |
 | The operator page is opened by someone else | a 64-character token, compared in constant time. The page is not in the static site | tests |
 | A dependency is replaced | every Python package is pinned to an exact version. Every GitHub Action is pinned to a commit | tests on the requirement and workflow files |
 
@@ -99,10 +100,10 @@ What is not covered, and should be known:
 
 | Limit | What it means |
 |---|---|
-| The API sleeps after 15 minutes without a visitor | The pages appear at once. The first estimate after a quiet spell takes about a minute, and the page says why |
+| The API sleeps after 15 minutes without a visitor | The pages appear at once. Measured on staging: ready 37 seconds after the first request, then 11.5 seconds for the first estimate, then under a tenth of a second. The page says it is waking up. Computing the first answers at start is on the review branch |
 | A small share of one CPU | On a tenth of a CPU, 95 in 100 answers came within 95 ms under light use, and within 200 to 400 ms with 20 requests at once, over four runs (CI, synthetic bundle). On one CPU it is 20 to 30 ms. How much CPU Render's free plan gives is not stated on its pages, so this is measured on staging |
 | No uptime promise from the host | Render says its free services are not for production. This is a student project, and the page says what it is |
-| Data is refreshed twice a day at best | The page shows the data's date, warns after 48 hours and stops forecasting after 96 |
+| Data is refreshed once a day, when the City publishes | Staging looks at 11:10, 14:10 and 18:10 Boston time. The page shows the data's date, warns after 48 hours and stops forecasting after 96 |
 | A site outage between two daily runs is not noticed until the next run | at worst about twenty hours |
 | One maintainer, two inboxes | GitHub emails a failed run. Healthchecks.io emails when a day passes without a completed run |
 | The evaluation covers one month around Thanksgiving | Accuracy in other seasons is watched by the monitoring loop, not yet known |
@@ -112,7 +113,7 @@ What is not covered, and should be known:
 | Claim | Evidence | Kind |
 |---|---|---|
 | The model meets its release criteria | `final_evaluation.md`, run once on reserved cases | measured |
-| The tests pass on Linux with the pinned packages | CI on GitHub, on every push. 689 tests | observed |
+| The tests pass on Linux with the pinned packages | CI on GitHub, on every push to the release branch and to branches cut from it. 758 tests on the review branch | observed |
 | The container builds, starts and answers within the serving budget on one CPU and 512 MB | CI, on every push: ready in 1.0 to 1.5 s, 95 in 100 answers within 20 to 31 ms at 20 at once, 95 MB (limits 15 s, 250 ms, 400 MB) | observed, synthetic bundle |
 | The same with the real bundle | the rehearsal below: ready in 3.3 and 3.5 s, 95 in 100 answers within 20 and 25 ms, 102 MB | observed |
 | The service refuses a bundle that shows more than the evaluation allows | 19 tests. CI failed for exactly this reason until its test bundle was built under the policy | observed |
@@ -120,8 +121,12 @@ What is not covered, and should be known:
 | The separately hosted page works across origins in a real browser, and still appears while the API is down | Chrome on GitHub's machine in that rehearsal, and Chrome on the owner's PC | observed |
 | Holding an issue type back, rolling back, and refusing a forged bundle all reach a running service | that rehearsal, and the same three checks against a local service | observed |
 | State survives the trip to a second machine, encrypted, and the wrong key cannot open it | that rehearsal, and tests with real encryption on Windows and on Linux | observed |
-| The staging copy works on Render, and a cold start measured from a real browser | | **not yet: needs the owner's steps 1 to 6** |
-| A scheduled run has happened, an alarm has reached the owner, the watchdog has been called | | **not yet: possible only after the merge** |
+| The staging copy works on Render | the owner's runs of 23 December in the private repository: the first build, then a check of the signed bundle, the protected operator page, the pages in Chrome and 300 paced requests | observed on staging |
+| A cold start | from this PC on 24 December, with the page's own time limits: ready after 37 seconds, first estimate 11.5 seconds, the next five under 0.1 seconds, the page itself 0.3 seconds. From a real browser after a sleep: not yet | measured once, by script |
+| Staging refreshes itself | the refresh workflow ran in full by a push and by hand, and its skip path by a push. **A run started by the schedule: not yet**, the first is at 11:10 on 24 December | observed, except the schedule |
+| What is published can be loaded by a service that starts | **It could not, for a night.** On 24 December a refresh published the same bundle again and left a pointer naming contents that were not stored. Staging had no bundle from its next restart until the repair, at most from 23:44 to 04:27 Boston time. Every publish on staging is now followed by a start of the service's own code, which must load the bundle. The product fix is on the review branch with tests that fail on the code as it was | observed, and repaired |
+| Each visitor has their own rate limit | **Not on staging today.** From three addresses on 24 December: one machine asking five times a second got 151 answers in a minute where the limit is 60, and two others asking once every two seconds were refused 12 and 19 times, only during that minute. The fix is on the review branch. That the host's header reaches the service is not shown until it is deployed | measured, fix not deployed |
+| An alarm reaches the owner, and the watchdog is called | two failed runs on staging were GitHub's to email. The watchdog step reported "sent" twice, meaning the ping address answered with success. The check's own page has not been seen by me | partly |
 
 **What the rehearsal did.** It used the same commands as the scheduled jobs. In place of the private repository and the public release it used two releases of this repository that were never published, which GitHub shows to the owner only, and it deleted both at the end.
 
@@ -141,8 +146,8 @@ What a rehearsal cannot show: a schedule firing, an alarm reaching an inbox, a t
 
 Each step can be stopped or undone.
 
-1. Staging: owner's steps 1 to 6. I then measure the cold start from a real browser and add the numbers here.
-2. Merge into `main`. Nothing runs yet: the jobs need the secrets, which are already set, and their first command.
+1. Staging: done. What it has shown and not shown is in section 9.
+2. Merge into `main`, after the steps for production are rewritten to follow staging's arrangement. Nothing runs yet: the jobs need their keys and their first command.
 3. The owner creates the public release by hand. This is the decision to publish the model.
 4. `start`, then the public services on Render.
 5. Two days of watching: at least two scheduled runs, one `test-alert`, the first call to the watchdog, the data's date moving on the site.
@@ -164,6 +169,9 @@ Each step can be stopped or undone.
 - Illegal Graffiti shows counts only. Six smaller issue types were more than 10 points off, and no criterion judges issue types with fewer than 200 requests in the check.
 - The 30-day figure is unchecked until 20 January 2027.
 - The check of the evaluation code before its one run was by one reader.
-- The City's publication time has been observed on a few days only. The schedule should be revisited after a week of runs.
+- The City's file reached the catalog at 09:48 Boston time on 22 December and at 10:47 on 23 December. Two days are not a pattern, and it is not known whether the City publishes on holidays and weekends. Staging's schedule should be revisited after a week of runs.
+- On staging, visitors share rate limits until the review branch is deployed (section 9).
+- The page can show the answer for an earlier selection when the selection changes during a slow estimate. Found on staging, owned by the thread that works on the pages.
+- The steps for production describe an arrangement that staging did not follow. They are to be rewritten before use.
 - The raw City files of 22 December and the key behind the stored forecasts exist on one PC until the key is placed in the repository's secrets. Both should be backed up.
 - A duration benchmark comparable with the original study, and research on a next model, are separate work and do not change this release.
