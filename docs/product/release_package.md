@@ -113,7 +113,7 @@ What is not covered, and should be known:
 | Claim | Evidence | Kind |
 |---|---|---|
 | The model meets its release criteria | `final_evaluation.md`, run once on reserved cases | measured |
-| The tests pass on Linux with the pinned packages | CI on GitHub, on every push to the release branch and to branches cut from it. 813 tests on the review branch | observed |
+| The tests pass on Linux with the pinned packages | CI on GitHub, on every push to the release branch and to branches cut from it. 823 tests on the review branch | observed |
 | The container builds, starts and answers within the serving budget on one CPU and 512 MB | CI, on every push: ready in 1.0 to 1.5 s, 95 in 100 answers within 20 to 31 ms at 20 at once, 95 MB (limits 15 s, 250 ms, 400 MB) | observed, synthetic bundle |
 | The same with the real bundle | the rehearsal below: ready in 3.3 and 3.5 s, 95 in 100 answers within 20 and 25 ms, 102 MB | observed |
 | The service refuses a bundle that shows more than the evaluation allows | 19 tests. CI failed for exactly this reason until its test bundle was built under the policy | observed |

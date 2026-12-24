@@ -263,6 +263,30 @@ def download_resource(
     )
 
 
+def read_catalog(session: requests.Session, sleep: Callable[[float], None] = time.sleep) -> Dict[str, Any]:
+    """The City's list of files, as it sends it, retrying transient failures like a download does.
+
+    Whatever keeps it from being read ends as a ``SnapshotError``. The
+    daily job then records a rejected refresh, says why on the operator
+    page and leaves everything as it was. Before, one unanswered request
+    crashed the job, which records nothing.
+    """
+    last_error: Optional[BaseException] = None
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            payload = fetch_catalog(session)
+            parse_catalog(payload)                        # a page of the City's site, or a refusal, is not a catalog
+            return payload
+        except (requests.RequestException, ValueError, RuntimeError, KeyError, TypeError, AttributeError) as exc:
+            last_error = exc
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            permanent = status is not None and 400 <= status < 500 and status != 429
+            if permanent or attempt == MAX_ATTEMPTS:
+                break
+            sleep(2.0 ** attempt)
+    raise SnapshotError(f"the City's catalog could not be read ({type(last_error).__name__}), asked {attempt} times")
+
+
 def inspect_csv(path: Path) -> Dict[str, Any]:
     """Read the header and count data rows, handling quoted line breaks."""
     with open(path, "r", encoding="utf-8-sig", newline="") as handle:
@@ -350,7 +374,7 @@ def take_snapshot(
             shutil.rmtree(stage_dir)
         stage_dir.mkdir(parents=True)
 
-        payload = catalog_payload if catalog_payload is not None else fetch_catalog(sess)
+        payload = catalog_payload if catalog_payload is not None else read_catalog(sess, sleep)
         catalog = parse_catalog(payload)
         (stage_dir / "catalog.json").write_text(json.dumps(payload, indent=1), encoding="utf-8")
 

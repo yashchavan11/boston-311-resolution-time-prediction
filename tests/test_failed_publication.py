@@ -344,6 +344,49 @@ class TestTheRunStopsAndAServiceStarts:
 
 
 # ---------------------------------------------------------------------------
+class TestTheCitysSiteIsDown:
+    def refresh(self, tmp_path, monkeypatch):
+        """Two days of an ordinary job, then the daily command on a day the City's site cannot be reached."""
+        import requests
+        from b311.snapshot import take_snapshot
+        run = a_store_run_for(tmp_path, 1)
+
+        class City:
+            def get(self, *args, **kwargs):
+                raise requests.ConnectionError("no route to the City")
+        monkeypatch.setattr(cli, "take_snapshot", lambda store, **kwargs: take_snapshot(store, session=City(), sleep=lambda seconds: None, **kwargs))
+        monkeypatch.setenv("B311_OPS_STORE", str(tmp_path / "store"))
+        monkeypatch.setenv("B311_SNAPSHOT_STORE", str(tmp_path / "snapshots"))
+        monkeypatch.delenv("B311_SERVICE_URL", raising=False)
+        pointer, published = active_pointer(run.store), tmp_path / "published-now"
+        assert cli.main(["daily", "--publish", str(published)]) == 2, "a refresh that was refused, with its alert, and not a crash (1)"
+        assert active_pointer(run.store) == pointer
+        return run, published
+
+    def test_the_daily_command_says_so_and_leaves_everything_as_it_was(self, tmp_path, signing_key, monkeypatch, capsys):
+        run, published = self.refresh(tmp_path, monkeypatch)
+        assert "catalog could not be read" in capsys.readouterr().out
+        assert [a["id"] for a in run.store.read_json("alerts/open.json")] == ["refresh_rejected"]
+        github = a_release_after(run, 1)
+        stored = {name: github.data(RELEASE, name) for name in github.names(RELEASE)}
+        assert send(github, published)[0]["changed"] is False
+        assert {name: github.data(RELEASE, name) for name in github.names(RELEASE)} == stored, "on a release that is whole nothing is written"
+        assert a_service_starts(github, tmp_path / "service")[0] == run.ids[1]
+
+    @pytest.mark.parametrize("lost", [(POINTER, FALLBACK), ("archives",)])
+    def test_a_service_without_a_bundle_does_not_have_to_wait_for_the_city(self, tmp_path, signing_key, monkeypatch, lost):
+        run, published = self.refresh(tmp_path, monkeypatch)
+        github = a_release_after(run, 1)
+        assets = github.releases[101]["assets"]
+        for asset_id in [i for i, a in assets.items() if a["name"] in lost or (lost == ("archives",) and a["name"].startswith("bundle-"))]:
+            del assets[asset_id]
+        assert a_service_starts(github, tmp_path / "before")[0] is None
+        assert send(github, published)[0]["changed"] is True
+        answering, record = a_service_starts(github, tmp_path / "after")
+        assert answering == run.ids[1] and record["on_fallback"] is None
+
+
+# ---------------------------------------------------------------------------
 class TestWhatIsNeverOfferedAsTheFallback:
     def test_a_bundle_that_was_withdrawn(self, tmp_path, signing_key):
         run = a_store_run_for(tmp_path, 2)

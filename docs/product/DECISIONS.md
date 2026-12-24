@@ -459,6 +459,8 @@ What the fallback may be is the part that needed thought. The bundle in service 
 
 How it was tested: the publishing step is stopped before every single call it makes to the storage, for an ordinary refresh, for a rollback and for the first run over a release the earlier code wrote. After each stop a service is started from what is left, and it must answer from the last bundle or the new one. A control shows that the same stops do leave nothing to load when there is one pointer. Also tested: a pointer or an archive that is missing, forged, cut short or swapped, a newest bundle that fails its release check, GitHub refusing one upload, and GitHub not reachable at all. In the last case a starting service has nothing until GitHub answers again, and asks every 20 seconds.
 
+**D97. When the City's site is down, the job says so, and the bundle in service is published again.** Found here while trying the rule against unavailable dependencies, not by the review. The City's catalog was asked once. If it did not answer, the daily job crashed, which stores nothing and leaves no reason on the operator page. It is now asked four times, like a download, and then recorded as a refused refresh with its alert. A refused refresh also puts the bundle in service back on the release. On a release that is whole that writes nothing. On one that is not, a service without a bundle no longer has to wait for the City. A look that cannot read the City's catalog does not start a refresh, since the file's address is in it. It gives a warning, and the rule for old data still applies.
+
 **D93. A visitor asks about now. Only the operator may ask about another time.** The public estimate route took a time of up to 36 hours either side of now. The page never sends it. Each five-minute step asked about needs a table of its own, computed one at a time, so one visitor inside the rate limit could queue minutes of work with every other visitor waiting behind it. And a question put 36 hours back got a forecast from data that is too old to show one for today, past the 96-hour rule. The parameter now needs the administrator token. Separately, a table that exists is handed out without waiting for one that is being computed.
 
 **C31. D91 explained the slow answer wrongly.** I wrote that the 11.5 seconds were the first answer after a start. They are the first answer of every five-minute step, because each step has its own table. On a quiet site nearly every visitor is the first of their step, so computing one table at start helped only the visitor who woke the service. The service now computes the next step's table 90 seconds before the step begins, for as long as it is awake. That is one table every five minutes and nothing while the host has it asleep. The time on Render is not measured yet.
@@ -487,9 +489,10 @@ If GitHub's delays grow past a day, the only thing that could start a look from 
 
 ### What was run
 
-- **Tests:** 813 pass in `tests/`, on this PC. Of the 22 for D93 and C31, 15 fail on the code as it was reviewed.
+- **Tests:** 823 pass in `tests/`, on this PC. Of the 22 for D93 and C31, 15 fail on the code as it was reviewed.
 - **The private repository's runs on 24 December:** a look that found nothing new and told the watchdog (run 51604471206, 12 seconds). The refresh that brought in the file of 24 December, started by hand (run 51651363242, 2 minutes 7 seconds). The first look under D95 (run 51652196368).
-- **The deciding step of a look:** 22 made-up situations, and four for "has a run already failed within a day".
+- **The deciding step of a look:** 26 made-up situations, and four for "has a run already failed within a day".
+- **A drill on the live staging copy**, with the code it runs today, through the operator form. `rollback`: staging answered from the bundle before 2 minutes 8 seconds after the request (run 51653184049). `activate` of the newest again: 1 minute 51 seconds (run 51653580211). `activate` with a name that never existed: refused, nothing changed (run 51653876256, marked failed on purpose).
 
 ### Open
 

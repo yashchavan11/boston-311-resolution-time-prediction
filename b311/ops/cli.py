@@ -212,6 +212,10 @@ def cmd_daily(args) -> int:
         except SnapshotError as exc:
             out = pipeline.record_rejected_refresh(store, str(exc)[:500], now_utc(), trigger=trigger(), webhook_url=webhook)
             print(json.dumps({"refresh_rejected": str(exc)[:500], **out}, indent=1))
+            # The City's file was refused, not the bundle in service. Publishing that bundle again changes nothing on a release
+            # that is whole and repairs one that is not, so a service without a bundle does not have to wait for the City.
+            if args.publish and pipeline.active_pointer(store).get("current"):
+                print(f"published {do_publish(store, Path(args.publish))['bundle_id']}, which stays in service")
             return 2
     snapshot = load_snapshot(snapshots, snapshot_id, ["new_system"])
     url = os.environ.get("B311_SERVICE_URL")

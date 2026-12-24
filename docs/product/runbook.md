@@ -66,7 +66,7 @@ There are two alarms. **GitHub emails you** when a run crashes or ends with a cr
 
 | Alert | What it means | First thing to do |
 |---|---|---|
-| `refresh_rejected` | the City's file was incomplete, or its layout or clock changed. Nothing was replaced | compare the file's header with `b311/raw_schema.py`. The service keeps its last bundle |
+| `refresh_rejected` | the City's site could not be read, its file was incomplete, or its layout or clock changed. The run's output says which. Nothing was replaced | if the site was down, nothing: the next run tries again. Otherwise compare the file's header with `b311/raw_schema.py`. The service keeps its last bundle |
 | `source_stale` | the newest event in the City's file is over 48 hours old | check Analyze Boston. The site shows a notice after 48 hours and stops forecasting after 96 |
 | `job_failed` | the previous run crashed | read that run's output on the private repository |
 | `release_check_failed` | a new bundle failed its checks and was not put in service | read the run's output. The previous bundle keeps serving |
@@ -152,6 +152,7 @@ Staging is run from the private repository `boston-311-state`. Its README has th
 | "Not published yet" | the City has no newer file, and the data is one day old | nothing. The next look tries again |
 | "No new City file for a day and a half" (a warning) | the City skipped a day, as it does on about one day in ten | nothing. The page warns its visitors from 48 hours |
 | "No new City file for two days" (the run fails, at most once a day) | the data is over 56 hours old, which no single skipped day explains | check Analyze Boston. The page withholds forecasts at 96 hours |
+| "The City's catalog did not answer" (a warning) | Analyze Boston could not be read, so nothing can be downloaded | nothing. The next look tries again |
 | "Staging has no bundle" | the service was running without a bundle, and the run published it again | read the run. If "Stored bundle verified" follows, it is repaired |
 | "The stored bundle cannot be loaded" | what is on the release would be refused by a starting service | start "Refresh staging data" by hand. If it fails the same way, the signing key on Render and in the repository's secrets may differ |
 | "Stored archive replaced" | the stored archive had other contents than the one about to be named. It was replaced | nothing. Until staging runs the product code with the reproducible archive, every publish of an unchanged bundle says this |

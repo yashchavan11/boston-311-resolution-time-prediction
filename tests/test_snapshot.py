@@ -264,6 +264,42 @@ class TestRefresh:
         attempts = {e["source_key"]: e["attempts"] for e in manifest["resources"]}
         assert attempts["new_system"] == 2 and attempts["legacy_2026"] == 1
 
+    @pytest.mark.parametrize("how, times", [("unreachable", 4), ("too slow", 4), ("status 503", 4), ("a page instead of data", 4), ("status 404", 1), ("refused by the City", 4)])
+    def test_a_catalog_that_cannot_be_read_is_a_rejected_refresh_and_not_a_crash(self, store, how, times):
+        first = snap(store, good_routes())
+        asked = []
+
+        class City:
+            def get(self, *args, **kwargs):
+                asked.append(1)
+                if how == "unreachable":
+                    raise requests.ConnectionError("no route")
+                if how == "too slow":
+                    raise requests.Timeout("timed out")
+                response = requests.Response()
+                response.status_code = {"status 503": 503, "status 404": 404}.get(how, 200)
+                response._content = b'{"success": false, "error": "no"}' if how == "refused by the City" else b"<html>maintenance</html>"
+                return response
+        with pytest.raises(SnapshotError, match="catalog could not be read"):
+            take_snapshot(store, session=City(), now=T0 + timedelta(days=1), log=lambda _m: None, sleep=lambda _s: None)
+        assert len(asked) == times and store.latest_id() == first["snapshot_id"], "the last good snapshot stays the current one"
+        assert snap(store, good_routes(), when=T0 + timedelta(days=2))["snapshot_id"] != first["snapshot_id"], "and the next refresh is not blocked"
+
+    def test_a_catalog_that_answers_the_second_time_is_enough(self, store):
+
+        class City(FakeSession):
+            def get(self, url, **kwargs):
+                if "package_show" not in url:
+                    return super().get(url, **kwargs)
+                self.calls.append(url)
+                if len(self.calls) == 1:
+                    raise requests.ConnectionError("a moment's trouble")
+                response = requests.Response()
+                response.status_code, response._content = 200, json.dumps(catalog()).encode("utf-8")
+                return response
+        manifest = take_snapshot(store, session=City(good_routes()), now=T0, log=lambda _m: None, sleep=lambda _s: None)
+        assert store.latest_id() == manifest["snapshot_id"]
+
     def test_permanent_client_error_is_not_retried(self, store):
         routes = good_routes()
         session = FakeSession(routes)
