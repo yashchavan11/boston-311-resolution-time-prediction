@@ -1,0 +1,12 @@
+{
+  "cache_sha256": "80e140bb20c261ef01bdeda4b7df53b01ca6b00c66c6d83be5021887f6e46274",
+  "development_end_exclusive": "2026-11-23",
+  "development_snapshot": "20261222T165551Z",
+  "display_source": "6bf9cf7eeba9a0ea01b797922d2fe68af8c4d7c3",
+  "implementation": "4af24359acb906eac4d0a4be272a1329824543e7",
+  "payload_sha256": "b7401fed5890361ddc3d5ebf78755277c90fa5e7e5bbb49ad93dcd6267329ff4",
+  "protocol": "fdb02398952ac095855a1c64ec47532d56df153a",
+  "run_utc": "20261224T222129Z",
+  "script_sha256": "6d62844e07964c49ead57177b4393000ff500342646948c67f4b3d55f2ab41c1",
+  "study": "D1_historical_filing_display"
+}
