@@ -144,9 +144,36 @@ REGISTRY: Dict[str, Table] = {
     "displayed_duration/range_words.csv": _table({"sentence": KEY, "stands_for": SETTING, "requests": COUNT, **_shares_of("requests", "inside_the_range", "after_the_range")}),
 }
 
+_CHANGE = lambda of, *names: {f"{name}{end}": stat(of) for name in names for end in ("_pct", "_low", "_high", "")}
+
+REGISTRY.update({
+    # ---- the City's target as part of a forecast (target_forecasts.py) -----------------------------------------------------------------
+    # The rows of one target share their requests, and the row "any" is all of them.
+    "target_forecasts/target_met.csv": _table({
+        "target_days": KEY, "requests": COUNT, **_shares_of("requests", "closed_by_the_target"), "average_forecast": stat("requests"), "squared_error": stat("requests"),
+        "against_the_record_pct": stat("requests"), "low_pct": stat("requests"), "high_pct": stat("requests")}),
+    "target_forecasts/target_met_words.csv": _table({"worded": KEY, "requests": COUNT, **_shares_of("requests", "closed_by_the_target")}, rows_split=(("requests", ()),)),
+    "target_forecasts/target_met_by_service.csv": _table({
+        "target_days": stat("_requests"), "_requests": COUNT, "said": stat("_requests"), "_met": count(part_of="_requests"), "closed_by_the_target": share("_requests", k="_met"),
+        "sentence": stat(certified=_DECIDED)}),
+    "target_forecasts/target_met_later.csv": _table({"in_the_two_weeks_after": KEY, "times": OTHER}),
+    "target_forecasts/primary.csv": _table({
+        "requests": COUNT, "primary_brier": stat("requests"), "difference_pct": stat("requests"), "low_pct": stat("requests"), "high_pct": stat("requests")}),
+    "target_forecasts/by_horizon.csv": _table({"_requests": COUNT, "difference_pct": stat("_requests"), "low_pct": stat("_requests"), "high_pct": stat("_requests")}),
+    "target_forecasts/policy_change.csv": _table({
+        "_requests": COUNT, "squared_error_of_the_service_curve": stat("_requests"), "difference_pct": stat("_requests"), "low_pct": stat("_requests"), "high_pct": stat("_requests")}),
+    "target_forecasts/made_young.csv": _table({
+        "days_of_history": SETTING, "start": KEY, "_requests": COUNT, "services": OTHER, "primary_brier": stat("_requests"), "gain_of_full_history_recovered_pct": stat("_requests"),
+        **_CHANGE("_requests", "against_the_released_start", "against_the_scaled_start")}),
+})
+
 RUN = {"experiment": KEY, "recorded_at_utc": KEY, "code": KEY, "code.*": KEY, "code_files_not_in_the_commit.*": KEY, "data.*": KEY, "features_hash": KEY, "seconds": OTHER,
        "settings.*": SETTING}
 LEDGER: Dict[str, Table] = {
+    "target_forecasts": Table({**RUN, "results.target_met_requests": COUNT, "results.released_against_the_record_pct": stat("results.target_met_requests"),
+                               "results.sentence_still_held": OTHER, "results.sentence_later_checks": OTHER,
+                               "results.all_requests_pct.*": stat(certified="a difference of average scores over tens of thousands of requests"),
+                               "results.made_young_recovered_pct.*": stat(certified="a ratio of average scores over tens of thousands of requests")}),
     "displayed_duration": Table({**RUN, "results.answered": COUNT, "results.with_a_duration": share("results.answered"), "results.typical_duration.*": KEY,
                                  "results.weekly_sentence.*": KEY, "results.no_number.*": KEY, "results.later_requests.*.checked": COUNT,
                                  "results.later_requests.*": stat(certified="taken from the table later_requests.csv, where it was held to the rule beside its count"),
