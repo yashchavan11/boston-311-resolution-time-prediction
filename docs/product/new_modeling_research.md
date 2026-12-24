@@ -18,6 +18,7 @@ python benchmarks/new_modeling/target_forecasts.py    # section 3: does the City
 python benchmarks/new_modeling/fast_and_slow.py       # section 4: quick and very long requests, and modeling them apart (41 seconds)
 python benchmarks/new_modeling/closure_meaning.py     # section 5: what a closure means, and whether the record stays (30 seconds)
 python benchmarks/new_modeling/lifecycle.py           # section 6: when each idea about the life of a request can be tested (1 second)
+python benchmarks/new_modeling/service_policy.py      # section 7: a method for each service (7 seconds)
 ```
 
 ## 1. The City's target closure date: what it is
@@ -455,3 +456,24 @@ Counted between the copies of 22 and 23 December 2026, 113,500 cases in both, 12
 **Compared with** the counting method for open requests that is in use by then. **Success:** at least 2% lower squared error for the chance of closing within the next 7 days on all open requests, or 5% on those with a change in the last 7 days and no worse on the rest, each with an interval that excludes zero.
 
 **What could stop it.** Missed copies widen the intervals, and a gap of a week makes the changes in it useless. That is one more reason for the work on dependable collection. The request-signals research owns everything about requests that are already open, so the test of idea 1 is agreed with it before it starts.
+
+## 7. A method for each service
+
+**The question.** An enforcement request, a missed collection and a cracked sidewalk are different work. Does the forecast improve if every service, or every kind of service, uses the method that has served it best?
+
+**What was judged is the choosing.** At the start of each two-week window a service took, from nine methods, the one with the lowest error on its own requests of the eight weeks before, if it beat the released model by at least 1% on at least 300 requests. Otherwise it stayed with the released model. The choice was then scored on the window. Six windows, 31 August to 22 November 2026. The bar, 2% with an interval that excludes zero, was committed at `02d3f88` before the first run.
+
+| Percent against the released model, negative is better | All requests | Answered | Answered, today's mix |
+|---|---|---|---|
+| Each service chooses | 0.0 (−0.2 to 0.3) | +0.1 (−0.1 to 0.4) | +0.1 (−0.1 to 0.3) |
+| Each kind of service chooses | −0.1 (−0.4 to 0.2) | +0.1 (−0.2 to 0.4) | +0.1 (−0.2 to 0.3) |
+| Each service mixes all methods by its record | −0.2 (−0.5 to 0.1) | 0.0 (−0.2 to 0.3) | +0.2 (−0.2 to 0.4) |
+| *Hindsight: the best method of each service on the requests it is scored on* | *−1.6* | *−0.6* | *−0.4* |
+
+**No procedure helps, and none could help much.** Even someone who knew the outcomes and picked the best method for every service would gain 0.6% on answered requests. So this is not a matter of a better rule for choosing.
+
+**What the services chose** (`choices.csv`) says the same. Ten services never found anything better than the released model. Domestic Animal Issue and Pruning Request settled on counting by the hour of the week, Needle Pickup on the trees alone. The gains did not carry over: a method that led by 1% to 2% on past requests led by nothing on the next.
+
+**Which kinds have room** (`by_kind.csv`): hindsight finds 2% in streets and lights and 3% in inspections, under 0.6% in enforcement and in collection and cleaning, which are most of today's requests. The mix finds 0.4% of it in streets and lights (−0.7 to −0.2).
+
+**Conclusion.** Keep one method for all services. Illegal Graffiti stays with counts only. Exploratory, 7 seconds. **For residents:** no difference. **Decision recommended:** close this direction.
