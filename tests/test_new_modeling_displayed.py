@@ -139,6 +139,12 @@ def test_the_weekly_sentence_holds_within_ten_points_and_needs_evidence():
     assert dd.weekly_verdict(said[:199], closed[:199], dd.DECLARED) == dd.TOO_FEW
 
 
+def test_the_sharper_sentence_takes_the_shortest_time_by_which_most_are_said_to_close():
+    chances = np.array([[0.90, 0.95, 0.97], [0.64, 0.80, 0.90], [0.20, 0.50, 0.66], [0.05, 0.10, 0.20], [0.65, 0.70, 0.75]])
+    assert dd.sentence_days(chances).tolist() == [1.0, 3.0, 7.0, 7.0, 1.0]                       # where none reaches most, it is asked of the week
+    assert dd.tenths_said(np.array([dd.MOST]))[0] == 0.7 and dd.tenths_said(np.array([dd.MOST - 1e-9]))[0] == 0.6
+
+
 # ---- what may be written side by side -------------------------------------------------------------------------------------------
 
 def test_a_share_is_left_out_if_subtracting_it_from_another_gives_a_small_group():
@@ -167,3 +173,90 @@ def test_one_held_back_row_takes_a_second_with_it():
     assert dd.hold_back_a_second(two, ["late"], "checked", ["model"])["late"].isna().sum() == 2    # two are held back already
     whole = table.assign(late=[0.2, 0.5, 0.1], _late=[180, 20, 30])
     assert dd.hold_back_a_second(whole, ["late"], "checked", ["model"])["late"].isna().sum() == 0
+
+
+# ---- what two tables give away together ----------------------------------------------------------------------------------------
+
+from benchmarks.new_modeling.recoverable import Groups          # noqa: E402  (kept beside the tests that use it)
+
+
+def written(counts, shares=None) -> pd.DataFrame:
+    return pd.DataFrame({"requests": counts, "closed": shares if shares is not None else [0.5] * len(counts)})
+
+
+def test_a_small_group_is_found_by_subtracting_one_table_from_another():
+    """The case this check was written for: 73 requests were given some words, 71 of them stood in one group, and the two in the other were held back."""
+    groups = Groups(200)
+    whole = groups.add("words", "about 3 in 10", np.arange(73))
+    first, second = groups.add("standing", "too few to check", np.arange(71)), groups.add("standing", "off", np.arange(71, 73))
+    groups.as_written(written([73]), [whole], "requests")
+    groups.as_written(written([71, "under 11"]), [first, second], "requests")
+    found = groups.problems()
+    assert len(found) == 1 and found[0].question is None and (found[0].whole, found[0].parts) == (whole, (first,))
+    assert "words [about 3 in 10] minus standing [too few to check]" in str(found[0])
+    assert "2" not in str(found[0]).split("minus")[1].replace("under 11", "")                    # the message does not say how many
+
+
+def test_groups_that_fit_side_by_side_are_removed_together():
+    groups = Groups(300)
+    whole = groups.add("a", "all", np.arange(300))
+    parts = [groups.add("b", "one", np.arange(150)), groups.add("b", "two", np.arange(150, 295)), groups.add("b", "three", np.arange(295, 300))]
+    groups.as_written(written([300]), [whole], "requests")
+    groups.as_written(written([150, 145, "under 11"]), parts, "requests")
+    assert len(groups.problems()) == 1
+    groups.as_written(written([150, "withheld", "under 11"]), parts, "requests")               # with a second one held back, 150 are left and nothing is given away
+    assert groups.problems() == []
+
+
+def test_a_small_answer_in_what_is_left_is_found_too():
+    groups = Groups(100)
+    answers = np.arange(100) < 53
+    whole, part = groups.add("a", "all", np.arange(100), {"closed": answers}), groups.add("b", "most", np.arange(50), {"closed": answers[:50]})
+    groups.as_written(written([100], [0.53]), [whole], "requests", {"closed": "closed"})
+    groups.as_written(written([50], [1.0]), [part], "requests", {"closed": "closed"})
+    assert [p.question for p in groups.problems()] == ["closed"]                                 # fifty are left, and three of them closed
+    groups.as_written(written([50], [np.nan]), [part], "requests", {"closed": "closed"})
+    assert groups.problems() == []
+
+
+def test_the_later_table_gives_way_and_takes_a_second_row_with_it(tmp_path, monkeypatch):
+    from benchmarks.new_modeling import fields
+    from benchmarks.request_signals.report_fields import COUNT, KEY, OTHER, Table, count, share
+    spec = Table({"name": KEY, "requests": COUNT, "_closed": count(part_of="requests"), "closed": share("requests", k="_closed"), "_group": OTHER})
+    for name in ("first", "second"):
+        monkeypatch.setitem(fields.REGISTRY, f"made_up/{name}.csv", spec)
+    groups, closed = Groups(300), np.arange(300) % 2 == 0
+    closed[250:300] = np.arange(50) < 3                                                          # the last fifty: three closed
+    def row(table, name, members):
+        return {"name": name, "requests": len(members), "_closed": int(closed[members].sum()), "closed": float(closed[members].mean()), "_group": groups.add(table, name, members, {"closed": closed[members]})}
+    early = pd.DataFrame([row("first", "all", np.arange(300))])
+    late = pd.DataFrame([row("second", "a", np.arange(150)), row("second", "b", np.arange(150, 250))])        # beside "all", a and b leave the last fifty, of whom three closed
+    first = dd.publish(early, tmp_path / "made_up", "first", groups, "requests", {"closed": "closed"})
+    second = dd.publish(late, tmp_path / "made_up", "second", groups, "requests", {"closed": "closed"}, within=[])
+    assert float(first["closed"].iloc[0]) == round(closed.mean(), 2)                               # what was published first stays
+    assert second["closed"].isna().all() and second["requests"].tolist() == [150, 100]           # the smaller one is held back, and a second one with it
+    assert groups.problems() == []
+
+
+def test_a_request_cannot_be_in_a_group_twice_and_every_row_needs_its_group():
+    groups = Groups(10)
+    with pytest.raises(ValueError):
+        groups.add("a", "x", [1, 1])
+    number = groups.add("a", "x", [1, 2])
+    with pytest.raises(ValueError):
+        groups.as_written(written([5, 6]), [number], "requests")
+
+
+def test_every_table_with_a_count_of_requests_takes_part_in_the_comparison():
+    """A table that publishes counts has to be written through ``publish``, which registers them. The exceptions are named, with the reason."""
+    from benchmarks.new_modeling import fields
+    source = (ROOT / "benchmarks" / "new_modeling" / "displayed_duration.py").read_text(encoding="utf-8")
+    exceptions = {"comparators": "counts of tens of thousands of requests known for two forecasts at once"}
+    for key, table in fields.REGISTRY.items():
+        folder, name = key.rsplit("/", 1)
+        if folder != "displayed_duration":
+            continue
+        name = name[: -len(".csv")]
+        has_count = any(f.kind == "count" and not column.startswith("_") for column, f in table.fields.items())
+        published = f'folder, "{name}", groups' in source
+        assert published == (has_count and name not in exceptions), name

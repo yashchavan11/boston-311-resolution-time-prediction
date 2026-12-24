@@ -1,0 +1,36 @@
+service,show,checked,usual_wording,closed_by_the_stated_time,closed_about_then,badly_late,verdict,given_a_duration,said_closed_in_a_week,closed_in_a_week,weekly_sentence,closures_marked_resolved,closures_marked_noted
+Litter & Debris,a typical duration,3613,about 3 hours,0.449,0.82,0.167,qualifies,1.0,0.915,0.896,holds,0.794,0.134
+Missed Waste Pick-up,a typical duration,1845,about 16 hours,0.544,0.881,0.1,qualifies,1.0,0.975,0.923,holds,0.951,0.04
+Dead Animal General,a typical duration,1259,about 2 hours,0.403,0.917,0.083,qualifies,1.0,0.959,0.946,holds,0.787,0.149
+Trash Placed Out Early,a typical duration,1150,about 4 hours,0.429,,0.08,qualifies,1.0,0.974,0.942,holds,0.665,0.274
+Needle Pickup,a typical duration,1043,under an hour,0.451,0.967,0.033,qualifies,1.0,0.975,0.97,holds,1.0,0.0
+Improper Trash Storage,a typical duration,1042,about 3 hours,0.451,,0.083,qualifies,1.0,0.973,0.94,holds,0.68,0.308
+Illegal Dumping or Disposal,a typical duration,1035,about 4 hours,0.433,0.871,0.118,qualifies,1.0,0.969,0.918,holds,0.63,0.32
+Overflowing Trash,a typical duration,854,about 3 hours,0.43,,0.17,qualifies,1.0,0.914,0.9,holds,0.86,0.12
+Fallen Tree or Branches,a typical duration,462,about 2 hours,0.41,0.83,0.17,qualifies,1.0,0.948,0.92,holds,0.7,
+Wild Animal Issue,a typical duration,411,about 3 hours,0.5,0.84,0.16,qualifies,1.0,0.908,0.92,holds,0.83,0.17
+Sticker Request,a typical duration,337,about 2 hours,0.47,,0.08,qualifies,1.0,0.974,0.92,holds,,
+Construction Debris,a typical duration,299,about 3 hours,0.45,,0.18,qualifies,1.0,0.899,0.83,holds,0.47,
+Illegal Parking,the weekly sentence,1598,about 2 hours,0.643,0.932,0.068,middle off,1.0,0.9,0.83,holds,0.77,0.23
+Pothole,the weekly sentence,730,about 4 days,0.53,0.25,0.32,not right as read,1.0,0.602,0.62,holds,0.48,0.15
+Pruning Request,the weekly sentence,654,about 3 weeks,0.47,0.08,0.46,not right as read,,0.443,0.47,holds,0.52,0.48
+Domestic Animal Issue,the weekly sentence,634,about 6 hours,0.5,0.71,0.29,too often badly late,1.0,0.843,0.85,holds,0.92,0.08
+Illegally Blocked Sidewalk,the weekly sentence,621,about 17 hours,0.5,,0.29,too often badly late,1.0,0.794,0.73,holds,0.52,
+Other,the weekly sentence,595,under an hour,0.59,,0.31,too often badly late,,0.655,0.7,holds,0.33,
+Utility Contractor Complaints,the weekly sentence,533,about 2 weeks,0.51,0.12,0.44,not right as read,1.0,0.427,0.47,holds,0.94,
+Park Groundskeeping,the weekly sentence,354,about 2 days,0.5,0.32,0.29,not right as read,1.0,0.698,0.73,holds,0.8,
+Street Light Outage,the weekly sentence,321,about 2 weeks,0.54,0.23,0.3,not right as read,0.628,0.328,0.295,holds,0.66,0.09
+Sidewalk Repair,the weekly sentence,0,,,,,no typical duration to show,0.0,0.202,0.209,holds,0.61,0.25
+Tree or Stump Removal,no number,302,about 9 days,0.5,0.18,0.38,not right as read,1.0,0.513,0.48,too few to check,0.47,0.53
+Broken Park Equipment,no number,240,about 8 days,0.5,0.25,0.33,not right as read,1.0,0.494,0.48,too few to check,0.8,
+Traffic Signal Request,no number,184,about a day,0.58,0.57,0.35,too few to check,1.0,0.632,0.66,too few to check,0.7,0.1
+Unauthorized Signage,no number,165,about 3 hours,0.42,,0.21,too few to check,1.0,0.894,0.83,too few to check,0.52,0.48
+Overgrown Weeds,no number,157,about 3 hours,0.44,0.87,0.13,too few to check,1.0,0.971,0.89,too few to check,0.7,0.3
+Parks General Request,no number,96,about 3 days,,0.2,0.3,too few to check,1.0,0.641,0.7,too few to check,0.8,0.2
+Street Light Knockdown,no number,22,about a day,,,,too few to check,1.0,0.69,,too few to check,,0.0
+Unauthorized Vending,no number,20,about 11 hours,,,,too few to check,1.0,0.908,,too few to check,,
+Street Light Other,no number,17,about 2 weeks,,,,too few to check,0.52,0.391,0.44,too few to check,0.7,
+Abandoned Vehicles,no number,0,,,,,too few to check,0.9,,,too few to check,,
+Install New Signal,no number,0,,,,,no typical duration to show,0.0,,,too few to check,,
+Missing / Knocked Down Sign,no number,0,,,,,too few to check,,0.391,0.58,too few to check,0.1,0.3
+New / Modified Sign Request,no number,0,,,,,no typical duration to show,0.0,0.1,,too few to check,,

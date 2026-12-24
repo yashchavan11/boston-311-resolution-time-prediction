@@ -1,0 +1,24 @@
+service,usual_sentence,said,closed_in_that_time,sentence
+Illegal Parking,about 9 in 10 within a day,0.873,0.931,holds
+Sidewalk Repair,about 2 in 10 within a week,0.202,0.209,holds
+Street Light Outage,about 3 in 10 within a week,0.328,0.295,holds
+Pothole,about 6 in 10 within a week,0.602,0.62,holds
+Other,about 7 in 10 within a day,0.652,0.7,holds
+Domestic Animal Issue,about 7 in 10 within a day,0.713,0.69,holds
+Illegally Blocked Sidewalk,about 7 in 10 within a day,0.736,0.69,holds
+Utility Contractor Complaints,about 4 in 10 within a week,0.427,0.47,holds
+Pruning Request,about 4 in 10 within a week,0.443,0.47,holds
+Park Groundskeeping,about 7 in 10 within a week,0.696,0.73,holds
+Broken Park Equipment,about half within a week,0.494,0.48,too few to check
+Tree or Stump Removal,about half within a week,0.513,0.48,too few to check
+Unauthorized Signage,about 8 in 10 within a day,0.813,0.77,too few to check
+Overgrown Weeds,about 9 in 10 within a day,0.899,0.87,too few to check
+Street Light Other,about 4 in 10 within a week,0.391,0.44,too few to check
+Traffic Signal Request,about 6 in 10 within a week,0.632,0.66,too few to check
+Missing / Knocked Down Sign,about 4 in 10 within a week,0.391,0.58,too few to check
+Parks General Request,about 6 in 10 within a week,0.641,0.7,too few to check
+New / Modified Sign Request,about 1 in 10 within a week,0.1,,too few to check
+Street Light Knockdown,about 7 in 10 within 3 days,0.683,,too few to check
+Unauthorized Vending,about 9 in 10 within a day,0.88,,too few to check
+Abandoned Vehicles,,,,too few to check
+Install New Signal,,,,too few to check

@@ -28,6 +28,7 @@ MANY = "every row is computed on a study population of thousands of requests"
 NAMES: Dict[str, Field] = {
     "system": KEY, "service": KEY, "department": KEY, "team": KEY, "population": KEY, "model": KEY, "fold": KEY, "compared_with": KEY, "group": KEY, "what": KEY,
     "horizon_days": SETTING, "month": KEY, "week": KEY, "weekday": KEY, "year": KEY, "stretch": KEY,
+    "_group": OTHER,                                      # the number of the row's group in recoverable.Groups, never published
 }
 
 
@@ -131,6 +132,13 @@ REGISTRY: Dict[str, Table] = {
     "displayed_duration/comparators.csv": _table({
         "measure": KEY, "requests": COUNT, "released": stat("requests"), "other": stat("requests"), "difference": stat("requests"), "ci_low": stat("requests"), "ci_high": stat("requests")}),
     "displayed_duration/weekly_words.csv": _table({"shown": KEY, "worded": KEY, "requests": COUNT, **_shares_of("requests", "closed_in_a_week")}, rows_split=(("requests", ("shown",)),)),
+    # Counts of services in two-week windows, not of requests.
+    "displayed_duration/what_broke.csv": _table({"in_the_two_weeks_after": KEY, "times": OTHER}),
+    "displayed_duration/share_sentence.csv": _table({"at_the_last_check": KEY, "within": KEY, "worded": KEY, "requests": COUNT, **_shares_of("requests", "closed_in_that_time")},
+                                                    rows_split=(("requests", ("at_the_last_check",)),)),
+    "displayed_duration/sentence_by_service.csv": _table({
+        "_requests": COUNT, "usual_sentence": stat("_requests"), "said": stat("_requests"), "_closed": count(part_of="_requests"),
+        "closed_in_that_time": share("_requests", k="_closed"), "sentence": stat(certified=_DECIDED)}),
     "displayed_duration/more_than.csv": _table({"worded": KEY, "requests": COUNT, **_shares_of("requests", "closed_before_that", "closed_in_a_week")}),
     "displayed_duration/range_words.csv": _table({"sentence": KEY, "stands_for": SETTING, "requests": COUNT, **_shares_of("requests", "inside_the_range", "after_the_range")}),
 }

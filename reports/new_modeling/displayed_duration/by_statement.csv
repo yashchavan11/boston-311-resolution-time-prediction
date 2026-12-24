@@ -1,0 +1,19 @@
+model,stated,checked,closed_by_half_the_time,closed_by_the_stated_time,closed_by_twice_the_time,closed_by_three_times,closed_about_then,badly_late
+released model,under 12 hours,26373,0.3045,0.5151,0.7093,0.7785,0.8839,0.1161
+released model,12 hours to a day,11667,0.2073,0.4912,0.8394,0.887,0.8646,0.113
+released model,2 or 3 days,1359,0.366,0.534,0.63,0.691,0.263,0.309
+released model,4 to 7 days,1585,0.378,0.512,0.613,0.664,0.235,0.336
+released model,8 to 13 days,1427,0.404,0.483,0.555,0.583,0.151,0.417
+released model,2 or 3 weeks,859,0.42,0.5,,0.61,0.16,0.39
+released model,a month or more,113,0.43,0.54,,0.66,0.19,0.34
+the service's own curve,under 12 hours,30963,0.3806,0.512,0.7341,0.8252,0.8756,0.1244
+the service's own curve,12 hours to a day,7193,0.39,0.536,0.848,0.879,0.866,0.121
+the service's own curve,2 or 3 days,980,0.35,0.52,0.64,0.7,0.29,0.3
+the service's own curve,4 to 7 days,2029,0.396,0.52,0.627,0.67,0.231,0.33
+the service's own curve,8 to 13 days,971,0.39,0.49,0.56,0.61,0.17,0.39
+the service's own curve,2 or 3 weeks,1169,0.438,0.486,0.537,0.563,0.099,0.437
+the City's target,12 hours to a day,36749,0.5115,0.7674,0.816,0.8312,0.816,0.1688
+the City's target,2 or 3 days,6909,0.595,0.668,0.721,0.745,0.125,0.255
+the City's target,4 to 7 days,under 11,,,,,,
+the City's target,8 to 13 days,under 11,,,,,,
+the City's target,2 or 3 weeks,884,0.36,0.49,0.6,0.66,0.24,0.34

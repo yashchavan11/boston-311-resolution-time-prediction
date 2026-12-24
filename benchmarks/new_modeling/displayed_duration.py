@@ -34,6 +34,18 @@ A service that is answered but does not qualify gets the sentence Yash approved 
 "About N in 10 requests like this are closed within a week." It is shown where, over the same eight weeks and at least
 200 requests, the share the words state is within 10 points of the share that closed. Otherwise no number is shown.
 
+ADDED AFTER THE FIRST RUN
+-------------------------
+The rule and the fallback above were committed at 48243f8, before any service was scored, and have not been changed. Two
+things were added once the first results were known, and are weaker evidence for it.
+
+1. ``what_broke.csv``: when a service that had qualified stopped meeting the rule, which condition failed.
+2. A sentence that says more. "About 9 in 10 are closed within a week" is true of Illegal Parking and tells nobody
+   anything, because most of it is closed within hours. The sentence can be asked of a day, of 3 days or of a week, all
+   three of which the released model forecasts and was evaluated on. It takes the shortest of them by which at least
+   "about 7 in 10" are said to close, and the week where none reaches that. It is checked like the weekly sentence: at
+   least 200 requests in eight weeks, within 10 points.
+
 What a check needs
 ------------------
 A request can be checked once it has been watched for three times the stated time, and at least a day past it. That
@@ -52,6 +64,9 @@ coverage.csv          what the page would have shown to the requests of those we
 variants.csv          the same with other limits and other windows, all declared before the run
 comparators.csv       the released model's duration against the service's own curve and the City's target, on the same requests
 weekly_words.csv      the weekly sentence as worded against what happened, by what the page would have shown
+what_broke.csv        (added) a qualified service in the two weeks after: did it still meet the rule, and if not, what failed
+share_sentence.csv    (added) "about N in 10 are closed within a day / 3 days / a week", for requests not given a duration
+sentence_by_service.csv (added) that sentence for every answered service without a typical duration, on 23 November 2026
 more_than.csv         "More than a month" and its shorter forms: how many were closed before that
 range_words.csv       the page's second sentence ("Most are closed in A to B") against what happened
 
@@ -83,10 +98,11 @@ from b311.features import daily_cutoffs, information_cutoff, support_table
 from b311.models import TIME_SLOTS, time_slot
 from b311.target import BIN_EDGES_DAYS, CLOSED, median_days
 from benchmarks.new_modeling.common import (
-    OUTPUTS, REFERENCE, RELEASED, REPORTS, load_development, load_new_system, number, paired, record_run, request_status, rule as small_groups, say, show, snapshot_of,
+    OUTPUTS, REFERENCE, RELEASED, REPORTS, SmallGroupFound, load_development, load_new_system, number, paired, record_run, request_status, rule as small_groups, say, show, snapshot_of,
     stored_forecasts, write,
 )
 from benchmarks.new_modeling.page_words import in_ten, shown_duration
+from benchmarks.new_modeling.recoverable import Groups
 from benchmarks.new_modeling.target_dates import new_system_requests
 
 FOLDER = REPORTS / "displayed_duration"
@@ -99,6 +115,8 @@ SLOT_NAMES = {"working_hours": "Monday to Friday, 7 AM to 5 PM", "weekday_off_ho
 FIRST_CHECK = "2026-08-31"                         # the first choice is made with four weeks of forecasts behind it
 WEEKLY_TOLERANCE = 0.10                            # the weekly sentence holds if the share it words is this close to the share that closed
 DURATION, WEEKLY, NOTHING = "a typical duration", "the weekly sentence", "no number"
+WITHIN = {1: "a day", 3: "3 days", 7: "a week"}    # added after the first run: what the sharper sentence can be asked of
+MOST = 0.65                                        # the shortest of them by which at least "about 7 in 10" are said to close
 HOLDS, OFF = "holds", "off by more than 10 points"
 QUALIFIES, TOO_FEW, MIDDLE_OFF, NOT_AS_READ, BADLY_LATE = "qualifies", "too few to check", "middle off", "not right as read", "too often badly late"
 NO_DURATION = "no typical duration to show"
@@ -207,6 +225,13 @@ def tenths_said(chance: np.ndarray) -> np.ndarray:
     return np.where(p >= 0.95, 0.975, np.where(p <= 0.05, 0.025, np.clip(np.floor(p * 10.0 + 0.5), 1, 9) / 10.0))
 
 
+def sentence_days(chances: np.ndarray) -> np.ndarray:
+    """What the sharper sentence is asked of, from the chances of closing within 1, 3 and 7 days: the shortest that reaches ``MOST``, else the week."""
+    p = np.asarray(chances, dtype="float64")
+    days = np.array(list(WITHIN), dtype="float64")
+    return np.where((p >= MOST).any(axis=1), days[(p >= MOST).argmax(axis=1)], days[-1])
+
+
 def weekly_verdict(said_share: np.ndarray, closed: np.ndarray, limits: "Limits") -> str:
     """Whether "about N in 10 requests like this are closed within a week" described the requests it would have been shown to."""
     if len(closed) < limits.min_checked or len(closed) == 0:
@@ -304,6 +329,34 @@ NESTED = {"by_half": "closed_by_half_the_time", "by_stated": "closed_by_the_stat
 NESTED_ORDER = ("by_stated", "badly_late", "about_then", "by_three_times", "by_twice", "by_half")
 
 
+def publish(table: pd.DataFrame, folder: Path, name: str, groups: Groups, count_column: str, questions: Optional[Dict[str, str]] = None, within: Optional[Sequence[str]] = None) -> pd.DataFrame:
+    """Write a table so that nothing small can be worked out from it and the tables written before it. Column ``_group`` numbers the group of each row.
+
+    Tables are published in order, and the later one gives way: where it and an earlier table give a small group away, the share
+    (or the count) of its smallest group that takes part is held back, and with it a second one where the rows add up to a known
+    total (``within`` names the columns that say which rows do).
+    """
+    table = table.copy()
+    for _ in range(30):
+        written = write(table, folder, name)
+        groups.as_written(written, table["_group"].tolist(), count_column, questions)
+        own = set(int(g) for g in table["_group"])
+        trouble = [p for p in groups.problems() if own & {p.whole, *p.parts}]
+        if not trouble:
+            return written
+        first = trouble[0]
+        row = table["_group"] == min(own & {first.whole, *first.parts}, key=groups.size)
+        if first.question is None:
+            table[count_column] = table[count_column].astype("object")
+            table.loc[row, count_column] = small_groups.WITHHELD
+        else:
+            column = questions[first.question]
+            table.loc[row, [column, f"_{column}"]] = np.nan
+            if within is not None:
+                table = hold_back_a_second(table, [column], count_column, within)
+    raise SmallGroupFound(f"{name}: what it gives away beside the other tables could not be settled")
+
+
 def interval(values: np.ndarray, opened: pd.Series) -> Dict[str, float]:
     """The average of a yes/no column with a 95% interval from resampling weeks of filing."""
     d = paired(np.asarray(values, dtype="float64"), np.zeros(len(values)), opened)
@@ -362,6 +415,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         frame["settled_at"] = frame["opened_utc"] + pd.to_timedelta(check_after(stated), unit="D")
         said[name] = frame[frame["phrase"].notna()].copy()
     released = said[RELEASED]
+    groups = Groups(len(base))                                                               # every group whose size is published, to be compared across the tables at the end
+
+    def registered(table: str, name: str, part: pd.DataFrame, questions: Dict[str, str]) -> int:
+        return groups.add(table, name, part.index.to_numpy(), {q: part[q].to_numpy() for q in questions})
+
     tell(f"{small_groups_text(len(released))} of {small_groups_text(int(answered.sum()))} answered requests would have been given a typical duration")
 
     # ---------------------------------------------------------------- what was said against what happened
@@ -372,12 +430,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             part = checked[(checked["stated"] >= low) & (checked["stated"] < high)]
             if len(part):
                 table_rows.append(with_shares({"model": MODEL_NAMES[name], "stated": label, "checked": len(part)}, part, NESTED, NESTED_ORDER))
+                table_rows[-1]["_group"] = registered(f"by_statement, {MODEL_NAMES[name]}", label, part, NESTED)
     by_statement = hold_back_a_second(pd.DataFrame(table_rows), list(NESTED.values()), "checked", ["model"])
-    display(write(by_statement, folder, "by_statement"), view_of="displayed_duration/by_statement.csv", title="WHAT WAS SAID AGAINST WHAT HAPPENED (answered requests, eight two-week windows)")
+    display(publish(by_statement, folder, "by_statement", groups, "checked", NESTED, within=["model"]), view_of="displayed_duration/by_statement.csv", title="WHAT WAS SAID AGAINST WHAT HAPPENED (answered requests, eight two-week windows)")
     checked = released[released["known"]]
-    table_rows = [with_shares({"filed": SLOT_NAMES[slot], "checked": int((checked["slot"] == slot).sum())}, checked[checked["slot"] == slot], MEASURES, IN_ORDER) for slot in TIME_SLOTS]
+    table_rows = [with_shares({"filed": SLOT_NAMES[slot], "checked": int((checked["slot"] == slot).sum()),
+                               "_group": registered("by_part_of_day", SLOT_NAMES[slot], checked[checked["slot"] == slot], MEASURES)}, checked[checked["slot"] == slot], MEASURES, IN_ORDER) for slot in TIME_SLOTS]
     by_part = hold_back_a_second(pd.DataFrame(table_rows), list(MEASURES.values()), "checked", [])
-    display(write(by_part, folder, "by_part_of_day"), view_of="displayed_duration/by_part_of_day.csv", title="THE RELEASED MODEL'S DURATION BY WHEN THE REQUEST WAS FILED")
+    display(publish(by_part, folder, "by_part_of_day", groups, "checked", MEASURES, within=[]), view_of="displayed_duration/by_part_of_day.csv", title="THE RELEASED MODEL'S DURATION BY WHEN THE REQUEST WAS FILED")
 
     # ---------------------------------------------------------------- the answer: every service at the end of development
     now = cutoff_to_utc(FINAL_HOLDOUT_START)
@@ -410,7 +470,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         closures = pd.DataFrame({"resolved": closure_class == "resolved", "noted": closure_class == "noted"})[rows_now & (state == CLOSED)]
         kinds = safe_together({k: closures[k].to_numpy() for k in closures}, ["resolved", "noted"])
         row = with_shares({"service": name, "show": DURATION if name in chosen_now else WEEKLY if weekly == HOLDS else NOTHING, "checked": len(mine),
-                           "usual_wording": mine["phrase"].value_counts().index[0] if len(mine) else np.nan}, mine, MEASURES, IN_ORDER)
+                           "usual_wording": mine["phrase"].value_counts().index[0] if len(mine) else np.nan, "_group": registered("by_service", name, mine, MEASURES)}, mine, MEASURES, IN_ORDER)
         row.update({"verdict": verdict, "_lately": int((lately & of_service).sum()), "_given": some, "given_a_duration": some / int((lately & of_service).sum()),
                     "_week": int(rows_now.sum()), "said_closed_in_a_week": round(float(said_week[rows_now].mean()), 3) if rows_now.any() else np.nan,
                     "_in_a_week": int(in_a_week[rows_now].sum()), "closed_in_a_week": float(in_a_week[rows_now].mean()) if rows_now.any() else np.nan, "weekly_sentence": weekly,
@@ -420,7 +480,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     sort = {DURATION: 0, WEEKLY: 1, NOTHING: 2}
     by_service = pd.DataFrame(table_rows)
     by_service = by_service.sort_values(["show", "checked"], key=lambda c: c.map(sort) if c.name == "show" else -c).reset_index(drop=True)
-    display(write(by_service, folder, "by_service"), view_of="displayed_duration/by_service.csv", title="THE ANSWER ON 23 NOVEMBER 2026, from the eight weeks before")
+    display(publish(by_service, folder, "by_service", groups, "checked", MEASURES), view_of="displayed_duration/by_service.csv", title="THE ANSWER ON 23 NOVEMBER 2026, from the eight weeks before")
 
     # ---------------------------------------------------------------- the rule tested on the two weeks after each choice
     checks = [fold for fold in folds if fold.name >= FIRST_CHECK]
@@ -448,18 +508,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     for when in [fold.name for fold in checks] + ["all six"]:
         for flag, label in ((True, "services that qualified"), (False, "services that did not")):
             part = tested[tested["known"] & (tested["chosen"] == flag) & ((tested["chosen_on"] == when) | (when == "all six"))]
-            row = with_shares({"chosen_on": when, "group": label, "services": int(part["service"].nunique()), "checked": len(part)}, part, MEASURES, IN_ORDER)
+            row = with_shares({"chosen_on": when, "group": label, "services": int(part["service"].nunique()), "checked": len(part),
+                               "_group": registered(f"later_requests, {label}", when, part, MEASURES)}, part, MEASURES, IN_ORDER)
             if when == "all six" and len(part):
                 for column, published in MEASURES.items():
                     row.update({f"{published}_{end}": value for end, value in zip(("low", "high"), interval(part[column], part["opened"]).values())})
             table_rows.append(row)
     later_requests = hold_back_a_second(pd.DataFrame(table_rows), list(MEASURES.values()), "checked", ["group"])
-    display(write(later_requests, folder, "later_requests"), view_of="displayed_duration/later_requests.csv", title="THE RULE TESTED: requests filed in the two weeks after each choice")
+    display(publish(later_requests, folder, "later_requests", groups, "checked", MEASURES, within=["group"]), view_of="displayed_duration/later_requests.csv", title="THE RULE TESTED: requests filed in the two weeks after each choice")
 
     # Did a service that had qualified still meet the three conditions in the two weeks after? Only where the two weeks hold enough requests to say.
     kept = pd.DataFrame([{"service": name, "on": when, "still": verdict_of(measures(part), replace(DECLARED, min_checked=100))}
                          for (when, name), part in tested[tested["known"] & tested["chosen"]].groupby(["chosen_on", "service"])])
     enough = kept[kept["still"] != TOO_FEW] if len(kept) else kept
+    broke = pd.DataFrame([{"in_the_two_weeks_after": what, "times": int((kept["still"] == what).sum()) if len(kept) else 0} for what in (QUALIFIES, MIDDLE_OFF, NOT_AS_READ, BADLY_LATE, TOO_FEW)])
+    broke["in_the_two_weeks_after"] = broke["in_the_two_weeks_after"].replace({QUALIFIES: "still met the rule", TOO_FEW: "fewer than 100 requests to say"})
+    display(write(broke, folder, "what_broke"), view_of="displayed_duration/what_broke.csv", title="A SERVICE THAT HAD QUALIFIED, IN THE TWO WEEKS AFTER (one count per service and window)")
 
     # ---------------------------------------------------------------- other limits, all declared above
     answered_later = base[base["answered"] & (base["fold"].astype(str) >= FIRST_CHECK)]
@@ -509,8 +573,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         mine = later_answered & ((base["fold"].astype(str) == when) | (when == "all six"))
         for what in (DURATION, WEEKLY, NOTHING):
             k = int((mine & (plan == what)).sum())
-            table_rows.append({"chosen_on": when, "shown": what, "requests": k, "_all": int(mine.sum()), "share_of_answered_requests": k / int(mine.sum())})
-    display(write(pd.DataFrame(table_rows), folder, "coverage"), view_of="displayed_duration/coverage.csv", title="WHAT THE PAGE WOULD HAVE SHOWN to answered requests of the later weeks")
+            table_rows.append({"chosen_on": when, "shown": what, "requests": k, "_all": int(mine.sum()), "share_of_answered_requests": k / int(mine.sum()),
+                               "_group": groups.add(f"coverage, {what}", when, np.flatnonzero(mine & (plan == what)))})
+    display(publish(pd.DataFrame(table_rows), folder, "coverage", groups, "requests"), view_of="displayed_duration/coverage.csv", title="WHAT THE PAGE WOULD HAVE SHOWN to answered requests of the later weeks")
     weekly_enough = [v for v in kept_weekly if v != TOO_FEW]
 
     scale = ["very few"] + [in_ten(k / 10.0) for k in range(1, 10)] + ["almost all"]
@@ -519,18 +584,64 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         for text in scale:
             part = (later_answered & (plan == label) & (watched >= 7.0)).to_numpy() & (words == text)
             if part.any():
-                table_rows.append(with_shares({"shown": label, "worded": text, "requests": int(part.sum())}, pd.DataFrame({"closed": in_a_week[part]}), {"closed": "closed_in_a_week"}, ["closed"]))
+                table_rows.append(with_shares({"shown": label, "worded": text, "requests": int(part.sum()), "_group": groups.add(f"weekly_words, {label}", text, np.flatnonzero(part), {"in a week": in_a_week[part]})},
+                                              pd.DataFrame({"closed": in_a_week[part]}), {"closed": "closed_in_a_week"}, ["closed"]))
     weekly_words = hold_back_a_second(pd.DataFrame(table_rows), ["closed_in_a_week"], "requests", ["shown"])
-    display(write(weekly_words, folder, "weekly_words"), view_of="displayed_duration/weekly_words.csv", title="'ABOUT N IN 10 REQUESTS LIKE THIS ARE CLOSED WITHIN A WEEK': the words against what happened")
+    display(publish(weekly_words, folder, "weekly_words", groups, "requests", {"in a week": "closed_in_a_week"}, within=["shown"]), view_of="displayed_duration/weekly_words.csv", title="'ABOUT N IN 10 REQUESTS LIKE THIS ARE CLOSED WITHIN A WEEK': the words against what happened")
+
+    # ---------------------------------------------------------------- added after the first run: the sentence asked of a day, 3 days or a week
+    ahead = stored[RELEASED][[f"closed_within_{h}d" for h in WITHIN]].to_numpy(dtype="float64")
+    asked = sentence_days(ahead)
+    chance = ahead[np.arange(len(ahead)), [list(WITHIN).index(int(h)) for h in asked]]
+    said_then, worded_then, in_that_time = tenths_said(chance), np.array([in_ten(float(p)) for p in chance], dtype=object), closed_after <= asked
+    settled_then = base["opened_utc"] + pd.to_timedelta(asked, unit="D")
+
+    def sentence_rows(moment: pd.Timestamp) -> np.ndarray:
+        return (base["answered"] & (settled_then <= moment) & (settled_then > moment - pd.Timedelta(days=DECLARED.window_days))).to_numpy()
+
+    def sentence_at(moment: pd.Timestamp) -> Dict[str, str]:
+        mask = sentence_rows(moment)
+        return {name: weekly_verdict(said_then[index], in_that_time[index], DECLARED) for name, index in base[mask].groupby("service").groups.items()}
+
+    standing = pd.Series(TOO_FEW, index=base.index, dtype=object)
+    for fold in checks:
+        held = sentence_at(cutoff_to_utc(fold.train_cutoff))
+        mine = base["answered"] & (base["fold"].astype(str) == fold.name)
+        standing[mine] = base.loc[mine, "service"].map(lambda s: held.get(s, TOO_FEW))
+    table_rows = []
+    for label, group in ((HOLDS, standing == HOLDS), ("too few to check yet, or off", standing != HOLDS)):      # "off" was rare, and beside weekly_words.csv its size could be worked out
+        for days, period in WITHIN.items():
+            for text in scale:
+                part = (later_answered & (plan != DURATION) & group & (watched >= asked)).to_numpy() & (asked == days) & (worded_then == text)
+                if part.any():
+                    answers = {"in that time": in_that_time[part], **({"in a week": in_a_week[part]} if days == 7 else {})}
+                    table_rows.append(with_shares({"at_the_last_check": label, "within": period, "worded": text, "requests": int(part.sum()),
+                                                   "_group": groups.add(f"share_sentence, {label}", f"{text} within {period}", np.flatnonzero(part), answers)},
+                                                  pd.DataFrame({"closed": in_that_time[part]}), {"closed": "closed_in_that_time"}, ["closed"]))
+    share_sentence = hold_back_a_second(pd.DataFrame(table_rows), ["closed_in_that_time"], "requests", ["at_the_last_check"])
+    display(publish(share_sentence, folder, "share_sentence", groups, "requests", {"in that time": "closed_in_that_time", "in a week": "closed_in_that_time"}, within=["at_the_last_check"]), view_of="displayed_duration/share_sentence.csv", title="(ADDED) 'ABOUT N IN 10 ARE CLOSED WITHIN A DAY / 3 DAYS / A WEEK', requests not given a duration")
+    rows_now, held_now = sentence_rows(now), sentence_at(now)
+    table_rows = []
+    for name in by_service.loc[by_service["show"] != DURATION, "service"]:
+        mine = rows_now & (base["service"] == name).to_numpy()
+        usual = pd.Series([f"{w} within {WITHIN[int(h)]}" for w, h in zip(worded_then[mine], asked[mine])]).value_counts()
+        table_rows.append({"service": name, "_requests": int(mine.sum()), "usual_sentence": usual.index[0] if len(usual) else np.nan,
+                           "said": round(float(said_then[mine].mean()), 3) if mine.any() else np.nan, "_closed": int(in_that_time[mine].sum()),
+                           "closed_in_that_time": float(in_that_time[mine].mean()) if mine.any() else np.nan, "sentence": held_now.get(name, TOO_FEW)})
+    # No count is written here: beside the count by_service.csv gives, which is of nearly the same requests, the difference would be a few.
+    sentence_by_service = pd.DataFrame(table_rows).sort_values("_requests", ascending=False).reset_index(drop=True)
+    display(write(sentence_by_service, folder, "sentence_by_service"), view_of="displayed_duration/sentence_by_service.csv", title="(ADDED) THAT SENTENCE FOR EACH SERVICE WITHOUT A TYPICAL DURATION, on 23 November 2026")
 
     table_rows = []
     for limit in sorted({float(v) for v in longest[~np.isnan(longest)]}):
         told = answered & np.isnan(typical[RELEASED]) & (longest == limit) & (watched >= limit)
         if told.any():
             part = pd.DataFrame({"by_the_limit": closed_after[told] <= limit, "by_a_week": closed_after[told] <= min(7.0, limit)})
-            table_rows.append(with_shares({"worded": "more than a month" if limit >= 28 else f"more than {int(limit)} days", "requests": int(told.sum())}, part,
+            table_rows.append(with_shares({"worded": "more than a month" if limit >= 28 else f"more than {int(limit)} days", "requests": int(told.sum()),
+                                           "_group": groups.add("more_than", str(limit), np.flatnonzero(told), {"in a week": part["by_a_week"].to_numpy()})}, part,
                                           {"by_the_limit": "closed_before_that", "by_a_week": "closed_in_a_week"}, ["by_the_limit", "by_a_week"]))
-    display(write(pd.DataFrame(table_rows, columns=None if table_rows else ["worded", "requests", "closed_before_that", "_closed_before_that", "closed_in_a_week", "_closed_in_a_week"]), folder, "more_than"),
+    columns = None if table_rows else ["worded", "requests", "closed_before_that", "_closed_before_that", "closed_in_a_week", "_closed_in_a_week", "_group"]
+    display(publish(pd.DataFrame(table_rows, columns=columns), folder, "more_than", groups, "requests", {"in a week": "closed_in_a_week"}),
             view_of="displayed_duration/more_than.csv", title="'MORE THAN ...', where no typical duration exists")
 
     low, high = typical_as_released(curves[RELEASED], longest, 0.1), typical_as_released(curves[RELEASED], longest, 0.9)
@@ -539,9 +650,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     first, last = np.array([0.0 if a.count == 0 else a.low_days for a, _ in ends]), np.array([b.high_days for _, b in ends])
     seen = watched[ranged] >= last
     part = pd.DataFrame({"inside": (closed_after[ranged] >= first) & (closed_after[ranged] <= last), "after": closed_after[ranged] > last})[seen]
-    table_rows = [with_shares({"sentence": "Most are closed in A to B", "stands_for": "8 in 10", "requests": len(part)}, part,
+    table_rows = [with_shares({"sentence": "Most are closed in A to B", "stands_for": "8 in 10", "requests": len(part), "_group": groups.add("range_words", "all", ranged[seen])}, part,
                               {"inside": "inside_the_range", "after": "after_the_range"}, ["inside", "after"])]
-    display(write(pd.DataFrame(table_rows), folder, "range_words"), view_of="displayed_duration/range_words.csv", title="THE PAGE'S SECOND SENTENCE")
+    display(publish(pd.DataFrame(table_rows), folder, "range_words", groups, "requests"), view_of="displayed_duration/range_words.csv", title="THE PAGE'S SECOND SENTENCE")
+
+    # ---------------------------------------------------------------- can any small group be worked out from two of these tables together?
+    left_over = groups.problems()
+    if left_over:
+        raise SmallGroupFound(f"{len(left_over)} small group(s) can be worked out by combining tables, the first: {left_over[0]}")
 
     # ---------------------------------------------------------------- the record of the run
     pooled = later_requests[(later_requests["chosen_on"] == "all six")].set_index("group")
