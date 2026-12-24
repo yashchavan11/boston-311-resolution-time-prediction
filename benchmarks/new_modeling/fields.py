@@ -139,6 +139,8 @@ REGISTRY: Dict[str, Table] = {
         "show": stat(certified=_DECIDED), "_checked": COUNT, "usual_duration": stat("_checked"), **_shares_of("_checked", *_STRICT), "strict_verdict": stat(certified=_DECIDED),
         "_asked": COUNT, "usual_sentence": stat("_asked"), "said": stat("_asked"), "_closed": count(part_of="_asked"), "closed_in_that_time": share("_asked", k="_closed"), "sentence": stat(certified=_DECIDED)}),
     "displayed_duration/strict_later.csv": _table({"checked": COUNT, "services": OTHER, **_shares_of("checked", *_STRICT)}),
+    "displayed_duration/strict_broke.csv": _table({"in_the_two_weeks_after": KEY, "times": OTHER}),
+    "displayed_duration/strict_over_time.csv": _table({"checks_with_enough_requests": OTHER, "passed": OTHER, "passes_on_23_november": stat(certified=_DECIDED)}),
     "displayed_duration/day_words.csv": _table({"within": KEY, "worded": KEY, "requests": COUNT, **_shares_of("requests", "closed_in_that_time")}, rows_split=(("requests", ()),)),
     "displayed_duration/day_words_later.csv": _table({"in_the_two_weeks_after": KEY, "times": OTHER}),
     "displayed_duration/coverage_strict.csv": _table({"shown": KEY, "requests": COUNT, "_all": COUNT, "share_of_answered_requests": share("_all", k="requests")}, rows_split=(("requests", ()),)),

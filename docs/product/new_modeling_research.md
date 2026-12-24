@@ -140,6 +140,8 @@ Two patterns. In the fast waste services a late request is mostly closed within 
 
 **What is scored is the wording.** The words come from the product's own code, copied character for character and compared with it by a test (`page_words.py`). The number behind them is the product's: the middle of the released model's curve, cut at the longest horizon the service supported that morning.
 
+> **Corrected on 24 December after an independent review.** The rule of 2.1 let an hour pass that had been checked only to the day. **The list of twelve in 2.2 and points 1 and 2 of 2.7 are replaced by section 2.9:** five services may show a typical duration, and every other answered service shows a share in words.
+
 ### 2.1 The rule
 
 It was written down, tested on invented requests, rehearsed on shuffled outcomes and pushed at `48243f8` before any service was scored. It has not been changed since.
@@ -246,6 +248,44 @@ On the requests of the four weeks before 23 November this shows a typical durati
 - **A month has passed** since the last request used here. The reserved weeks after 23 November were not looked at.
 
 **Cost.** 9 seconds on one core, no training. **For residents.** Twelve kinds of request keep a single, honest time. The rest stop showing a number that fits one request in four. **Decision recommended.** Adopt the rule and the list, and replace the duration by the sentence everywhere else.
+
+### 2.9 Correction: the hour held to the hour
+
+**What the review found.** Eleven of the twelve services are usually told 4 hours or less, and only 40% of requests told less than 12 hours are closed between half and twice that time. They passed on the words "or within a day of it". So the day was checked and the displayed hour was not. **The review is right.** Section 2.4 had the number and drew no consequence from it.
+
+**The strict rule** was committed at `e571a4a` before it was applied to any service: the same limits on the same requests, without the allowance of a day. At least 200 requests, 40% to 60% closed by the stated time, at least half closed between half and twice of it, at most one in five not closed after three times.
+
+**What may be shown** (`strict_by_service.csv`, `strict_over_time.csv`):
+
+| Service | Usually told | Closed between half and twice | Passed the strict rule | Show |
+|---|---|---|---|---|
+| Improper Trash Storage | about 3 hours | 53% | at 7 of 7 checks | the duration |
+| Trash Placed Out Early | about 4 hours | 54% | 7 of 7 | the duration |
+| Needle Pickup | under an hour | 60% | 3 of 3 | the duration |
+| Missed Waste Pick-up | about 16 hours | 64% | 4 of 7 | the duration |
+| Sticker Request | about 2 hours | 69% | 4 of 6 | the duration |
+| Illegal Dumping or Disposal | about 4 hours | 53% | 1 of 7, the last | "About 9 in 10 within a day" |
+| Litter & Debris | about 3 hours | 49% | 5 of 7, not on 23 November | "About 9 in 10 within a day" |
+| Dead Animal General | about 2 hours | 51% | 2 of 7, not on 23 November | "About 9 in 10 within a day" |
+| Fallen Tree or Branches | about 2 hours | 30% | never | "About 9 in 10 within a day" |
+| Overflowing Trash | about 3 hours | 41% | never | "About 8 in 10 within a day" |
+| Wild Animal Issue | about 3 hours | 33% | never | "About 8 in 10 within a day" |
+| Construction Debris | about 3 hours | 43% | never | "About 8 in 10 within a day" |
+
+Illegal Dumping passes on 23 November and did not at any of the six checks before. The rule would let it keep its hours. I recommend against it.
+
+**Tested on later requests.** Of 13,398 requests of services that had passed, filed in the two weeks after each check, 46% were closed by the stated time, 54% between half and twice of it, and 18% not after three times. It holds, with little to spare. Service by service it still held 17 of 25 times (`strict_later.csv`, `strict_broke.csv`).
+
+**The sentence is the sturdier of the two.** For every answered request of a service whose sentence had passed its check (`day_words.csv`):
+
+| Said, within a day | 7 in 10 | 8 in 10 | 9 in 10 | almost all |
+|---|---|---|---|---|
+| Happened | 72% | 79% | 88% | 95% |
+| Requests | 2,775 | 4,941 | 14,128 | 2,693 |
+
+In the two weeks after, it was within 10 points in 85 of 95 service-windows and within 5 points in 55 (`day_words_later.csv`).
+
+**For the page.** The five services keep a typical duration, with the line that half take longer. Every other answered service whose sentence holds shows the sentence: for a day where at least about 7 in 10 are said to close in one, else for 3 days or a week. The rest show no number. On the requests of the four weeks before 23 November that is 24%, 69% and 8%.
 
 ## 3. Does the City's target improve a forecast?
 

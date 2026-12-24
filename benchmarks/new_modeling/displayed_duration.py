@@ -88,6 +88,8 @@ sentence_by_service.csv (added) that sentence for every answered service without
 coverage_now.csv      (added) what the choice of 23 November would show, on the mix of requests of the four weeks before it
 strict_by_service.csv (after the review) every service that had a typical duration: the strict rule, the sentence, and which of the two to show
 strict_later.csv      (after the review) the strict rule tested on the two weeks after each choice
+strict_broke.csv      (after the review) service by service: did one that had qualified strictly still do so in the two weeks after
+strict_over_time.csv  (after the review) at how many of the seven checks each service passed the strict rule
 day_words.csv         (after the review) the sentence as worded, for all answered requests of services whose sentence had passed its check
 day_words_later.csv   (after the review) how often a sentence that had passed was still right in the two weeks after
 coverage_strict.csv   (after the review) what the page would show under the strict rule, on the requests of the four weeks before 23 November
@@ -612,6 +614,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                "_group": groups.add("strict_later", "qualified", part.index.to_numpy(), {"by_stated": part["by_stated"].to_numpy()})}, part,
                               {"by_stated": "closed_by_the_stated_time", "half_to_twice": "closed_between_half_and_twice", "after_three_times": "not_closed_after_three_times"}, ["half_to_twice", "after_three_times", "by_stated"])]
     display(publish(pd.DataFrame(table_rows), folder, "strict_later", groups, "checked", {"by_stated": "closed_by_the_stated_time"}), view_of="displayed_duration/strict_later.csv", title="THE STRICT RULE TESTED on the two weeks after each choice")
+
+    again = [(name, strict_verdict(piece, 100)) for (when, name), piece in all_later[all_later["known"] & strict_choice].groupby(["fold", "service"])]
+    broke = pd.DataFrame([{"in_the_two_weeks_after": label, "times": sum(v == what for _, v in again)} for label, what in
+                          (("still met the strict rule", QUALIFIES), (MIDDLE_OFF, MIDDLE_OFF), (NOT_AS_READ, NOT_AS_READ), (BADLY_LATE, BADLY_LATE), ("fewer than 100 requests to say", TOO_FEW))])
+    display(write(broke, folder, "strict_broke"), view_of="displayed_duration/strict_broke.csv", title="A SERVICE THAT HAD QUALIFIED STRICTLY, IN THE TWO WEEKS AFTER (one count per service and window)")
+    table_rows = []
+    for name in sorted({s for verdicts_then in strict_then.values() for s, v in verdicts_then.items() if v == QUALIFIES}):
+        seen_as = [verdicts_then.get(name, TOO_FEW) for verdicts_then in strict_then.values()]
+        table_rows.append({"service": name, "checks_with_enough_requests": sum(v != TOO_FEW for v in seen_as), "passed": sum(v == QUALIFIES for v in seen_as), "passes_on_23_november": "yes" if seen_as[-1] == QUALIFIES else "no"})
+    display(write(pd.DataFrame(table_rows), folder, "strict_over_time"), view_of="displayed_duration/strict_over_time.csv", title="AT HOW MANY OF THE SEVEN CHECKS EACH SERVICE PASSED THE STRICT RULE")
 
     passed = (standing == HOLDS).to_numpy() & later_answered.to_numpy() & (watched >= asked)
     table_rows = []

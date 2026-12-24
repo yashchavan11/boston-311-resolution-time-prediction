@@ -1,0 +1,31 @@
+service,show,usual_duration,closed_by_the_stated_time,closed_between_half_and_twice,not_closed_after_three_times,strict_verdict,usual_sentence,said,closed_in_that_time,sentence
+Litter & Debris,the sentence,about 3 hours,0.449,0.489,0.226,not right as read,about 9 in 10 within a day,0.839,0.8,holds
+Missed Waste Pick-up,a typical duration,about 16 hours,0.544,0.64,0.137,qualifies,about 9 in 10 within a day,0.881,0.848,holds
+Illegal Parking,the sentence,about 2 hours,0.643,0.292,0.178,middle off,about 9 in 10 within a day,0.873,0.931,holds
+Dead Animal General,the sentence,about 2 hours,0.403,0.508,0.208,too often badly late,about 9 in 10 within a day,0.913,0.916,holds
+Trash Placed Out Early,a typical duration,about 4 hours,0.429,0.544,0.167,qualifies,about 9 in 10 within a day,0.91,0.889,holds
+Needle Pickup,a typical duration,under an hour,0.451,0.602,0.143,qualifies,almost all within a day,0.974,0.967,holds
+Improper Trash Storage,a typical duration,about 3 hours,0.451,0.534,0.17,qualifies,about 9 in 10 within a day,0.91,0.897,holds
+Illegal Dumping or Disposal,a typical duration,about 4 hours,0.433,0.528,0.195,qualifies,about 9 in 10 within a day,0.878,0.831,holds
+Overflowing Trash,the sentence,about 3 hours,0.43,0.41,0.25,not right as read,about 8 in 10 within a day,0.837,0.8,holds
+Pothole,the sentence,about 4 days,0.53,0.25,0.32,not right as read,about 6 in 10 within a week,0.602,0.62,holds
+Pruning Request,the sentence,about 3 weeks,0.47,0.08,0.46,not right as read,about 4 in 10 within a week,0.443,0.47,holds
+Domestic Animal Issue,the sentence,about 6 hours,0.5,0.24,0.33,not right as read,about 7 in 10 within a day,0.713,0.69,holds
+Illegally Blocked Sidewalk,the sentence,about 17 hours,0.5,0.39,0.3,not right as read,about 7 in 10 within a day,0.736,0.69,holds
+Other,the sentence,under an hour,0.59,0.18,0.33,not right as read,about 7 in 10 within a day,0.652,0.7,holds
+Utility Contractor Complaints,the sentence,about 2 weeks,0.51,0.12,0.44,not right as read,about 4 in 10 within a week,0.427,0.47,holds
+Fallen Tree or Branches,the sentence,about 2 hours,0.41,0.3,0.32,not right as read,about 9 in 10 within a day,0.861,0.8,holds
+Wild Animal Issue,the sentence,about 3 hours,0.5,0.33,0.27,not right as read,about 8 in 10 within a day,0.847,0.83,holds
+Park Groundskeeping,the sentence,about 2 days,0.5,0.31,0.29,not right as read,about 7 in 10 within a week,0.696,0.73,holds
+Sticker Request,a typical duration,about 2 hours,0.47,0.69,0.12,qualifies,about 9 in 10 within a day,0.89,0.9,holds
+Street Light Outage,the sentence,about 2 weeks,0.54,0.23,0.3,not right as read,about 3 in 10 within a week,0.328,0.295,holds
+Tree or Stump Removal,no number,about 9 days,0.5,0.18,0.38,not right as read,about half within a week,0.513,0.48,too few to check
+Construction Debris,the sentence,about 3 hours,0.45,0.43,0.26,not right as read,about 8 in 10 within a day,0.835,0.79,holds
+Broken Park Equipment,no number,about 8 days,0.5,0.25,0.33,not right as read,about half within a week,0.494,0.48,too few to check
+Traffic Signal Request,no number,about a day,0.58,0.07,0.35,too few to check,about 6 in 10 within a week,0.632,0.66,too few to check
+Unauthorized Signage,no number,about 3 hours,0.42,0.51,0.24,too few to check,about 8 in 10 within a day,0.813,0.77,too few to check
+Overgrown Weeds,no number,about 3 hours,0.44,0.61,0.17,too few to check,about 9 in 10 within a day,0.899,0.87,too few to check
+Parks General Request,no number,about 3 days,,0.2,0.3,too few to check,about 6 in 10 within a week,0.641,0.7,too few to check
+Street Light Knockdown,no number,about a day,,,,too few to check,about 7 in 10 within 3 days,0.683,,too few to check
+Unauthorized Vending,no number,about 11 hours,,,,too few to check,about 9 in 10 within a day,0.88,,too few to check
+Street Light Other,no number,about 2 weeks,,,,too few to check,about 4 in 10 within a week,0.391,0.44,too few to check

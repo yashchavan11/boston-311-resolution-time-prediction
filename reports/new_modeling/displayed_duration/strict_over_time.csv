@@ -1,0 +1,10 @@
+service,checks_with_enough_requests,passed,passes_on_23_november
+Dead Animal General,7,2,no
+Illegal Dumping or Disposal,7,1,yes
+Improper Trash Storage,7,7,yes
+Litter & Debris,7,5,no
+Missed Waste Pick-up,7,4,yes
+Needle Pickup,3,3,yes
+Overgrown Weeds,6,6,no
+Sticker Request,6,4,yes
+Trash Placed Out Early,7,7,yes
