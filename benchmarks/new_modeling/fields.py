@@ -194,6 +194,10 @@ REGISTRY.update({
         "marked": KEY, "requests": COUNT, **_spot("requests"), "before_on_the_same_services": stat("requests"), "after_on_the_same_services": stat("requests"), "after_over_before": stat("requests")}),
     "closure_meaning/again_by_service.csv": _table({
         "marked": KEY, "_requests": COUNT, **_spot("_requests"), "after_over_before": follows("reported_in_the_14_days_before", "reported_in_the_14_days_after")}),
+    # ---- the life of a request across daily copies (lifecycle.py): one day's counts, already published by the request-signals research ----
+    "lifecycle/when_testable.csv": _table({
+        "what_happens_to_a_request": KEY, "idea": KEY, "seen_in_one_day": COUNT, "per_day_from": SETTING, "per_day_to": SETTING, "needed": SETTING,
+        "enough_by_at_the_earliest": SETTING, "enough_by_at_the_latest": SETTING, "outcomes_may_be_read_from": SETTING}),
     "closure_meaning/resolved_share.csv": _table({"in_the_two_weeks_after": KEY, "times": OTHER}),
     "closure_meaning/records_later.csv": _table({"cases": count(part_of="_of"), "of": KEY, "_of": COUNT, "share": share("_of", k="cases")}),
     "closure_meaning/still_open_in_march.csv": _table({

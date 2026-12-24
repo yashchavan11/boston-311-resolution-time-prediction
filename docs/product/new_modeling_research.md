@@ -17,6 +17,7 @@ python benchmarks/new_modeling/displayed_duration.py  # section 2: which service
 python benchmarks/new_modeling/target_forecasts.py    # section 3: does the City's target improve a forecast? (8 seconds)
 python benchmarks/new_modeling/fast_and_slow.py       # section 4: quick and very long requests, and modeling them apart (41 seconds)
 python benchmarks/new_modeling/closure_meaning.py     # section 5: what a closure means, and whether the record stays (30 seconds)
+python benchmarks/new_modeling/lifecycle.py           # section 6: when each idea about the life of a request can be tested (1 second)
 ```
 
 ## 1. The City's target closure date: what it is
@@ -411,3 +412,46 @@ In the new system one day apart, no closed case was open again. **Reopened cases
 - **Reassignment is the one signal left worth following,** for requests that are already open. It can only be seen in daily copies.
 
 **Cost.** 30 seconds. **Status.** Descriptive, on development requests and on legacy cases.
+
+## 6. The life of a request across daily copies: framework and dated plan
+
+**The question.** The City's file shows a request as it stands today. When it moves to another team, the old team is gone. Daily copies show such changes, and only as "between yesterday's copy and today's". Do they say something about the wait that remains?
+
+**What exists now.** `benchmarks/new_modeling/lifecycle.py` turns a series of copies into the changes of service, department, team and target, and cases that leave the file or come back, each with the last copy that showed the old state and the first that showed the new one. After a missed day the interval is simply wider. `as_known` gives what could be known at a moment, and a test checks that later copies never alter it. It has run on invented copies only.
+
+**Outcomes are locked in the code.** Before the registered evaluation of 2 March 2027 is on record, no column that says whether a case was closed can be read. The lock opens on that evaluation's own run-once log, completed and intact, and not on a rehearsal's.
+
+### 6.1 How often things change, and when each idea can be tested
+
+Counted between the copies of 22 and 23 December 2026, 113,500 cases in both, 12,275 of them open. One day is a rough measure, so the dates have a range (`lifecycle/when_testable.csv`). Telling 21% from 16% closed within a week takes about 450 changed requests.
+
+| What happens | In one day | Enough of them by | Outcomes may be read from |
+|---|---|---|---|
+| Moved to another team, all of them open requests | 14 | 11 January to 19 February 2027 | 2 March 2027 |
+| Target revised | 11 | 14 January to 15 March 2027 | 2 March 2027 |
+| Gone from the file | 18 | 7 January to 3 February 2027 | Needs no outcome |
+| Opened again | 0 | Not before 24 April 2027, if ever | 2 March 2027 |
+
+### 6.2 The ideas, in order
+
+1. **A request that was moved to another team is closed at a different pace than one of the same kind and age that was not.** The only hint so far is from old legacy cases: 44% against 12% closed in eight months (section 5.4), without knowing which came first. The daily copies do know.
+2. **A change of service starts the wait again.** Too few in one day to count here.
+3. **How long nothing has changed says more than the age alone.** Every open request takes part, about 12,000 a day.
+4. **A revised target.** Section 3 leaves little hope for it. It is included because it costs nothing.
+
+**Dropped:** reopened requests (section 5.3), and the pace of a team, which the request-signals research already tested without a gain.
+
+### 6.3 Data kept apart
+
+| Period | Use |
+|---|---|
+| 22 December 2026 to 1 March 2027 | Copies are collected. Only changes of fields are counted, never outcomes |
+| 2 March 2027 | The registered evaluation runs first |
+| 2 to 21 March 2027 | Development, on open requests of the copies up to 1 March |
+| 22 March 2027 | The method is frozen and committed |
+| Moments from 22 March to 16 May 2027 | Test data that does not exist yet, used for nothing else |
+| 25 May 2027 | One evaluation, when every 7-day answer is known |
+
+**Compared with** the counting method for open requests that is in use by then. **Success:** at least 2% lower squared error for the chance of closing within the next 7 days on all open requests, or 5% on those with a change in the last 7 days and no worse on the rest, each with an interval that excludes zero.
+
+**What could stop it.** Missed copies widen the intervals, and a gap of a week makes the changes in it useless. That is one more reason for the work on dependable collection. The request-signals research owns everything about requests that are already open, so the test of idea 1 is agreed with it before it starts.
