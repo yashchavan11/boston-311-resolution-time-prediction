@@ -226,6 +226,31 @@ class TestTheRunStopsAndAServiceStarts:
         assert seen == {(False, False), (False, True), (True, False)}, \
             "the stops cover: nothing changed yet, the gap between removing the old pointer and storing the new one, and all done"
 
+    def test_without_the_fallback_the_same_stops_do_leave_nothing_to_load(self, three_days, tmp_path):
+        # The control: the way of testing above finds the fault when the fault is there. The folders are published as the earlier
+        # code published them, with one pointer.
+        folders = []
+        for day in (1, 2):
+            folder = tmp_path / f"one-pointer-day-{day}"
+            shutil.copytree(three_days.folders[day], folder)
+            (folder / FALLBACK).unlink()
+            folders.append(folder)
+
+        def with_one_pointer():
+            github = FakeGitHub(REPOSITORY)
+            github.new_release(RELEASE)
+            send(github, folders[0])
+            return github
+        _, calls = send(with_one_pointer(), folders[1])
+        nothing_to_load = []
+        for stop in range(1, calls + 1):
+            github = with_one_pointer()
+            with pytest.raises(RunnerTakenAway):
+                send(github, folders[1], Until(github, stop_before=stop))
+            if a_service_starts(github, tmp_path / f"stopped-{stop}")[0] is None:
+                nothing_to_load.append(stop)
+        assert nothing_to_load, "with one pointer there is a moment at which a starting service finds nothing"
+
     def test_the_first_run_of_this_code_over_a_release_written_by_the_earlier_code(self, three_days, tmp_path):
         # The earlier code named an archive after the bundle alone and let gzip write the time into it. Publishing the same
         # bundle with this code gives other bytes. Under the earlier naming they wanted the same name, and the stored
@@ -487,3 +512,48 @@ class TestTheServiceAndTheFallback:
         assert refresher.check() is False and refresher.check() is False
         assert refresher.last_result["loaded"] == 1 and refresher.last_result["on_fallback"]["since_utc"] == since
         assert TestClient(app).get("/readyz").json()["bundle_id"] == second
+
+
+# ---------------------------------------------------------------------------
+class TestAnOperatorsRollbackInsideTheService:
+    """``/admin/rollback`` returns to the bundle held in memory at once. The lasting rollback is the job's own command.
+
+    The review of 24 December 2026 read in the code that the next check for a new bundle would undo it, a minute later on
+    staging, because the pointer still names the bundle the operator had just left.
+    """
+
+    def running(self, three_days, tmp_path):
+        """A service that started on yesterday's publication and has since moved to today's."""
+        folder = tmp_path / "downloads"
+        shutil.copytree(three_days.folders[1], folder)
+        moment = snapshot_on(three_days.world, 2).data_end + pd.Timedelta(hours=3)
+        app = create_app(None, admin_token=ADMIN, now=lambda: moment, bundle_source=folder_reader(folder), bundle_key=KEY, start_refresher=False,
+                         warm_in_background=False)
+        shutil.copytree(three_days.folders[2], folder, dirs_exist_ok=True)
+        assert app.state.refresher.check() is True
+        return app, TestClient(app), folder
+
+    def in_service(self, client):
+        return client.get("/readyz").json()["bundle_id"]
+
+    def test_it_holds_until_the_job_publishes_another_bundle(self, three_days, tmp_path):
+        first, second, third = three_days.ids
+        app, client, folder = self.running(three_days, tmp_path)
+        assert self.in_service(client) == third
+        assert client.post("/admin/rollback", headers={"X-Admin-Token": ADMIN}).json()["bundle_id"] == second
+        assert [app.state.refresher.check() for _ in range(3)] == [False, False, False]
+        assert self.in_service(client) == second, "the next check must not bring back what the operator has just left"
+        board = client.get("/admin/dashboard", headers={"X-Admin-Token": ADMIN}).json()["service"]
+        assert board["rolled_back_from"] == third, "and the operator page says why the service is not on the newest publication"
+        # The job publishes something else: here its own rollback, to the bundle before. The service follows as usual.
+        shutil.copytree(three_days.folders[0], folder, dirs_exist_ok=True)
+        assert app.state.refresher.check() is True
+        assert self.in_service(client) == first
+        assert client.get("/admin/dashboard", headers={"X-Admin-Token": ADMIN}).json()["service"]["rolled_back_from"] is None
+
+    def test_rolling_back_twice_returns_to_the_newest_and_leaves_no_hold(self, three_days, tmp_path):
+        first, second, third = three_days.ids
+        app, client, _ = self.running(three_days, tmp_path)
+        client.post("/admin/rollback", headers={"X-Admin-Token": ADMIN})
+        assert client.post("/admin/rollback", headers={"X-Admin-Token": ADMIN}).json()["bundle_id"] == third
+        assert app.state.refresher.check() is False and self.in_service(client) == third

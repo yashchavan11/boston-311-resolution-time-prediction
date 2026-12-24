@@ -181,6 +181,7 @@ class Service:
         self.last_error: Optional[str] = None
         self.warmed_in_seconds: Optional[float] = None     # how long the latest table computed ahead of a visitor took
         self.steps_computed_ahead = 0
+        self.rolled_back_from: Optional[str] = None        # the bundle an operator left through /admin/rollback, until another one is loaded
         self.lock = threading.Lock()
 
     def load(self) -> Dict[str, Any]:
@@ -198,7 +199,7 @@ class Service:
             if self.predictor is not None and self.predictor.bundle.manifest_sha256 == candidate.bundle.manifest_sha256:
                 return {"model_version": candidate.bundle.model_version, "bundle_id": candidate.bundle.bundle_id, "unchanged": True}
             self.previous, self.predictor = self.predictor, candidate
-            self.loaded_at, self.last_error = time.time(), None
+            self.loaded_at, self.last_error, self.rolled_back_from = time.time(), None, None
         return {"model_version": candidate.bundle.model_version, "bundle_id": candidate.bundle.bundle_id,
                 "data_cutoff": str(candidate.bundle.data_cutoff), "manifest_sha256": candidate.bundle.manifest_sha256, "unchanged": False}
 
@@ -276,11 +277,18 @@ class Service:
             return False
 
     def rollback(self) -> bool:
+        """Return to the bundle held in memory, at once. The one that is left is not fetched again by itself.
+
+        It holds until the job publishes another bundle or the process
+        restarts. The lasting rollback is the job's own command, which
+        changes what is published.
+        """
         with self.lock:
             if self.previous is None:
                 return False
             self.predictor, self.previous = self.previous, self.predictor
             self.loaded_at = time.time()
+            self.rolled_back_from = self.previous.bundle.bundle_id
             return True
 
 
@@ -421,7 +429,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             log.error("bundle refresh failed: %s", message)
 
         refresher = Refresher(source, key, cache, after_load, lambda: service.predictor.bundle.bundle_id if service.predictor else None,
-                              interval_seconds=float(os.environ.get("B311_REFRESH_SECONDS", "600")), on_error=note_error)
+                              interval_seconds=float(os.environ.get("B311_REFRESH_SECONDS", "600")), on_error=note_error,
+                              left_by_the_operator=lambda: service.rolled_back_from)
         refresher.check()
         if start_refresher:
             refresher.start()
@@ -670,6 +679,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
                         "bundle_refresh": refresher.last_result if refresher is not None else None,
                         "first_answers_computed_in_seconds": service.warmed_in_seconds,
                         "steps_computed_ahead": service.steps_computed_ahead,
+                        "rolled_back_from": service.rolled_back_from,
                         "requests_counted_by": {"edge_header": address_header, "trusted_proxies": hops}},
             "bundle": None if predictor is None else {"bundle_id": predictor.bundle.bundle_id, "model_version": predictor.bundle.model_version,
                                                       "recipe": predictor.bundle.recipe, "data_cutoff_boston_time": str(predictor.bundle.data_cutoff),

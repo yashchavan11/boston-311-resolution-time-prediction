@@ -77,11 +77,17 @@ def folder_reader(folder: Path) -> Reader:
     return read
 
 
-def fetch_once(reader: Reader, key: bytes, work_dir: Path, current_bundle_id: Optional[str], pointer_name: str = POINTER) -> Optional[Path]:
-    """Download and verify the bundle a pointer names if it differs from the one in use. Returns its folder, or None."""
+def fetch_once(reader: Reader, key: bytes, work_dir: Path, current_bundle_id: Optional[str], pointer_name: str = POINTER,
+               not_this_one: Optional[str] = None) -> Optional[Path]:
+    """Download and verify the bundle a pointer names if it differs from the one in use. Returns its folder, or None.
+
+    ``not_this_one`` is a bundle an operator has just left. The pointer
+    goes on naming it until the job publishes again, and fetching it would
+    undo what the operator did.
+    """
     pointer = json.loads(reader(pointer_name, 64 * 1024).decode("utf-8"))
     verify_pointer(pointer, key)
-    if pointer["bundle_id"] == current_bundle_id:
+    if pointer["bundle_id"] in (current_bundle_id, not_this_one):
         return None
     target = Path(work_dir) / pointer["archive"].removesuffix(".tar.gz")
     if target.exists():
@@ -97,9 +103,10 @@ class Refresher:
     """Checks for a new bundle on a timer, in its own thread."""
 
     def __init__(self, reader: Reader, key: bytes, work_dir: Path, load: Callable[[Path], Dict[str, Any]], current_id: Callable[[], Optional[str]],
-                 interval_seconds: float = 600.0, on_error: Optional[Callable[[str], None]] = None):
+                 interval_seconds: float = 600.0, on_error: Optional[Callable[[str], None]] = None,
+                 left_by_the_operator: Callable[[], Optional[str]] = lambda: None):
         self.reader, self.key, self.work_dir, self.load, self.current_id = reader, key, Path(work_dir), load, current_id
-        self.interval, self.on_error = interval_seconds, on_error or (lambda _message: None)
+        self.interval, self.on_error, self.left_by_the_operator = interval_seconds, on_error or (lambda _message: None), left_by_the_operator
         self.retry_seconds = 20.0
         self.stop = threading.Event()
         self.thread: Optional[threading.Thread] = None
@@ -111,7 +118,7 @@ class Refresher:
         """One check. True if a bundle was loaded."""
         self.last_result["checked"] += 1
         try:
-            folder = fetch_once(self.reader, self.key, self.work_dir, self.current_id())
+            folder = fetch_once(self.reader, self.key, self.work_dir, self.current_id(), not_this_one=self.left_by_the_operator())
             if folder is not None:
                 self.load(folder)
                 self.last_result["loaded"] += 1
