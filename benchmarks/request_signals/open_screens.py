@@ -19,7 +19,7 @@ import math
 from bisect import bisect_right
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
-VERSION = "0.4"
+VERSION = "0.4.1"
 
 # ---- thresholds (section 4 of the contract) -------------------------------------------------------------------------
 NEW_UNDER_DAYS = 1.0 / 24.0          # filed less than an hour ago: this is a new request
@@ -44,7 +44,7 @@ JUST_FILED, PRIMARY_ONLY, UNUSUAL, ESTIMATE = "just filed", "primary answer only
 USUAL_WAIT = "This is a usual wait for this kind of request."
 LONGER = "This is taking longer than usual."
 MUCH_LONGER = "This has been open much longer than usual."
-UNUSUAL_WHY = ("Most requests of this kind are closed sooner than this. Our estimates for waits this long have not been reliable, "
+UNUSUAL_WHY = ("Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, "
                "so we do not show one.")
 STALE_DATA = "Our copy of the City's records is out of date, so we cannot estimate this request right now."
 CLOSED_MEANS = "Closed means the City has ended the case. It does not always mean the work was done."
@@ -110,7 +110,7 @@ def choose(age: float, still_open: float, stayed_open: float, days_on_record: fl
         return Choice(3, NO_ESTIMATE_FOR_TYPE)
     if age < NEW_UNDER_DAYS:
         return Choice(4, JUST_FILED)
-    if age > CHECKED_TO_DAYS:
+    if age > CHECKED_TO_DAYS and still_open > UNUSUAL_AT_MOST:       # an unusually long wait is explained as one, however long it is
         return Choice(5, PRIMARY_ONLY)
     if still_open <= UNUSUAL_AT_MOST:
         return Choice(6, UNUSUAL)
@@ -171,7 +171,7 @@ def screen(age: float, still_open: float, stayed_open: float, days_on_record: fl
 
     ``week`` is the chance of being closed within 7 more days, already multiplied by the recent ratio. ``may_compare`` is
     False where even the comparison would mislead (Illegal Graffiti during the City's winter pause). ``estimate_paused``
-    withholds the weekly estimate while the forecasts are known to run too high (section 8).
+    withholds the weekly estimate while the forecasts are known to run too high (section 9).
     """
     choice = choose(age, still_open, stayed_open, days_on_record, closed=closed, out_of_date=out_of_date, type_has_estimate=type_has_estimate)
     out: Dict[str, Any] = {"version": VERSION, "rule": choice.rule, "screen": choice.screen, "status": status_line(age, as_of), "primary": None,

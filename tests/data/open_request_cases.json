@@ -1,0 +1,4739 @@
+{
+ "about": "Invented issue types, curves and requests, with the screens of docs/product/open_request_contract.md. Written by benchmarks/request_signals/open_request_cases.py.",
+ "cases": [
+  {
+   "filed_at": "2027-01-20T13:31:12-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 0.02 days",
+   "numbers_read": {
+    "age": 0.02,
+    "closed_by_now": 0.021758,
+    "days_on_record": 536.583333,
+    "stayed_open": 4693.831677,
+    "still_open": 0.978045,
+    "week": 0.950609
+   },
+   "screen": {
+    "details": [],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": null,
+    "rule": 4,
+    "screen": "just filed",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T13:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 0.0416667 days",
+   "numbers_read": {
+    "age": 0.041667,
+    "closed_by_now": 0.04479,
+    "days_on_record": 536.583333,
+    "stayed_open": 4581.464175,
+    "still_open": 0.954803,
+    "week": 0.949711
+   },
+   "screen": {
+    "details": [
+     "Very few requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 9 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T09:12:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 0.2 days",
+   "numbers_read": {
+    "age": 0.2,
+    "closed_by_now": 0.197291,
+    "days_on_record": 536.583333,
+    "stayed_open": 3837.986427,
+    "still_open": 0.800915,
+    "week": 0.942513
+   },
+   "screen": {
+    "details": [
+     "About 2 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 9 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T20:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 0.75 days",
+   "numbers_read": {
+    "age": 0.75,
+    "closed_by_now": 0.559949,
+    "days_on_record": 536.583333,
+    "stayed_open": 2074.761702,
+    "still_open": 0.434961,
+    "week": 0.906241
+   },
+   "screen": {
+    "details": [
+     "About 6 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 9 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T14:14:24-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 0.99 days",
+   "numbers_read": {
+    "age": 0.99,
+    "closed_by_now": 0.660756,
+    "days_on_record": 536.583333,
+    "stayed_open": 1586.343525,
+    "still_open": 0.333237,
+    "week": 0.882833
+   },
+   "screen": {
+    "details": [
+     "About 7 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 9 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 1 days",
+   "numbers_read": {
+    "age": 1.0,
+    "closed_by_now": 0.664401,
+    "days_on_record": 536.583333,
+    "stayed_open": 1568.700654,
+    "still_open": 0.329559,
+    "week": 0.793555
+   },
+   "screen": {
+    "details": [
+     "About 7 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 1 day",
+    "version": "0.4.1",
+    "weekly": "About 6 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-18T04:24:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 2.4 days",
+   "numbers_read": {
+    "age": 2.4,
+    "closed_by_now": 0.891407,
+    "days_on_record": 536.583333,
+    "stayed_open": 470.5838,
+    "still_open": 0.100039,
+    "week": 0.611289
+   },
+   "screen": {
+    "details": [
+     "About 9 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 2 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-17T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 3 days",
+   "numbers_read": {
+    "age": 3.0,
+    "closed_by_now": 0.921724,
+    "days_on_record": 536.583333,
+    "stayed_open": 324.010403,
+    "still_open": 0.069233,
+    "week": 0.484224
+   },
+   "screen": {
+    "details": [
+     "About 9 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 3 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-17T11:36:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 3.1 days",
+   "numbers_read": {
+    "age": 3.1,
+    "closed_by_now": 0.92357,
+    "days_on_record": 536.583333,
+    "stayed_open": 314.790289,
+    "still_open": 0.06732,
+    "week": 0.477763
+   },
+   "screen": {
+    "details": [
+     "About 9 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 3 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-14T23:36:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 5.6 days",
+   "numbers_read": {
+    "age": 5.6,
+    "closed_by_now": 0.945728,
+    "days_on_record": 536.583333,
+    "stayed_open": 200.770782,
+    "still_open": 0.043875,
+    "week": 0.439353
+   },
+   "screen": {
+    "details": [
+     "About 9 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 5 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-11T06:48:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 9.3 days",
+   "numbers_read": {
+    "age": 9.3,
+    "closed_by_now": 0.959064,
+    "days_on_record": 536.583333,
+    "stayed_open": 129.319571,
+    "still_open": 0.029205,
+    "week": 0.439353
+   },
+   "screen": {
+    "details": [
+     "Nearly all requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 9 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-06T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 14 days",
+   "numbers_read": {
+    "age": 14.0,
+    "closed_by_now": 0.969782,
+    "days_on_record": 536.583333,
+    "stayed_open": 73.840096,
+    "still_open": 0.017415,
+    "week": 0.439353
+   },
+   "screen": {
+    "details": [
+     "Nearly all requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 14 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-30T02:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 21.5 days",
+   "numbers_read": {
+    "age": 21.5,
+    "closed_by_now": 0.978676,
+    "days_on_record": 536.583333,
+    "stayed_open": 30.069737,
+    "still_open": 0.007632,
+    "week": 0.439353
+   },
+   "screen": {
+    "details": [
+     "Nearly all requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 21 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-21T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 30 days",
+   "numbers_read": {
+    "age": 30.0,
+    "closed_by_now": 0.98289,
+    "days_on_record": 536.583333,
+    "stayed_open": 10.786255,
+    "still_open": 0.002996,
+    "week": 0.439353
+   },
+   "screen": {
+    "details": [
+     "Nearly all requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 30 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-21T09:12:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 30.2 days",
+   "numbers_read": {
+    "age": 30.2,
+    "closed_by_now": 0.982949,
+    "days_on_record": 536.583333,
+    "stayed_open": 10.528101,
+    "still_open": 0.002931,
+    "week": 0.439353
+   },
+   "screen": {
+    "details": [
+     "Nearly all requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 30 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-06T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented quick, open 45 days",
+   "numbers_read": {
+    "age": 45.0,
+    "closed_by_now": 0.985091,
+    "days_on_record": 536.583333,
+    "stayed_open": 2.048481,
+    "still_open": 0.000575,
+    "week": 0.414258
+   },
+   "screen": {
+    "details": [
+     "Nearly all requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 45 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented quick",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T13:31:12-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 0.02 days",
+   "numbers_read": {
+    "age": 0.02,
+    "closed_by_now": 0.000999,
+    "days_on_record": 536.583333,
+    "stayed_open": 2996.382142,
+    "still_open": 0.998961,
+    "week": 0.227459
+   },
+   "screen": {
+    "details": [],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": null,
+    "rule": 4,
+    "screen": "just filed",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T13:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 0.0416667 days",
+   "numbers_read": {
+    "age": 0.041667,
+    "closed_by_now": 0.002081,
+    "days_on_record": 536.583333,
+    "stayed_open": 2992.467625,
+    "still_open": 0.997836,
+    "week": 0.227126
+   },
+   "screen": {
+    "details": [
+     "Very few requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T09:12:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 0.2 days",
+   "numbers_read": {
+    "age": 0.2,
+    "closed_by_now": 0.009948,
+    "days_on_record": 536.583333,
+    "stayed_open": 2964.013411,
+    "still_open": 0.989654,
+    "week": 0.224689
+   },
+   "screen": {
+    "details": [
+     "Very few requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T20:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 0.75 days",
+   "numbers_read": {
+    "age": 0.75,
+    "closed_by_now": 0.036778,
+    "days_on_record": 536.583333,
+    "stayed_open": 2867.219302,
+    "still_open": 0.961751,
+    "week": 0.216156
+   },
+   "screen": {
+    "details": [
+     "Very few requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T14:14:24-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 0.99 days",
+   "numbers_read": {
+    "age": 0.99,
+    "closed_by_now": 0.048247,
+    "days_on_record": 536.583333,
+    "stayed_open": 2825.959829,
+    "still_open": 0.949823,
+    "week": 0.212399
+   },
+   "screen": {
+    "details": [
+     "Very few requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 1 days",
+   "numbers_read": {
+    "age": 1.0,
+    "closed_by_now": 0.048722,
+    "days_on_record": 536.583333,
+    "stayed_open": 2824.253379,
+    "still_open": 0.949329,
+    "week": 0.191018
+   },
+   "screen": {
+    "details": [
+     "Very few requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 1 day",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-18T04:24:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 2.4 days",
+   "numbers_read": {
+    "age": 2.4,
+    "closed_by_now": 0.106398,
+    "days_on_record": 536.583333,
+    "stayed_open": 2613.906099,
+    "still_open": 0.889084,
+    "week": 0.176188
+   },
+   "screen": {
+    "details": [
+     "About 1 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 2 days",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-17T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 3 days",
+   "numbers_read": {
+    "age": 3.0,
+    "closed_by_now": 0.127507,
+    "days_on_record": 536.583333,
+    "stayed_open": 2535.748666,
+    "still_open": 0.866923,
+    "week": 0.159369
+   },
+   "screen": {
+    "details": [
+     "About 1 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 3 days",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-17T11:36:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 3.1 days",
+   "numbers_read": {
+    "age": 3.1,
+    "closed_by_now": 0.130397,
+    "days_on_record": 536.583333,
+    "stayed_open": 2524.627637,
+    "still_open": 0.863859,
+    "week": 0.159137
+   },
+   "screen": {
+    "details": [
+     "About 1 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 3 days",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-14T23:36:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 5.6 days",
+   "numbers_read": {
+    "age": 5.6,
+    "closed_by_now": 0.195112,
+    "days_on_record": 536.583333,
+    "stayed_open": 2273.710984,
+    "still_open": 0.795004,
+    "week": 0.169328
+   },
+   "screen": {
+    "details": [
+     "About 2 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 5 days",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-11T06:48:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 9.3 days",
+   "numbers_read": {
+    "age": 9.3,
+    "closed_by_now": 0.278334,
+    "days_on_record": 536.583333,
+    "stayed_open": 1954.503218,
+    "still_open": 0.706234,
+    "week": 0.169328
+   },
+   "screen": {
+    "details": [
+     "About 3 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 9 days",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-06T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 14 days",
+   "numbers_read": {
+    "age": 14.0,
+    "closed_by_now": 0.370786,
+    "days_on_record": 536.583333,
+    "stayed_open": 1610.188585,
+    "still_open": 0.607618,
+    "week": 0.169328
+   },
+   "screen": {
+    "details": [
+     "About 4 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 14 days",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-30T02:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 21.5 days",
+   "numbers_read": {
+    "age": 21.5,
+    "closed_by_now": 0.492332,
+    "days_on_record": 536.583333,
+    "stayed_open": 1176.999919,
+    "still_open": 0.47797,
+    "week": 0.169328
+   },
+   "screen": {
+    "details": [
+     "About 5 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 21 days",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-21T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 30 days",
+   "numbers_read": {
+    "age": 30.0,
+    "closed_by_now": 0.599044,
+    "days_on_record": 536.583333,
+    "stayed_open": 819.321993,
+    "still_open": 0.364143,
+    "week": 0.169328
+   },
+   "screen": {
+    "details": [
+     "About 6 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 30 days",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-21T09:12:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 30.2 days",
+   "numbers_read": {
+    "age": 30.2,
+    "closed_by_now": 0.601222,
+    "days_on_record": 536.583333,
+    "stayed_open": 812.285976,
+    "still_open": 0.36182,
+    "week": 0.169328
+   },
+   "screen": {
+    "details": [
+     "About 6 in 10 requests of this kind are closed by now.",
+     "We have not checked our estimates for requests open more than 30 days.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 5,
+    "screen": "primary answer only",
+    "status": "Open for 30 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-06T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented slow, open 45 days",
+   "numbers_read": {
+    "age": 45.0,
+    "closed_by_now": 0.729186,
+    "days_on_record": 536.583333,
+    "stayed_open": 501.3497,
+    "still_open": 0.225326,
+    "week": 0.157048
+   },
+   "screen": {
+    "details": [
+     "About 7 in 10 requests of this kind are closed by now.",
+     "We have not checked our estimates for requests open more than 30 days.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 5,
+    "screen": "primary answer only",
+    "status": "Open for 45 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T13:31:12-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 0.02 days",
+   "numbers_read": {
+    "age": 0.02,
+    "closed_by_now": 0.010938,
+    "days_on_record": 536.583333,
+    "stayed_open": 3558.599843,
+    "still_open": 0.988665,
+    "week": 0.768697
+   },
+   "screen": {
+    "details": [],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": null,
+    "rule": 4,
+    "screen": "just filed",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T13:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 0.0416667 days",
+   "numbers_read": {
+    "age": 0.041667,
+    "closed_by_now": 0.022647,
+    "days_on_record": 536.583333,
+    "stayed_open": 3514.286661,
+    "still_open": 0.97653,
+    "week": 0.76642
+   },
+   "screen": {
+    "details": [
+     "Very few requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 8 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T09:12:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 0.2 days",
+   "numbers_read": {
+    "age": 0.2,
+    "closed_by_now": 0.103962,
+    "days_on_record": 536.583333,
+    "stayed_open": 3206.775095,
+    "still_open": 0.892258,
+    "week": 0.74896
+   },
+   "screen": {
+    "details": [
+     "About 1 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 7 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T20:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 0.75 days",
+   "numbers_read": {
+    "age": 0.75,
+    "closed_by_now": 0.335657,
+    "days_on_record": 536.583333,
+    "stayed_open": 2333.021557,
+    "still_open": 0.652137,
+    "week": 0.675433
+   },
+   "screen": {
+    "details": [
+     "About 3 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 7 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T14:14:24-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 0.99 days",
+   "numbers_read": {
+    "age": 0.99,
+    "closed_by_now": 0.416111,
+    "days_on_record": 536.583333,
+    "stayed_open": 2030.637182,
+    "still_open": 0.568758,
+    "week": 0.635922
+   },
+   "screen": {
+    "details": [
+     "About 4 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 6 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 1 days",
+   "numbers_read": {
+    "age": 1.0,
+    "closed_by_now": 0.41923,
+    "days_on_record": 536.583333,
+    "stayed_open": 2018.925817,
+    "still_open": 0.565525,
+    "week": 0.570747
+   },
+   "screen": {
+    "details": [
+     "About 4 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 1 day",
+    "version": "0.4.1",
+    "weekly": "About 6 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-18T04:24:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 2.4 days",
+   "numbers_read": {
+    "age": 2.4,
+    "closed_by_now": 0.667139,
+    "days_on_record": 536.583333,
+    "stayed_open": 1080.31425,
+    "still_open": 0.306212,
+    "week": 0.352592
+   },
+   "screen": {
+    "details": [
+     "About 7 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 2 days",
+    "version": "0.4.1",
+    "weekly": "About 4 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-17T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 3 days",
+   "numbers_read": {
+    "age": 3.0,
+    "closed_by_now": 0.716842,
+    "days_on_record": 536.583333,
+    "stayed_open": 888.762147,
+    "still_open": 0.253209,
+    "week": 0.245221
+   },
+   "screen": {
+    "details": [
+     "About 7 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 3 days",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-17T11:36:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 3.1 days",
+   "numbers_read": {
+    "age": 3.1,
+    "closed_by_now": 0.720036,
+    "days_on_record": 536.583333,
+    "stayed_open": 875.064414,
+    "still_open": 0.249519,
+    "week": 0.24008
+   },
+   "screen": {
+    "details": [
+     "About 7 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 3 days",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-14T23:36:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 5.6 days",
+   "numbers_read": {
+    "age": 5.6,
+    "closed_by_now": 0.760106,
+    "days_on_record": 536.583333,
+    "stayed_open": 681.697466,
+    "still_open": 0.19863,
+    "week": 0.205772
+   },
+   "screen": {
+    "details": [
+     "About 8 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 5 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-11T06:48:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 9.3 days",
+   "numbers_read": {
+    "age": 9.3,
+    "closed_by_now": 0.786469,
+    "days_on_record": 536.583333,
+    "stayed_open": 528.323466,
+    "still_open": 0.159086,
+    "week": 0.205772
+   },
+   "screen": {
+    "details": [
+     "About 8 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 9 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-06T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 14 days",
+   "numbers_read": {
+    "age": 14.0,
+    "closed_by_now": 0.81253,
+    "days_on_record": 536.583333,
+    "stayed_open": 381.581314,
+    "still_open": 0.119994,
+    "week": 0.205772
+   },
+   "screen": {
+    "details": [
+     "About 8 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 14 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-30T02:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 21.5 days",
+   "numbers_read": {
+    "age": 21.5,
+    "closed_by_now": 0.841518,
+    "days_on_record": 536.583333,
+    "stayed_open": 226.091872,
+    "still_open": 0.076512,
+    "week": 0.205772
+   },
+   "screen": {
+    "details": [
+     "About 8 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 21 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-21T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 30 days",
+   "numbers_read": {
+    "age": 30.0,
+    "closed_by_now": 0.861896,
+    "days_on_record": 536.583333,
+    "stayed_open": 124.051219,
+    "still_open": 0.045945,
+    "week": 0.205772
+   },
+   "screen": {
+    "details": [
+     "About 9 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 30 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-21T09:12:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 30.2 days",
+   "numbers_read": {
+    "age": 30.2,
+    "closed_by_now": 0.862261,
+    "days_on_record": 536.583333,
+    "stayed_open": 122.29912,
+    "still_open": 0.045397,
+    "week": 0.205772
+   },
+   "screen": {
+    "details": [
+     "About 9 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 30 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-06T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented two speeds, open 45 days",
+   "numbers_read": {
+    "age": 45.0,
+    "closed_by_now": 0.880073,
+    "days_on_record": 536.583333,
+    "stayed_open": 49.875069,
+    "still_open": 0.01868,
+    "week": 0.191297
+   },
+   "screen": {
+    "details": [
+     "About 9 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 45 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented two speeds",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T13:31:12-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 0.02 days",
+   "numbers_read": {
+    "age": 0.02,
+    "closed_by_now": 0.005982,
+    "days_on_record": 22.583333,
+    "stayed_open": 799.408704,
+    "still_open": 0.993919,
+    "week": 0.663411
+   },
+   "screen": {
+    "details": [],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": null,
+    "rule": 4,
+    "screen": "just filed",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T13:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 0.0416667 days",
+   "numbers_read": {
+    "age": 0.041667,
+    "closed_by_now": 0.012421,
+    "days_on_record": 22.583333,
+    "stayed_open": 793.394604,
+    "still_open": 0.987372,
+    "week": 0.661844
+   },
+   "screen": {
+    "details": [
+     "Very few requests of this kind are closed by now.",
+     "This kind of request is new in the City's current system, so we cannot estimate it yet.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 8,
+    "screen": "primary answer only",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T09:12:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 0.2 days",
+   "numbers_read": {
+    "age": 0.2,
+    "closed_by_now": 0.058207,
+    "days_on_record": 22.583333,
+    "stayed_open": 750.776946,
+    "still_open": 0.940823,
+    "week": 0.650155
+   },
+   "screen": {
+    "details": [
+     "About 1 in 10 requests of this kind are closed by now.",
+     "This kind of request is new in the City's current system, so we cannot estimate it yet.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 8,
+    "screen": "primary answer only",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T20:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 0.75 days",
+   "numbers_read": {
+    "age": 0.75,
+    "closed_by_now": 0.201121,
+    "days_on_record": 22.583333,
+    "stayed_open": 619.516955,
+    "still_open": 0.795527,
+    "week": 0.60612
+   },
+   "screen": {
+    "details": [
+     "About 2 in 10 requests of this kind are closed by now.",
+     "This kind of request is new in the City's current system, so we cannot estimate it yet.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 8,
+    "screen": "primary answer only",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T14:14:24-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 0.99 days",
+   "numbers_read": {
+    "age": 0.99,
+    "closed_by_now": 0.256352,
+    "days_on_record": 22.583333,
+    "stayed_open": 569.577556,
+    "still_open": 0.739375,
+    "week": 0.585109
+   },
+   "screen": {
+    "details": [
+     "About 3 in 10 requests of this kind are closed by now.",
+     "This kind of request is new in the City's current system, so we cannot estimate it yet.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 8,
+    "screen": "primary answer only",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 1 days",
+   "numbers_read": {
+    "age": 1.0,
+    "closed_by_now": 0.258567,
+    "days_on_record": 22.583333,
+    "stayed_open": 567.584998,
+    "still_open": 0.737123,
+    "week": 0.525787
+   },
+   "screen": {
+    "details": [
+     "About 3 in 10 requests of this kind are closed by now.",
+     "This kind of request is new in the City's current system, so we cannot estimate it yet.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 8,
+    "screen": "primary answer only",
+    "status": "Open for 1 day",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-18T04:24:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 2.4 days",
+   "numbers_read": {
+    "age": 2.4,
+    "closed_by_now": 0.470609,
+    "days_on_record": 22.583333,
+    "stayed_open": 375.491697,
+    "still_open": 0.520793,
+    "week": 0.430971
+   },
+   "screen": {
+    "details": [
+     "About 5 in 10 requests of this kind are closed by now.",
+     "This kind of request is new in the City's current system, so we cannot estimate it yet.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 8,
+    "screen": "primary answer only",
+    "status": "Open for 2 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-17T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 3 days",
+   "numbers_read": {
+    "age": 3.0,
+    "closed_by_now": 0.526859,
+    "days_on_record": 22.583333,
+    "stayed_open": 324.154166,
+    "still_open": 0.463077,
+    "week": 0.374965
+   },
+   "screen": {
+    "details": [
+     "About 5 in 10 requests of this kind are closed by now.",
+     "This kind of request is new in the City's current system, so we cannot estimate it yet.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 8,
+    "screen": "primary answer only",
+    "status": "Open for 3 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-17T11:36:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 3.1 days",
+   "numbers_read": {
+    "age": 3.1,
+    "closed_by_now": 0.532266,
+    "days_on_record": 22.583333,
+    "stayed_open": 318.608675,
+    "still_open": 0.457442,
+    "week": 0.373166
+   },
+   "screen": {
+    "details": [
+     "About 5 in 10 requests of this kind are closed by now.",
+     "This kind of request is new in the City's current system, so we cannot estimate it yet.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 8,
+    "screen": "primary answer only",
+    "status": "Open for 3 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-14T23:36:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 5.6 days",
+   "numbers_read": {
+    "age": 5.6,
+    "closed_by_now": 0.627089,
+    "days_on_record": 22.583333,
+    "stayed_open": 217.788977,
+    "still_open": 0.357617,
+    "week": 0.379853
+   },
+   "screen": {
+    "details": [
+     "About 6 in 10 requests of this kind are closed by now.",
+     "This kind of request is new in the City's current system, so we cannot estimate it yet.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 8,
+    "screen": "primary answer only",
+    "status": "Open for 5 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-11T06:48:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 9.3 days",
+   "numbers_read": {
+    "age": 9.3,
+    "closed_by_now": 0.717914,
+    "days_on_record": 22.583333,
+    "stayed_open": 125.204979,
+    "still_open": 0.261116,
+    "week": 0.379853
+   },
+   "screen": {
+    "details": [
+     "About 7 in 10 requests of this kind are closed by now.",
+     "This kind of request is new in the City's current system, so we cannot estimate it yet.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 8,
+    "screen": "primary answer only",
+    "status": "Open for 9 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-06T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 14 days",
+   "numbers_read": {
+    "age": 14.0,
+    "closed_by_now": 0.798852,
+    "days_on_record": 22.583333,
+    "stayed_open": 55.162368,
+    "still_open": 0.175119,
+    "week": 0.379853
+   },
+   "screen": {
+    "details": [
+     "About 8 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 14 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-30T02:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 21.5 days",
+   "numbers_read": {
+    "age": 21.5,
+    "closed_by_now": 0.876545,
+    "days_on_record": 22.583333,
+    "stayed_open": 4.859918,
+    "still_open": 0.09257,
+    "week": 0.379853
+   },
+   "screen": {
+    "details": [
+     "About 9 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 21 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-21T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 30 days",
+   "numbers_read": {
+    "age": 30.0,
+    "closed_by_now": 0.921368,
+    "days_on_record": 22.583333,
+    "stayed_open": 0.0,
+    "still_open": 0.044946,
+    "week": 0.379853
+   },
+   "screen": {
+    "details": [
+     "About 9 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 30 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-21T09:12:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 30.2 days",
+   "numbers_read": {
+    "age": 30.2,
+    "closed_by_now": 0.922081,
+    "days_on_record": 22.583333,
+    "stayed_open": 0.0,
+    "still_open": 0.044188,
+    "week": 0.379853
+   },
+   "screen": {
+    "details": [
+     "About 9 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 30 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-06T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented new type, open 45 days",
+   "numbers_read": {
+    "age": 45.0,
+    "closed_by_now": 0.951849,
+    "days_on_record": 22.583333,
+    "stayed_open": 0.0,
+    "still_open": 0.012559,
+    "week": 0.356622
+   },
+   "screen": {
+    "details": [
+     "Nearly all requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 45 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented new type",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T13:31:12-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 0.02 days",
+   "numbers_read": {
+    "age": 0.02,
+    "closed_by_now": 0.002397,
+    "days_on_record": 536.583333,
+    "stayed_open": 119.682818,
+    "still_open": 0.997523,
+    "week": 0.403987
+   },
+   "screen": {
+    "details": [],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": null,
+    "rule": 4,
+    "screen": "just filed",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T13:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 0.0416667 days",
+   "numbers_read": {
+    "age": 0.041667,
+    "closed_by_now": 0.004987,
+    "days_on_record": 536.583333,
+    "stayed_open": 119.340147,
+    "still_open": 0.994847,
+    "week": 0.403095
+   },
+   "screen": {
+    "details": [
+     "Very few requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 4 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-20T09:12:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 0.2 days",
+   "numbers_read": {
+    "age": 0.2,
+    "closed_by_now": 0.023705,
+    "days_on_record": 536.583333,
+    "stayed_open": 116.865498,
+    "still_open": 0.975505,
+    "week": 0.396534
+   },
+   "screen": {
+    "details": [
+     "Very few requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 4 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T20:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 0.75 days",
+   "numbers_read": {
+    "age": 0.75,
+    "closed_by_now": 0.085942,
+    "days_on_record": 536.583333,
+    "stayed_open": 108.659825,
+    "still_open": 0.911193,
+    "week": 0.373128
+   },
+   "screen": {
+    "details": [
+     "About 1 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 4 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T14:14:24-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 0.99 days",
+   "numbers_read": {
+    "age": 0.99,
+    "closed_by_now": 0.111798,
+    "days_on_record": 536.583333,
+    "stayed_open": 105.261478,
+    "still_open": 0.884476,
+    "week": 0.362607
+   },
+   "screen": {
+    "details": [
+     "About 1 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 4 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-19T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 1 days",
+   "numbers_read": {
+    "age": 1.0,
+    "closed_by_now": 0.112858,
+    "days_on_record": 536.583333,
+    "stayed_open": 105.122201,
+    "still_open": 0.88338,
+    "week": 0.325948
+   },
+   "screen": {
+    "details": [
+     "About 1 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 1 day",
+    "version": "0.4.1",
+    "weekly": "About 3 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-18T04:24:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 2.4 days",
+   "numbers_read": {
+    "age": 2.4,
+    "closed_by_now": 0.230019,
+    "days_on_record": 536.583333,
+    "stayed_open": 89.569551,
+    "still_open": 0.761646,
+    "week": 0.282986
+   },
+   "screen": {
+    "details": [
+     "About 2 in 10 requests of this kind are closed by now.",
+     "Too few similar requests have waited this long to estimate from.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 7,
+    "screen": "primary answer only",
+    "status": "Open for 2 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-17T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 3 days",
+   "numbers_read": {
+    "age": 3.0,
+    "closed_by_now": 0.267952,
+    "days_on_record": 536.583333,
+    "stayed_open": 84.466456,
+    "still_open": 0.721936,
+    "week": 0.251648
+   },
+   "screen": {
+    "details": [
+     "About 3 in 10 requests of this kind are closed by now.",
+     "Too few similar requests have waited this long to estimate from.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 7,
+    "screen": "primary answer only",
+    "status": "Open for 3 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-17T11:36:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 3.1 days",
+   "numbers_read": {
+    "age": 3.1,
+    "closed_by_now": 0.272408,
+    "days_on_record": 536.583333,
+    "stayed_open": 83.839852,
+    "still_open": 0.717193,
+    "week": 0.25094
+   },
+   "screen": {
+    "details": [
+     "About 3 in 10 requests of this kind are closed by now.",
+     "Too few similar requests have waited this long to estimate from.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 7,
+    "screen": "primary answer only",
+    "status": "Open for 3 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-14T23:36:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 5.6 days",
+   "numbers_read": {
+    "age": 5.6,
+    "closed_by_now": 0.363013,
+    "days_on_record": 536.583333,
+    "stayed_open": 70.921378,
+    "still_open": 0.619942,
+    "week": 0.262308
+   },
+   "screen": {
+    "details": [
+     "About 4 in 10 requests of this kind are closed by now.",
+     "Too few similar requests have waited this long to estimate from.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 7,
+    "screen": "primary answer only",
+    "status": "Open for 5 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-11T06:48:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 9.3 days",
+   "numbers_read": {
+    "age": 9.3,
+    "closed_by_now": 0.466971,
+    "days_on_record": 536.583333,
+    "stayed_open": 56.198759,
+    "still_open": 0.507667,
+    "week": 0.262308
+   },
+   "screen": {
+    "details": [
+     "About 5 in 10 requests of this kind are closed by now.",
+     "Too few similar requests have waited this long to estimate from.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 7,
+    "screen": "primary answer only",
+    "status": "Open for 9 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-06T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 14 days",
+   "numbers_read": {
+    "age": 14.0,
+    "closed_by_now": 0.572337,
+    "days_on_record": 536.583333,
+    "stayed_open": 41.750437,
+    "still_open": 0.393872,
+    "week": 0.262308
+   },
+   "screen": {
+    "details": [
+     "About 6 in 10 requests of this kind are closed by now.",
+     "Too few similar requests have waited this long to estimate from.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 7,
+    "screen": "primary answer only",
+    "status": "Open for 14 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-30T02:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 21.5 days",
+   "numbers_read": {
+    "age": 21.5,
+    "closed_by_now": 0.693789,
+    "days_on_record": 536.583333,
+    "stayed_open": 25.876297,
+    "still_open": 0.262704,
+    "week": 0.262308
+   },
+   "screen": {
+    "details": [
+     "About 7 in 10 requests of this kind are closed by now.",
+     "Too few similar requests have waited this long to estimate from.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is taking longer than usual.",
+    "rule": 7,
+    "screen": "primary answer only",
+    "status": "Open for 21 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-21T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 30 days",
+   "numbers_read": {
+    "age": 30.0,
+    "closed_by_now": 0.783323,
+    "days_on_record": 536.583333,
+    "stayed_open": 14.940573,
+    "still_open": 0.166006,
+    "week": 0.262308
+   },
+   "screen": {
+    "details": [
+     "About 8 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 30 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-21T09:12:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 30.2 days",
+   "numbers_read": {
+    "age": 30.2,
+    "closed_by_now": 0.784975,
+    "days_on_record": 536.583333,
+    "stayed_open": 14.747238,
+    "still_open": 0.164223,
+    "week": 0.262308
+   },
+   "screen": {
+    "details": [
+     "About 8 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 30 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2026-12-06T14:00:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "Invented rare, open 45 days",
+   "numbers_read": {
+    "age": 45.0,
+    "closed_by_now": 0.868654,
+    "days_on_record": 536.583333,
+    "stayed_open": 6.572585,
+    "still_open": 0.073849,
+    "week": 0.244518
+   },
+   "screen": {
+    "details": [
+     "About 9 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "This has been open much longer than usual.",
+    "rule": 6,
+    "screen": "unusually long wait",
+    "status": "Open for 45 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented rare",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-11T06:48:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "closed in the City's file",
+   "numbers_read": {
+    "age": 9.3,
+    "closed_by_now": 0.278334,
+    "days_on_record": 536.583333,
+    "stayed_open": 1954.503218,
+    "still_open": 0.706234,
+    "week": 0.169328
+   },
+   "screen": {
+    "details": [],
+    "explanation": "Closed means the City has ended the case. It does not always mean the work was done.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "The City's records show this request as closed on 19 January 2027.",
+    "rule": 1,
+    "screen": "closed",
+    "status": null,
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented slow",
+   "situation": {
+    "closed": true,
+    "closed_on": "19 January 2027"
+   }
+  },
+  {
+   "filed_at": "2027-01-11T06:48:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "the City's file is too old",
+   "numbers_read": {
+    "age": 9.3,
+    "closed_by_now": 0.278334,
+    "days_on_record": 536.583333,
+    "stayed_open": 1954.503218,
+    "still_open": 0.706234,
+    "week": 0.169328
+   },
+   "screen": {
+    "details": [],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "Our copy of the City's records is out of date, so we cannot estimate this request right now.",
+    "rule": 2,
+    "screen": "data out of date",
+    "status": "Open for 9 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented slow",
+   "situation": {
+    "out_of_date": true
+   }
+  },
+  {
+   "filed_at": "2027-01-11T06:48:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "closed counts before a file that is too old",
+   "numbers_read": {
+    "age": 9.3,
+    "closed_by_now": 0.278334,
+    "days_on_record": 536.583333,
+    "stayed_open": 1954.503218,
+    "still_open": 0.706234,
+    "week": 0.169328
+   },
+   "screen": {
+    "details": [],
+    "explanation": "Closed means the City has ended the case. It does not always mean the work was done.",
+    "next_action": "Track your request with Boston 311",
+    "primary": "The City's records show this request as closed on 19 January 2027.",
+    "rule": 1,
+    "screen": "closed",
+    "status": null,
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented slow",
+   "situation": {
+    "closed": true,
+    "closed_on": "19 January 2027",
+    "out_of_date": true
+   }
+  },
+  {
+   "filed_at": "2027-01-11T06:48:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "an issue type without an estimate",
+   "numbers_read": null,
+   "screen": {
+    "details": [],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": null,
+    "rule": 3,
+    "screen": "no estimate for this issue type",
+    "status": "Open for 9 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented, not supported",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-01-11T06:48:00-05:00",
+   "known_open_at": "2027-01-18T14:00:00-05:00",
+   "name": "the status is from an older file",
+   "numbers_read": {
+    "age": 7.3,
+    "closed_by_now": 0.234575,
+    "days_on_record": 534.583333,
+    "stayed_open": 2121.32657,
+    "still_open": 0.752911,
+    "week": 0.169328
+   },
+   "screen": {
+    "details": [
+     "About 2 in 10 requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open as of 18 January 2027",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {
+    "as_of": "18 January 2027"
+   }
+  },
+  {
+   "filed_at": "2027-01-11T06:48:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "the estimate is paused",
+   "numbers_read": {
+    "age": 9.3,
+    "closed_by_now": 0.278334,
+    "days_on_record": 536.583333,
+    "stayed_open": 1954.503218,
+    "still_open": 0.706234,
+    "week": 0.169328
+   },
+   "screen": {
+    "details": [
+     "About 3 in 10 requests of this kind are closed by now.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 9 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented slow",
+   "situation": {
+    "estimate_paused": true
+   }
+  },
+  {
+   "filed_at": "2027-01-11T06:48:00-05:00",
+   "known_open_at": "2027-01-20T14:00:00-05:00",
+   "name": "the wait may not be compared",
+   "numbers_read": {
+    "age": 9.3,
+    "closed_by_now": 0.278334,
+    "days_on_record": 536.583333,
+    "stayed_open": 1954.503218,
+    "still_open": 0.706234,
+    "week": 0.169328
+   },
+   "screen": {
+    "details": [
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": null,
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 9 days",
+    "version": "0.4.1",
+    "weekly": null
+   },
+   "service": "Invented slow",
+   "situation": {
+    "may_compare": false
+   }
+  },
+  {
+   "filed_at": "2026-10-31T12:00:00-04:00",
+   "known_open_at": "2026-11-01T11:30:00-05:00",
+   "name": "the clocks went back in between",
+   "numbers_read": {
+    "age": 1.020833,
+    "closed_by_now": 0.049679,
+    "days_on_record": 456.479167,
+    "stayed_open": 2820.795383,
+    "still_open": 0.948333,
+    "week": 0.17711
+   },
+   "screen": {
+    "details": [
+     "Very few requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for 1 day",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  },
+  {
+   "filed_at": "2027-03-13T12:00:00-05:00",
+   "known_open_at": "2027-03-14T12:30:00-04:00",
+   "name": "the clocks went forward in between",
+   "numbers_read": {
+    "age": 0.979167,
+    "closed_by_now": 0.047733,
+    "days_on_record": 589.520833,
+    "stayed_open": 2827.809623,
+    "still_open": 0.950358,
+    "week": 0.197377
+   },
+   "screen": {
+    "details": [
+     "Very few requests of this kind are closed by now.",
+     "This is counted from past requests of the same kind. It is not a promise by the City.",
+     "Closed means the City has ended the case. It does not always mean the work was done."
+    ],
+    "explanation": null,
+    "next_action": "Track your request with Boston 311",
+    "primary": "This is a usual wait for this kind of request.",
+    "rule": 9,
+    "screen": "primary answer and weekly estimate",
+    "status": "Open for less than a day",
+    "version": "0.4.1",
+    "weekly": "About 2 in 10 similar requests that were still open this long were closed within the next week."
+   },
+   "service": "Invented slow",
+   "situation": {}
+  }
+ ],
+ "contract": "0.4.1",
+ "numbers": {
+  "all_types": {
+   "closed": [
+    0.020613539,
+    0.040793661,
+    0.079889917,
+    0.153269788,
+    0.2206701,
+    0.391671001,
+    0.515920227,
+    0.599923297,
+    0.694578567,
+    0.730952975,
+    0.745464822,
+    0.758995579,
+    0.771611574,
+    0.804568793,
+    0.839012287,
+    0.880303743,
+    0.910826391,
+    0.933435076,
+    0.941346708,
+    0.945084117
+   ],
+   "handed_off": [
+    0.000412271,
+    0.000815873,
+    0.001597798,
+    0.003065396,
+    0.004413402,
+    0.00783342,
+    0.01049794,
+    0.012636766,
+    0.015956819,
+    0.018618902,
+    0.021037543,
+    0.023292669,
+    0.025395335,
+    0.030888205,
+    0.036628787,
+    0.043510697,
+    0.048597805,
+    0.052365919,
+    0.053684524,
+    0.054307426
+   ]
+  },
+  "contract": "0.4.1",
+  "counted_to": "2027-01-20 08:30",
+  "edges_days": [
+   0.041666666666666664,
+   0.08333333333333333,
+   0.16666666666666666,
+   0.3333333333333333,
+   0.5,
+   1.0,
+   1.5,
+   2.0,
+   3.0,
+   4.0,
+   5.0,
+   6.0,
+   7.0,
+   10.0,
+   14.0,
+   21.0,
+   30.0,
+   45.0,
+   60.0,
+   90.0
+  ],
+  "format": 1,
+  "method": "open-counting-rescaled-1",
+  "ratio": {
+   "a_day_or_more": 0.9,
+   "less_than_a_day": 1.0
+  },
+  "ratio_seen": {
+   "a_day_or_more": 9000,
+   "less_than_a_day": 5000
+  },
+  "types": {
+   "Invented new type": {
+    "curve": {
+     "closed": [
+      0.012420908,
+      0.024684966,
+      0.048750429,
+      0.095084644,
+      0.139122399,
+      0.258567173,
+      0.355528798,
+      0.429265729,
+      0.526859437,
+      0.578055071,
+      0.609477942,
+      0.638340235,
+      0.664850605,
+      0.732109896,
+      0.798852358,
+      0.872762709,
+      0.921367694,
+      0.951849346,
+      0.960366864,
+      0.963411984
+     ],
+     "handed_off": [
+      0.000207015,
+      0.000411416,
+      0.000812507,
+      0.001584744,
+      0.002318707,
+      0.004309453,
+      0.006023349,
+      0.007521175,
+      0.010063183,
+      0.012229184,
+      0.014193114,
+      0.015997007,
+      0.017653905,
+      0.021857611,
+      0.026029015,
+      0.030648412,
+      0.033686223,
+      0.035591327,
+      0.036123671,
+      0.036313991
+     ]
+    },
+    "filed_at_least_days_ago": [
+     805,
+     770,
+     735,
+     700,
+     665,
+     630,
+     595,
+     560,
+     525,
+     490,
+     455,
+     420,
+     385,
+     350,
+     315,
+     280,
+     245,
+     210,
+     175,
+     140,
+     105,
+     70,
+     35,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "on_record_since": "2026-12-28",
+    "weekday": [
+     {
+      "closed": [
+       0.012420908,
+       0.024684966,
+       0.048750429,
+       0.095084644,
+       0.139122399,
+       0.258567173,
+       0.355528798,
+       0.429265729,
+       0.526859437,
+       0.578055071,
+       0.609477942,
+       0.638340235,
+       0.664850605,
+       0.732109896,
+       0.798852358,
+       0.872762709,
+       0.921367694,
+       0.951849346,
+       0.960366864,
+       0.963411984
+      ],
+      "handed_off": [
+       0.000207015,
+       0.000411416,
+       0.000812507,
+       0.001584744,
+       0.002318707,
+       0.004309453,
+       0.006023349,
+       0.007521175,
+       0.010063183,
+       0.012229184,
+       0.014193114,
+       0.015997007,
+       0.017653905,
+       0.021857611,
+       0.026029015,
+       0.030648412,
+       0.033686223,
+       0.035591327,
+       0.036123671,
+       0.036313991
+      ]
+     },
+     {
+      "closed": [
+       0.012420908,
+       0.024684966,
+       0.048750429,
+       0.095084644,
+       0.139122399,
+       0.258567173,
+       0.355528798,
+       0.429265729,
+       0.526859437,
+       0.578055071,
+       0.609477942,
+       0.638340235,
+       0.664850605,
+       0.732109896,
+       0.798852358,
+       0.872762709,
+       0.921367694,
+       0.951849346,
+       0.960366864,
+       0.963411984
+      ],
+      "handed_off": [
+       0.000207015,
+       0.000411416,
+       0.000812507,
+       0.001584744,
+       0.002318707,
+       0.004309453,
+       0.006023349,
+       0.007521175,
+       0.010063183,
+       0.012229184,
+       0.014193114,
+       0.015997007,
+       0.017653905,
+       0.021857611,
+       0.026029015,
+       0.030648412,
+       0.033686223,
+       0.035591327,
+       0.036123671,
+       0.036313991
+      ]
+     },
+     {
+      "closed": [
+       0.012420908,
+       0.024684966,
+       0.048750429,
+       0.095084644,
+       0.139122399,
+       0.258567173,
+       0.355528798,
+       0.429265729,
+       0.526859437,
+       0.578055071,
+       0.609477942,
+       0.638340235,
+       0.664850605,
+       0.732109896,
+       0.798852358,
+       0.872762709,
+       0.921367694,
+       0.951849346,
+       0.960366864,
+       0.963411984
+      ],
+      "handed_off": [
+       0.000207015,
+       0.000411416,
+       0.000812507,
+       0.001584744,
+       0.002318707,
+       0.004309453,
+       0.006023349,
+       0.007521175,
+       0.010063183,
+       0.012229184,
+       0.014193114,
+       0.015997007,
+       0.017653905,
+       0.021857611,
+       0.026029015,
+       0.030648412,
+       0.033686223,
+       0.035591327,
+       0.036123671,
+       0.036313991
+      ]
+     },
+     {
+      "closed": [
+       0.012420908,
+       0.024684966,
+       0.048750429,
+       0.095084644,
+       0.139122399,
+       0.258567173,
+       0.355528798,
+       0.429265729,
+       0.526859437,
+       0.578055071,
+       0.609477942,
+       0.638340235,
+       0.664850605,
+       0.732109896,
+       0.798852358,
+       0.872762709,
+       0.921367694,
+       0.951849346,
+       0.960366864,
+       0.963411984
+      ],
+      "handed_off": [
+       0.000207015,
+       0.000411416,
+       0.000812507,
+       0.001584744,
+       0.002318707,
+       0.004309453,
+       0.006023349,
+       0.007521175,
+       0.010063183,
+       0.012229184,
+       0.014193114,
+       0.015997007,
+       0.017653905,
+       0.021857611,
+       0.026029015,
+       0.030648412,
+       0.033686223,
+       0.035591327,
+       0.036123671,
+       0.036313991
+      ]
+     },
+     {
+      "closed": [
+       0.011432939,
+       0.022732798,
+       0.044939454,
+       0.087822767,
+       0.128744016,
+       0.240612738,
+       0.332489887,
+       0.403104423,
+       0.497732165,
+       0.547995038,
+       0.579091502,
+       0.607837371,
+       0.63441033,
+       0.702673108,
+       0.771924712,
+       0.851247742,
+       0.906077091,
+       0.942982156,
+       0.954333643,
+       0.95889916
+      ],
+      "handed_off": [
+       0.000207118,
+       0.000411826,
+       0.000814121,
+       0.001590992,
+       0.002332319,
+       0.004358926,
+       0.006124384,
+       0.007683705,
+       0.010364091,
+       0.012676672,
+       0.014789204,
+       0.016742048,
+       0.018547276,
+       0.023184693,
+       0.027889286,
+       0.033278079,
+       0.037002899,
+       0.039510036,
+       0.040281197,
+       0.040591354
+      ]
+     },
+     {
+      "closed": [
+       0.011432939,
+       0.022732798,
+       0.044939454,
+       0.087822767,
+       0.128744016,
+       0.240612738,
+       0.332489887,
+       0.403104423,
+       0.497732165,
+       0.547995038,
+       0.579091502,
+       0.607837371,
+       0.63441033,
+       0.702673108,
+       0.771924712,
+       0.851247742,
+       0.906077091,
+       0.942982156,
+       0.954333643,
+       0.95889916
+      ],
+      "handed_off": [
+       0.000207118,
+       0.000411826,
+       0.000814121,
+       0.001590992,
+       0.002332319,
+       0.004358926,
+       0.006124384,
+       0.007683705,
+       0.010364091,
+       0.012676672,
+       0.014789204,
+       0.016742048,
+       0.018547276,
+       0.023184693,
+       0.027889286,
+       0.033278079,
+       0.037002899,
+       0.039510036,
+       0.040281197,
+       0.040591354
+      ]
+     },
+     {
+      "closed": [
+       0.011432939,
+       0.022732798,
+       0.044939454,
+       0.087822767,
+       0.128744016,
+       0.240612738,
+       0.332489887,
+       0.403104423,
+       0.497732165,
+       0.547995038,
+       0.579091502,
+       0.607837371,
+       0.63441033,
+       0.702673108,
+       0.771924712,
+       0.851247742,
+       0.906077091,
+       0.942982156,
+       0.954333643,
+       0.95889916
+      ],
+      "handed_off": [
+       0.000207118,
+       0.000411826,
+       0.000814121,
+       0.001590992,
+       0.002332319,
+       0.004358926,
+       0.006124384,
+       0.007683705,
+       0.010364091,
+       0.012676672,
+       0.014789204,
+       0.016742048,
+       0.018547276,
+       0.023184693,
+       0.027889286,
+       0.033278079,
+       0.037002899,
+       0.039510036,
+       0.040281197,
+       0.040591354
+      ]
+     }
+    ]
+   },
+   "Invented quick": {
+    "curve": {
+     "closed": [
+      0.04478959,
+      0.087554836,
+      0.167374133,
+      0.306479492,
+      0.422090552,
+      0.66440103,
+      0.795783044,
+      0.864025263,
+      0.921724287,
+      0.938052033,
+      0.943006342,
+      0.947444581,
+      0.951420507,
+      0.961031419,
+      0.969781838,
+      0.978283375,
+      0.982889961,
+      0.985090657,
+      0.9855133,
+      0.985610057
+     ],
+     "handed_off": [
+      0.000407178,
+      0.000795953,
+      0.001521583,
+      0.002786177,
+      0.003837187,
+      0.006040009,
+      0.007318955,
+      0.008112971,
+      0.009042721,
+      0.009630064,
+      0.010125495,
+      0.010569319,
+      0.010966912,
+      0.011928003,
+      0.012803045,
+      0.013653199,
+      0.014113857,
+      0.014333927,
+      0.014376191,
+      0.014385867
+     ]
+    },
+    "filed_at_least_days_ago": [
+     4800,
+     4760,
+     4720,
+     4680,
+     4640,
+     4600,
+     4560,
+     4520,
+     4480,
+     4440,
+     4400,
+     4360,
+     4320,
+     4280,
+     4240,
+     4200,
+     4160,
+     4120,
+     4080,
+     4040,
+     4000,
+     3960,
+     3920,
+     3880,
+     3840,
+     3800,
+     3760,
+     3720,
+     3680,
+     3640,
+     3600,
+     3560
+    ],
+    "on_record_since": "2025-08-01",
+    "weekday": [
+     {
+      "closed": [
+       0.04478959,
+       0.087554836,
+       0.167374133,
+       0.306479492,
+       0.422090552,
+       0.66440103,
+       0.795783044,
+       0.864025263,
+       0.921724287,
+       0.938052033,
+       0.943006342,
+       0.947444581,
+       0.951420507,
+       0.961031419,
+       0.969781838,
+       0.978283375,
+       0.982889961,
+       0.985090657,
+       0.9855133,
+       0.985610057
+      ],
+      "handed_off": [
+       0.000407178,
+       0.000795953,
+       0.001521583,
+       0.002786177,
+       0.003837187,
+       0.006040009,
+       0.007318955,
+       0.008112971,
+       0.009042721,
+       0.009630064,
+       0.010125495,
+       0.010569319,
+       0.010966912,
+       0.011928003,
+       0.012803045,
+       0.013653199,
+       0.014113857,
+       0.014333927,
+       0.014376191,
+       0.014385867
+      ]
+     },
+     {
+      "closed": [
+       0.04478959,
+       0.087554836,
+       0.167374133,
+       0.306479492,
+       0.422090552,
+       0.66440103,
+       0.795783044,
+       0.864025263,
+       0.921724287,
+       0.938052033,
+       0.943006342,
+       0.947444581,
+       0.951420507,
+       0.961031419,
+       0.969781838,
+       0.978283375,
+       0.982889961,
+       0.985090657,
+       0.9855133,
+       0.985610057
+      ],
+      "handed_off": [
+       0.000407178,
+       0.000795953,
+       0.001521583,
+       0.002786177,
+       0.003837187,
+       0.006040009,
+       0.007318955,
+       0.008112971,
+       0.009042721,
+       0.009630064,
+       0.010125495,
+       0.010569319,
+       0.010966912,
+       0.011928003,
+       0.012803045,
+       0.013653199,
+       0.014113857,
+       0.014333927,
+       0.014376191,
+       0.014385867
+      ]
+     },
+     {
+      "closed": [
+       0.04478959,
+       0.087554836,
+       0.167374133,
+       0.306479492,
+       0.422090552,
+       0.66440103,
+       0.795783044,
+       0.864025263,
+       0.921724287,
+       0.938052033,
+       0.943006342,
+       0.947444581,
+       0.951420507,
+       0.961031419,
+       0.969781838,
+       0.978283375,
+       0.982889961,
+       0.985090657,
+       0.9855133,
+       0.985610057
+      ],
+      "handed_off": [
+       0.000407178,
+       0.000795953,
+       0.001521583,
+       0.002786177,
+       0.003837187,
+       0.006040009,
+       0.007318955,
+       0.008112971,
+       0.009042721,
+       0.009630064,
+       0.010125495,
+       0.010569319,
+       0.010966912,
+       0.011928003,
+       0.012803045,
+       0.013653199,
+       0.014113857,
+       0.014333927,
+       0.014376191,
+       0.014385867
+      ]
+     },
+     {
+      "closed": [
+       0.04478959,
+       0.087554836,
+       0.167374133,
+       0.306479492,
+       0.422090552,
+       0.66440103,
+       0.795783044,
+       0.864025263,
+       0.921724287,
+       0.938052033,
+       0.943006342,
+       0.947444581,
+       0.951420507,
+       0.961031419,
+       0.969781838,
+       0.978283375,
+       0.982889961,
+       0.985090657,
+       0.9855133,
+       0.985610057
+      ],
+      "handed_off": [
+       0.000407178,
+       0.000795953,
+       0.001521583,
+       0.002786177,
+       0.003837187,
+       0.006040009,
+       0.007318955,
+       0.008112971,
+       0.009042721,
+       0.009630064,
+       0.010125495,
+       0.010569319,
+       0.010966912,
+       0.011928003,
+       0.012803045,
+       0.013653199,
+       0.014113857,
+       0.014333927,
+       0.014376191,
+       0.014385867
+      ]
+     },
+     {
+      "closed": [
+       0.041281477,
+       0.080841955,
+       0.155083908,
+       0.28587914,
+       0.396189699,
+       0.63386207,
+       0.768347409,
+       0.840904997,
+       0.904758131,
+       0.923505044,
+       0.929280624,
+       0.934496143,
+       0.939205912,
+       0.950767821,
+       0.961588143,
+       0.972548308,
+       0.978865659,
+       0.982155891,
+       0.982868343,
+       0.98305602
+      ],
+      "handed_off": [
+       0.00040792,
+       0.000798834,
+       0.00153245,
+       0.002824893,
+       0.003914918,
+       0.006263459,
+       0.007687232,
+       0.008605374,
+       0.009726192,
+       0.010460812,
+       0.011088592,
+       0.011655497,
+       0.012167428,
+       0.013424157,
+       0.014600279,
+       0.015791602,
+       0.01647827,
+       0.016835904,
+       0.016913344,
+       0.016933744
+      ]
+     },
+     {
+      "closed": [
+       0.041281477,
+       0.080841955,
+       0.155083908,
+       0.28587914,
+       0.396189699,
+       0.63386207,
+       0.768347409,
+       0.840904997,
+       0.904758131,
+       0.923505044,
+       0.929280624,
+       0.934496143,
+       0.939205912,
+       0.950767821,
+       0.961588143,
+       0.972548308,
+       0.978865659,
+       0.982155891,
+       0.982868343,
+       0.98305602
+      ],
+      "handed_off": [
+       0.00040792,
+       0.000798834,
+       0.00153245,
+       0.002824893,
+       0.003914918,
+       0.006263459,
+       0.007687232,
+       0.008605374,
+       0.009726192,
+       0.010460812,
+       0.011088592,
+       0.011655497,
+       0.012167428,
+       0.013424157,
+       0.014600279,
+       0.015791602,
+       0.01647827,
+       0.016835904,
+       0.016913344,
+       0.016933744
+      ]
+     },
+     {
+      "closed": [
+       0.041281477,
+       0.080841955,
+       0.155083908,
+       0.28587914,
+       0.396189699,
+       0.63386207,
+       0.768347409,
+       0.840904997,
+       0.904758131,
+       0.923505044,
+       0.929280624,
+       0.934496143,
+       0.939205912,
+       0.950767821,
+       0.961588143,
+       0.972548308,
+       0.978865659,
+       0.982155891,
+       0.982868343,
+       0.98305602
+      ],
+      "handed_off": [
+       0.00040792,
+       0.000798834,
+       0.00153245,
+       0.002824893,
+       0.003914918,
+       0.006263459,
+       0.007687232,
+       0.008605374,
+       0.009726192,
+       0.010460812,
+       0.011088592,
+       0.011655497,
+       0.012167428,
+       0.013424157,
+       0.014600279,
+       0.015791602,
+       0.01647827,
+       0.016835904,
+       0.016913344,
+       0.016933744
+      ]
+     }
+    ]
+   },
+   "Invented rare": {
+    "curve": {
+     "closed": [
+      0.004987106,
+      0.009948511,
+      0.01979475,
+      0.039184606,
+      0.058177851,
+      0.112858219,
+      0.161925844,
+      0.203577079,
+      0.267952484,
+      0.311211658,
+      0.344109772,
+      0.375278502,
+      0.404808757,
+      0.484407587,
+      0.572336743,
+      0.687132028,
+      0.783323491,
+      0.868654133,
+      0.906614157,
+      0.931013219
+     ],
+     "handed_off": [
+      0.000166237,
+      0.000331617,
+      0.000659825,
+      0.001306154,
+      0.001939262,
+      0.003761941,
+      0.005476585,
+      0.007097336,
+      0.010111991,
+      0.0129012,
+      0.015533049,
+      0.018026547,
+      0.020388968,
+      0.026756874,
+      0.033791207,
+      0.04297483,
+      0.050670147,
+      0.057496598,
+      0.0605334,
+      0.062485325
+     ]
+    },
+    "filed_at_least_days_ago": [
+     120,
+     119,
+     118,
+     117,
+     116,
+     115,
+     114,
+     113,
+     112,
+     111,
+     110,
+     109,
+     108,
+     107,
+     106,
+     105,
+     104,
+     103,
+     102,
+     101,
+     100,
+     99,
+     98,
+     97,
+     96,
+     95,
+     94,
+     93,
+     92,
+     91,
+     90,
+     89
+    ],
+    "on_record_since": "2025-08-01",
+    "weekday": [
+     {
+      "closed": [
+       0.004987106,
+       0.009948511,
+       0.01979475,
+       0.039184606,
+       0.058177851,
+       0.112858219,
+       0.161925844,
+       0.203577079,
+       0.267952484,
+       0.311211658,
+       0.344109772,
+       0.375278502,
+       0.404808757,
+       0.484407587,
+       0.572336743,
+       0.687132028,
+       0.783323491,
+       0.868654133,
+       0.906614157,
+       0.931013219
+      ],
+      "handed_off": [
+       0.000166237,
+       0.000331617,
+       0.000659825,
+       0.001306154,
+       0.001939262,
+       0.003761941,
+       0.005476585,
+       0.007097336,
+       0.010111991,
+       0.0129012,
+       0.015533049,
+       0.018026547,
+       0.020388968,
+       0.026756874,
+       0.033791207,
+       0.04297483,
+       0.050670147,
+       0.057496598,
+       0.0605334,
+       0.062485325
+      ]
+     },
+     {
+      "closed": [
+       0.004987106,
+       0.009948511,
+       0.01979475,
+       0.039184606,
+       0.058177851,
+       0.112858219,
+       0.161925844,
+       0.203577079,
+       0.267952484,
+       0.311211658,
+       0.344109772,
+       0.375278502,
+       0.404808757,
+       0.484407587,
+       0.572336743,
+       0.687132028,
+       0.783323491,
+       0.868654133,
+       0.906614157,
+       0.931013219
+      ],
+      "handed_off": [
+       0.000166237,
+       0.000331617,
+       0.000659825,
+       0.001306154,
+       0.001939262,
+       0.003761941,
+       0.005476585,
+       0.007097336,
+       0.010111991,
+       0.0129012,
+       0.015533049,
+       0.018026547,
+       0.020388968,
+       0.026756874,
+       0.033791207,
+       0.04297483,
+       0.050670147,
+       0.057496598,
+       0.0605334,
+       0.062485325
+      ]
+     },
+     {
+      "closed": [
+       0.004987106,
+       0.009948511,
+       0.01979475,
+       0.039184606,
+       0.058177851,
+       0.112858219,
+       0.161925844,
+       0.203577079,
+       0.267952484,
+       0.311211658,
+       0.344109772,
+       0.375278502,
+       0.404808757,
+       0.484407587,
+       0.572336743,
+       0.687132028,
+       0.783323491,
+       0.868654133,
+       0.906614157,
+       0.931013219
+      ],
+      "handed_off": [
+       0.000166237,
+       0.000331617,
+       0.000659825,
+       0.001306154,
+       0.001939262,
+       0.003761941,
+       0.005476585,
+       0.007097336,
+       0.010111991,
+       0.0129012,
+       0.015533049,
+       0.018026547,
+       0.020388968,
+       0.026756874,
+       0.033791207,
+       0.04297483,
+       0.050670147,
+       0.057496598,
+       0.0605334,
+       0.062485325
+      ]
+     },
+     {
+      "closed": [
+       0.004987106,
+       0.009948511,
+       0.01979475,
+       0.039184606,
+       0.058177851,
+       0.112858219,
+       0.161925844,
+       0.203577079,
+       0.267952484,
+       0.311211658,
+       0.344109772,
+       0.375278502,
+       0.404808757,
+       0.484407587,
+       0.572336743,
+       0.687132028,
+       0.783323491,
+       0.868654133,
+       0.906614157,
+       0.931013219
+      ],
+      "handed_off": [
+       0.000166237,
+       0.000331617,
+       0.000659825,
+       0.001306154,
+       0.001939262,
+       0.003761941,
+       0.005476585,
+       0.007097336,
+       0.010111991,
+       0.0129012,
+       0.015533049,
+       0.018026547,
+       0.020388968,
+       0.026756874,
+       0.033791207,
+       0.04297483,
+       0.050670147,
+       0.057496598,
+       0.0605334,
+       0.062485325
+      ]
+     },
+     {
+      "closed": [
+       0.004589054,
+       0.009156286,
+       0.018225696,
+       0.036107181,
+       0.053650955,
+       0.104319195,
+       0.150000281,
+       0.188945776,
+       0.249467181,
+       0.290377548,
+       0.321629277,
+       0.351356842,
+       0.379634577,
+       0.456458814,
+       0.54250903,
+       0.657284717,
+       0.756532388,
+       0.848676093,
+       0.892201697,
+       0.922473612
+      ],
+      "handed_off": [
+       0.00016627,
+       0.000331749,
+       0.000660351,
+       0.001308231,
+       0.001943875,
+       0.003779681,
+       0.005514861,
+       0.007162169,
+       0.010243272,
+       0.013110854,
+       0.015828396,
+       0.018413401,
+       0.020872335,
+       0.027552703,
+       0.035035331,
+       0.045015825,
+       0.053646057,
+       0.061658553,
+       0.065443389,
+       0.068075729
+      ]
+     },
+     {
+      "closed": [
+       0.004589054,
+       0.009156286,
+       0.018225696,
+       0.036107181,
+       0.053650955,
+       0.104319195,
+       0.150000281,
+       0.188945776,
+       0.249467181,
+       0.290377548,
+       0.321629277,
+       0.351356842,
+       0.379634577,
+       0.456458814,
+       0.54250903,
+       0.657284717,
+       0.756532388,
+       0.848676093,
+       0.892201697,
+       0.922473612
+      ],
+      "handed_off": [
+       0.00016627,
+       0.000331749,
+       0.000660351,
+       0.001308231,
+       0.001943875,
+       0.003779681,
+       0.005514861,
+       0.007162169,
+       0.010243272,
+       0.013110854,
+       0.015828396,
+       0.018413401,
+       0.020872335,
+       0.027552703,
+       0.035035331,
+       0.045015825,
+       0.053646057,
+       0.061658553,
+       0.065443389,
+       0.068075729
+      ]
+     },
+     {
+      "closed": [
+       0.004589054,
+       0.009156286,
+       0.018225696,
+       0.036107181,
+       0.053650955,
+       0.104319195,
+       0.150000281,
+       0.188945776,
+       0.249467181,
+       0.290377548,
+       0.321629277,
+       0.351356842,
+       0.379634577,
+       0.456458814,
+       0.54250903,
+       0.657284717,
+       0.756532388,
+       0.848676093,
+       0.892201697,
+       0.922473612
+      ],
+      "handed_off": [
+       0.00016627,
+       0.000331749,
+       0.000660351,
+       0.001308231,
+       0.001943875,
+       0.003779681,
+       0.005514861,
+       0.007162169,
+       0.010243272,
+       0.013110854,
+       0.015828396,
+       0.018413401,
+       0.020872335,
+       0.027552703,
+       0.035035331,
+       0.045015825,
+       0.053646057,
+       0.061658553,
+       0.065443389,
+       0.068075729
+      ]
+     }
+    ]
+   },
+   "Invented slow": {
+    "curve": {
+     "closed": [
+      0.002081078,
+      0.004157652,
+      0.008297326,
+      0.016523053,
+      0.024677798,
+      0.048722243,
+      0.071410365,
+      0.092027403,
+      0.127506534,
+      0.155958509,
+      0.180664153,
+      0.204591732,
+      0.22776575,
+      0.293000043,
+      0.370786395,
+      0.485104961,
+      0.599044419,
+      0.729185732,
+      0.809715015,
+      0.890379288
+     ],
+     "handed_off": [
+      8.3243e-05,
+      0.000166306,
+      0.000331893,
+      0.000660922,
+      0.000987112,
+      0.00194889,
+      0.002886226,
+      0.003800995,
+      0.005570845,
+      0.007273412,
+      0.008920455,
+      0.010515627,
+      0.012060561,
+      0.016409514,
+      0.021595271,
+      0.029216509,
+      0.036812473,
+      0.04548856,
+      0.050857179,
+      0.056234797
+     ]
+    },
+    "filed_at_least_days_ago": [
+     3000,
+     2975,
+     2950,
+     2925,
+     2900,
+     2875,
+     2850,
+     2825,
+     2800,
+     2775,
+     2750,
+     2725,
+     2700,
+     2675,
+     2650,
+     2625,
+     2600,
+     2575,
+     2550,
+     2525,
+     2500,
+     2475,
+     2450,
+     2425,
+     2400,
+     2375,
+     2350,
+     2325,
+     2300,
+     2275,
+     2250,
+     2225
+    ],
+    "on_record_since": "2025-08-01",
+    "weekday": [
+     {
+      "closed": [
+       0.002081078,
+       0.004157652,
+       0.008297326,
+       0.016523053,
+       0.024677798,
+       0.048722243,
+       0.071410365,
+       0.092027403,
+       0.127506534,
+       0.155958509,
+       0.180664153,
+       0.204591732,
+       0.22776575,
+       0.293000043,
+       0.370786395,
+       0.485104961,
+       0.599044419,
+       0.729185732,
+       0.809715015,
+       0.890379288
+      ],
+      "handed_off": [
+       8.3243e-05,
+       0.000166306,
+       0.000331893,
+       0.000660922,
+       0.000987112,
+       0.00194889,
+       0.002886226,
+       0.003800995,
+       0.005570845,
+       0.007273412,
+       0.008920455,
+       0.010515627,
+       0.012060561,
+       0.016409514,
+       0.021595271,
+       0.029216509,
+       0.036812473,
+       0.04548856,
+       0.050857179,
+       0.056234797
+      ]
+     },
+     {
+      "closed": [
+       0.002081078,
+       0.004157652,
+       0.008297326,
+       0.016523053,
+       0.024677798,
+       0.048722243,
+       0.071410365,
+       0.092027403,
+       0.127506534,
+       0.155958509,
+       0.180664153,
+       0.204591732,
+       0.22776575,
+       0.293000043,
+       0.370786395,
+       0.485104961,
+       0.599044419,
+       0.729185732,
+       0.809715015,
+       0.890379288
+      ],
+      "handed_off": [
+       8.3243e-05,
+       0.000166306,
+       0.000331893,
+       0.000660922,
+       0.000987112,
+       0.00194889,
+       0.002886226,
+       0.003800995,
+       0.005570845,
+       0.007273412,
+       0.008920455,
+       0.010515627,
+       0.012060561,
+       0.016409514,
+       0.021595271,
+       0.029216509,
+       0.036812473,
+       0.04548856,
+       0.050857179,
+       0.056234797
+      ]
+     },
+     {
+      "closed": [
+       0.002081078,
+       0.004157652,
+       0.008297326,
+       0.016523053,
+       0.024677798,
+       0.048722243,
+       0.071410365,
+       0.092027403,
+       0.127506534,
+       0.155958509,
+       0.180664153,
+       0.204591732,
+       0.22776575,
+       0.293000043,
+       0.370786395,
+       0.485104961,
+       0.599044419,
+       0.729185732,
+       0.809715015,
+       0.890379288
+      ],
+      "handed_off": [
+       8.3243e-05,
+       0.000166306,
+       0.000331893,
+       0.000660922,
+       0.000987112,
+       0.00194889,
+       0.002886226,
+       0.003800995,
+       0.005570845,
+       0.007273412,
+       0.008920455,
+       0.010515627,
+       0.012060561,
+       0.016409514,
+       0.021595271,
+       0.029216509,
+       0.036812473,
+       0.04548856,
+       0.050857179,
+       0.056234797
+      ]
+     },
+     {
+      "closed": [
+       0.002081078,
+       0.004157652,
+       0.008297326,
+       0.016523053,
+       0.024677798,
+       0.048722243,
+       0.071410365,
+       0.092027403,
+       0.127506534,
+       0.155958509,
+       0.180664153,
+       0.204591732,
+       0.22776575,
+       0.293000043,
+       0.370786395,
+       0.485104961,
+       0.599044419,
+       0.729185732,
+       0.809715015,
+       0.890379288
+      ],
+      "handed_off": [
+       8.3243e-05,
+       0.000166306,
+       0.000331893,
+       0.000660922,
+       0.000987112,
+       0.00194889,
+       0.002886226,
+       0.003800995,
+       0.005570845,
+       0.007273412,
+       0.008920455,
+       0.010515627,
+       0.012060561,
+       0.016409514,
+       0.021595271,
+       0.029216509,
+       0.036812473,
+       0.04548856,
+       0.050857179,
+       0.056234797
+      ]
+     },
+     {
+      "closed": [
+       0.001914751,
+       0.003825677,
+       0.007636082,
+       0.015211318,
+       0.022726195,
+       0.044913454,
+       0.065890401,
+       0.084988146,
+       0.117934939,
+       0.144433991,
+       0.167502319,
+       0.189897832,
+       0.211640152,
+       0.27313571,
+       0.3470793,
+       0.457171967,
+       0.569004664,
+       0.700355891,
+       0.784613161,
+       0.873331289
+      ],
+      "handed_off": [
+       8.325e-05,
+       0.000166334,
+       0.000332004,
+       0.000661362,
+       0.000988095,
+       0.001952759,
+       0.002894771,
+       0.003815822,
+       0.005602343,
+       0.007326011,
+       0.008997629,
+       0.010620492,
+       0.012196023,
+       0.016652223,
+       0.022010454,
+       0.029988183,
+       0.038092002,
+       0.047610207,
+       0.053715806,
+       0.060144656
+      ]
+     },
+     {
+      "closed": [
+       0.001914751,
+       0.003825677,
+       0.007636082,
+       0.015211318,
+       0.022726195,
+       0.044913454,
+       0.065890401,
+       0.084988146,
+       0.117934939,
+       0.144433991,
+       0.167502319,
+       0.189897832,
+       0.211640152,
+       0.27313571,
+       0.3470793,
+       0.457171967,
+       0.569004664,
+       0.700355891,
+       0.784613161,
+       0.873331289
+      ],
+      "handed_off": [
+       8.325e-05,
+       0.000166334,
+       0.000332004,
+       0.000661362,
+       0.000988095,
+       0.001952759,
+       0.002894771,
+       0.003815822,
+       0.005602343,
+       0.007326011,
+       0.008997629,
+       0.010620492,
+       0.012196023,
+       0.016652223,
+       0.022010454,
+       0.029988183,
+       0.038092002,
+       0.047610207,
+       0.053715806,
+       0.060144656
+      ]
+     },
+     {
+      "closed": [
+       0.001914751,
+       0.003825677,
+       0.007636082,
+       0.015211318,
+       0.022726195,
+       0.044913454,
+       0.065890401,
+       0.084988146,
+       0.117934939,
+       0.144433991,
+       0.167502319,
+       0.189897832,
+       0.211640152,
+       0.27313571,
+       0.3470793,
+       0.457171967,
+       0.569004664,
+       0.700355891,
+       0.784613161,
+       0.873331289
+      ],
+      "handed_off": [
+       8.325e-05,
+       0.000166334,
+       0.000332004,
+       0.000661362,
+       0.000988095,
+       0.001952759,
+       0.002894771,
+       0.003815822,
+       0.005602343,
+       0.007326011,
+       0.008997629,
+       0.010620492,
+       0.012196023,
+       0.016652223,
+       0.022010454,
+       0.029988183,
+       0.038092002,
+       0.047610207,
+       0.053715806,
+       0.060144656
+      ]
+     }
+    ]
+   },
+   "Invented two speeds": {
+    "curve": {
+     "closed": [
+      0.022646673,
+      0.044761824,
+      0.087447168,
+      0.166969257,
+      0.239284491,
+      0.41922984,
+      0.545771268,
+      0.628349245,
+      0.716842445,
+      0.746763525,
+      0.755252065,
+      0.76324627,
+      0.770774929,
+      0.790830939,
+      0.812529809,
+      0.83996472,
+      0.861895961,
+      0.880072691,
+      0.887462798,
+      0.891688968
+     ],
+     "handed_off": [
+      0.000823515,
+      0.001627703,
+      0.003179897,
+      0.006071609,
+      0.008701254,
+      0.015244721,
+      0.020196038,
+      0.024074373,
+      0.029948966,
+      0.034592925,
+      0.038837194,
+      0.042834297,
+      0.046598627,
+      0.056626632,
+      0.067476067,
+      0.081193522,
+      0.092159143,
+      0.101247508,
+      0.104942561,
+      0.107055646
+     ]
+    },
+    "filed_at_least_days_ago": [
+     3600,
+     3570,
+     3540,
+     3510,
+     3480,
+     3450,
+     3420,
+     3390,
+     3360,
+     3330,
+     3300,
+     3270,
+     3240,
+     3210,
+     3180,
+     3150,
+     3120,
+     3090,
+     3060,
+     3030,
+     3000,
+     2970,
+     2940,
+     2910,
+     2880,
+     2850,
+     2820,
+     2790,
+     2760,
+     2730,
+     2700,
+     2670
+    ],
+    "on_record_since": "2025-08-01",
+    "weekday": [
+     {
+      "closed": [
+       0.022646673,
+       0.044761824,
+       0.087447168,
+       0.166969257,
+       0.239284491,
+       0.41922984,
+       0.545771268,
+       0.628349245,
+       0.716842445,
+       0.746763525,
+       0.755252065,
+       0.76324627,
+       0.770774929,
+       0.790830939,
+       0.812529809,
+       0.83996472,
+       0.861895961,
+       0.880072691,
+       0.887462798,
+       0.891688968
+      ],
+      "handed_off": [
+       0.000823515,
+       0.001627703,
+       0.003179897,
+       0.006071609,
+       0.008701254,
+       0.015244721,
+       0.020196038,
+       0.024074373,
+       0.029948966,
+       0.034592925,
+       0.038837194,
+       0.042834297,
+       0.046598627,
+       0.056626632,
+       0.067476067,
+       0.081193522,
+       0.092159143,
+       0.101247508,
+       0.104942561,
+       0.107055646
+      ]
+     },
+     {
+      "closed": [
+       0.022646673,
+       0.044761824,
+       0.087447168,
+       0.166969257,
+       0.239284491,
+       0.41922984,
+       0.545771268,
+       0.628349245,
+       0.716842445,
+       0.746763525,
+       0.755252065,
+       0.76324627,
+       0.770774929,
+       0.790830939,
+       0.812529809,
+       0.83996472,
+       0.861895961,
+       0.880072691,
+       0.887462798,
+       0.891688968
+      ],
+      "handed_off": [
+       0.000823515,
+       0.001627703,
+       0.003179897,
+       0.006071609,
+       0.008701254,
+       0.015244721,
+       0.020196038,
+       0.024074373,
+       0.029948966,
+       0.034592925,
+       0.038837194,
+       0.042834297,
+       0.046598627,
+       0.056626632,
+       0.067476067,
+       0.081193522,
+       0.092159143,
+       0.101247508,
+       0.104942561,
+       0.107055646
+      ]
+     },
+     {
+      "closed": [
+       0.022646673,
+       0.044761824,
+       0.087447168,
+       0.166969257,
+       0.239284491,
+       0.41922984,
+       0.545771268,
+       0.628349245,
+       0.716842445,
+       0.746763525,
+       0.755252065,
+       0.76324627,
+       0.770774929,
+       0.790830939,
+       0.812529809,
+       0.83996472,
+       0.861895961,
+       0.880072691,
+       0.887462798,
+       0.891688968
+      ],
+      "handed_off": [
+       0.000823515,
+       0.001627703,
+       0.003179897,
+       0.006071609,
+       0.008701254,
+       0.015244721,
+       0.020196038,
+       0.024074373,
+       0.029948966,
+       0.034592925,
+       0.038837194,
+       0.042834297,
+       0.046598627,
+       0.056626632,
+       0.067476067,
+       0.081193522,
+       0.092159143,
+       0.101247508,
+       0.104942561,
+       0.107055646
+      ]
+     },
+     {
+      "closed": [
+       0.022646673,
+       0.044761824,
+       0.087447168,
+       0.166969257,
+       0.239284491,
+       0.41922984,
+       0.545771268,
+       0.628349245,
+       0.716842445,
+       0.746763525,
+       0.755252065,
+       0.76324627,
+       0.770774929,
+       0.790830939,
+       0.812529809,
+       0.83996472,
+       0.861895961,
+       0.880072691,
+       0.887462798,
+       0.891688968
+      ],
+      "handed_off": [
+       0.000823515,
+       0.001627703,
+       0.003179897,
+       0.006071609,
+       0.008701254,
+       0.015244721,
+       0.020196038,
+       0.024074373,
+       0.029948966,
+       0.034592925,
+       0.038837194,
+       0.042834297,
+       0.046598627,
+       0.056626632,
+       0.067476067,
+       0.081193522,
+       0.092159143,
+       0.101247508,
+       0.104942561,
+       0.107055646
+      ]
+     },
+     {
+      "closed": [
+       0.020853974,
+       0.04125587,
+       0.080742419,
+       0.154707818,
+       0.222465019,
+       0.3934832,
+       0.5163305,
+       0.598019209,
+       0.687332934,
+       0.718062267,
+       0.726839356,
+       0.7351318,
+       0.742966361,
+       0.763968666,
+       0.786944767,
+       0.81649521,
+       0.840718144,
+       0.861534222,
+       0.870413548,
+       0.875816753
+      ],
+      "handed_off": [
+       0.000824268,
+       0.001630667,
+       0.0031914,
+       0.006114934,
+       0.008793084,
+       0.015552696,
+       0.020778921,
+       0.024950281,
+       0.031402162,
+       0.036592145,
+       0.041362302,
+       0.045869065,
+       0.050126978,
+       0.061541274,
+       0.074028286,
+       0.090088309,
+       0.103252947,
+       0.114566033,
+       0.119391754,
+       0.122328278
+      ]
+     },
+     {
+      "closed": [
+       0.020853974,
+       0.04125587,
+       0.080742419,
+       0.154707818,
+       0.222465019,
+       0.3934832,
+       0.5163305,
+       0.598019209,
+       0.687332934,
+       0.718062267,
+       0.726839356,
+       0.7351318,
+       0.742966361,
+       0.763968666,
+       0.786944767,
+       0.81649521,
+       0.840718144,
+       0.861534222,
+       0.870413548,
+       0.875816753
+      ],
+      "handed_off": [
+       0.000824268,
+       0.001630667,
+       0.0031914,
+       0.006114934,
+       0.008793084,
+       0.015552696,
+       0.020778921,
+       0.024950281,
+       0.031402162,
+       0.036592145,
+       0.041362302,
+       0.045869065,
+       0.050126978,
+       0.061541274,
+       0.074028286,
+       0.090088309,
+       0.103252947,
+       0.114566033,
+       0.119391754,
+       0.122328278
+      ]
+     },
+     {
+      "closed": [
+       0.020853974,
+       0.04125587,
+       0.080742419,
+       0.154707818,
+       0.222465019,
+       0.3934832,
+       0.5163305,
+       0.598019209,
+       0.687332934,
+       0.718062267,
+       0.726839356,
+       0.7351318,
+       0.742966361,
+       0.763968666,
+       0.786944767,
+       0.81649521,
+       0.840718144,
+       0.861534222,
+       0.870413548,
+       0.875816753
+      ],
+      "handed_off": [
+       0.000824268,
+       0.001630667,
+       0.0031914,
+       0.006114934,
+       0.008793084,
+       0.015552696,
+       0.020778921,
+       0.024950281,
+       0.031402162,
+       0.036592145,
+       0.041362302,
+       0.045869065,
+       0.050126978,
+       0.061541274,
+       0.074028286,
+       0.090088309,
+       0.103252947,
+       0.114566033,
+       0.119391754,
+       0.122328278
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

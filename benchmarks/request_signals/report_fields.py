@@ -852,6 +852,8 @@ LEDGER: Dict[str, Table] = {
     "districts": _table({**RUN, "results.*": stat(certified=LARGE)}),
     "still_open": _table({**RUN, "results.comparator": KEY, "results.scored_rows": COUNT, "results.*": stat("results.scored_rows")}),
     "open_answer": _table({**RUN, "results.scored_rows": COUNT, "results.*": stat("results.scored_rows")}),
+    "open_method_check": _table({**RUN, "results.moments_compared": COUNT, "results.share_with_the_same_rule": stat("results.moments_compared"), "results.other_sentences": COUNT,
+                                 "results.*": OTHER}),
     "open_wording": _table({**RUN, "results.scored_rows": COUNT, "results.sentences_judged": OTHER, "results.sentences_that_do_not_hold": OTHER, "results.*": KEY}),
     "field_audit": _table({**RUN, "results.calls_used": OTHER, "results.city_file_cases_on_sampled_days": COUNT, "results.open311_requests_on_sampled_days": COUNT,
                            "results.open311_requests_not_in_city_file": COUNT,

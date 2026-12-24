@@ -1,6 +1,6 @@
 # Contract: what may be shown to a resident whose request is already open
 
-Version 0.4, 24 December 2026. Written by the remaining-time research (branch `research/request-signals`) for whoever builds the resident product. It says what the method is, what it needs, what the default screen may show, and when it must give no number.
+Version 0.4.1, 24 December 2026. Written by the remaining-time research (branch `research/request-signals`) for whoever builds the resident product. It says what the method is, what it needs, what the default screen may show, and when it must give no number.
 
 **Status of everything below: experimental.** Every figure comes from development requests (opened before 23 November 2026). Nothing here has been checked on requests that did not exist when the method was chosen. The released model, its answering rules and its evaluation are not changed by this document. A product that shows any of this has to say that it is an estimate from past requests and not a commitment by the City.
 
@@ -16,6 +16,8 @@ Evidence and decisions are in [`request_signals.md`](request_signals.md), sectio
 - **The line about a month is gone** from "More details". It did not hold in any group of waits.
 - **The explanation for an unusually long wait is corrected.** Version 0.3 gave a reason that nobody had measured.
 - **A request's age is counted to the moment its status is known for.** After a lookup that is the time of the City's file, not the time of asking.
+
+Version 0.4.1 corrects two things found while writing test cases. A wait of more than 30 days that is also unusually long gets the explanation and the next steps of rule 6. And that explanation no longer says "closed sooner", which is not always true where requests are handed to another team.
 
 ## 1. The question this answers
 
@@ -71,7 +73,7 @@ Apply the rules in this order. The first one that applies decides.
 | 2 | The City file behind the numbers is older than the product's freshness limit | **No estimate: data out of date** |
 | 3 | The issue type is not supported for a new request, or is answered with counts only | **No estimate: issue type** |
 | 4 | Filed less than an hour ago | **Just filed**: the product's answer for a new request, which is what this is |
-| 5 | Open for more than 30 days | **Primary answer only** |
+| 5 | Open for more than 30 days, and more than one request in five of this issue type is still open after this long | **Primary answer only** |
 | 6 | At most one request in five of this issue type is still open after this long | **Unusually long wait**: primary answer, an explanation and next steps, no number |
 | 7 | Fewer than 100 earlier requests of this issue type had stayed open this long | **Primary answer only** |
 | 8 | The issue type has been on record for less than six weeks | **Primary answer only** |
@@ -146,7 +148,7 @@ The past tense is deliberate. The sentence reports what happened to earlier requ
 
 | Screen | Primary answer | In place of the weekly estimate |
 |---|---|---|
-| Unusually long wait (rule 6) | "This has been open much longer than usual." | "Most requests of this kind are closed sooner than this. Our estimates for waits this long have not been reliable, so we do not show one." Then the next steps below |
+| Unusually long wait (rule 6) | "This has been open much longer than usual." | "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one." Then the next steps below |
 | Primary answer only (rules 5, 7, 8) | As in the table above | Nothing. "More details" says why, with the sentence of the rule (table below) |
 | Closed (rule 1) | "The City's records show this request as closed on {date}." | "Closed means the City has ended the case. It does not always mean the work was done." The City's own closing reason, word for word, may follow |
 | No estimate: data out of date (rule 2) | "Our copy of the City's records is out of date, so we cannot estimate this request right now." | Nothing |
@@ -227,11 +229,24 @@ The lowest figure for "taking longer" comes from 2,714 requests open 1 to 3 days
 - The line about a month. In each group of waits at least one of its sentences failed.
 - A rule that would have withheld an issue type whose estimates were off in the last eight weeks. Such a miss says little about the next two weeks.
 
-**In a slow stretch the estimate says too much.** From 28 September to 8 November 2026 a few issue types closed far fewer of their open requests than before. The ratios of section 3 follow such a stretch with a delay. Section 8 says how to notice one.
+**In a slow stretch the estimate says too much.** From 28 September to 8 November 2026 a few issue types closed far fewer of their open requests than before. The ratios of section 3 follow such a stretch with a delay. Section 9 says how to notice one.
 
 **Why no number of days.** Where the method names a middle of the remaining time, 51% are closed by it, as a middle should have it. But 39% are closed in under half that time and 36% are still open after three times as long. Only 21% close within a factor of two of it.
 
-## 7. What must not be shown or said
+## 7. Using the method in the product
+
+Two files do everything, and a product copies them side by side: [`open_screens.py`](../../benchmarks/request_signals/open_screens.py) has the rules and the words and needs only Python. [`open_method.py`](../../benchmarks/request_signals/open_method.py) counts and reads the numbers and needs numpy, pandas and the product's own `b311`.
+
+1. **Once a day**, after the City's new file is in, the daily job calls `open_method.build(cases, morning, types)` with the case table it already has, the cutoff it counts to, and the issue types the product gives a forecast for. It takes about a second.
+2. **The result goes into the private bundle.** It holds curves for small groups of requests and must never reach a public repository, a public release or a log.
+3. **The service loads it** with `OpenMethod(numbers)`. That refuses numbers that are damaged or were built for another version of this contract.
+4. **For every open request** it calls `method.screen(issue_type, filed_at, known_open_at, ...)` and gets the screen of section 5: status line, primary answer, weekly estimate or explanation, details, and the number of the rule that decided. `known_open_at` is the moment the status is known for (section 2).
+5. A product that words its own pages can read the numbers instead: `method.read(...)` gives the six inputs of the rules, `method.shares(issue_type, weekday)` a whole curve and `method.ratio(age)` the ratio. The ratio multiplies the chance of closing, not the curve.
+6. **To check any other implementation**, [`tests/data/open_request_cases.json`](../../tests/data/open_request_cases.json) holds invented issue types, 89 invented requests and the screen each must get.
+
+On past requests the method gives the same sentences as the study that was scored: 17,863 moments on eight mornings, the largest difference in a chance under 0.000001. `method.validated` is `False` and stays so until section 11's first point is answered.
+
+## 8. What must not be shown or said
 
 - The estimate for a new request, to someone whose request has been open for an hour or more.
 - A number of days, a calendar date, a monthly figure or a second chance on the default screen.
@@ -241,7 +256,7 @@ The lowest figure for "taking longer" comes from 2,714 requests open 1 to 3 days
 - That "closed" means "fixed".
 - A statement about why this one request is delayed. The method knows the issue type and the wait. It knows nothing about this request.
 
-## 8. What to record and watch
+## 9. What to record and watch
 
 For every answer given to an open request, without any case number, address or free text: the issue type, the age in whole days (or "under a day"), which rule of section 4 decided, the primary answer and the worded weekly estimate, and the build date. With the City's later files this gives, for each wording, how often it turned out right.
 
@@ -253,7 +268,7 @@ Three measures a release decision should rest on, each by issue type and for all
 
 One measure to watch every week: what happened over what was said for the weekly chance, by issue type. In ordinary weeks of the checked period it was 0.87 to 1.04 over all issue types. In the slow six weeks it was 0.71 to 0.79, and for single issue types it went as low as 0.3 and as high as 1.9. When the figure for all issue types stays under about 0.8 for two weeks, the weekly estimate should be withheld until it recovers. That threshold is a reading of one such stretch and has not been tested.
 
-## 9. What is not covered
+## 10. What is not covered
 
 - **Reopened requests.** One snapshot of the City's file cannot show a reopening. If a lookup ever shows a request that was closed and is open again, show the primary answer only.
 - **Requests handed to another queue or referred elsewhere.** The method counts a hand-off as "not closed here". A request whose issue type changed after filing is estimated as its current type.
@@ -263,7 +278,7 @@ One measure to watch every week: what happened over what was said for the weekly
 - **The time of year.** The City pauses graffiti removal from mid-November to the end of March. Illegal Graffiti gets no estimate for an open request, and during the pause no primary answer either: an all-year curve understates how long winter requests wait.
 - **Two kinds of closing.** Closed with work recorded and closed without are not told apart in the estimate.
 
-## 10. Open points
+## 11. Open points
 
 1. Everything above on requests that did not exist when it was written.
 2. The City's own wording for the two next steps of an unusually long wait, read from its pages and linked.
