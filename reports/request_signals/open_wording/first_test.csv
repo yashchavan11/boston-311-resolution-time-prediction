@@ -1,0 +1,26 @@
+open_for,sentence,rows,share_closed,ci_low,ci_high,average_chance,verdict
+one of the nine waits checked before,Very few similar requests that were still open this long were closed within the next week.,13354,0.020817732514602366,0.015110915965149792,0.02800035344940437,0.022126284975311626,holds
+one of the nine waits checked before,About 1 in 10 similar requests that were still open this long were closed within the next week.,14685,0.10847803881511747,0.09709971612418798,0.12095730394832341,0.09632626343652478,holds
+one of the nine waits checked before,About 2 in 10 similar requests that were still open this long were closed within the next week.,8498,0.1829842315839021,0.16316598320655376,0.20758239014763447,0.19113504806741397,holds
+one of the nine waits checked before,About 3 in 10 similar requests that were still open this long were closed within the next week.,6298,0.3131152746903779,0.28845806554400394,0.33839697286508574,0.2982344337375151,holds
+one of the nine waits checked before,About 4 in 10 similar requests that were still open this long were closed within the next week.,2888,0.3954293628808864,0.3504430219456631,0.44833521904866624,0.3964590588319189,holds
+one of the nine waits checked before,About 5 in 10 similar requests that were still open this long were closed within the next week.,2425,0.47175257731958764,0.41534130312966383,0.521370582617001,0.49485168548443187,holds
+one of the nine waits checked before,About 6 in 10 similar requests that were still open this long were closed within the next week.,552,0.605072463768116,0.5248977766419627,0.67780863988438,0.5856344380880748,holds
+one of the nine waits checked before,About 7 in 10 similar requests that were still open this long were closed within the next week.,37,0.40540540540540543,0.14285714285714285,1.0,0.6810896786487849,too few to judge
+a wait between those nine,Very few similar requests that were still open this long were closed within the next week.,10506,0.017228250523510374,0.01105292527581873,0.024509856527392713,0.02015765941971869,holds
+a wait between those nine,About 1 in 10 similar requests that were still open this long were closed within the next week.,10185,0.10839469808541974,0.09448744817143412,0.12257257882575141,0.09681340085293716,holds
+a wait between those nine,About 2 in 10 similar requests that were still open this long were closed within the next week.,4197,0.17655468191565404,0.15173301747477233,0.20178839353313757,0.19469653002585627,holds
+a wait between those nine,About 3 in 10 similar requests that were still open this long were closed within the next week.,2330,0.28454935622317595,0.25270719938905856,0.32056416953448164,0.29441908206393613,holds
+a wait between those nine,About 4 in 10 similar requests that were still open this long were closed within the next week.,627,0.29984051036682613,0.25464145088380014,0.35346488884880106,0.387936163464618,does not hold
+a wait between those nine,About 5 in 10 similar requests that were still open this long were closed within the next week.,201,0.2736318407960199,0.2222222222222222,0.2896551724137931,0.49658098005154694,too few to judge
+a wait between those nine,About 6 in 10 similar requests that were still open this long were closed within the next week.,30,0.4666666666666667,0.36363636363636365,0.5263157894736842,0.5635009215729825,too few to judge
+less than a day,About 1 in 10 similar requests that were still open this long were closed within the next week.,4029,0.12385207247455944,0.10655628245706796,0.1433041332104778,0.12183690544134373,holds
+less than a day,About 2 in 10 similar requests that were still open this long were closed within the next week.,11284,0.18752215526409075,0.1700514208716326,0.2041628681111778,0.19382442971972574,holds
+less than a day,About 3 in 10 similar requests that were still open this long were closed within the next week.,8034,0.31267114762260395,0.2795056040269277,0.3468301772811577,0.2977927777020373,holds
+less than a day,About 4 in 10 similar requests that were still open this long were closed within the next week.,10450,0.40086124401913875,0.3728573838449572,0.4313647665428311,0.3986966552350827,holds
+less than a day,About 5 in 10 similar requests that were still open this long were closed within the next week.,4198,0.4945212005717008,0.4538890751647794,0.5331109617736209,0.49919338292977006,holds
+less than a day,About 6 in 10 similar requests that were still open this long were closed within the next week.,9346,0.5881660603466724,0.5624390258215197,0.6186712815610909,0.5934712943983443,holds
+less than a day,About 7 in 10 similar requests that were still open this long were closed within the next week.,5524,0.689898624185373,0.6581482289168129,0.7218818462143997,0.6952051027583208,holds
+less than a day,About 8 in 10 similar requests that were still open this long were closed within the next week.,10653,0.7926405707312494,0.7641877139065058,0.811450727443799,0.809268172742749,holds
+less than a day,About 9 in 10 similar requests that were still open this long were closed within the next week.,41340,0.893033381712627,0.8695153175743808,0.9132946914707275,0.9159019903327638,holds
+less than a day,Nearly all similar requests that were still open this long were closed within the next week.,33945,0.9427603476211519,0.9081295718680926,0.9639789637926354,0.9738447870993838,does not hold

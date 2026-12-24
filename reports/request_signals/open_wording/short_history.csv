@@ -1,0 +1,13 @@
+open_for,issue_type_on_record_for,service,rows,share_closed,average_as_worded,distance_by_issue_type_and_period,primary_answer_right
+less than a day,less than six weeks,every issue type,14731,0.696015206028104,0.6823026271128911,0.07766272574398174,0.8433236032855882
+less than a day,six weeks or more,every issue type,124072,0.7077422786768973,0.7016184151138048,0.05039779299141212,0.959676639370688
+less than a day,less than six weeks,Illegal Parking,7670,0.8666232073011734,0.8376531942633639,,0.7492829204693612
+less than a day,less than six weeks,Missing / Knocked Down Sign,1359,0.47019867549668876,0.32612214863870487,,1.0
+less than a day,less than six weeks,Traffic Signal Request,917,0.3871319520174482,0.42769901853871317,,0.826608505997819
+less than a day,less than six weeks,Abandoned Vehicles,906,0.10264900662251655,0.40739514348785866,,1.0
+less than a day,less than six weeks,New / Modified Sign Request,838,0.07279236276849642,0.10441527446300718,,1.0
+a day or more,less than six weeks,every issue type,5020,0.19800796812749005,0.21951195219123507,0.09957802399228882,0.9249003984063745
+a day or more,six weeks or more,every issue type,71793,0.13908041173930605,0.13959647876533926,0.0328982206108861,0.9134595294805901
+a day or more,less than six weeks,Missing / Knocked Down Sign,1540,0.36233766233766235,0.27499999999999997,,0.8954545454545455
+a day or more,less than six weeks,Abandoned Vehicles,1200,0.20583333333333334,0.35258333333333325,,0.9158333333333334
+a day or more,less than six weeks,Traffic Signal Request,720,0.08055555555555556,0.1184375,,0.8986111111111111

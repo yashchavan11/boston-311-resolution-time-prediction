@@ -1,0 +1,5 @@
+open_for,ratio,rows,contract_sentences_judged,contract_sentences_that_do_not_hold,sentences_judged_with_every_tenth,that_do_not_hold_with_every_tenth,issue_types,average_distance_by_issue_type,as_the_rule_is_written,as_the_first_code_read_it
+one of the nine waits checked before,"the ratio in use, counted on requests open 1 to 30 days",48737,7,0,7,0,14,0.024793354187814632,the measure to meet,the measure to meet
+a wait between those nine,"the ratio in use, counted on requests open 1 to 30 days",28076,5,1,5,1,11,0.021943582354245178,the measure to meet,the measure to meet
+less than a day,"the ratio in use, counted on requests open 1 to 30 days",138803,7,1,10,2,31,0.03566084336476755,does not pass,does not pass
+less than a day,"a ratio of its own, counted on requests open less than a day",138803,7,0,10,1,31,0.024226819057552182,passes,does not pass

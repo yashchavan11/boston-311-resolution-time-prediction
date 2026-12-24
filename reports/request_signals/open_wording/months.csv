@@ -1,0 +1,21 @@
+open_for,sentence,rows,share_closed,ci_low,ci_high,verdict,the_line
+less than a day,About 1 in 10 were closed within a month.,744,0.15591397849462366,0.11515292155690507,0.20108257169870783,does not hold,not given
+less than a day,About 2 in 10 were closed within a month.,6444,0.16635630043451272,0.14837006205007103,0.18355706850097178,holds,not given
+less than a day,About 3 in 10 were closed within a month.,1790,0.2536312849162011,0.19147064598428906,0.3878198706361476,holds,not given
+less than a day,About 4 in 10 were closed within a month.,2775,0.510990990990991,0.4506513219598358,0.5698665336778744,does not hold,not given
+less than a day,About 5 in 10 were closed within a month.,8099,0.5163600444499321,0.48111673978249786,0.548394304461058,holds,not given
+less than a day,About 6 in 10 were closed within a month.,4163,0.5450396348786932,0.5078863317259316,0.5843118664190533,does not hold,not given
+less than a day,About 7 in 10 were closed within a month.,8335,0.7054589082183563,0.6738970493443295,0.7380405847970924,holds,not given
+less than a day,About 8 in 10 were closed within a month.,9680,0.778099173553719,0.7561126636727196,0.8012384112935793,holds,not given
+less than a day,About 9 in 10 were closed within a month.,58362,0.9203762722319317,0.8877617259769248,0.9435600123859242,holds,not given
+1 to 3 days,Very few were closed within a month.,113,,0.0,0.11764705882352941,too few to judge,not given
+1 to 3 days,About 1 in 10 were closed within a month.,3489,0.06993407853253081,0.046840204527666185,0.09186621198156678,holds,not given
+1 to 3 days,About 2 in 10 were closed within a month.,1023,0.19648093841642228,0.1494285858532322,0.27034183896261693,holds,not given
+1 to 3 days,About 3 in 10 were closed within a month.,1918,0.3931178310740355,0.34491842932472505,0.43239920219990474,does not hold,not given
+1 to 3 days,About 4 in 10 were closed within a month.,3625,0.4322758620689655,0.39458091790992844,0.469800679226975,holds,not given
+1 to 3 days,About 5 in 10 were closed within a month.,2136,0.47191011235955055,0.4365840647681387,0.5067047936984199,holds,not given
+1 to 3 days,About 6 in 10 were closed within a month.,4381,0.6605797763067792,0.6328460740326487,0.6904772553028367,holds,not given
+more than 3 days,Very few were closed within a month.,8098,0.029760434675228452,0.01315359477842673,0.049617756571446126,holds,not given
+more than 3 days,About 1 in 10 were closed within a month.,7440,0.03870967741935484,0.029787480025812718,0.05475614008111449,does not hold,not given
+more than 3 days,About 2 in 10 were closed within a month.,8579,0.2245016901736799,0.1942515194024531,0.25011516467590145,holds,not given
+more than 3 days,About 3 in 10 were closed within a month.,15498,0.38688863079106983,0.36046575543911574,0.4104136274984277,holds,not given
