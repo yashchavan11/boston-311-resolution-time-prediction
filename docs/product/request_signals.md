@@ -17,6 +17,7 @@ This is the record of the request-signals research: what was asked, what was che
 8. **The time of year matters where the City stops work on a date, and nowhere else** (section 23). On earlier winters of the legacy system, a counting forecast that knows the City's graffiti pause (15 November to 31 March) is 4.6% better for graffiti filed in it (1.1 to 8.4), and 14% to 22% better in weeks 3 to 8 of the pause. Of 26 other services, 1 gains, and little. The reserved period lay inside that pause.
 9. **Why an open request is told too much, and what does not repair it** (section 24). Each point of a closing curve is within tolerance, and of the steps between its points after the first day only 72% to 85% happens. Most of the gap the rehearsal found (28.3% said, 20.5% closed) is six weeks, 28 September to 8 November, in which a few services closed far fewer of their open requests than before, and then caught up. Three repairs were tried on top of the one in section 21. None is better than multiplying by one ratio, and none moves the unusual waits.
 10. **What a page can honestly say to someone whose request is open** (section 24, and the contract in `open_request_contract.md`). A number of days is right as a middle and wrong as it will be read: about half are closed by it, about four in five are closed in under half the time or still open after twice as long, and it moves later as the request ages. What holds within about 3 points is a chance in words ("about 4 in 10 are closed within a week") and how unusual the wait is ("about 9 in 10 of this kind are closed by now"). Where at most one request in five of the issue type is still open after this long, no estimate should be given: that is 26% of the moments checked. All of it on development requests.
+11. **The sentences for an open request hold, once they are held to what was checked** (section 25). Scored exactly as residents would read them, 19 of the 19 weekly sentences with enough cases came true as worded. Getting there took three corrections that averages over all waits had hidden: higher chances fail from the fourth day on, issue types new in the City's system are about ten points off, and a line about a month did not hold. The method exists as two files a product can copy. All of this is on development requests.
 
 Everything can be regenerated. Tables are in [`reports/request_signals/`](../../reports/request_signals/), and every run is a line in `ledger.jsonl` there with the data version and the code revision. `paired_experiments.csv` gathers every paired comparison in one table, `source_inventory.csv` every source, and `feature_availability.csv` when each piece of information is known.
 
@@ -34,6 +35,9 @@ python benchmarks/request_signals/city_file_changes.py by-day   # each stored co
 python benchmarks/request_signals/still_open.py             # a request that is already open: nine waits, the next 1, 3 and 7 days
 python benchmarks/request_signals/seasons.py                # the time of year on earlier winters, with the graffiti pause as the declared test
 python benchmarks/request_signals/open_answer.py            # what an open request can be told: why counting says too much, three repairs, what the page would show
+python benchmarks/request_signals/open_wording.py           # the contract's sentences, scored exactly as shown, at twenty waits
+python benchmarks/request_signals/open_method_check.py      # the method handed to the product against the study
+python benchmarks/request_signals/open_request_cases.py     # invented requests with the screen each must get
 python benchmarks/request_signals/prototype/build.py        # the local prototype's numbers
 python benchmarks/request_signals/prospective/rehearse.py   # the protocol's evaluation, rehearsed on development requests
 python benchmarks/request_signals/api_labeling/estimate.py  # what a commercial API would cost, for two providers. Makes no call
@@ -692,6 +696,10 @@ Nothing here changes the release. These are the positions the evidence supports 
 - **I wrote three tables from which a count under 11 could be worked out by subtraction, and the check passed all three.** Each was fine on its own and gave something away beside a total that another table, or another row, publishes. I found it by reading the tables before pushing them, regrouped them, and took back the commit that held them. Section 19.
 - **A sentence of mine said that every moment with little history behind it is also an unusual wait.** The table beside it said that a few are not. I corrected the sentence, and then saw that the table itself gave that small number away.
 - **I expected a counting forecast to go wrong only where it has little history.** It also says twice what happens for waits that fewer than one request in twenty of the service reaches. Unusual waits and thin history go together, and the two tables of section 21 cannot say which of them is the cause.
+- **Averages over all waits hid that the highest chances fail after the third day.** Section 24 reported that "about 4 in 10" and "about 5 in 10" hold, on nine waits together. They hold in the first three days, where such chances are common. From the fourth day on they came true about 28% of the time. I had tables by wait and tables by chance, and never one by both.
+- **I took two issue types for bad luck and they were new ones.** Abandoned Vehicles was said 35% and happened 21%. I first wrote a rule that would withhold any issue type that had recently been off. It failed the condition I had set for it. Only then did I ask since when the type had been in the City's current system: a few weeks.
+- **My contract gave a reason that nobody had measured.** Version 0.3 told a resident with an unusually long wait that past requests are "too different from one another". What was measured is that our estimates for such waits were about twice too high. The page now says that.
+- **Writing test cases found two faults that scoring could not.** A request open 45 days, with almost none of its kind still open, got no explanation because the rule about 30 days came first. And "most are closed sooner" is not always true where requests are handed to another team.
 
 ## 19. The small-group rule: what was broken, what the audit found, what was done
 
@@ -1272,3 +1280,64 @@ Where at least 500 moments stand behind a wording, what happened is within 3.2 p
 1. The contract for the product (`open_request_contract.md`) goes to version 0.2 with these rules, these wordings and the measures behind them.
 2. Whatever is shown to open requests has to be watched by issue type, week by week, as what happened over what was said. A stretch like the six weeks above shows as a ratio near 0.7 within two to three weeks, and the page should say less while it lasts.
 3. Still experimental. The next check on requests that did not exist when this was written has to score the lines as worded: the chance in words, the share closed by now, and the share of requests given no estimate.
+
+## 25. The sentences for an open request, scored exactly as shown
+
+Yash decided the shape of the answer on 24 December 2026: one primary answer, one weekly estimate in words where the evidence supports one, one next action. Section 24 had scored the quantities behind such an answer. `open_wording.py` scores the sentences themselves. They are produced by `open_screens.py`, which is the contract as code, so what was scored is what is shown.
+
+**The question.** Does a resident who reads a sentence and takes it at its word get the truth, at any wait from an hour to a month, and for the issue type they asked about?
+
+**Population.** 262,004 moments: requests of supportable issue types still open at one of twenty waits, asked about between 3 August and 22 November 2026. The nine waits of section 21, six between them (4, 6, 8, 12, 17 and 25 days) and five under a day (1, 3, 6, 12 and 18 hours). Illegal Graffiti is left out, because it gets no estimate. Folds, curves and the recent ratio are those of section 21, and the script stops unless it finds the same 72,426 moments and the same ratios.
+
+**When a sentence holds.** What happened, put into words by the same rule, must give the same sentence. It is judged from 500 moments on. Intervals resample whole weeks of filing, so several moments of one request move together.
+
+The criteria of each round were committed before the round was run (`bd229bf`, `9208528`). The second round answers what the first had shown, so it is exploratory by construction.
+
+### First round: the contract as it stood
+
+| | Sentences judged | Do not hold |
+|---|---|---|
+| The nine waits checked before | 7 | 0 |
+| The six waits between them | 5 | 1 |
+| Under a day, with the ratio in use | 7 | 1 |
+| Under a day, with a ratio of its own | 7 | 0 |
+
+"About 4 in 10" failed at the waits in between: 30% happened (25% to 35%), on 627 moments. The reason is the wait and not the choice of days. In the first three days such chances come true as said. After that they do not, in either set of waits (`first_test.csv`, `limit_by_half.csv`).
+
+Under a day the recent ratio is close to 1 (0.97 to 1.02), and for a day or more it is 0.87 to 0.97. Requests filed this morning do not share the slowdown of the old ones, so they need a ratio of their own. The code of the first round asked for more than its written rule: it also tested "nearly all", which is not a sentence of the contract, and that one fails. `under_a_day.csv` gives both readings.
+
+### Second round: three corrections, one rule that failed
+
+**A highest wording by age.** 9 in 10 under a day, 6 in 10 for 1 to 3 days, 3 in 10 after that. The last limit was looked at in each half of the sixteen weeks. A chance of 35% or more came true 29% of the time in the first eight weeks and 27% in the last eight.
+
+**Withholding an issue type that was recently off: tried and not kept.** The rule was to withhold the estimate where the last eight weeks missed by more than ten points, and to keep that rule only if the withheld estimates were at least twice as far off as the others. They were not (8.7 against 5.2 points under a day, 4.8 against 3.7 for a day or more). A miss in the last eight weeks says little about the next two.
+
+**Six weeks on record.** The two issue types that were far off, Abandoned Vehicles and Missing / Knocked Down Sign, had arrived in the City's current system in October. The City moves issue types over one after another. In the first weeks nobody has seen how their long waits end, and a request open 30 days asks about day 37. For requests open a day or more, estimates in an issue type's first six weeks were 10.0 points off on average, against 3.3 for the others. Under a day it was 7.8 against 5.0 (`short_history.csv`). This rule was found by looking at the same requests it is measured on. Its length was not tuned.
+
+**The line about a month is gone.** In every group of waits at least one of its sentences failed (`months.csv`).
+
+### The contract as it comes out
+
+All nineteen sentences with 500 or more moments hold. The table is in section 6 of the contract and in `sentences.csv`.
+
+- **Coverage.** 87% of the moments under a day get an estimate and 67% of those from a day on. For the rest the page says how the wait compares, and why there is no estimate. 27% of the moments from a day on are unusually long waits.
+- **The primary answer** is right 73% to 98% of the time, depending on the answer and the wait, against requests of the same issue type filed in the same two weeks. It is right or within five points 89% to 100% of the time (`primary_answers.csv`).
+- **What the words cost.** Read as a number, the sentence is 0.4% to 0.6% worse than the exact chance. One number for every request would be 13% to 57% worse (`cost_of_words.csv`).
+- **By issue type** the average distance between said and happened is 5 points under a day and 3 points from a day on. The furthest off among those with 500 or more moments is Street Light Other, said 8 points too low for requests open less than a day (`by_type.csv`).
+- **From one look to the next** the sentence stays the same or moves by one tenth in at least 97 of 100 cases (`next_wait.csv`).
+
+**RS70. The rules and the sentences of the contract live in one file of code, and that file is what is scored.** Rejected: scoring a chance and wording it elsewhere, which is how a page can say something nobody checked. A test holds the document and the file to the same words.
+
+**RS71. A request open less than a day gets the weekly estimate, with a ratio of its own.** It is the case where the answer is most often good news: 71% of them are closed within the week. Rejected: withholding it, which was only ever for lack of a check.
+
+**RS72. The wording has a highest tenth by age, and there is no line about a month.** The cost is an understatement for the few requests with a high chance after three days. Rejected: a separate correction for high chances, which section 24 had tried as a ratio by level and found no better.
+
+**RS73. No estimate in an issue type's first six weeks in the City's current system.** It costs 10% of the moments under a day and 5% of the others, in a period when many types arrived. Rejected: a list of names, which would be out of date with the City's next move, and the rule about recent misses, which failed its test.
+
+**RS74. The method is handed over as two files and 89 invented requests with the screen each must get.** `open_method.py` counts its numbers from the case table the product's daily job already has, in about a second, with code of its own. On eight mornings and 17,863 moments it gives the study's chances to six decimals and the same sentence every time (`open_method_check.py`, recorded in the ledger). It was also run inside an unpacked copy of the redesign branch. The numbers of a real build hold small groups and are private. Rejected: having the product import the research code.
+
+### What follows
+
+1. The product builds from version 0.4.1 of the contract. The method stays marked as not validated.
+2. The next check has to be on requests that did not exist when this was written, sentence by sentence, with the six-week rule and the highest tenths as they are. Missing / Knocked Down Sign is the first issue type to look at.
+3. What this study cannot see: whether a request that a resident calls open is open. After a lookup the City's file answers that. Without one, the page takes the resident's word.
