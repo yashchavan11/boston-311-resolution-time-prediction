@@ -1,0 +1,3 @@
+population,model,squared_error,explained_pct,against_the_released_model_pct,low_pct,high_pct
+all requests,"released model, corrected by what it got wrong before",0.11812404697202518,36.59760240704352,1.9208171398450862,-0.5244896071440854,5.273421522197028
+answered requests,"released model, corrected by what it got wrong before",0.1198613016960618,35.25586279272822,0.16626722028992905,-0.4557551168489987,1.0331413477847777
