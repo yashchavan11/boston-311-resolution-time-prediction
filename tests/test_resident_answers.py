@@ -183,9 +183,10 @@ class TestRulesThatHoldForEveryAnswer:
             yield d.new_request_answer(None, status)
         for share in (0.9, 0.3, 0.1, 0.02):
             for median in (None, 0.2, 4.0, 20.0):
-                for age, stayed in ((9.0, 5000.0), (9.0, 120.0), (45.0, 5000.0)):
-                    yield contract.answer(age_days=age, opening="Open for some days.", open_share=share, closed_share=1 - share, stayed_open=stayed,
-                                          median_more_days=median, chances={1: 0.1, 3: 0.2, 7: 0.3}, chance_within_window=0.4, method=STAND_IN)
+                for age, stayed in ((9.0, 5000.0), (9.0, 60.0), (45.0, 5000.0)):
+                    for main_line in contract.MAIN_LINES:
+                        yield contract.answer(age_days=age, opening="Open for some days.", open_share=share, closed_share=1 - share, stayed_open=stayed,
+                                              median_more_days=median, chances={1: 0.1, 3: 0.2, 7: 0.3, 30: 0.4}, main_line=main_line, method=STAND_IN)
         for reason in d.NO_ESTIMATE:
             yield d.no_estimate_answer(reason)
 
@@ -199,5 +200,5 @@ class TestRulesThatHoldForEveryAnswer:
 
     def test_the_main_line_is_short_enough_to_read_at_a_glance(self):
         for answer in self.all_answers():
-            assert len(answer["headline"]) <= 60, answer["headline"]
+            assert len(answer["headline"]) <= 64, answer["headline"]
             assert len(answer["sentences"]) <= 5

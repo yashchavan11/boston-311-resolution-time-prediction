@@ -35,6 +35,9 @@ B311_NOINDEX             "1" asks search engines not to list this host. Set on t
                          separately hosted front end, and on any staging copy
 B311_OPEN_REQUESTS       "standin" answers for requests that are already open with a method that is NOT validated yet, marked
                          as such in every answer (b311/serving/remaining.py). Default "off": no such answer is given
+B311_OPEN_MAIN_LINE      what an open request's answer leads with: "comparison" (default: how unusual the wait is and two chances in
+                         words, as the research's contract recommends) or "days" (a number of further days, worded as the middle
+                         it is). "days" is the owner's decision and is not made by default (b311/serving/open_contract.py)
 B311_LOOKUP              "synthetic" answers lookups by reference number from INVENTED requests only (b311/serving/lookup.py).
                          Default "off". No value makes the service look up a real request: that code does not exist
 B311_LOOKUP_RATE_LIMIT   lookups per minute per client (default 10). Six times as many are allowed per hour
@@ -64,7 +67,7 @@ from fastapi.staticfiles import StaticFiles
 
 from b311 import __version__
 from b311.bundle import BundleError, load_bundle
-from b311.serving import display
+from b311.serving import display, open_contract
 from b311.serving.fetch import Refresher, folder_reader, http_reader, private_release_reader
 from b311.serving.lookup import (
     OFFICIAL_TRACKING_URL, InvalidReference, LookupUnavailable, SyntheticIndex, answer_described, answer_lookup, source_block,
@@ -264,7 +267,8 @@ def client_of(request: Request, trusted_proxy_hops: int = 0) -> str:
 def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = None, rate_limit_per_minute: int = 60,
                pinned_manifest_sha256: Optional[str] = None, now=boston_now, trusted_proxy_hops: Optional[int] = None,
                bundle_source=None, bundle_key: Optional[bytes] = None, start_refresher: bool = True, monitoring_file: Optional[Path] = None,
-               open_requests: Optional[str] = None, lookup: Optional[str] = None, lookup_rate_limit_per_minute: int = 10) -> FastAPI:
+               open_requests: Optional[str] = None, lookup: Optional[str] = None, lookup_rate_limit_per_minute: int = 10,
+               open_main_line: Optional[str] = None) -> FastAPI:
     bundle_dir = bundle_dir or (Path(os.environ["B311_BUNDLE_DIR"]) if os.environ.get("B311_BUNDLE_DIR") else None)
     admin_token = admin_token if admin_token is not None else os.environ.get("B311_ADMIN_TOKEN")
     pinned = pinned_manifest_sha256 or os.environ.get("B311_BUNDLE_SHA256") or None
@@ -277,6 +281,9 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         raise RuntimeError("B311_OPEN_REQUESTS must be 'off' or 'standin'")
     if lookup not in ("off", "synthetic"):
         raise RuntimeError("B311_LOOKUP must be 'off' or 'synthetic'. Looking up real requests is not built.")
+    main_line = (open_main_line if open_main_line is not None else os.environ.get("B311_OPEN_MAIN_LINE", open_contract.COMPARISON)).strip().lower() or open_contract.COMPARISON
+    if main_line not in open_contract.MAIN_LINES:
+        raise RuntimeError("B311_OPEN_MAIN_LINE must be 'comparison' or 'days'")
 
     app = FastAPI(
         title="Boston 311 closure estimate",
@@ -536,7 +543,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
                 "common_services": common_services(predictor),
                 # What this deployment offers beyond the estimate for a new request, so the page can show only what works.
                 "features": {"open_requests": open_requests, "lookup": lookup, "reference_example": "BCS-00123456",
-                             "open_requests_validated": False if open_requests == "standin" else None}}
+                             "open_requests_validated": False if open_requests == "standin" else None,
+                             "open_main_line": main_line if open_requests != "off" else None}}
 
     @app.get(f"{API}/predictions", tags=["estimates"], summary="Estimate when a new case is likely to be closed",
              responses={422: {"description": "Invalid input"}, 429: {"description": "Rate limit reached"}, 503: {"description": "Not ready"}})
@@ -629,8 +637,10 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             metrics.count("invalid_date")
             raise error("invalid_date", "reported_on")
         body = answer_described(service_name, day, current, services=predictor.services, method=method_in_use(predictor),
-                                data_cutoff=predictor.bundle.data_cutoff, new_answer_for=new_answer_for(predictor, current))
+                                data_cutoff=predictor.bundle.data_cutoff, new_answer_for=new_answer_for(predictor, current), main_line=main_line)
         metrics.count(f"open_request_{body['answer']['kind']}")
+        for name in open_contract.counter_names(body["answer"]):          # which rule decided and which lines were shown: counts only
+            metrics.count(name)
         return stamped({"kind": "open_request", "synthetic": False, **body}, predictor, current, request_id)
 
     @app.post(f"{API}/lookups", tags=["estimates"], summary="Look a request up by its reference number (invented requests only)",
@@ -667,7 +677,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         index = SyntheticIndex(predictor.bundle.options["services"], lambda: current, lambda: predictor.bundle.data_cutoff)
         try:
             body = answer_lookup(sent["reference"], index=index, services=predictor.services, method=method_in_use(predictor), now=current,
-                                 new_answer_for=new_answer_for(predictor, current))
+                                 new_answer_for=new_answer_for(predictor, current), main_line=main_line)
         except InvalidReference as exc:
             metrics.count("lookup_invalid")                    # counted, never recorded
             status, message = ERRORS["invalid_reference"]
@@ -678,6 +688,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             metrics.count("lookup_unavailable")
             raise error("lookup_unavailable", headers={"Retry-After": "60"})
         metrics.count(f"lookup_{body['result']}")
+        for name in open_contract.counter_names(body["answer"]):
+            metrics.count(name)
         sent_id = sent.get("request_id")
         return stamped({"kind": "lookup", "synthetic": True, **body}, predictor, current, sent_id if isinstance(sent_id, str) else None)
 
@@ -794,11 +806,14 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
     parser.add_argument("--open-requests", choices=["off", "standin"], default=None,
                         help="'standin' answers for requests already open with a method that is not validated yet (default: B311_OPEN_REQUESTS, else off)")
+    parser.add_argument("--open-main-line", choices=list(open_contract.MAIN_LINES), default=None,
+                        help="what an open request's answer leads with (default: B311_OPEN_MAIN_LINE, else comparison)")
     parser.add_argument("--lookup", choices=["off", "synthetic"], default=None,
                         help="'synthetic' answers lookups from invented requests only (default: B311_LOOKUP, else off)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    uvicorn.run(create_app(args.bundle, open_requests=args.open_requests, lookup=args.lookup), host=args.host, port=args.port, access_log=False)
+    uvicorn.run(create_app(args.bundle, open_requests=args.open_requests, lookup=args.lookup, open_main_line=args.open_main_line),
+                host=args.host, port=args.port, access_log=False)
     return 0
 
 

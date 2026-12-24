@@ -14,6 +14,7 @@ Everything runs on the invented city (tests/resident_world.py).
 
 import json
 import logging
+import re
 import sys
 from pathlib import Path
 
@@ -229,6 +230,17 @@ class TestPrivacy:
         for piece in ("90000103", "90000500", "9999"):
             assert piece not in json.dumps(counters)
 
+    def test_answers_about_open_requests_are_counted_by_rule_and_by_lines_shown_and_by_nothing_about_the_request(self, client):
+        # The contract asks that it can be seen later which rule decided how often, and how often each line was shown.
+        for reference in ("BCS-90000103", "BCS-90000104", "BCS-90000107", "BCS-90000116", "BCS-90000114", "BCS-90001234"):
+            assert look(client, reference).status_code == 200
+        assert client.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-04"}).status_code == 200
+        counters = client.get("/admin/metrics", headers={"X-Admin-Token": "admin"}).json()["counters"]
+        counted = {name: count for name, count in counters.items() if name.startswith(("open_rule_", "open_lines_"))}
+        assert counted == {"open_rule_8": 2, "open_lines_1_2": 2, "open_rule_5": 1, "open_lines_1": 1, "open_rule_1": 1, "open_rule_6": 1, "open_rule_3": 1, "open_rule_4": 1}
+        for name in counters:
+            assert re.fullmatch(r"[a-z0-9_]+", name), f"a counter is a fixed name and never text from a request: {name!r}"
+
     def test_the_number_travels_only_in_the_body_of_a_post(self, client):
         assert client.get("/api/v1/lookups", params={"reference": "BCS-90000103"}).status_code == 405
         assert client.get("/api/v1/lookups/BCS-90000103").status_code == 404
@@ -249,7 +261,8 @@ class TestOffUnlessADeploymentAsks:
     def test_by_default_neither_part_is_offered_and_the_page_is_told_so(self, bundle_dir, monkeypatch):
         monkeypatch.delenv("B311_LOOKUP", raising=False); monkeypatch.delenv("B311_OPEN_REQUESTS", raising=False)
         plain = TestClient(create_app(bundle_dir, admin_token="admin", now=lambda: NOW))
-        assert plain.get("/api/v1/options").json()["features"] == {"open_requests": "off", "lookup": "off", "reference_example": "BCS-00123456", "open_requests_validated": None}
+        assert plain.get("/api/v1/options").json()["features"] == {"open_requests": "off", "lookup": "off", "reference_example": "BCS-00123456", "open_requests_validated": None,
+                                                                   "open_main_line": None}
         for reply in (look(plain, "BCS-90000103"), plain.get("/api/v1/lookups/samples"), plain.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-04"})):
             assert reply.status_code == 404 and reply.json()["error"]["code"] == "not_enabled"
         assert plain.get("/api/v1/predictions", params={"service": "Pothole"}).json()["answer"]["headline"].startswith("About ")
@@ -260,7 +273,24 @@ class TestOffUnlessADeploymentAsks:
         assert on.get("/api/v1/options").json()["features"]["lookup"] == "synthetic" and look(on, "BCS-90000103").status_code == 200
         assert on.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-04"}).status_code == 200
 
-    @pytest.mark.parametrize("name,value", [("B311_LOOKUP", "real"), ("B311_LOOKUP", "on"), ("B311_LOOKUP", "true"), ("B311_OPEN_REQUESTS", "validated"), ("B311_OPEN_REQUESTS", "1")])
+    def test_an_open_request_leads_with_the_two_recommended_lines_unless_the_owner_chose_a_number_of_days(self, bundle_dir, monkeypatch):
+        monkeypatch.delenv("B311_OPEN_MAIN_LINE", raising=False)
+        recommended = app_for(bundle_dir)
+        assert recommended.get("/api/v1/options").json()["features"]["open_main_line"] == "comparison"
+        answer = look(recommended, "BCS-90000102").json()["answer"]
+        assert answer["contract"] == {"version": "0.2", "rule": 8, "line": "1+2"} and answer["headline"] == "This is a usual wait for this kind of request."
+        assert answer["shown"] is None and answer["numbers"]["median_more_days"] is None and "within a week, and" in answer["sentences"][1]
+        monkeypatch.setenv("B311_OPEN_MAIN_LINE", "Days")
+        chosen = app_for(bundle_dir)
+        assert chosen.get("/api/v1/options").json()["features"]["open_main_line"] == "days"
+        answer = look(chosen, "BCS-90000102").json()["answer"]
+        assert answer["contract"]["line"] == "days+1+2" and answer["headline"].startswith("Half of the requests like this were closed within ")
+        assert answer["sentences"][0] == "Many took much longer." and not answer["headline"].startswith("About")
+        described = chosen.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-08"}).json()["answer"]
+        assert described["contract"]["line"] == "days+1+2", "the choice holds for a request described by hand too"
+
+    @pytest.mark.parametrize("name,value", [("B311_LOOKUP", "real"), ("B311_LOOKUP", "on"), ("B311_LOOKUP", "true"), ("B311_OPEN_REQUESTS", "validated"), ("B311_OPEN_REQUESTS", "1"),
+                                            ("B311_OPEN_MAIN_LINE", "date"), ("B311_OPEN_MAIN_LINE", "number")])
     def test_no_setting_looks_up_a_real_request_and_a_mistyped_one_stops_the_start(self, bundle_dir, monkeypatch, name, value):
         monkeypatch.setenv(name, value)
         with pytest.raises(RuntimeError):

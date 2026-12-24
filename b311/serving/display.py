@@ -86,7 +86,7 @@ class Shown:
     what the words stand for".
     """
 
-    phrase: str      # "about 5 days", or "about 5 more days" for an open request
+    phrase: str      # "about 5 days", or "5 more days" where an open request is given a number of days
     plain: str       # "5 days", for use inside a range
     unit: str        # "hour", "day", "week" or "month"
     count: int       # 0 stands for "less than one"

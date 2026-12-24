@@ -18,8 +18,8 @@ where "still open" leaves out both the closed and the handed-off.
 Three things are kept apart on purpose:
 
 ``OpenCurves``              the arithmetic above, on any pair of curves;
-``b311.serving.open_contract``  when a number may be shown and in which words
-                            (the research's contract, version 0.1);
+``b311.serving.open_contract``  when an estimate may be shown and in which words
+                            (the research's contract, version 0.2);
 ``OpenRequestMethod``       where the curves come from.
 
 THE METHOD IN THIS FILE IS A STAND-IN
@@ -167,6 +167,9 @@ class OpenRequestMethod(Protocol):
     def earlier_requests(self, service: str, age_days: float) -> Optional[float]:
         """How many requests of the issue type were filed at least ``age_days`` before the data ends, or ``None`` if not known."""
 
+    # Optional: ``line_two_paused``. A method that watches how its chances have turned out sets it to True while they
+    # run too high (the contract's section 8), and the page then gives line 1 only. Left out, it is taken as False.
+
 
 class CountingGivenOpen:
     """THE STAND-IN: the bundle's counting curves by issue type and time of filing, read at the request's age.
@@ -215,7 +218,8 @@ class CountingGivenOpen:
 
 
 def open_request(method: Optional[OpenRequestMethod], service: str, opened_at: pd.Timestamp, now: pd.Timestamp, *,
-                 opening: Optional[str] = None, new_request_answer: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                 opening: Optional[str] = None, new_request_answer: Optional[Dict[str, Any]] = None,
+                 main_line: str = open_contract.COMPARISON) -> Dict[str, Any]:
     """The answer for one open request: the numbers from whichever method is in use, the rules and words from the contract.
 
     The request is taken as open at the moment of asking. For a request read
@@ -224,11 +228,13 @@ def open_request(method: Optional[OpenRequestMethod], service: str, opened_at: p
     that says how long the request has been open, for a request whose hour
     of reporting is not known. ``new_request_answer`` is the product's
     answer for a new request of the type, which the contract's rule 4 uses
-    for a request less than an hour old.
+    for a request less than an hour old. ``main_line`` is the owner's choice
+    between the two recommended lines and a number of days.
     """
     if method is None:
         return display.no_estimate_answer("not_switched_on")          # this part of the product is off: no rule of the contract was reached
     age = max(0.0, elapsed_days(opened_at, now))
+    leave_out = open_contract.left_out(service, pd.Timestamp(opened_at).date(), pd.Timestamp(now).date())
     curves, whole = method.curves(service, opened_at), method.service_curves(service)
     if curves is None or whole is None:
         return open_contract.tag(display.no_estimate_answer("too_few"), 3)
@@ -238,23 +244,26 @@ def open_request(method: Optional[OpenRequestMethod], service: str, opened_at: p
     window = float(open_contract.WINDOW_DAYS)
     in_range = age <= open_contract.MAX_AGE_DAYS and age + window <= curves.last_age
     chances: Dict[int, float] = {}
-    median = within_window = None
+    median = still_open = None
     if in_range:
-        for days in open_contract.CHANCE_DAYS:
+        for days in sorted({*open_contract.CHANCE_DAYS, open_contract.WEEK_DAYS, open_contract.WINDOW_DAYS}):
             chance = curves.chance_closed_between(age, age + days)
             if chance is not None:
                 chances[int(days)] = round(chance, 3)
-        within_window = curves.chance_closed_between(age, age + window)
         median = curves.median_more(age, window)
+        open_now, open_later = float(curves.at(age)["open"]), float(curves.at(age + window)["open"])
+        still_open = open_later / open_now if open_now > 1e-9 else None
     answer = open_contract.answer(
         age_days=age, opening=opening or f"Open for {display.elapsed_phrase(age)}.", open_share=float(at_age["open"]), closed_share=float(at_age["closed"]),
-        stayed_open=stayed_open, median_more_days=median, chances=chances, chance_within_window=within_window,
+        stayed_open=stayed_open, median_more_days=median, chances=chances, still_open_in_a_month=still_open, main_line=main_line,
+        line_two_paused=bool(getattr(method, "line_two_paused", False)), leave_out=leave_out,
         method={"id": method.id, "validated": method.validated, "label": method.label}, new_request_answer=new_request_answer)
-    shows_number = answer["contract"]["rule"] == 8
-    # The numbers behind the answer, for whoever reads the API. Where the contract shows no number, none is given here either:
-    # a figure left in the answer would still be read by someone.
-    answer["numbers"] = {"age_days": round(age, 3), "open_share_at_this_age": round(float(at_age["open"]), 3),
-                         "earlier_requests_that_waited_this_long": None if stayed_open is None or stayed_open < 11 else int(round(stayed_open, -1)),
-                         "median_more_days": round(median, 2) if shows_number and median is not None else None,
-                         "chance_within_more_days": chances if shows_number else {}}
+    lines = str(answer["contract"].get("line") or "")
+    # The numbers behind the answer, for whoever reads the API. What the contract does not let the page say is not given here
+    # either: a figure left in the answer would still be read by someone.
+    compared = leave_out != open_contract.NO_COMPARISON             # where the wait may not be compared, the share behind a comparison is not given
+    answer["numbers"] = {"age_days": round(age, 3), "open_share_at_this_age": round(float(at_age["open"]), 3) if compared else None,
+                         "earlier_requests_that_waited_this_long": None if not compared or stayed_open is None or stayed_open < 11 else int(round(stayed_open, -1)),
+                         "median_more_days": round(median, 2) if lines.startswith("days") and median is not None else None,
+                         "chance_within_more_days": chances if answer["contract"]["rule"] == 8 and "2" in lines else {}}
     return answer

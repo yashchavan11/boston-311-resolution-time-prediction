@@ -57,7 +57,8 @@ def serve(args) -> int:
     predictor_module.FLOOR_FILE = None
     work = Path(tempfile.mkdtemp(prefix="b311-invented-city-"))
     bundle = build(work, boston_now())
-    app = create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", rate_limit_per_minute=600, lookup_rate_limit_per_minute=args.lookups_per_minute)
+    app = create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", open_main_line=args.open_main_line, rate_limit_per_minute=600,
+                     lookup_rate_limit_per_minute=args.lookups_per_minute)
     if args.slow:
         # For trying the pages on a slow connection: answers about one issue type arrive late. A page that draws a late
         # answer against a newer question shows it here. The delay is in this tool only, never in the service.
@@ -82,30 +83,49 @@ def record(args) -> int:
     predictor_module.FLOOR_FILE = None
     now = pd.Timestamp(args.now) if args.now else boston_now().floor("min")
     work = Path(tempfile.mkdtemp(prefix="b311-invented-city-"))
-    client = TestClient(create_app(build(work, now), admin_token="", open_requests="standin", lookup="synthetic", now=lambda: now,
-                                   rate_limit_per_minute=10**9, lookup_rate_limit_per_minute=10**9))
+    bundle = build(work, now)
+
+    def service(main_line: str) -> "TestClient":
+        return TestClient(create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", open_main_line=main_line, now=lambda: now,
+                                     rate_limit_per_minute=10**9, lookup_rate_limit_per_minute=10**9))
+
+    client = service("comparison")
     options = client.get("/api/v1/options").json()
     samples = client.get("/api/v1/lookups/samples").json()
     recorded = {"recorded_at_boston_time": now.strftime("%Y-%m-%dT%H:%M:%S"), "today": now.strftime("%Y-%m-%d"),
-                "earliest_day": (now.normalize() - pd.Timedelta(days=max(DESCRIBED_DAYS_BACK))).strftime("%Y-%m-%d"), "options": options, "samples": samples, "model": client.get("/api/v1/model").json(),
-                "predictions": {}, "lookups": {}, "open_requests": {}}
-    for service in options["services"]:
+                "earliest_day": (now.normalize() - pd.Timedelta(days=max(DESCRIBED_DAYS_BACK))).strftime("%Y-%m-%d"), "options": options,
+                "samples": samples, "model": client.get("/api/v1/model").json(), "predictions": {}, "lookups": {}, "open_requests": {}}
+    for entry in options["services"]:
         for place in [""] + (options["neighborhoods"] if args.neighborhoods else []):
-            params = {"service": service["name"], **({"neighborhood": place} if place else {})}
-            recorded["predictions"][f"{service['name']}|{place}"] = client.get("/api/v1/predictions", params=params).json()
-        for back in DESCRIBED_DAYS_BACK:
-            day = (now.normalize() - pd.Timedelta(days=back)).strftime("%Y-%m-%d")
-            reply = client.get("/api/v1/open-requests", params={"service": service["name"], "reported_on": day})
-            recorded["open_requests"][f"{service['name']}|{day}"] = reply.json()
+            params = {"service": entry["name"], **({"neighborhood": place} if place else {})}
+            recorded["predictions"][f"{entry['name']}|{place}"] = client.get("/api/v1/predictions", params=params).json()
     extra = ["BCS-00123456", "BCS-90000777"]             # a real-looking number, and one more that is not in the invented file
-    for reference in [sample["reference"] for sample in samples["samples"]] + extra:
-        reply = client.post("/api/v1/lookups", json={"reference": reference})
-        recorded["lookups"][reference] = {"status": reply.status_code, "body": reply.json(), "retry_after": reply.headers.get("retry-after")}
+    references = [sample["reference"] for sample in samples["samples"]] + extra
+    days = [(now.normalize() - pd.Timedelta(days=back)).strftime("%Y-%m-%d") for back in DESCRIBED_DAYS_BACK]
+
+    def ask_all(asked: "TestClient") -> tuple:
+        lookups, described = {}, {}
+        for reference in references:
+            reply = asked.post("/api/v1/lookups", json={"reference": reference})
+            lookups[reference] = {"status": reply.status_code, "body": reply.json(), "retry_after": reply.headers.get("retry-after")}
+        for entry in options["services"]:
+            for day in days:
+                described[f"{entry['name']}|{day}"] = asked.get("/api/v1/open-requests", params={"service": entry["name"], "reported_on": day}).json()
+        return lookups, described
+
+    recorded["lookups"], recorded["open_requests"] = ask_all(client)
+    # The other version of an open request's answer, the one that leads with a number of days. It is the owner's choice
+    # whether that version is ever shown, so the preview holds both. Only the answers that differ are kept.
+    lookups, described = ask_all(service("days"))
+    recorded["with_a_number_of_days"] = {
+        "lookups": {key: value for key, value in lookups.items() if value != recorded["lookups"][key]},
+        "open_requests": {key: value for key, value in described.items() if value != recorded["open_requests"][key]}}
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(recorded, indent=1, sort_keys=True), encoding="utf-8", newline="\n")
     print(json.dumps({"written": str(out), "bytes": out.stat().st_size, "recorded_at": recorded["recorded_at_boston_time"],
-                      "predictions": len(recorded["predictions"]), "lookups": len(recorded["lookups"]), "open_requests": len(recorded["open_requests"])}))
+                      "predictions": len(recorded["predictions"]), "lookups": len(recorded["lookups"]), "open_requests": len(recorded["open_requests"]),
+                      "answers_that_differ_with_a_number_of_days": len(lookups and recorded["with_a_number_of_days"]["lookups"]) + len(recorded["with_a_number_of_days"]["open_requests"])}))
     return 0
 
 
@@ -116,6 +136,8 @@ def main(argv=None) -> int:
     run.add_argument("--host", default="127.0.0.1")
     run.add_argument("--port", type=int, default=8765)
     run.add_argument("--lookups-per-minute", type=int, default=120)
+    run.add_argument("--open-main-line", choices=["comparison", "days"], default="comparison",
+                     help="what an open request's answer leads with: the two recommended lines, or a number of days (the owner's choice)")
     run.add_argument("--slow", help='answer late for one issue type, to try the pages on a slow connection: "Pothole=3" waits three seconds')
     run.set_defaults(action=serve)
     rec = commands.add_parser("record", help="write the service's answers on the invented city to one file")

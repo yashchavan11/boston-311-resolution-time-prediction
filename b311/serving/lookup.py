@@ -336,7 +336,7 @@ def unsupported_reason(info: Optional[Dict[str, Any]]) -> Optional[str]:
 
 
 def answer_open(service: str, opened_at: pd.Timestamp, now: pd.Timestamp, *, services: Dict[str, Dict[str, Any]], method: Optional[OpenRequestMethod],
-                source: Dict[str, Any], opening: Optional[str] = None, new_answer_for=None) -> Dict[str, Any]:
+                source: Dict[str, Any], opening: Optional[str] = None, new_answer_for=None, main_line: str = open_contract.COMPARISON) -> Dict[str, Any]:
     """The answer for a request that is open, whether it was looked up or described by hand.
 
     Rules 2 and 3 of the contract are decided here, before any curve is
@@ -348,11 +348,12 @@ def answer_open(service: str, opened_at: pd.Timestamp, now: pd.Timestamp, *, ser
     reason = unsupported_reason(services.get(service))
     if reason is not None:
         return open_contract.tag(display.no_estimate_answer(reason), 3)
-    return open_request(method, service, opened_at, now, opening=opening, new_request_answer=new_answer_for(service) if new_answer_for is not None else None)
+    return open_request(method, service, opened_at, now, opening=opening, new_request_answer=new_answer_for(service) if new_answer_for is not None else None,
+                        main_line=main_line)
 
 
 def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str, Dict[str, Any]], method: Optional[OpenRequestMethod],
-                  now: pd.Timestamp, new_answer_for=None) -> Dict[str, Any]:
+                  now: pd.Timestamp, new_answer_for=None, main_line: str = open_contract.COMPARISON) -> Dict[str, Any]:
     """Everything the page shows for a reference number.
 
     Raises ``InvalidReference`` for something that is not a reference, and
@@ -408,7 +409,7 @@ def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str
         answer = display.no_estimate_answer("reopened")
     else:
         answer = answer_open(record.service, record.opened_at, now, services=services, method=method, source=source, new_answer_for=new_answer_for,
-                             opening=open_for_text(record.opened_at, now))
+                             opening=open_for_text(record.opened_at, now), main_line=main_line)
         if record.reassignment is not None:
             request["status"] = "reassigned"
             request["status_text"] = "Open, waiting to be reassigned" if record.reassignment == "waiting" else "Open, moved to another team"
@@ -422,7 +423,7 @@ def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str
 
 
 def answer_described(service: str, opened_on: pd.Timestamp, now: pd.Timestamp, *, services: Dict[str, Dict[str, Any]], method: Optional[OpenRequestMethod],
-                     data_cutoff: pd.Timestamp, new_answer_for=None) -> Dict[str, Any]:
+                     data_cutoff: pd.Timestamp, new_answer_for=None, main_line: str = open_contract.COMPARISON) -> Dict[str, Any]:
     """The answer for a request the resident describes by hand: its issue type and the day it was reported.
 
     This is the fallback for when the number is not at hand or cannot be
@@ -445,7 +446,7 @@ def answer_described(service: str, opened_on: pd.Timestamp, now: pd.Timestamp, *
                "status": "open", "status_text": "Not checked", "closed_on": None}
     request["facts"] = [["Reported", request["reported_text"]], ["City's status", "Not checked. This takes your word that it is still open."],
                         ["Based on City records up to", source["updated_text"]]]
-    answer = answer_open(service, opened_at, now, services=services, method=method, source=source, opening=opening, new_answer_for=new_answer_for)
+    answer = answer_open(service, opened_at, now, services=services, method=method, source=source, opening=opening, new_answer_for=new_answer_for, main_line=main_line)
     next_steps, note = follow_up(answer)
     if source["is_stale"] and not source["is_expired"] and answer.get("kind") == "open_request":
         answer["caveats"].insert(0, "The City's records behind this are older than usual.")

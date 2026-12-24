@@ -41,7 +41,7 @@ class TestWhatWasRecorded:
         data = json.loads(recorded.read_text(encoding="utf-8"))
         names = [service["name"] for service in data["options"]["services"]]
         assert data["options"]["model_version"] == "invented-city" and data["options"]["features"] == {
-            "open_requests": "standin", "lookup": "synthetic", "reference_example": "BCS-00123456", "open_requests_validated": False}
+            "open_requests": "standin", "lookup": "synthetic", "reference_example": "BCS-00123456", "open_requests_validated": False, "open_main_line": "comparison"}
         assert sorted(data["predictions"]) == sorted(f"{name}|" for name in names)
         assert len(data["open_requests"]) == len(names) * 61 and data["today"] == "2026-12-10" and data["earliest_day"] == "2026-10-11"
         for sample in data["samples"]["samples"]:
@@ -64,6 +64,20 @@ class TestWhatWasRecorded:
         for situation in ("found", "status:open", "status:closed", "status:reopened", "status:reassigned", "status:no_longer_listed", "kind:no_estimate",
                           "legacy_reference", "not_listed_yet", "not_found", "invalid_reference", "stale source", "lookup_unavailable", "samples_only"):
             assert situation in seen, situation
+
+    def test_both_versions_of_an_open_request_s_answer_are_recorded_so_that_the_owner_can_compare_them(self, recorded):
+        data = json.loads(recorded.read_text(encoding="utf-8"))
+        middle = "Half of the requests like this were closed within "
+        recommended = [entry["body"]["answer"] for entry in data["lookups"].values() if entry["status"] == 200]
+        assert not any(answer["headline"].startswith(middle) or answer["headline"].startswith("About ") and "more" in answer["headline"] for answer in recommended)
+        assert any((answer.get("contract") or {}).get("line") == "1+2" for answer in recommended), "the recommended answer is the two lines"
+        other = data["with_a_number_of_days"]
+        assert other["lookups"] and other["open_requests"], "the version with a number of days differs for some requests"
+        for kind in ("lookups", "open_requests"):
+            for key, entry in other[kind].items():
+                answer = (entry["body"] if kind == "lookups" else entry)["answer"]
+                assert answer["headline"].startswith(middle) and answer["sentences"][0] == "Many took much longer." and answer["contract"]["line"].startswith("days"), key
+                assert key in data[kind], "only answers that differ are kept, each beside its recommended version"
 
     def test_no_recorded_answer_repeats_a_request_number(self, recorded):
         lookups = json.loads(recorded.read_text(encoding="utf-8"))["lookups"]
@@ -92,6 +106,13 @@ class TestTheBuiltPreview:
     def test_it_says_what_it_is_at_the_top_of_the_page(self, preview):
         config = (preview / "static" / "config.js").read_text(encoding="utf-8")
         assert "Preview on invented requests, recorded 2026-12-10. Nothing here is a real request or a real estimate." in config and 'apiBase: ""' in config
+
+    def test_the_switch_between_the_two_versions_belongs_to_the_preview_and_not_to_the_product(self, preview):
+        stand_in = (preview / "static" / "preview.js").read_text(encoding="utf-8")
+        assert "with_a_number_of_days" in stand_in and "Show the version with a number of days" in stand_in and "Show the recommended wording" in stand_in
+        for name in ("app.js", "core.js", "index.html"):
+            product = (ROOT / "b311" / "serving" / "static" / name).read_text(encoding="utf-8")
+            assert "number of days" not in product and "preview-wording" not in product, name
 
     def test_answers_that_were_not_recorded_on_the_invented_city_are_refused(self, recorded, tmp_path):
         data = json.loads(recorded.read_text(encoding="utf-8"))

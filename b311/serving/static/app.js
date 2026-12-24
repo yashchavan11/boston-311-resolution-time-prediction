@@ -594,7 +594,8 @@
   }
   window.B311_PAGE = {
     snapshot: function () { return { mode: mode, service: planning.service, neighborhood: planning.neighborhood }; },
-    restore: restore
+    restore: restore,
+    again: function () { askAgain(mode); }       // ask the question on the screen once more: a preview uses it after switching between two wordings
   };
 
   // ---- start -----------------------------------------------------------------------------------
