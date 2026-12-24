@@ -52,13 +52,14 @@ from typing import Any, Dict, List, Optional, Protocol, Sequence, Tuple
 
 import pandas as pd
 
-from b311.serving import display
+from b311.serving import display, open_contract
 from b311.serving.remaining import OpenRequestMethod, elapsed_days, open_request
 
 NEW_SYSTEM, LEGACY = "new_system", "legacy"
 MAX_INPUT_CHARS = 40
 OFFICIAL_TRACKING_URL = "https://311.boston.gov/"      # where the City's own "Track your case" link leads (read 24 December 2026)
-OFFICIAL_PHONE = "311 (or 617-635-4500)"
+OFFICIAL_311_PAGE = "https://www.boston.gov/departments/boston-311"   # the City's page that says how to reach Boston 311 and how to follow a request
+OFFICIAL_PHONE = "311 or 617-635-4500"
 STALE_AFTER_HOURS = 48.0
 EXPIRED_AFTER_HOURS = 96.0
 
@@ -162,7 +163,8 @@ class LookupIndex(Protocol):
 SYNTHETIC_FIRST = 90_000_000        # invented numbers start here. Real ones were below one million in December 2026
 SYNTHETIC_HIGHEST = 90_000_999      # "the highest number in the file" of the invented world: anything above it is "not listed yet"
 
-_QUICK = ("Missed Waste Pick-up", "Needle Pickup", "Illegal Parking", "Overflowing Trash")
+_QUICK = ("Illegal Parking", "Missed Waste Pick-up", "Needle Pickup", "Overflowing Trash")
+_RARE = ("Needle Pickup", "Abandoned Vehicles", "Dead Animal General", "Pruning Request")
 _MIDDLE = ("Pothole", "Street Light Outage", "Litter & Debris", "Abandoned Vehicles")
 _SLOW = ("Sidewalk Repair", "Pruning Request", "Traffic Signal Request", "Pothole")
 
@@ -170,37 +172,41 @@ _SLOW = ("Sidewalk Repair", "Pruning Request", "Traffic Signal Request", "Pothol
 @dataclass(frozen=True)
 class _Sample:
     number: int
-    label: str                       # what the sample shows, for the list of samples
+    label: str                           # what the sample shows, for the list of samples
     service: Tuple[str, Sequence[str]]   # (support status wanted, names in order of preference)
-    opened_hours_ago: float
-    closed_hours_ago: Optional[float] = None
+    days_ago: int = 0                    # reported this many days back on the calendar, at ``hour`` o'clock
+    hour: float = 10.0
+    hours_ago: Optional[float] = None    # or reported this many hours ago, for a request less than a day old
+    closed_days_ago: Optional[int] = None
+    closed_hour: float = 15.0
     closure_class: Optional[str] = None
     city_status: str = "In progress"
     times_reopened: int = 0
     reassignment: Optional[str] = None
-    last_listed_hours_ago: Optional[float] = None
+    last_listed_days_ago: Optional[int] = None
     source_hours_old: Optional[float] = None    # pretend the City file behind this record is this old
     unavailable: bool = False                   # pretend the index cannot be read
 
 
 SAMPLES: Tuple[_Sample, ...] = (
-    _Sample(90_000_101, "Reported yesterday, still open", ("supported", _MIDDLE), 26),
-    _Sample(90_000_102, "Open for 2 days", ("supported", _MIDDLE), 2 * 24 + 3),
-    _Sample(90_000_103, "Open for 9 days", ("supported", _MIDDLE), 9 * 24 + 5),
-    _Sample(90_000_104, "Open for 45 days, beyond what can be estimated", ("supported", _MIDDLE), 45 * 24 + 2),
-    _Sample(90_000_105, "Open for 3 weeks, in a type where long waits are usual", ("supported", _SLOW), 21 * 24 + 4),
-    _Sample(90_000_106, "Open, a quick type of request", ("supported", _QUICK), 30),
-    _Sample(90_000_107, "Closed as resolved", ("supported", _MIDDLE), 6 * 24 + 2, 2 * 24 + 1, "resolved", "Closed"),
-    _Sample(90_000_108, "Closed as noted, with no work recorded", ("supported", _MIDDLE), 12 * 24, 11 * 24, "noted", "Closed"),
-    _Sample(90_000_109, "Closed by passing it to another team", ("supported", _MIDDLE), 5 * 24, 4 * 24 + 6, "transferred", "Closed"),
-    _Sample(90_000_110, "Reopened by the City", ("supported", _MIDDLE), 20 * 24, times_reopened=1),
-    _Sample(90_000_111, "Open, waiting to be reassigned", ("supported", _MIDDLE), 4 * 24 + 7, city_status="Needs Reallocation", reassignment="waiting"),
-    _Sample(90_000_112, "No longer in the City's file", ("supported", _MIDDLE), 15 * 24, last_listed_hours_ago=3 * 24),
-    _Sample(90_000_113, "An issue type with too little history", ("unsupported", ()), 3 * 24),
-    _Sample(90_000_114, "An issue type that shows counts only", ("limited", ("Illegal Graffiti",)), 3 * 24),
-    _Sample(90_000_115, "Open in the City's file, but probably closed since", ("supported", _QUICK), 22, source_hours_old=20),
-    _Sample(90_000_120, "The City's records are several days old", ("supported", _MIDDLE), 6 * 24, source_hours_old=80),
-    _Sample(90_000_121, "The lookup is temporarily unavailable", ("supported", _MIDDLE), 24, unavailable=True),
+    _Sample(90_000_101, "Reported yesterday, still open", ("supported", _MIDDLE), days_ago=1),
+    _Sample(90_000_102, "Open for 2 days", ("supported", _MIDDLE), days_ago=2),
+    _Sample(90_000_103, "Open for 9 days", ("supported", _MIDDLE), days_ago=9),
+    _Sample(90_000_104, "Open for 45 days, longer than our estimates were checked for", ("supported", _MIDDLE), days_ago=45),
+    _Sample(90_000_105, "Open for 3 weeks, in a type where long waits are usual", ("supported", _SLOW), days_ago=21),
+    _Sample(90_000_106, "A quick type of request, still open after half a day", ("supported", _QUICK), hours_ago=12),
+    _Sample(90_000_107, "Closed as resolved", ("supported", _MIDDLE), days_ago=6, closed_days_ago=2, closure_class="resolved", city_status="Closed"),
+    _Sample(90_000_108, "Closed as noted, with no work recorded", ("supported", _MIDDLE), days_ago=12, closed_days_ago=11, closure_class="noted", city_status="Closed"),
+    _Sample(90_000_109, "Closed by passing it to another team", ("supported", _MIDDLE), days_ago=5, closed_days_ago=4, closure_class="transferred", city_status="Closed"),
+    _Sample(90_000_110, "Reopened by the City", ("supported", _MIDDLE), days_ago=20, times_reopened=1),
+    _Sample(90_000_111, "Open, waiting to be reassigned", ("supported", _MIDDLE), days_ago=4, city_status="Needs Reallocation", reassignment="waiting"),
+    _Sample(90_000_112, "No longer in the City's file", ("supported", _MIDDLE), days_ago=15, last_listed_days_ago=3),
+    _Sample(90_000_113, "An issue type with too little history", ("unsupported", ()), days_ago=3),
+    _Sample(90_000_114, "An issue type that shows counts only", ("limited", ("Illegal Graffiti",)), days_ago=3),
+    _Sample(90_000_115, "A quick type of request, still open after 2 days", ("supported", _QUICK), days_ago=2),
+    _Sample(90_000_116, "A less common type, open for 3 days", ("supported", _RARE), days_ago=3),
+    _Sample(90_000_120, "The City's records are several days old", ("supported", _MIDDLE), days_ago=6, source_hours_old=80),
+    _Sample(90_000_121, "The lookup is temporarily unavailable", ("supported", _MIDDLE), days_ago=1, unavailable=True),
 )
 OTHER_SAMPLES = (
     ("BCS-90000500", "A number that is not in the City's file"),
@@ -253,12 +259,17 @@ class SyntheticIndex:
             return None
         now, cutoff = pd.Timestamp(self._now()), self.updated_at()
         as_of = now - pd.Timedelta(hours=sample.source_hours_old) if sample.source_hours_old is not None else cutoff
-        hours = pd.Timedelta(hours=1)
+        today = now.normalize()
+
+        def at(days_ago: int, hour: float) -> pd.Timestamp:
+            return (today - pd.Timedelta(days=days_ago) + pd.Timedelta(hours=hour)).floor("min")
+
+        opened = (now - pd.Timedelta(hours=sample.hours_ago)).floor("min") if sample.hours_ago is not None else at(sample.days_ago, sample.hour)
         return CaseRecord(
-            service=service, opened_at=(now - sample.opened_hours_ago * hours).floor("min"), as_of=as_of, city_status=sample.city_status,
-            closed_at=None if sample.closed_hours_ago is None else (now - sample.closed_hours_ago * hours).floor("min"),
+            service=service, opened_at=opened, as_of=as_of, city_status=sample.city_status,
+            closed_at=None if sample.closed_days_ago is None else at(sample.closed_days_ago, sample.closed_hour),
             closure_class=sample.closure_class, times_reopened=sample.times_reopened, reassignment=sample.reassignment,
-            last_listed_at=None if sample.last_listed_hours_ago is None else (now - sample.last_listed_hours_ago * hours).floor("min"))
+            last_listed_at=None if sample.last_listed_days_ago is None else at(sample.last_listed_days_ago, 8.5))
 
 
 # ---------------------------------------------------------------------------
@@ -279,12 +290,39 @@ def reported_text(opened_at: pd.Timestamp, now: pd.Timestamp) -> str:
     return f"{display.day_text(opened_at)}{year} ({ago})"
 
 
+def open_for_text(opened_at: pd.Timestamp, now: pd.Timestamp) -> str:
+    """How long a request has been open, counted in days of the calendar so that it agrees with "reported N days ago" beside it."""
+    days = (pd.Timestamp(now).normalize() - pd.Timestamp(opened_at).normalize()).days
+    if days <= 0:
+        return f"Open for {display.elapsed_phrase(max(0.0, elapsed_days(opened_at, now)))}."
+    return "Open since yesterday." if days == 1 else f"Open for {days:,} days."
+
+
 def track_action(label: str = "Track it on Boston 311") -> Dict[str, str]:
     return {"label": label, "url": OFFICIAL_TRACKING_URL}
 
 
 def describe_action() -> Dict[str, str]:
     return {"label": "Tell us what you reported instead", "action": "describe"}
+
+
+def planning_action() -> Dict[str, str]:
+    return {"label": "See how long new requests take", "action": "planning"}
+
+
+def follow_up(answer: Dict[str, Any]) -> Tuple[List[Dict[str, str]], Optional[str]]:
+    """The next step offered beside an open request's answer, and the sentence that goes with it.
+
+    Whatever the wait, the step is the City's own: its tracker, and for a
+    request that is taking longer than most, how to reach Boston 311. The
+    sentence repeats what the City's page says and links to that page. It
+    never says that a resident should escalate, or that a long wait is
+    anybody's fault.
+    """
+    if answer.get("tone") in (display.LONGER, display.MUCH_LONGER):
+        return ([track_action(), {"label": "How to reach Boston 311", "url": OFFICIAL_311_PAGE}],
+                f"The City says you can follow a request with its tracking number, and reach Boston 311 by calling {OFFICIAL_PHONE}.")
+    return [track_action()], None
 
 
 def unsupported_reason(info: Optional[Dict[str, Any]]) -> Optional[str]:
@@ -298,20 +336,23 @@ def unsupported_reason(info: Optional[Dict[str, Any]]) -> Optional[str]:
 
 
 def answer_open(service: str, opened_at: pd.Timestamp, now: pd.Timestamp, *, services: Dict[str, Dict[str, Any]], method: Optional[OpenRequestMethod],
-                source: Dict[str, Any], known_open_at: Optional[pd.Timestamp] = None, typical_new_days: Optional[float] = None,
-                opening: Optional[str] = None) -> Dict[str, Any]:
-    """The answer for a request that is open, whether it was looked up or described by hand."""
+                source: Dict[str, Any], opening: Optional[str] = None, new_answer_for=None) -> Dict[str, Any]:
+    """The answer for a request that is open, whether it was looked up or described by hand.
+
+    Rules 2 and 3 of the contract are decided here, before any curve is
+    read: data that is too old, and an issue type that gets no forecast.
+    The rest is ``remaining.open_request``.
+    """
+    if source.get("is_expired"):
+        return open_contract.tag(display.no_estimate_answer("data_too_old"), 2)
     reason = unsupported_reason(services.get(service))
     if reason is not None:
-        return display.no_estimate_answer(reason)
-    if source.get("is_expired"):
-        return display.no_estimate_answer("data_too_old")
-    return open_request(method, service, opened_at, now, known_open_at=known_open_at,
-                        updated_text=source.get("updated_text") if known_open_at is not None else None, typical_new_days=typical_new_days, opening=opening)
+        return open_contract.tag(display.no_estimate_answer(reason), 3)
+    return open_request(method, service, opened_at, now, opening=opening, new_request_answer=new_answer_for(service) if new_answer_for is not None else None)
 
 
 def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str, Dict[str, Any]], method: Optional[OpenRequestMethod],
-                  now: pd.Timestamp, typical_for=None) -> Dict[str, Any]:
+                  now: pd.Timestamp, new_answer_for=None) -> Dict[str, Any]:
     """Everything the page shows for a reference number.
 
     Raises ``InvalidReference`` for something that is not a reference, and
@@ -320,9 +361,9 @@ def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str
     listed), not found, not listed yet, an older number, or (with the
     synthetic index) a real-looking number that is not looked up.
 
-    ``typical_for`` is a function from an issue type to the typical time, in
-    days, for a new request of that type, or ``None``. It is shown beside an
-    open request's answer for comparison.
+    ``new_answer_for`` is a function from an issue type to the product's
+    answer for a new request of that type. The contract uses it for a
+    request that is less than an hour old.
     """
     reference = parse_reference(text)
     now = pd.Timestamp(now)
@@ -339,9 +380,13 @@ def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str
                     "answer": display.lookup_miss_answer("samples_only")}
         source = source_block(index.updated_at(), now)
         highest = index.highest_number()
-        kind = "not_listed_yet" if highest is not None and reference.number > highest else "not_found"
-        return {"result": kind, "request": None, "source": source, "next": [tracker, describe_action()], "next_note": None,
-                "answer": display.lookup_miss_answer(kind, updated=source["updated_text"])}
+        if highest is not None and reference.number > highest:
+            # Not in the City's file yet. The contract's rule 4: such a request gets the answer for a new request. Its
+            # issue type is not known here, so the page offers the way to that answer instead of the answer itself.
+            return {"result": "not_listed_yet", "request": None, "source": source, "next": [planning_action(), tracker, describe_action()], "next_note": None,
+                    "answer": open_contract.tag(display.lookup_miss_answer("not_listed_yet", updated=source["updated_text"]), 4)}
+        return {"result": "not_found", "request": None, "source": source, "next": [tracker, describe_action()], "next_note": None,
+                "answer": display.lookup_miss_answer("not_found", updated=source["updated_text"])}
 
     source = source_block(record.as_of, now)
     closed = record.closed_at is not None
@@ -354,58 +399,54 @@ def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str
         answer = display.lookup_miss_answer("no_longer_listed", last_listed=display.day_text(record.last_listed_at), last_status="closed" if closed else "still open")
         next_steps = [tracker]
     elif closed:
-        answer = display.closed_request_answer(record.closure_class or "unclassified", max(0.0, elapsed_days(record.opened_at, record.closed_at)), record.closed_at, now)
+        answer = open_contract.tag(display.closed_request_answer(record.closure_class or "unclassified", max(0.0, elapsed_days(record.opened_at, record.closed_at)),
+                                                                 record.closed_at, now), 1)
         next_steps = [track_action("Go to Boston 311")]
         note = f"If the problem is still there, you can report it again or call {OFFICIAL_PHONE}."
     elif record.times_reopened > 0:
         request["status"], request["status_text"] = "reopened", "Open again"
         answer = display.no_estimate_answer("reopened")
     else:
-        answer = answer_open(record.service, record.opened_at, now, services=services, method=method, source=source, known_open_at=record.as_of,
-                             typical_new_days=typical_for(record.service) if typical_for is not None else None)
+        answer = answer_open(record.service, record.opened_at, now, services=services, method=method, source=source, new_answer_for=new_answer_for,
+                             opening=open_for_text(record.opened_at, now))
         if record.reassignment is not None:
             request["status"] = "reassigned"
             request["status_text"] = "Open, waiting to be reassigned" if record.reassignment == "waiting" else "Open, moved to another team"
-            answer["sentences"].append("The City's record says this request is waiting to be given to another team." if record.reassignment == "waiting"
-                                       else "The City has moved this request to another team since it was reported.")
-        if answer.get("tone") in (display.LONGER, display.MUCH_LONGER):
-            note = f"For an update, you can ask Boston 311: use its tracker or call {OFFICIAL_PHONE}."
-    request["facts"] = [["Issue", record.service], ["Reported", request["reported_text"]], ["City's status", request["status_text"]]]
-    if closed and record.last_listed_at is None:
-        request["facts"].append(["Closed", display.day_text(record.closed_at) + (f", {record.closed_at.year}" if record.closed_at.year != now.year else "")])
-    request["facts"].append(["City records updated", source["updated_text"]])
-    if source["is_stale"] and request["status"] != "no_longer_listed":
+        next_steps, note = follow_up(answer)
+    # Two lines of fact under the answer: when it was reported, and what the City's file said and when. The issue type is
+    # in the line above the answer, and the day of closing is the answer itself.
+    request["facts"] = [["Reported", request["reported_text"]], ["City's status", f"{request['status_text']}, as of {source['updated_text']}"]]
+    if source["is_stale"] and not source["is_expired"] and request["status"] != "no_longer_listed":
         answer["caveats"].insert(0, "The City's records are older than usual, so this request may have changed since.")
     return {"result": "found", "request": request, "source": source, "next": next_steps, "next_note": note, "answer": answer}
 
 
 def answer_described(service: str, opened_on: pd.Timestamp, now: pd.Timestamp, *, services: Dict[str, Dict[str, Any]], method: Optional[OpenRequestMethod],
-                     data_cutoff: pd.Timestamp, typical_for=None) -> Dict[str, Any]:
+                     data_cutoff: pd.Timestamp, new_answer_for=None) -> Dict[str, Any]:
     """The answer for a request the resident describes by hand: its issue type and the day it was reported.
 
     This is the fallback for when the number is not at hand or cannot be
-    found. The resident is telling us the request is still open now, so
-    nothing here says what the City's status is. Only a day is asked for.
-    The request is taken as reported at noon that day, or one hour ago when
-    that day is today and noon has not come yet. Being a few hours off
-    matters little from the second day on. The sentence about how long the
-    request has been open is written from the day alone, since the hour is
-    a guess.
+    found. Nothing here knows the City's status: the answer takes the
+    resident's word that the request is still open, and the page says so.
+
+    Only a day is asked for. A request reported today is answered as a new
+    one (the contract's rule 4): its hour is not known, and within the first
+    day the hour is most of what matters. From yesterday on it is taken as
+    reported at noon, which is at most half a day off, and the sentence
+    about how long it has been open is written from the day alone.
     """
     now = pd.Timestamp(now)
     day = pd.Timestamp(opened_on).normalize()
-    opened_at = min(day + pd.Timedelta(hours=12), now - pd.Timedelta(hours=1)) if day == now.normalize() else day + pd.Timedelta(hours=12)
     days = (now.normalize() - day).days
-    opening = "Reported today." if days <= 0 else "Open since yesterday." if days == 1 else f"Open for {days:,} days."
+    opened_at = now if days <= 0 else day + pd.Timedelta(hours=12)
+    opening = open_for_text(opened_at, now)
     source = source_block(data_cutoff, now)
     request = {"issue": service, "reported_on": day.strftime("%Y-%m-%d"), "reported_text": reported_text(day, now), "city_status": None,
-               "status": "open", "status_text": "Open, as you told us", "closed_on": None}
-    request["facts"] = [["Issue", service], ["Reported", request["reported_text"]]]
-    answer = answer_open(service, opened_at, now, services=services, method=method, source=source, known_open_at=None,
-                         typical_new_days=typical_for(service) if typical_for is not None else None, opening=opening)
-    note = None
-    if answer.get("tone") in (display.LONGER, display.MUCH_LONGER):
-        note = f"For an update, you can ask Boston 311: use its tracker or call {OFFICIAL_PHONE}."
-    if source["is_stale"] and answer.get("kind") == "open_request":
+               "status": "open", "status_text": "Not checked", "closed_on": None}
+    request["facts"] = [["Reported", request["reported_text"]], ["City's status", "Not checked. This takes your word that it is still open."],
+                        ["Based on City records up to", source["updated_text"]]]
+    answer = answer_open(service, opened_at, now, services=services, method=method, source=source, opening=opening, new_answer_for=new_answer_for)
+    next_steps, note = follow_up(answer)
+    if source["is_stale"] and not source["is_expired"] and answer.get("kind") == "open_request":
         answer["caveats"].insert(0, "The City's records behind this are older than usual.")
-    return {"result": "described", "request": request, "source": source, "next": [track_action()], "next_note": note, "answer": answer}
+    return {"result": "described", "request": request, "source": source, "next": next_steps, "next_note": note, "answer": answer}

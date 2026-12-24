@@ -40,7 +40,7 @@ fi
 
 rm -rf "$out"
 mkdir -p "$out/static" "$out/methodology"
-cp "$src/app.js" "$src/methodology.js" "$src/styles.css" "$out/static/"
+cp "$src/core.js" "$src/app.js" "$src/methodology.js" "$src/styles.css" "$out/static/"
 printf '/* Written by deploy/build_static_site.sh: where the estimate API lives. */\nwindow.B311_CONFIG = { apiBase: "%s", notice: "%s" };\n' "$base" "$notice" > "$out/static/config.js"
 
 robots=""

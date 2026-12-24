@@ -96,7 +96,7 @@ class TestTheStaticFrontEnd:
         assert done.returncode == 0, done.stderr
         site = tmp_path / "site"
         assert sorted(p.relative_to(site).as_posix() for p in site.rglob("*") if p.is_file()) == \
-            ["index.html", "methodology/index.html", "static/app.js", "static/config.js", "static/methodology.js", "static/styles.css"]
+            ["index.html", "methodology/index.html", "static/app.js", "static/config.js", "static/core.js", "static/methodology.js", "static/styles.css"]
         assert 'apiBase: "https://boston-311-api.onrender.com"' in (site / "static" / "config.js").read_text(encoding="utf-8")
         for page in (site / "index.html", site / "methodology" / "index.html"):
             text = page.read_text(encoding="utf-8")
@@ -107,7 +107,7 @@ class TestTheStaticFrontEnd:
 
     def test_the_same_scripts_are_served_by_the_api_and_by_the_static_site(self, tmp_path):
         assert self.build(tmp_path, B311_API_HOST="boston-311-api.onrender.com").returncode == 0
-        for name in ("app.js", "methodology.js", "styles.css"):
+        for name in ("core.js", "app.js", "methodology.js", "styles.css"):
             assert (tmp_path / "site" / "static" / name).read_bytes() == (ROOT / "b311" / "serving" / "static" / name).read_bytes()
 
     @pytest.mark.parametrize("base", ['https://x.example"; alert(1); //', "https://x.example/path", "http://x.example", "javascript:alert(1)", "https://x.example y", ""])
@@ -119,30 +119,50 @@ class TestTheStaticFrontEnd:
         for name, script in (("index.html", "app.js"), ("methodology.html", "methodology.js")):
             text = (ROOT / "b311" / "serving" / "static" / name).read_text(encoding="utf-8")
             assert text.index("/static/config.js") < text.index(f"/static/{script}")
+        index = (ROOT / "b311" / "serving" / "static" / "index.html").read_text(encoding="utf-8")
+        assert index.index("/static/config.js") < index.index("/static/core.js") < index.index("/static/app.js"), "the page's logic is loaded before the script that uses it"
         assert "window.B311_CONFIG" in (ROOT / "b311" / "serving" / "static" / "app.js").read_text(encoding="utf-8")
 
 
 class TestThePageWaitsForASleepingService:
-    """The behaviour is exercised in a browser. These pin the pieces that must not be removed by accident."""
+    """The behaviour is exercised without a browser in tests/js/core.test.js. These pin the pieces that must not be removed by accident."""
 
-    SOURCE = (ROOT / "b311" / "serving" / "static" / "app.js").read_text(encoding="utf-8")
+    STATIC = ROOT / "b311" / "serving" / "static"
+    CORE = (STATIC / "core.js").read_text(encoding="utf-8")
+    PAGE = (STATIC / "app.js").read_text(encoding="utf-8")
 
     def test_every_request_has_a_time_limit_and_retries_have_an_end(self):
-        assert "ATTEMPT_MS = 15000" in self.SOURCE and "PATIENCE_MS = 100000" in self.SOURCE
-        assert "controller.abort()" in self.SOURCE and "elapsed > PATIENCE_MS" in self.SOURCE
+        assert "deps.attemptMs || 15000" in self.CORE and "deps.patienceMs || 100000" in self.CORE
+        assert "controller.abort()" in self.CORE and "waited > patienceMs" in self.CORE
 
     def test_the_states_a_visitor_can_meet_each_have_words(self):
-        for words in ("The estimate service is waking up", "You appear to be offline", "did not answer", "Too many requests from this connection", "Try again"):
-            assert words in self.SOURCE, words
+        for words in ("The estimate service is waking up", "You appear to be offline", "did not answer", "Too many requests came from this connection", "Try again",
+                      "The lookup is not available right now", "Check another request"):
+            assert words in self.PAGE, words
 
     def test_a_host_s_own_waiting_page_is_not_mistaken_for_an_answer(self):
-        assert '"not-json"' in self.SOURCE and "502" in self.SOURCE and "503" in self.SOURCE and "504" in self.SOURCE
+        assert '"not-json"' in self.CORE and "502" in self.CORE and "503" in self.CORE and "504" in self.CORE
 
-    def test_only_the_public_list_is_remembered_in_the_browser(self):
-        start = self.SOURCE.index("function remember(data)")
-        body = self.SOURCE[start:self.SOURCE.index("function loadOptions()")]
-        assert "name: s.name, status: s.status" in body and "neighborhoods" in body
-        assert self.SOURCE.count("localStorage.setItem") == 1, "nothing a visitor chooses is stored"
+    def test_only_the_public_lists_are_remembered_in_the_browser(self):
+        start = self.PAGE.index("function remember(data)")
+        body = self.PAGE[start:self.PAGE.index("function loadOptions()")]
+        assert "name: s.name, status: s.status" in body and "neighborhoods" in body and "reference" not in body
+        both = self.PAGE + self.CORE
+        assert both.count("localStorage.setItem") == 1 and "sessionStorage" not in both and "document.cookie" not in both, "nothing a visitor types or chooses is stored"
+
+    def test_a_request_number_never_goes_into_an_address(self):
+        # The lookup is a POST with the number in its body. Nothing in the page builds an address from it, and the page's own address never changes with it.
+        assert 'return { method: "POST", path: "/lookups", body: { reference: question.reference, request_id: id } };' in self.CORE
+        assert "pushState" not in self.PAGE + self.CORE and "replaceState" not in self.PAGE + self.CORE
+        import re
+        written = re.findall(r"location\.hash\s*=(?!=)\s*([^;]+);", self.PAGE + self.CORE)
+        assert written == ['"#planning"'], "the only thing ever written to the page's address is the name of the other half of the product"
+        index = (self.STATIC / "index.html").read_text(encoding="utf-8")
+        assert 'id="reference-input" name="reference" type="text" autocomplete="off"' in index, "the browser is asked not to remember typed numbers"
+
+    def test_text_from_the_service_is_never_inserted_as_html(self):
+        for source in (self.PAGE, self.CORE):
+            assert "innerHTML" not in source and "outerHTML" not in source and "insertAdjacentHTML" not in source and "document.write" not in source
 
 
 class TestHiddenMeansHidden:

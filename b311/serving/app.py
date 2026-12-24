@@ -474,14 +474,17 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         """The method that answers for requests already open, or ``None`` when that part of the product is off."""
         return CountingGivenOpen.from_predictor(predictor) if open_requests == "standin" else None
 
-    def typical_for(predictor: Predictor, moment: pd.Timestamp):
-        """Typical time for a new request of an issue type, citywide, as the product would show it now. Shown for comparison only."""
-        def lookup_typical(name: str) -> Optional[float]:
-            if name not in predictor.services:
-                return None
-            estimate = predictor.predict(name, None, moment).get("estimate") or {}
-            return estimate.get("typical_days")
-        return lookup_typical
+    def new_request_answer(predictor: Predictor, result: Dict[str, Any]) -> Dict[str, Any]:
+        """The one line a resident reads for a request not yet made, from the predictor's own answer for it."""
+        info = predictor.services[result["request"]["service"]]
+        return display.new_request_answer(result["estimate"], result["status"], held_back=bool(info.get("held_back_by_policy")),
+                                          counts=result.get("what_happened_so_far"), closure_kinds=result.get("closure_kinds"), evidence=result.get("evidence"))
+
+    def new_answer_for(predictor: Predictor, moment: pd.Timestamp):
+        """For a request less than an hour old the contract gives the answer for a new request of its type, citywide. This builds it."""
+        def build(name: str) -> Optional[Dict[str, Any]]:
+            return new_request_answer(predictor, predictor.predict(name, None, moment)) if name in predictor.services else None
+        return build
 
     def common_services(predictor: Predictor) -> List[str]:
         """The busiest issue types that get an estimate, by requests opened in the last four weeks: shortcuts for the page."""
@@ -566,10 +569,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         metrics.count(f"answer_{result['status']}")
         # The one line a resident reads, built from the same estimate block that is returned beside it. Everything else
         # in the answer stays as it was: the API keeps every detail, and the page chooses how little of it to show first.
-        info = predictor.services[service_name]
-        result["answer"] = display.new_request_answer(result["estimate"], result["status"], held_back=bool(info.get("held_back_by_policy")),
-                                                     counts=result.get("what_happened_so_far"), closure_kinds=result.get("closure_kinds"),
-                                                     evidence=result.get("evidence"))
+        result["answer"] = new_request_answer(predictor, result)
         if result["data_is_stale"] and result["estimate"] is not None:
             result["answer"]["caveats"].insert(0, "The City's records behind this are older than usual.")
         result["source"] = source_block(predictor.bundle.data_cutoff, moment)
@@ -618,7 +618,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             metrics.count("invalid_date")
             raise error("invalid_date", "reported_on")
         body = answer_described(service_name, day, current, services=predictor.services, method=method_in_use(predictor),
-                                data_cutoff=predictor.bundle.data_cutoff, typical_for=typical_for(predictor, current))
+                                data_cutoff=predictor.bundle.data_cutoff, new_answer_for=new_answer_for(predictor, current))
         metrics.count(f"open_request_{body['answer']['kind']}")
         return stamped({"kind": "open_request", "synthetic": False, **body}, predictor, current, request_id)
 
@@ -656,7 +656,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         index = SyntheticIndex(predictor.bundle.options["services"], lambda: current, lambda: predictor.bundle.data_cutoff)
         try:
             body = answer_lookup(sent["reference"], index=index, services=predictor.services, method=method_in_use(predictor), now=current,
-                                 typical_for=typical_for(predictor, current))
+                                 new_answer_for=new_answer_for(predictor, current))
         except InvalidReference as exc:
             metrics.count("lookup_invalid")                    # counted, never recorded
             status, message = ERRORS["invalid_reference"]

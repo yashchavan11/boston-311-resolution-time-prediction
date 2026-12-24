@@ -5,7 +5,7 @@ one line that can be read in seconds. This module is the only place that
 turns the one into the other, for the questions the product answers:
 
 * a request that has not been made yet   -> ``new_request_answer``
-* a request that is still open           -> ``open_request_answer``
+* a request that is still open           -> ``b311.serving.open_contract`` (its rules come from the research and change with it)
 * a request the City has closed          -> ``closed_request_answer``
 * a question that cannot be answered     -> ``no_estimate_answer``
 * a reference number that was not found  -> ``lookup_miss_answer``
@@ -14,7 +14,7 @@ Why this lives in Python and not in the page's script
 -----------------------------------------------------
 What a resident experiences is the displayed, rounded line. So that line is
 the thing to check against outcomes. Evaluation code can import
-``shown_duration``, ``shown_remaining`` and the builders below and score
+``shown_duration`` and the builders below and score
 exactly what would have been shown. If the rounding lived in the page,
 evaluation would need a second copy of it and the two could drift apart.
 
@@ -56,18 +56,8 @@ HOUR = 1.0 / 24.0
 NEUTRAL, USUAL, LONGER, MUCH_LONGER, CLOSED, NONE = "neutral", "usual", "longer", "much_longer", "closed", "none"
 TONES = (NEUTRAL, USUAL, LONGER, MUCH_LONGER, CLOSED, NONE)
 
-# How long a request has waited, compared with requests like it. These two lines are provisional: they are the
-# simplest rule the closing curve supports, and the work that owns the remaining-time method may replace them.
-#   at least half of similar requests are still open at this age   -> within the usual wait
-#   fewer than one in ten are still open at this age               -> much longer than usual
-USUAL_OPEN_SHARE = 0.5
-RARE_OPEN_SHARE = 0.1
-LONG_WAIT_DAYS = 14.0          # from this age on, "within the usual wait" is worded as "a long wait is usual here"
-
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-
-PREVIEW_CAVEAT = "Preview estimate: the method behind it is not validated yet."
 
 # How each kind of closure is put to a resident. The classes are b311.closure's.
 CLOSURE_WORDS = {
@@ -96,7 +86,7 @@ class Shown:
     what the words stand for".
     """
 
-    phrase: str      # "about 5 days", or "about 5 more days" from ``shown_remaining``
+    phrase: str      # "about 5 days", or "about 5 more days" for an open request
     plain: str       # "5 days", for use inside a range
     unit: str        # "hour", "day", "week" or "month"
     count: int       # 0 stands for "less than one"
@@ -151,31 +141,6 @@ def shown_duration(days: float) -> Shown:
     return Shown(f"about {n} months", f"{n} months", "month", n, max(45.0, (n - 0.5) * 30.0), (n + 0.5) * 30.0)
 
 
-def shown_remaining(days: float) -> Shown:
-    """The words for how much longer an open request takes, given in days.
-
-    Coarser than ``shown_duration`` below a day and a half. How much longer
-    is counted from the moment of asking, and the City's records are up to
-    a day old by then, so a number of hours would claim more than is known.
-    """
-    days = _checked(days)
-    if days < 0.5:
-        return Shown("less than a day", "less than a day", "day", 0, 0.0, 0.5)
-    if days < 1.5:
-        return Shown("about another day", "a day", "day", 1, 0.5, 1.5)
-    if days < 13.5:
-        n = _half_up(days)
-        return Shown(f"about {n} more days", f"{n} days", "day", n, n - 0.5, n + 0.5)
-    if days < 17.5:
-        return Shown("about 2 more weeks", "2 weeks", "week", 2, 13.5, 17.5)
-    if days < 24.5:
-        return Shown("about 3 more weeks", "3 weeks", "week", 3, 17.5, 24.5)
-    if days < 45.0:
-        return Shown("about another month", "a month", "month", 1, 24.5, 45.0)
-    n = max(2, _half_up(days / 30.0))
-    return Shown(f"about {n} more months", f"{n} months", "month", n, max(45.0, (n - 0.5) * 30.0), (n + 0.5) * 30.0)
-
-
 def span_phrase(low: Shown, high: Shown) -> str:
     """Words for "between low and high", as short as the two allow."""
     if low.plain == high.plain:
@@ -195,12 +160,6 @@ def in_ten(share: float) -> str:
         return "very few"
     n = min(9, max(1, _half_up(share * 10)))
     return "about half" if n == 5 else f"about {n} in 10"
-
-
-def requests_like_this(share: float) -> str:
-    """The same share as the subject of a sentence: "about 3 in 10 requests like this", "about half of requests like this"."""
-    words = in_ten(share)
-    return f"{words} of requests like this" if words == "about half" else f"{words} requests like this"
 
 
 def percent(share: float) -> str:
@@ -373,6 +332,7 @@ NO_ESTIMATE = {
     "data_too_old": ("No estimate right now", "The City's records have not updated for several days, so estimates are paused."),
     "reopened": ("No estimate for reopened requests", "The City closed this request and then opened it again. We can't estimate reopened requests yet."),
     "not_switched_on": ("No estimate yet", "Estimates for requests that are already open are not switched on yet."),
+    "too_new_to_compare": ("Too new to compare", "This request was reported less than an hour ago. It is too soon to compare it with others."),
 }
 
 
@@ -380,99 +340,6 @@ def no_estimate_answer(reason: str, *, details: Sequence[Optional[Dict[str, Any]
     headline, sentence = NO_ESTIMATE[reason]
     answer = _answer("no_estimate", headline, NONE, None, [sentence], (), details)
     answer["reason"] = reason
-    return answer
-
-
-# ---------------------------------------------------------------------------
-# A request that is still open
-# ---------------------------------------------------------------------------
-
-def waiting_tone(open_share: Optional[float]) -> str:
-    """How this wait compares with requests like it, from the share of them still open at the same age."""
-    if open_share is None:
-        return NEUTRAL
-    if open_share >= USUAL_OPEN_SHARE:
-        return USUAL
-    if open_share >= RARE_OPEN_SHARE:
-        return LONGER
-    return MUCH_LONGER
-
-
-def open_request_answer(*, age_days: float, open_share: Optional[float], median_more_days: Optional[float], chance_within_more: Dict[int, float],
-                        window_days: int, covered: bool, method: Dict[str, Any], typical_new_days: Optional[float] = None,
-                        closed_since_update: Optional[float] = None, updated_text: Optional[str] = None, opening: Optional[str] = None) -> Dict[str, Any]:
-    """The answer for "my request is still open".
-
-    age_days             how long the request has been open, as of now
-    opening              the sentence that says how long it has been open. Left out, it is written from ``age_days``.
-                         A request described by its day alone passes its own, since its hour is not known
-    open_share           of requests like it, the share still open at that age
-    median_more_days     the further time by which half of those still open are closed, when that lies within ``window_days``
-    chance_within_more   {further days: chance of being marked closed by then, given it is still open}
-    covered              False when the request is older than the method was checked for: then no further time is given
-    method               {"id", "validated", "label"}: which method made the numbers, and whether it has been validated
-    closed_since_update  for a request read from the City's records: the chance it was marked closed between the
-                         City's last update and now. ``None`` when the resident says it is open now
-    updated_text         when the City's records were last updated, in words
-
-    The headline is the further time when the method names one. When it does
-    not, the headline is what the curve still supports: "probably more than
-    a month" inside the covered range, or the plain comparison with similar
-    requests outside it. The comparison ("longer than usual") always comes
-    from ``open_share``, which is a count of what similar requests did and
-    not a forecast.
-
-    The City's file is a day old at best. For a quick kind of request it can
-    be more likely than not that the request was closed after the file was
-    written. Then the honest headline is that, and not a number of hours.
-    """
-    tone = waiting_tone(open_share)
-    if tone == USUAL:
-        assessment = "A long wait is usual here" if age_days >= LONG_WAIT_DAYS else "Within the usual wait"
-        comparison = f"{capital(requests_like_this(open_share))} are still open at this point."
-    elif tone == LONGER:
-        assessment = "Longer than usual"
-        comparison = f"Only {requests_like_this(open_share)} are still open at this point."
-    elif tone == MUCH_LONGER:
-        assessment = "Much longer than usual"
-        comparison = ("Fewer than 1 in 10" if open_share > 0.05 else "Very few") + " requests like this are still open at this point."
-    else:
-        assessment, comparison = None, None
-    opening = opening or f"Open for {elapsed_phrase(age_days)}."
-
-    validated = bool(method.get("validated"))
-    rows = [{"label": days_label(d, more=True), "share": float(p), "text": percent(float(p)), "note": None} for d, p in sorted(chance_within_more.items())]
-    details = [
-        chances_block("Chance the City marks it closed, given it is still open", rows) if covered else None,
-        facts_block("For comparison", [("Typical time for a new request of this type", shown_duration(typical_new_days).phrase if typical_new_days is not None else None),
-                                       ("Requests like this still open at this point", percent(open_share) if open_share is not None else None)]),
-        text_block("About this estimate", None if validated else
-                   "This comes from a preview method that has not been validated yet. It counts how earlier requests of this type, still open at the same age, went on to be closed."),
-        WHAT_CLOSED_MEANS,
-    ]
-    preview = None if validated else PREVIEW_CAVEAT
-
-    if not covered:
-        headline = assessment or "Too long open to estimate"
-        sentences = [opening, comparison, "We can't estimate how much longer for a request that has been open this long."]
-        return _with_method(_answer("open_request", headline, tone, None, sentences, (), details), method)
-    if closed_since_update is not None and closed_since_update >= 0.5:
-        sentences = [f"It was still open when the City's records were last updated ({updated_text})." if updated_text else "It was still open when the City's records were last updated.",
-                     "Most requests like this that were open at that point have been marked closed since."]
-        return _with_method(_answer("open_request", "Probably closed by now", NEUTRAL, None, sentences, [preview], details), method)
-    if median_more_days is not None:
-        shown = shown_remaining(float(median_more_days))
-        return _with_method(_answer("open_request", capital(shown.phrase), tone, assessment, [opening, comparison], [preview], details, shown), method)
-    within_window = chance_within_more.get(window_days)
-    headline = "Probably more than a month" if window_days >= 28 else f"Probably more than {window_days} days"
-    sentences = [opening, comparison]
-    if within_window is not None:
-        sentences.append(f"Of those still open now, {in_ten(float(within_window))} are marked closed within the next {window_days} days.")
-    return _with_method(_answer("open_request", headline, tone, assessment, sentences, [preview], details), method)
-
-
-def _with_method(answer: Dict[str, Any], method: Dict[str, Any]) -> Dict[str, Any]:
-    answer["method"] = {"id": method.get("id"), "validated": bool(method.get("validated")), "label": method.get("label")}
     return answer
 
 
@@ -491,7 +358,7 @@ def closed_request_answer(closure_class: str, open_days: Optional[float], closed
         headline = f"Closed on {short_day(closed_at)}" + (f", {closed_at.year}" if closed_at.year != now.year else "")
     after = f" after {elapsed_phrase(open_days)}" if open_days is not None else ""
     sentence = CLOSURE_WORDS.get(closure_class, CLOSURE_WORDS["unclassified"]).format(after=after)
-    return _answer("closed_request", headline, CLOSED, None, [sentence], (), [WHAT_CLOSED_MEANS])
+    return _answer("closed_request", headline, CLOSED, None, [sentence, "Closed in the City's records does not always mean the problem is fixed."], (), [WHAT_CLOSED_MEANS])
 
 
 LOOKUP_MISS = {

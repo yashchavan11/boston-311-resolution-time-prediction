@@ -3,107 +3,119 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>When will Boston close my 311 case? An independent estimate</title>
-  <meta name="description" content="An independent estimate of how long the City of Boston takes to close a new 311 case, by issue type and neighborhood. Not affiliated with the City of Boston.">
+  <title>When will my Boston 311 request be closed? An independent estimate</title>
+  <meta name="description" content="Check how long a Boston 311 request is likely to take, and whether one you already made is taking longer than usual. An independent estimate from the City's public records. Not affiliated with the City of Boston.">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-  <a class="skip" href="#main">Skip to the estimate form</a>
+  <a class="skip" href="#main">Skip to the main content</a>
 
-  <header class="site-header">
-    <p class="notice" role="note">
-      <strong>Independent project.</strong> Not run by or affiliated with the City of Boston.
-      This page gives estimates only. It never files a 311 request.
-    </p>
-    <h1>When will Boston close my 311 case?</h1>
-    <p class="lede">Pick an issue and a neighborhood. You get an estimate of how soon the City is likely to mark the case closed, based on its own public records.</p>
+  <header class="masthead">
+    <p class="brand"><a href="/">311 wait times</a> <span class="brand-note">Boston, unofficial</span></p>
+    <a class="masthead-link" href="/methodology">How it works</a>
   </header>
 
-  <main id="main">
-    <div id="stale-banner" class="banner banner-warn" role="status" hidden></div>
+  <main id="main" data-state="loading">
+    <p id="site-notice" class="notice" role="note" hidden></p>
 
-    <form id="estimate-form" novalidate>
-      <div class="field">
-        <label id="service-label" for="service-input">What is the issue?</label>
-        <p id="service-hint" class="hint">Start typing, for example "street light", then choose from the list.</p>
-        <p id="service-error" class="error" role="alert" hidden></p>
-        <div class="combo">
-          <input id="service-input" type="text" role="combobox" autocomplete="off" spellcheck="false"
-                 aria-autocomplete="list" aria-expanded="false" aria-controls="service-list"
-                 aria-describedby="service-hint service-error" required>
-          <ul id="service-list" role="listbox" aria-labelledby="service-label" hidden></ul>
+    <nav class="modes" aria-label="Which describes you?">
+      <a id="mode-reported" href="#reported" aria-current="page">I already reported it</a>
+      <a id="mode-planning" href="#planning">I haven't reported it yet</a>
+    </nav>
+
+    <!-- The main journey: a request that has already been made. -->
+    <section id="reported" aria-labelledby="reported-title">
+      <h1 id="reported-title" tabindex="-1">When will my 311 request be closed?</h1>
+
+      <div id="reported-ask">
+        <form id="lookup-form" novalidate autocomplete="off" hidden>
+          <label for="reference-input">Your request number</label>
+          <p id="reference-hint" class="hint">It is in the confirmation Boston 311 sent you. It looks like BCS-00123456.</p>
+          <p id="reference-error" class="error" role="alert" hidden></p>
+          <div class="row">
+            <input id="reference-input" name="reference" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"
+                   maxlength="40" placeholder="BCS-00123456" aria-describedby="reference-hint reference-error">
+            <button id="lookup-button" type="submit">Check</button>
+          </div>
+          <details id="samples" class="samples" hidden>
+            <summary>Sample request numbers (all invented)</summary>
+            <p class="hint">This copy looks up invented requests only. Choose one to see what its answer looks like.</p>
+            <ul id="sample-list"></ul>
+          </details>
+        </form>
+
+        <p id="no-number" class="alternative" hidden>
+          <button id="no-number-button" type="button" class="link" aria-expanded="false" aria-controls="describe-form">I don't have my number</button>
+        </p>
+
+        <form id="describe-form" novalidate autocomplete="off" hidden>
+          <h2 id="describe-title">Tell us what you reported</h2>
+          <div class="field">
+            <label id="described-service-label" for="described-service-input">What did you report?</label>
+            <p id="described-service-hint" class="hint">Start typing, for example "street light", then choose from the list.</p>
+            <p id="described-service-error" class="error" role="alert" hidden></p>
+            <div class="combo">
+              <input id="described-service-input" type="text" role="combobox" autocomplete="off" spellcheck="false"
+                     aria-autocomplete="list" aria-expanded="false" aria-controls="described-service-list"
+                     aria-describedby="described-service-hint described-service-error">
+              <ul id="described-service-list" role="listbox" aria-labelledby="described-service-label" hidden></ul>
+            </div>
+          </div>
+          <div class="field">
+            <label for="reported-on">When did you report it?</label>
+            <p id="reported-on-error" class="error" role="alert" hidden></p>
+            <input id="reported-on" name="reported-on" type="date" aria-describedby="reported-on-error">
+          </div>
+          <button id="describe-button" type="submit">See how it compares</button>
+        </form>
+
+        <div id="reported-off" class="unavailable" hidden>
+          <p>Estimates for requests that are already open are not available here yet.</p>
+          <p><a class="button" href="https://311.boston.gov/" rel="noopener noreferrer">Track it on Boston 311</a></p>
         </div>
       </div>
 
-      <div class="field">
-        <label for="neighborhood-select">Which neighborhood?</label>
-        <p id="neighborhood-hint" class="hint">Optional. Leave as "Anywhere in Boston" if you are not sure.</p>
-        <select id="neighborhood-select" aria-describedby="neighborhood-hint">
-          <option value="">Anywhere in Boston</option>
-        </select>
-      </div>
-
-      <p class="when">Reported: <strong id="when-text">now</strong> <span class="hint">(Boston time, set automatically)</span></p>
-
-      <div class="actions">
-        <button id="submit-button" type="submit">Get estimate</button>
-        <button id="example-button" type="button" class="secondary" hidden>Try an example: broken street light in Dorchester</button>
-      </div>
-    </form>
-
-    <section id="status" class="status" aria-live="polite" aria-atomic="true"></section>
-
-    <section id="result" class="result" aria-labelledby="result-heading" tabindex="-1" hidden>
-      <h2 id="result-heading">Estimate</h2>
-      <p id="headline" class="headline"></p>
-
-      <div id="horizons-block">
-        <h3>Chance the City has closed the case</h3>
-        <ul id="horizons" class="horizons"></ul>
-      </div>
-
-      <div id="typical-block" class="typical"></div>
-
-      <div id="sofar-block" hidden>
-        <h3>What has happened to recent cases</h3>
-        <ul id="sofar"></ul>
-        <p class="hint">These are counts from the City's records, not a forecast. Each line looks at a different set of cases, so the lines need not agree with each other.</p>
-      </div>
-
-      <div id="kinds-block" hidden>
-        <h3>What "closed" has meant for this issue</h3>
-        <p id="kinds-text"></p>
-      </div>
-
-      <div id="notes-block" hidden>
-        <h3>Keep in mind</h3>
-        <ul id="notes"></ul>
-      </div>
-
-      <details class="evidence">
-        <summary>What this estimate is based on</summary>
-        <dl id="evidence-list"></dl>
-      </details>
-
-      <p class="meaning">
-        "Closed" means the City recorded the case as closed. It is not a promise that the problem will be fixed by a given date.
-      </p>
+      <div id="reported-status" class="status" aria-live="polite"></div>
+      <div id="reported-result"></div>
     </section>
 
-    <section class="official" aria-labelledby="official-heading">
-      <h2 id="official-heading">To report or track a real case</h2>
-      <p>Use the City's own service. This site cannot submit or look up cases.</p>
-      <p><a class="button-link" href="https://www.boston.gov/departments/boston-311" rel="noopener noreferrer">Go to Boston 311 (boston.gov)</a></p>
+    <!-- The second journey: a request that has not been made yet. -->
+    <section id="planning" aria-labelledby="planning-title" hidden>
+      <h1 id="planning-title" tabindex="-1">How long will a new 311 request take?</h1>
+
+      <form id="planning-form" novalidate autocomplete="off">
+        <div class="field">
+          <label id="service-label" for="service-input">What do you want to report?</label>
+          <p id="service-hint" class="hint">Start typing, for example "street light", then choose from the list.</p>
+          <p id="service-error" class="error" role="alert" hidden></p>
+          <div class="combo">
+            <input id="service-input" type="text" role="combobox" autocomplete="off" spellcheck="false"
+                   aria-autocomplete="list" aria-expanded="false" aria-controls="service-list"
+                   aria-describedby="service-hint service-error">
+            <ul id="service-list" role="listbox" aria-labelledby="service-label" hidden></ul>
+          </div>
+        </div>
+        <div id="common" class="chips" hidden>
+          <p id="common-label" class="hint">Often reported</p>
+          <ul id="common-list" aria-labelledby="common-label"></ul>
+        </div>
+      </form>
+
+      <div id="planning-status" class="status" aria-live="polite"></div>
+      <div id="planning-result"></div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <p><a href="/methodology">How the estimate is made and how accurate it is</a></p>
-    <p id="footer-data">Data: City of Boston 311 Service Requests, Analyze Boston, Open Data Commons Public Domain Dedication and License.</p>
-    <p>Independent student project. Not affiliated with the City of Boston. No account, address or contact details are asked for or stored.</p>
+    <p><strong>Independent project.</strong> Not run by or affiliated with the City of Boston. It gives estimates only and never files or changes a request.</p>
+    <p>"Closed" means the City marked the request closed in its records. It is not a promise that the problem is fixed.</p>
+    <p><a href="/methodology">How the estimates are made and how accurate they are</a></p>
+    <p><a href="https://www.boston.gov/departments/boston-311" rel="noopener noreferrer">Boston 311, the City's own service (boston.gov)</a></p>
+    <p id="footer-data">Data: City of Boston 311 Service Requests, Analyze Boston, Open Data Commons Public Domain Dedication and License. No account, address or contact details are asked for or stored.</p>
   </footer>
 
   <script src="/static/config.js"></script>
+  <script src="/static/core.js"></script>
   <script src="/static/app.js" defer></script>
 </body>
 </html>

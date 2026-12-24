@@ -37,7 +37,7 @@ FIRST_NUMBER = 50_000_000          # invented case numbers, far from the City's 
 # kind: "resolved" or "noted" close the request, "moved" hands it to another team, "open" leaves it open.
 DAYS = 24.0
 SERVICES = (
-    ("Illegal Parking", 16, [(0.86, "resolved", 0.5, 6), (0.10, "noted", 2, 30), (0.04, "open", 0, 0)], 120),
+    ("Illegal Parking", 70, [(0.86, "resolved", 0.5, 6), (0.10, "noted", 2, 30), (0.04, "open", 0, 0)], 120),     # by far the busiest type
     ("Missed Waste Pick-up", 10, [(0.70, "resolved", 3, 30), (0.20, "resolved", 30, 4 * DAYS), (0.05, "moved", 1, 10), (0.05, "open", 0, 0)], 120),
     ("Needle Pickup", 6, [(0.97, "resolved", 1, 5), (0.03, "open", 0, 0)], 120),
     ("Pothole", 12, [(0.50, "resolved", 1 * DAYS, 7 * DAYS), (0.22, "resolved", 7 * DAYS, 24 * DAYS), (0.06, "noted", 2, 2 * DAYS),
