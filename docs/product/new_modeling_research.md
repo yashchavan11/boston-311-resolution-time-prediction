@@ -19,6 +19,7 @@ python benchmarks/new_modeling/fast_and_slow.py       # section 4: quick and ver
 python benchmarks/new_modeling/closure_meaning.py     # section 5: what a closure means, and whether the record stays (30 seconds)
 python benchmarks/new_modeling/lifecycle.py           # section 6: when each idea about the life of a request can be tested (1 second)
 python benchmarks/new_modeling/service_policy.py      # section 7: a method for each service (7 seconds)
+python benchmarks/new_modeling/headroom.py            # section 8: how much any forecast could still gain (39 seconds)
 ```
 
 ## 1. The City's target closure date: what it is
@@ -517,3 +518,26 @@ Counted between the copies of 22 and 23 December 2026, 113,500 cases in both, 12
 **Which kinds have room** (`by_kind.csv`): hindsight finds 2% in streets and lights and 3% in inspections, under 0.6% in enforcement and in collection and cleaning, which are most of today's requests. The mix finds 0.4% of it in streets and lights (−0.7 to −0.2).
 
 **Conclusion.** Keep one method for all services. Illegal Graffiti stays with counts only. Exploratory, 7 seconds. **For residents:** no difference. **Decision recommended:** close this direction.
+
+## 8. How much could any forecast still gain?
+
+**The question.** The studies above changed one thing at a time and gained almost nothing. How much is there to gain at all with what the City's file holds, on the requests the released model is scored on and in the product's own metric?
+
+**How it was measured.** A trained model was given the released model's own chances and, step by step, more facts, and was scored on requests held out at random. It may learn from requests filed later, and on the same day. No forecast can do that, so what it gains is about the most those facts could be worth. 57,721 requests of the eight windows, 45,827 of them answered (`headroom/limit.csv`).
+
+| Squared error against the released model, negative is better | Answered requests | All requests |
+|---|---|---|
+| Service's own curve | +1.3% | +3.0% |
+| Time-slot curve, the strongest simple method | +0.8% (0.4 to 1.2) | +2.0% (1.0 to 2.9) |
+| **Released model** | **0** | **0** |
+| *Limit: everything known at filing* | *−2.6% (−3.5 to −1.9)* | *−5.2% (−6.9 to −3.6)* |
+| *Limit: and how other requests filed that day fared* | *−4.0% (−5.5 to −2.8)* | *−6.7% (−9.1 to −4.5)* |
+| *Limit: and the team on record, known only afterwards* | *−9.1% (−11.0 to −7.6)* | *−11.3% (−13.6 to −9.5)* |
+
+**What this means for the 5% ambition.** On answered requests the released model is 0.8% better than the strongest simple method, and the limit is about 3.4% better than it. **So no model that knows only what is in the file at filing can be 5% better than a strong simple comparator on the requests the product answers.** On all requests the limit is about 7%, and most of the difference lies in services too new to be answered, where the scaled start of the earlier research already helps.
+
+**A real forecast cannot get at the 2.6% either.** The same model trained only on earlier windows, as a correction on top of the released one, is no better: +0.2% (−0.5 to 1.0) on answered requests, +1.9% (−0.5 to 5.3) on all (`headroom/candidate.csv`). The bar of 2% was committed at `7fa2dc4` before the first run.
+
+**Where the information is.** The largest step is the team: about 5 points beyond everything else. It is not known when a resident files, and it is in the file the next morning. Part of it may be hindsight, because a request can be moved to the team that then closes it. It is the most promising input for requests that are already open, and that is passed to the research that owns them.
+
+**Conclusion.** For new requests, stop looking for a better model on this file. More accuracy needs information the City does not publish: work orders, crew schedules, or a feed that shows the same day. Exploratory, 39 seconds. The limit is measured with the project's usual learner, and a stronger one could move it a little.
