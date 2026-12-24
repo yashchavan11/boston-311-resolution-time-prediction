@@ -1,0 +1,18 @@
+{
+  "code_sha256": "c7be562418f3177b36a421323a9abd72ce21ae4ca06356909d6d79901bc29f0c",
+  "d2": "6267da501fa692010d041fef5d93a0857a86fb38",
+  "d2_report": "8caf1c7d25bf0d998e160c7b17ab6ec6e0628de888dcb892656f5b4481566bb9",
+  "denominator": 45827,
+  "end_exclusive": "2026-11-23",
+  "forecast_sha256": "80e140bb20c261ef01bdeda4b7df53b01ca6b00c66c6d83be5021887f6e46274",
+  "implementation": "e3100c96cb9668d7b3c9a15a2d6da8c9e0b4a75e",
+  "outcome": "stop_before_refit",
+  "plan": "4156c217aafacddfa84a7e10ed79bf072d0074ea",
+  "refit": false,
+  "snapshot": "20261222T165551Z",
+  "started_utc": "20261224T234847Z",
+  "study": "D3_disclosure_preflight",
+  "threshold": 0.65,
+  "tolerance": 0.002,
+  "ui": "4bf3293f776c689fad53bdc028a294e1ac311bfc"
+}
