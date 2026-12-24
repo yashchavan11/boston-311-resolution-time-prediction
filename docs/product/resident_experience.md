@@ -123,7 +123,7 @@ And the page removes an answer the moment the thing it answers changes. A reques
 
 **How it was checked.** `tests/js/core.test.js` replaces the service with a stand-in whose answers arrive when the test says so, and time with a counter the test moves. It forces each ordering: a slow answer after a newer question, answers in the opposite order, a changed form, a move to the other half, a second request number, repeated presses, a change of neighborhood, an answer for something else, a retry that would outlive its question, a request that runs out of time, and waiting that has to end. 21 tests.
 
-Then in a real browser against the real service code: the local tool can make answers about one issue type arrive three seconds late (`invented_city.py serve --slow "Pothole=3"`). I chose Pothole, then Litter & Debris while it was waiting. The only answer ever drawn was Litter & Debris's, also after the late answer had arrived.
+Then in a real browser against the real service code: the local tool can make answers about one issue type arrive late (`invented_city.py serve --slow "Pothole=3"`). Choosing Pothole and then Litter & Debris while it was waiting, the only answer ever drawn was Litter & Debris's, also after the late answer had arrived. First by hand, and now as one of eight checks that drive headless Chrome (`tests/browser/pages.e2e.js`). That run is switched on with `B311_BROWSER_TESTS=1` and is not part of the ordinary suite, because it starts two programs.
 
 ## 5. Looking a request up by its number
 
@@ -193,7 +193,7 @@ What the proposal cannot settle, and what needs a decision by Yash: whether show
 | The page's logic: reading a number as the service does, and answers matched to questions | `tests/js/core.test.js`, run by `tests/test_front_end_logic.py` | 21 pass |
 | The preview | `tests/test_preview.py` | 7 pass |
 | Phone width and desktop width, light and dark, both halves, the fallback form, the lists | By hand in a browser on the local service | No console errors, nothing wider than the screen, every field labelled |
-| A late answer | By hand, service answering three seconds late for one issue type | Never drawn |
+| The pages in a real browser, at a phone's size | `tests/browser/pages.e2e.js`, run by `tests/test_pages_in_a_browser.py` when `B311_BROWSER_TESTS=1`. It starts the service on the invented city with late answers for one issue type and drives headless Chrome over its debugging port, with no package | 8 of 8 checks pass: one field on the first screen, one answer for a request number with the number in neither the address nor the browser's storage, a wrong number caught at the field with nothing sent, a late answer never drawn against a newer question, an answer gone the moment its field is edited, nothing drawn after moving to the other half, the fallback form saying the status was not checked, and the keyboard alone getting an answer |
 | Keyboard | In the browser: the skip link on the first Tab, the order of the controls, and choosing an issue type with the arrow keys and Enter (key events sent by the browser tool, not a person at a keyboard) | Works. The two small links at the top were made tall enough to tap |
 
 Not checked: a screen reader with real assistive software, real phones (the checks used a desktop browser at phone size), clicks inside the hosted preview (the tool that showed it to me could not click), GitHub's CI (it does not run for this branch), and anything on real hosts.
@@ -242,4 +242,5 @@ For the staging work:
 - **Two lines on one screen disagreed by a day.** "Open for 9 days" was counted in elapsed time and "reported 10 days ago" in days of the calendar. Seen in the browser on the first answer I looked at. Both now count days of the calendar.
 - **My first threshold for "no number" was one in ten.** The contract draws it at one in five, because the band between is already six points too high.
 - **I expected the hours-and-days rounding to be simple.** A value exactly on the end of a step fell on the wrong side by a rounding error when hours were computed from days. The test that walks the whole line in steps of a quarter hour found it.
+- **The pages asked for an icon file that does not exist.** A browser requests `/favicon.ico` by itself, and the static host has none, so every visit logged an error. The first run of the browser checks found it. The icon is now written into the page.
 - **The first version of the test that runs the page's tests passed for the wrong reason on Windows.** It read the runner's output in the wrong encoding and found no summary line. It now reads the counts.
