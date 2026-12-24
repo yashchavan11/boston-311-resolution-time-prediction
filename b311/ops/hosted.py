@@ -17,7 +17,8 @@ Where things are kept, and why:
   only the owner holds, so a leaked token or a repository made public by
   mistake still shows nothing.
 * The signed model bundle and its pointer go to a release of the public
-  repository. They hold a model and counts, no case rows. The web service
+  repository, together with a second pointer that names the bundle to fall
+  back on. They hold a model and counts, no case rows. The web service
   fetches them from there without any credential.
 * No key is ever part of either. Keys come from the host's secret store.
 
@@ -28,7 +29,7 @@ One run of the workflow is:
     python -m b311.ops.hosted run            # the command, from INPUT_* environment variables
     python -m b311.ops.hosted save-output    # what the command printed, to the private release
     python -m b311.ops.hosted save           # prune, pack, encrypt, store under a new name, verify
-    python -m b311.ops.hosted publish        # bundle first, pointer last, to the public release
+    python -m b311.ops.hosted publish        # archives first, then the two pointers, to the public release
     python -m b311.ops.hosted heartbeat      # tell the outside watchdog that the daily job completed
 
 ``run`` exists so that what a person types into the "Run workflow" form
@@ -57,7 +58,7 @@ from typing import Any, Dict, List, Mapping, Optional
 import pandas as pd
 
 from b311.github_releases import ReleaseStore, StorageError
-from b311.ops.publish import MAX_ARCHIVE_BYTES
+from b311.ops.publish import FALLBACK, MAX_ARCHIVE_BYTES
 from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT
 
 DEFAULT_OPS = PROJECT_ROOT / "data" / "ops"
@@ -424,52 +425,115 @@ def save_output(env: Mapping[str, str], store: Optional[ReleaseStore] = None, no
 
 
 def publish_bundle(env: Mapping[str, str], store: Optional[ReleaseStore] = None) -> Dict[str, Any]:
-    """Attach the signed bundle to the public release: the archive first, the pointer last.
+    """Attach the signed bundles to the public release, so that a service starting at any moment finds one it can load.
 
-    Only two kinds of file ever go there: ``bundle-*.tar.gz`` and
-    ``ACTIVE.json``. The release itself is never created from here.
-    Putting the model in public is the owner's decision, made once by
-    creating that release by hand.
+    Only three kinds of file ever go there: ``bundle-*.tar.gz``,
+    ``ACTIVE.json`` and ``FALLBACK.json``. The release itself is never
+    created from here. Putting the model in public is the owner's
+    decision, made once by creating that release by hand.
+
+    A file on a release cannot be overwritten. It is removed and written
+    again, and the run can stop in between: GitHub may not answer, or the
+    runner may be taken away. So the order is chosen such that, whenever
+    it stops, one of the two pointers still names an archive that is
+    there with the contents the pointer states:
+
+    1. Every archive a pointer is going to name is put in place. An
+       archive's name carries its hash, so this adds files and removes
+       none.
+    2. If the current pointer on the release is whole, the fallback is
+       replaced first, while the current one answers for it, and then the
+       current one, while the new fallback answers for it. If the current
+       pointer is missing or names contents that are not stored, it is
+       written first, because nothing is lost by that.
+    3. Both pointers are read back.
+    4. Only then are old archives thinned, and never one a pointer names.
+
+    The folder comes from ``b311.ops.cli.do_publish``, which decides what
+    the fallback is. A folder without ``FALLBACK.json`` leaves the stored
+    fallback as it is.
     """
     folder = Path(env.get("B311_PUBLISH_DIR") or "published")
     if not (folder / POINTER).is_file():
         return {"published": None, "note": "this command published nothing"}
-    pointer_bytes = (folder / POINTER).read_bytes()
-    pointer = json.loads(pointer_bytes.decode("utf-8"))
-    archive = str(pointer.get("archive") or "")
-    if not PUBLIC_ARCHIVE.match(archive) or not (folder / archive).is_file():
-        raise SystemExit("the pointer names an archive that is not in the publish folder")
+    wanted: Dict[str, Dict[str, Any]] = {}
+    as_written: Dict[str, bytes] = {}
+    for name in (POINTER, FALLBACK):
+        if not (folder / name).is_file():
+            continue
+        as_written[name] = (folder / name).read_bytes()
+        wanted[name] = json.loads(as_written[name].decode("utf-8"))
+        archive = str(wanted[name].get("archive") or "")
+        if not PUBLIC_ARCHIVE.match(archive) or not (folder / archive).is_file():
+            raise SystemExit("the pointer names an archive that is not in the publish folder")
     store = store or public_store(env)
     if store.find() is None:
         raise SystemExit(f"The public release {store.release!r} does not exist. Putting the model in public is the owner's decision: "
                          "create that release once by hand (docs/product/deployment.md). Nothing was published.")
-    made = hashlib.sha256((folder / archive).read_bytes()).hexdigest()
-    if made != pointer.get("archive_sha256"):
-        raise SystemExit("the archive in the publish folder is not the one its pointer names. Nothing was published.")
-    files = {f["name"]: f for f in store.files()}
-    # A stored file of the same name is the same file only if its contents are. Name and size are not enough: an archive
-    # made again can have the same size and other bytes, and the pointer would then name contents that are not stored.
-    # A service that starts refuses such a pair, and it did, on staging on 24 December 2026.
-    in_place = False
-    if archive in files:
+    made: Dict[str, str] = {}
+    for pointer in wanted.values():
+        archive = pointer["archive"]
+        made.setdefault(archive, hashlib.sha256((folder / archive).read_bytes()).hexdigest())
+        if made[archive] != pointer.get("archive_sha256"):
+            raise SystemExit("the archive in the publish folder is not the one its pointer names. Nothing was published.")
+    files = {f["name"] for f in store.files()}
+    held: Dict[str, Optional[str]] = {}
+
+    def on_the_release(archive: str) -> Optional[str]:
+        """The hash of the contents stored under this name, or None. A stored file of the same name is the same file only
+        if its contents are: name and size are not enough (staging, 24 December 2026)."""
+        if archive not in held:
+            held[archive] = None
+            if archive in files:
+                try:
+                    held[archive] = hashlib.sha256(store.read(archive, MAX_ARCHIVE_BYTES)).hexdigest()
+                except StorageError:
+                    pass
+        return held[archive]
+
+    def stored(name: str) -> Optional[Dict[str, Any]]:
+        if name not in files:
+            return None
         try:
-            in_place = hashlib.sha256(store.read(archive, MAX_ARCHIVE_BYTES)).hexdigest() == made
-        except StorageError:
-            in_place = False
-    if in_place and POINTER in files:
-        try:
-            if json.loads(store.read(POINTER, 64 * 1024).decode("utf-8")) == pointer:
-                return {"published": pointer.get("bundle_id"), "changed": False}
+            pointer = json.loads(store.read(name, 64 * 1024).decode("utf-8"))
         except (StorageError, ValueError):
-            pass
-    if not in_place:
-        store.upload(archive, folder / archive, replace=True)
-    store.upload(POINTER, pointer_bytes, replace=True)
-    old = sorted((f for f in store.files() if PUBLIC_ARCHIVE.match(f["name"]) and f["name"] != archive), key=lambda f: (f["created_at"], f["name"]))
+            return None
+        return pointer if isinstance(pointer, dict) else None
+
+    def whole(pointer: Optional[Dict[str, Any]]) -> bool:
+        """Does the release hold the archive this pointer names, with the contents the pointer states?"""
+        if not pointer or not isinstance(pointer.get("archive"), str) or not pointer.get("archive_sha256"):
+            return False
+        return on_the_release(pointer["archive"]) == pointer["archive_sha256"]
+
+    uploaded = []
+    for archive, digest in made.items():
+        if on_the_release(archive) != digest:
+            store.upload(archive, folder / archive, replace=True)
+            held[archive] = digest; files.add(archive); uploaded.append(archive)
+    before = {name: stored(name) for name in (POINTER, FALLBACK)}
+    replaced = []
+    for name in ([FALLBACK, POINTER] if whole(before[POINTER]) else [POINTER, FALLBACK]):
+        if name in wanted and before[name] != wanted[name]:
+            store.upload(name, as_written[name], replace=True)
+            files.add(name); replaced.append(name)
+    result: Dict[str, Any] = {"published": wanted[POINTER].get("bundle_id"), "changed": bool(uploaded or replaced)}
+    if FALLBACK in wanted:
+        result["fallback"] = wanted[FALLBACK].get("bundle_id")
+    if not result["changed"]:
+        return result
+    for name in replaced:
+        if stored(name) != wanted[name]:
+            raise StorageError(f"{name} was written to the release and does not read back as it was written")
+    keep = {pointer["archive"] for pointer in wanted.values()}
+    if FALLBACK not in wanted and before[FALLBACK] and isinstance(before[FALLBACK].get("archive"), str):
+        keep.add(before[FALLBACK]["archive"])               # a fallback this run did not write still needs its archive
+    old = sorted((f for f in store.files() if PUBLIC_ARCHIVE.match(f["name"]) and f["name"] not in keep), key=lambda f: (f["created_at"], f["name"]))
     removed = []
-    for extra in old[:max(0, len(old) - (KEEP_PUBLIC_BUNDLES - 1))]:
+    for extra in old[:max(0, len(old) - (KEEP_PUBLIC_BUNDLES - len(keep)))]:
         store.delete(extra["name"]); removed.append(extra["name"])
-    return {"published": pointer.get("bundle_id"), "changed": True, "archive_uploaded": not in_place, "older_archives_removed": len(removed)}
+    result.update(archive_uploaded=wanted[POINTER]["archive"] in uploaded, older_archives_removed=len(removed))
+    return result
 
 
 def heartbeat(env: Mapping[str, str], opener=None) -> Dict[str, Any]:

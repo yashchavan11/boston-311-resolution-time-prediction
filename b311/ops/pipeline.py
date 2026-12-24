@@ -141,6 +141,42 @@ def activate_by_id(store: OpsStore, bundle_id: str, now_utc: pd.Timestamp, reaso
     return activate(store, matches[-1]["folder"], bundle, _naive_utc(now_utc), reason)
 
 
+def fallback_for_publication(store: OpsStore) -> Dict[str, Any]:
+    """Which bundle a starting service may use when it cannot use the one in service.
+
+    Returns ``{"folder", "bundle_id", "why"}``. The earlier bundle is
+    offered only when it is the current one a day or more younger in its
+    data and nothing else: the same model, the same recipe, the same
+    things shown, an earlier data cutoff, and it still passes the release
+    check. Every other earlier bundle was replaced for a reason, and a
+    fallback must never undo a reason: an issue type that was held back
+    since, a model that was replaced, a bundle that was withdrawn (a
+    rollback keeps no "previous" at all) or one an operator stepped away
+    from by name. In those cases the fallback is the current bundle
+    itself, which still protects against a pointer that was lost.
+    """
+    pointer = active_pointer(store)
+    current, previous = pointer.get("current"), pointer.get("previous")
+    if not current:
+        raise BundleError("no bundle is in service")
+    same = {"folder": current["folder"], "bundle_id": current["bundle_id"]}
+    if not previous:
+        return {**same, "why": "no earlier bundle is kept"}
+    try:
+        now_in_service = load_bundle(store.path("bundles", current["folder"]), current["manifest_sha256"])
+        before = load_bundle(store.path("bundles", previous["folder"]), previous["manifest_sha256"])
+        if (before.model_version, before.recipe) != (now_in_service.model_version, now_in_service.recipe):
+            return {**same, "why": "the earlier bundle is another model"}
+        if _what_is_shown(before.options.get("release_policy")) != _what_is_shown(now_in_service.options.get("release_policy")):
+            return {**same, "why": "the earlier bundle shows other things"}
+        if not pd.Timestamp(before.data_cutoff) < pd.Timestamp(now_in_service.data_cutoff):
+            return {**same, "why": "the earlier bundle is not an earlier state of the same data"}
+        release_check(Predictor(before))
+    except Exception as exc:  # noqa: BLE001 - an earlier bundle that cannot be read or checked is simply not offered
+        return {**same, "why": f"the earlier bundle cannot be used ({type(exc).__name__})"}
+    return {"folder": previous["folder"], "bundle_id": previous["bundle_id"], "why": "the daily state before the one in service"}
+
+
 def bundle_live_at(store: OpsStore, moment_utc: pd.Timestamp) -> Optional[Dict[str, Any]]:
     """The bundle that was in service at a moment, from the activation history."""
     live = None

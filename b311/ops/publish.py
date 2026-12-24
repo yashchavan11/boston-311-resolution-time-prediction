@@ -1,13 +1,14 @@
 """Hand a bundle from the scheduled job to the web service, with proof of where it came from.
 
-The job writes three files into a folder that is then copied to wherever
+The job writes these files into a folder that is then copied to wherever
 the service can download from:
 
-``bundle-<id>.tar.gz``   the bundle in service
-``ACTIVE.json``          which archive is current, its hash, and a signature
-``monitoring.json``      the operator summary of the same run
+``bundle-<id>-<hash>.tar.gz``   a bundle. The name carries the start of the archive's own hash
+``ACTIVE.json``                 which archive is current, its hash, and a signature
+``FALLBACK.json``               the same for the bundle to use when the current one cannot be used
+``monitoring.json``             the operator summary of the same run
 
-The service trusts an archive only if ``ACTIVE.json`` carries a valid
+The service trusts an archive only if a pointer carries a valid
 signature over the archive's hash and the bundle's manifest hash. The
 signature is an HMAC with a key that exists in two places only: the
 secret store of the job and the secret store of the service. Someone who
@@ -16,6 +17,23 @@ the service load anything.
 
 The archive holds text files only, and it is unpacked by name against an
 allow-list, never by following paths stored inside it.
+
+Why an archive's name carries its hash. Two archives with other bytes
+then never want the same name, so an archive is never replaced where it
+lies. Replacing one means removing it first, and for that moment a
+pointer names a file that is not there. The same bundle packs to the same
+bytes today, but nothing promises that a later version of the compression
+library writes them the same way.
+
+Why there is a second pointer. A pointer has one fixed name, so it can
+only be replaced by removing it and writing it again, and a publication
+can stop in between. A service that starts at that moment, or that finds
+the current bundle unusable, uses the fallback and keeps answering. The
+job decides what the fallback is (``b311.ops.cli.do_publish``): the daily
+state that was in service before the current one, when both come from
+the same model and show the same things, and otherwise the current bundle
+itself. A bundle that was withdrawn, or that shows something since held
+back, is never offered as the fallback.
 """
 
 from __future__ import annotations
@@ -35,6 +53,7 @@ ALLOWED_FILES = {"manifest.json", "state.json", "options.json", "evidence.json",
 MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_MEMBER_BYTES = 80 * 1024 * 1024
 POINTER = "ACTIVE.json"
+FALLBACK = "FALLBACK.json"
 
 
 def signature(key: bytes, archive_sha256: str, manifest_sha256: str, bundle_id: str) -> str:
@@ -66,22 +85,28 @@ def pack(bundle_dir: Path) -> bytes:
     return buffer.getvalue()
 
 
-def publish(bundle_dir: Path, out_dir: Path, key: bytes, monitoring: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Write the archive, the signed pointer and the operator summary. The pointer is written last."""
+def publish(bundle_dir: Path, out_dir: Path, key: bytes, monitoring: Optional[Dict[str, Any]] = None, pointer_name: str = POINTER) -> Dict[str, Any]:
+    """Write the archive, the signed pointer and the operator summary. The pointer is written last.
+
+    ``pointer_name`` is ``ACTIVE.json`` for the bundle in service and
+    ``FALLBACK.json`` for the one to use when that cannot be used.
+    """
+    if pointer_name not in (POINTER, FALLBACK):
+        raise ValueError(f"{pointer_name!r} is not a pointer the service reads")
     bundle = load_bundle(bundle_dir)
     out_dir = Path(out_dir); out_dir.mkdir(parents=True, exist_ok=True)
     data = pack(bundle_dir)
-    name = f"bundle-{bundle.bundle_id.replace('+', '_')}.tar.gz"
-    (out_dir / name).write_bytes(data)
     digest = hashlib.sha256(data).hexdigest()
+    name = f"bundle-{bundle.bundle_id.replace('+', '_')}-{digest[:12]}.tar.gz"
+    (out_dir / name).write_bytes(data)
     pointer = {"bundle_id": bundle.bundle_id, "model_version": bundle.model_version, "recipe": bundle.recipe, "data_cutoff": str(bundle.data_cutoff),
                "archive": name, "archive_sha256": digest, "archive_bytes": len(data), "manifest_sha256": bundle.manifest_sha256,
                "signature": signature(key, digest, bundle.manifest_sha256, bundle.bundle_id)}
     if monitoring is not None:
         (out_dir / "monitoring.json").write_text(json.dumps(monitoring, indent=1, sort_keys=True, default=str), encoding="utf-8", newline="\n")
-    tmp = out_dir / (POINTER + ".tmp")
+    tmp = out_dir / (pointer_name + ".tmp")
     tmp.write_text(json.dumps(pointer, indent=1, sort_keys=True), encoding="utf-8", newline="\n")
-    tmp.replace(out_dir / POINTER)
+    tmp.replace(out_dir / pointer_name)
     return pointer
 
 

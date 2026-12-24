@@ -7,6 +7,13 @@ release check, and only then starts answering from it. If any step fails
 the service keeps answering from the bundle it had, and remembers the
 error for the operator.
 
+A service that has just started has no bundle to keep. If it cannot use
+the newest publication then, it looks at a second pointer, the fallback,
+which the scheduled job publishes for exactly this case, and applies the
+same checks to it. It goes on looking at the newest publication and moves
+to it as soon as that can be used. A service that already answers never
+moves to the fallback: what it has is at least as new.
+
 Downloading a bundle is the only network call the service ever makes.
 Answering a request never waits for it.
 """
@@ -16,11 +23,12 @@ from __future__ import annotations
 import json
 import shutil
 import threading
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
-from b311.ops.publish import MAX_ARCHIVE_BYTES, POINTER, UntrustedBundle, unpack, verify_pointer
+from b311.ops.publish import FALLBACK, MAX_ARCHIVE_BYTES, POINTER, UntrustedBundle, unpack, verify_pointer
 
 Reader = Callable[[str, int], bytes]
 
@@ -40,7 +48,7 @@ def http_reader(base_url: str, timeout: float = 30.0) -> Reader:
     return read
 
 
-def private_release_reader(repository: str, release: str, token: str, timeout: float = 30.0, opener=None, plain_opener=None) -> Reader:
+def private_release_reader(repository: str, release: str, token: str, timeout: float = 30.0, opener=None, plain_opener=None, sleep=time.sleep) -> Reader:
     """Read a file attached to a release of a PRIVATE GitHub repository, with a read-only token.
 
     Used for the monitoring summary, which is kept out of public storage.
@@ -48,7 +56,7 @@ def private_release_reader(repository: str, release: str, token: str, timeout: f
     (see b311/github_releases.py).
     """
     from b311.github_releases import NoSuchFile, ReleaseStore, StorageError
-    store = ReleaseStore(repository, release, token, timeout=timeout, opener=opener, plain_opener=plain_opener, user_agent="b311-service")
+    store = ReleaseStore(repository, release, token, timeout=timeout, opener=opener, plain_opener=plain_opener, sleep=sleep, user_agent="b311-service")
 
     def read(name: str, limit: int) -> bytes:
         try:
@@ -69,9 +77,9 @@ def folder_reader(folder: Path) -> Reader:
     return read
 
 
-def fetch_once(reader: Reader, key: bytes, work_dir: Path, current_bundle_id: Optional[str]) -> Optional[Path]:
-    """Download and verify the published bundle if it differs from the one in use. Returns its folder, or None."""
-    pointer = json.loads(reader(POINTER, 64 * 1024).decode("utf-8"))
+def fetch_once(reader: Reader, key: bytes, work_dir: Path, current_bundle_id: Optional[str], pointer_name: str = POINTER) -> Optional[Path]:
+    """Download and verify the bundle a pointer names if it differs from the one in use. Returns its folder, or None."""
+    pointer = json.loads(reader(pointer_name, 64 * 1024).decode("utf-8"))
     verify_pointer(pointer, key)
     if pointer["bundle_id"] == current_bundle_id:
         return None
@@ -95,22 +103,38 @@ class Refresher:
         self.retry_seconds = 20.0
         self.stop = threading.Event()
         self.thread: Optional[threading.Thread] = None
-        self.last_result: Dict[str, Any] = {"checked": 0, "loaded": 0, "last_error": None}
+        # "on_fallback" is None while the service answers from the newest publication, or has no bundle at all.
+        # Otherwise it says since when it answers from the fallback, and what was wrong with the newest publication.
+        self.last_result: Dict[str, Any] = {"checked": 0, "loaded": 0, "last_error": None, "on_fallback": None, "fallback_error": None}
 
     def check(self) -> bool:
-        """One check. True if a new bundle was loaded."""
+        """One check. True if a bundle was loaded."""
         self.last_result["checked"] += 1
         try:
             folder = fetch_once(self.reader, self.key, self.work_dir, self.current_id())
-            if folder is None:
-                return False
-            self.load(folder)
-            self.last_result["loaded"] += 1; self.last_result["last_error"] = None
-            return True
+            if folder is not None:
+                self.load(folder)
+                self.last_result["loaded"] += 1
+            # Loaded, or already in use: either way the service now answers from what the newest publication names.
+            self.last_result.update(last_error=None, on_fallback=None, fallback_error=None)
+            return folder is not None
         except Exception as exc:  # noqa: BLE001 - whatever goes wrong, keep serving what we have
-            self.last_result["last_error"] = f"{type(exc).__name__}: {exc}"
-            self.on_error(self.last_result["last_error"])
-            return False
+            problem = f"{type(exc).__name__}: {exc}"
+        loaded_the_fallback = False
+        if self.current_id() is None:
+            # Nothing to keep serving. Use the bundle the job published for this case, under the same checks.
+            try:
+                self.load(fetch_once(self.reader, self.key, self.work_dir, None, pointer_name=FALLBACK))
+                self.last_result["loaded"] += 1
+                self.last_result.update(on_fallback={"since_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "the_newest_publication_failed_with": problem},
+                                        fallback_error=None)
+                loaded_the_fallback = True
+            except Exception as exc:  # noqa: BLE001 - no fallback either: the service stays without a bundle and tries again soon
+                self.last_result["fallback_error"] = f"{type(exc).__name__}: {exc}"
+        # The reason stays on record while it lasts, also when the fallback is answering: the newest publication is still unusable.
+        self.last_result["last_error"] = problem
+        self.on_error(problem)
+        return loaded_the_fallback
 
     def start(self) -> None:
         def loop() -> None:

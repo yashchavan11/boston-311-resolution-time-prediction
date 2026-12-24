@@ -45,7 +45,7 @@ import pandas as pd
 from b311 import holdout
 from b311.dataset import build_cases
 from b311.ops import pipeline, predictions as prediction_log, quality, scoring
-from b311.ops.publish import publish
+from b311.ops.publish import FALLBACK, publish
 from b311.ops.store import OpsStore, Paused
 from b311.recipes import RECIPES
 from b311.release import data_cutoff
@@ -149,11 +149,21 @@ def probe(url: str, token: Optional[str], patience_seconds: float = 240.0, fetch
 
 
 def do_publish(store: OpsStore, folder: Path) -> Dict[str, Any]:
+    """Write what the service downloads: the bundle in service, and the one to fall back on.
+
+    The fallback is written first. A folder the service reads directly
+    then never holds a new current pointer beside an old fallback that
+    names a bundle no longer meant to be offered.
+    """
     key = os.environ.get("B311_BUNDLE_KEY", "").encode("utf-8")
     if not key:
         raise SystemExit("B311_BUNDLE_KEY is not set: a bundle cannot be published without a signature")
     current = pipeline.active_pointer(store)["current"]
-    return publish(store.path("bundles", current["folder"]), folder, key, monitoring=store.read_json(pipeline.MONITORING))
+    fallback = pipeline.fallback_for_publication(store)
+    publish(store.path("bundles", fallback["folder"]), folder, key, pointer_name=FALLBACK)
+    pointer = publish(store.path("bundles", current["folder"]), folder, key, monitoring=store.read_json(pipeline.MONITORING))
+    print(f"fallback for a service that cannot use it: {fallback['bundle_id']} ({fallback['why']})")
+    return pointer
 
 
 # ---------------------------------------------------------------------------

@@ -471,6 +471,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             "data_cutoff_boston_time": predictor.bundle.data_cutoff.strftime("%Y-%m-%dT%H:%M:%S"),
             "bundle_id": predictor.bundle.bundle_id, "data_age_hours": round(age_hours, 1),
             "data_is_stale": bool(age_hours > STALE_AFTER_HOURS), "forecasts_withheld": bool(age_hours > EXPIRED_AFTER_HOURS),
+            # True while the service could not use the newest publication when it started and answers from the fallback instead.
+            "answering_from_fallback": bool(refresher is not None and refresher.last_result.get("on_fallback")),
         })
 
     @app.head(f"{API}/freshness", include_in_schema=False)
