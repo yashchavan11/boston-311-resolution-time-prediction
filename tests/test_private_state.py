@@ -536,9 +536,25 @@ class TestWhatACommandPrints:
 
 
 # ---------------------------------------------------------------------------
+def small_archive(**files) -> bytes:
+    """A real archive with a few JSON files in it: small_archive(manifest={"a": 1}) holds manifest.json."""
+    import io
+    import tarfile
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for name, content in files.items():
+            data = json.dumps(content).encode("utf-8")
+            info = tarfile.TarInfo(f"{name}.json"); info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
 def published(tmp_path: Path, bundle_id: str = "blend-1+20270105T0831+abcd1234", content: bytes = b"archive bytes") -> dict:
+    """A publish folder. ``content`` tells one archive from another. Bytes that are an archive already are taken as they are."""
     folder = tmp_path / "published"
     folder.mkdir(exist_ok=True)
+    if not content.startswith(b"\x1f\x8b"):
+        content = small_archive(manifest={"text": content.decode("utf-8")})
     archive = f"bundle-{bundle_id.replace('+', '_')}.tar.gz"
     (folder / archive).write_bytes(content)
     pointer = {"bundle_id": bundle_id, "archive": archive, "archive_sha256": hashlib.sha256(content).hexdigest(), "archive_bytes": len(content), "signature": "f" * 64}
@@ -636,6 +652,44 @@ class TestPublishingTheBundle:
         with pytest.raises(SystemExit, match="not in the publish folder"):
             hosted.publish_bundle(env, store=self.public(github, env))
         assert github.names("service-data") == []
+
+    def bundle_holding(self, tmp_path, **files):
+        return published(tmp_path, content=small_archive(manifest={"model": 1}, **files))
+
+    @pytest.mark.parametrize("files, named", [({"remaining": {"table": [1]}}, "remaining.json"), ({"extra": {"private": True, "table": [1]}}, "extra.json")])
+    def test_numbers_for_open_requests_never_reach_a_public_repository(self, tmp_path, files, named):
+        # The owner allows them on staging, which is private. The plan for production puts the bundle on a public release.
+        env = self.bundle_holding(tmp_path, **files)
+        github = FakeGitHub("someone/public")
+        github.new_release("service-data")
+        with pytest.raises(SystemExit, match=f"{named}, which may be stored on a private repository only"):
+            hosted.publish_bundle(env, store=self.public(github, env))
+        assert github.names("service-data") == [] and not any(method == "POST" for _, method, _, _ in github.calls)
+        github.private = True
+        assert hosted.publish_bundle(env, store=self.public(github, env))["changed"] is True
+
+    def test_a_repository_github_says_nothing_clear_about_counts_as_public(self, tmp_path):
+        env = self.bundle_holding(tmp_path, remaining={"table": [1]})
+        github = FakeGitHub("someone/public")
+        github.new_release("service-data")
+        github.private = "true"                          # a text and not a yes
+        with pytest.raises(SystemExit, match="private repository only"):
+            hosted.publish_bundle(env, store=self.public(github, env))
+        assert github.names("service-data") == []
+
+    def test_an_archive_that_cannot_be_opened_is_not_published_anywhere(self, tmp_path):
+        env = published(tmp_path, content=b"\x1f\x8b and then nothing an archive would hold")
+        github = FakeGitHub("someone/public")
+        github.new_release("service-data"); github.private = True
+        with pytest.raises(SystemExit, match="cannot be opened"):
+            hosted.publish_bundle(env, store=self.public(github, env))
+        assert github.names("service-data") == []
+
+    def test_an_ordinary_bundle_goes_to_a_public_release_as_before(self, tmp_path):
+        env = self.bundle_holding(tmp_path, evidence={"private": False}, options=["private"])
+        github = FakeGitHub("someone/public")
+        github.new_release("service-data")
+        assert hosted.publish_bundle(env, store=self.public(github, env))["changed"] is True
 
     def test_a_command_that_published_nothing_uploads_nothing(self, tmp_path):
         assert hosted.publish_bundle({"B311_PUBLISH_DIR": str(tmp_path / "empty")}) == {"published": None, "note": "this command published nothing"}

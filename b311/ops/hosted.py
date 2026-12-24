@@ -57,8 +57,8 @@ from typing import Any, Dict, List, Mapping, Optional
 
 import pandas as pd
 
-from b311.github_releases import ReleaseStore, StorageError
-from b311.ops.publish import FALLBACK, MAX_ARCHIVE_BYTES
+from b311.github_releases import NoSuchFile, ReleaseStore, StorageError
+from b311.ops.publish import FALLBACK, MAX_ARCHIVE_BYTES, private_files_in
 from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT
 
 DEFAULT_OPS = PROJECT_ROOT / "data" / "ops"
@@ -438,6 +438,9 @@ def publish_bundle(env: Mapping[str, str], store: Optional[ReleaseStore] = None)
     it stops, one of the two pointers still names an archive that is
     there with the contents the pointer states:
 
+    0. Everything that is needed from the release is read first. If a file
+       is listed there and cannot be read, the run stops with nothing
+       changed.
     1. Every archive a pointer is going to name is put in place. An
        archive's name carries its hash, so this adds files and removes
        none.
@@ -476,28 +479,47 @@ def publish_bundle(env: Mapping[str, str], store: Optional[ReleaseStore] = None)
         made.setdefault(archive, hashlib.sha256((folder / archive).read_bytes()).hexdigest())
         if made[archive] != pointer.get("archive_sha256"):
             raise SystemExit("the archive in the publish folder is not the one its pointer names. Nothing was published.")
+    try:
+        private_only = sorted({name for archive in made for name in private_files_in(folder / archive)})
+    except (tarfile.TarError, OSError, EOFError):
+        raise SystemExit("the archive in the publish folder cannot be opened, so what it holds is not known. Nothing was published.") from None
+    if private_only and not store.is_private():
+        raise SystemExit(f"The bundle holds {', '.join(private_only)}, which may be stored on a private repository only, and {store.repository} is not one "
+                         "(or GitHub did not say). Nothing was published.")
     files = {f["name"] for f in store.files()}
     held: Dict[str, Optional[str]] = {}
 
-    def on_the_release(archive: str) -> Optional[str]:
-        """The hash of the contents stored under this name, or None. A stored file of the same name is the same file only
-        if its contents are: name and size are not enough (staging, 24 December 2026)."""
-        if archive not in held:
-            held[archive] = None
-            if archive in files:
-                try:
-                    held[archive] = hashlib.sha256(store.read(archive, MAX_ARCHIVE_BYTES)).hexdigest()
-                except StorageError:
-                    pass
-        return held[archive]
+    def read_stored(name: str, limit: int) -> Optional[bytes]:
+        """What is stored under this name, or None if nothing is.
 
-    def stored(name: str) -> Optional[Dict[str, Any]]:
+        A file that GitHub lists and does not hand over stops the run. It may be
+        perfectly good, and a run that took it for a wrong one would remove
+        it. If the upload that follows fails as well, the last working
+        version is gone. Stopping costs one refresh.
+        """
         if name not in files:
             return None
         try:
-            pointer = json.loads(store.read(name, 64 * 1024).decode("utf-8"))
-        except (StorageError, ValueError):
-            return None
+            return store.read(name, limit)
+        except NoSuchFile:
+            return None                                       # removed since it was listed
+        except StorageError as unreadable:
+            raise StorageError(f"{name} is on the release and could not be read, so nothing was changed there: {unreadable}") from None
+
+    def on_the_release(archive: str) -> Optional[str]:
+        """The hash of the contents stored under this name, or None if there is no such file. A stored file of the same name
+        is the same file only if its contents are: name and size are not enough (staging, 24 December 2026)."""
+        if archive not in held:
+            contents = read_stored(archive, MAX_ARCHIVE_BYTES)
+            held[archive] = None if contents is None else hashlib.sha256(contents).hexdigest()
+        return held[archive]
+
+    def stored(name: str) -> Optional[Dict[str, Any]]:
+        contents = read_stored(name, 64 * 1024)
+        try:
+            pointer = json.loads((contents or b"").decode("utf-8"))
+        except ValueError:
+            return None                                       # there is none, or it was read and is no pointer
         return pointer if isinstance(pointer, dict) else None
 
     def whole(pointer: Optional[Dict[str, Any]]) -> bool:
@@ -506,12 +528,13 @@ def publish_bundle(env: Mapping[str, str], store: Optional[ReleaseStore] = None)
             return False
         return on_the_release(pointer["archive"]) == pointer["archive_sha256"]
 
-    uploaded = []
-    for archive, digest in made.items():
-        if on_the_release(archive) != digest:
-            store.upload(archive, folder / archive, replace=True)
-            held[archive] = digest; files.add(archive); uploaded.append(archive)
     before = {name: stored(name) for name in (POINTER, FALLBACK)}
+    to_upload = [archive for archive, digest in made.items() if on_the_release(archive) != digest]
+    whole(before[POINTER])                                # reads the archive in service too, while nothing has been written yet
+    uploaded = []
+    for archive in to_upload:
+        store.upload(archive, folder / archive, replace=True)
+        held[archive] = made[archive]; files.add(archive); uploaded.append(archive)
     replaced = []
     for name in ([FALLBACK, POINTER] if whole(before[POINTER]) else [POINTER, FALLBACK]):
         if name in wanted and before[name] != wanted[name]:

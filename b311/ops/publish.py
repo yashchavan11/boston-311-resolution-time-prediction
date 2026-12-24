@@ -50,6 +50,9 @@ from typing import Any, Dict, Optional
 from b311.bundle import load_bundle
 
 ALLOWED_FILES = {"manifest.json", "state.json", "options.json", "evidence.json", "evaluation.json", "curves.json", "model.txt", "legacy.json"}
+# Numbers of the method for requests that are already open. The owner allows them on staging, which is private, and on no
+# public release. They belong in this one file, so that a bundle that holds them can be told by its list of files.
+PRIVATE_FILES = {"remaining.json"}
 MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_MEMBER_BYTES = 80 * 1024 * 1024
 POINTER = "ACTIVE.json"
@@ -83,6 +86,28 @@ def pack(bundle_dir: Path) -> bytes:
     with gzip.GzipFile(filename="", fileobj=buffer, mode="wb", compresslevel=6, mtime=0) as packed:
         packed.write(plain.getvalue())
     return buffer.getvalue()
+
+
+def private_files_in(archive_path: Path) -> list:
+    """Names of the files in an archive that may be stored on a private repository only.
+
+    A file is private by its name, or because it says so itself: any JSON
+    file of a bundle with ``"private": true`` at its top. The second way is
+    for numbers that somebody puts into a file this list does not know.
+    """
+    found = []
+    with tarfile.open(archive_path, mode="r:gz") as archive:
+        for member in archive.getmembers():
+            if member.name in PRIVATE_FILES:
+                found.append(member.name)
+            elif member.isfile() and member.name.endswith(".json"):
+                try:
+                    content = json.loads(archive.extractfile(member).read().decode("utf-8"))
+                except ValueError:
+                    continue
+                if isinstance(content, dict) and content.get("private") is True:
+                    found.append(member.name)
+    return sorted(found)
 
 
 def publish(bundle_dir: Path, out_dir: Path, key: bytes, monitoring: Optional[Dict[str, Any]] = None, pointer_name: str = POINTER) -> Dict[str, Any]:

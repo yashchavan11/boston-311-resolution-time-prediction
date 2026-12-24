@@ -499,3 +499,13 @@ If GitHub's delays grow past a day, the only thing that could start a look from 
 - **No scheduled run has started in the private staging repository yet.** Everything above was started by a push or by hand.
 - The branch is not deployed. Whether the host's header reaches the service, and how long the first answer takes on Render, will show only then.
 - After deployment: name the new commit in the private workflows, and have the step that starts the service's code require the newest publication and not the fallback.
+
+## Milestone 11: after the second review (24 December 2026)
+
+The reviewer checked `de9572b` and found it ready for the owner's approval. These follow-ups are on their own branch, `product/publication-safety`, so that the approved commit stays as it is.
+
+**C34. A run that could not read a stored file removed it.** The reviewer broke a publication 467 times. In 461 cases a service started afterwards found a bundle. The other six had one cause: GitHub listed a file and did not hand it over, the publishing step took that for wrong contents, removed the file to upload it again, and the upload failed too. On most days yesterday's bundle was still there. On the first day, after a rollback, after a promotion and after a hold, both pointers name the same bundle, and nothing was left.
+
+**D98. What cannot be read is not touched.** The publishing step now reads everything it needs from the release before it writes anything. If a file is listed there and cannot be read, the run stops with nothing changed, and the next run tries again. A file that is missing, or was read and holds something else, is still replaced. The price is one refresh, and the owner hears about it, because the run fails. The new test covers the archive and both pointers, with uploads that work and uploads that do not. On the approved code four of its six cases fail.
+
+**D99. Numbers for requests that are already open can never reach a public release.** The owner allows them on staging, whose storage is private. The plan for production puts the bundle on a release of the public repository. So the publishing step opens the archive before it sends it. If it holds `remaining.json`, or any JSON file that says `"private": true` at its top, the step asks GitHub whether the target repository is private and stops unless the answer is a clear yes. An archive that cannot be opened is not published anywhere. The method itself is not in the bundle yet. Whoever adds it puts its numbers into `remaining.json` and nowhere else.

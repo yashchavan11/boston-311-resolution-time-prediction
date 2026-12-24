@@ -153,6 +153,14 @@ class ReleaseStore:
                                 "Check the repository name, and that the token has not expired and is allowed to use Contents there.")
         return StorageError(f"{what}: GitHub answered {status}{' (' + said + ')' if said else ''}")
 
+    def is_private(self) -> bool:
+        """Does GitHub say that this repository is private? Anything but a clear yes counts as no."""
+        status, body, _ = self._call("GET", f"{API}/repos/{self.repository}")
+        try:
+            return status == 200 and json.loads(body.decode("utf-8")).get("private") is True
+        except (ValueError, AttributeError):
+            return False
+
     # -- the release --------------------------------------------------------------
     def releases(self) -> List[Dict[str, Any]]:
         """Every release the token can list, newest first as GitHub gives them."""

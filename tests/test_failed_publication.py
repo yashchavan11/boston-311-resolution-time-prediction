@@ -330,6 +330,41 @@ class TestTheRunStopsAndAServiceStarts:
         assert {name: github.data(RELEASE, name) for name in github.names(RELEASE)} == stored, "nothing on the release was touched"
         assert a_service_starts(github, tmp_path / "back")[0] == second
 
+    @pytest.mark.parametrize("unreadable", ["the archive in service", "the current pointer", "the fallback pointer"])
+    @pytest.mark.parametrize("uploads_work", [True, False])
+    def test_a_stored_file_that_cannot_be_read_is_never_removed(self, three_days, tmp_path, unreadable, uploads_work):
+        # The second review broke a publication 467 times. The six cases that left nothing to load had one cause: GitHub listed
+        # a file and did not hand it over, the job took that for wrong contents, removed the file, and then could not replace it.
+        # On the first day both pointers name the same bundle, so nothing is left to fall back on.
+        first = three_days.ids[0]
+        github = a_release_after(three_days, 0)
+        assert named_by(github, POINTER) == named_by(github, FALLBACK) == first
+        name = {"the archive in service": json.loads(github.data(RELEASE, POINTER))["archive"], "the current pointer": POINTER, "the fallback pointer": FALLBACK}[unreadable]
+        stored = {n: github.data(RELEASE, n) for n in github.names(RELEASE)}
+
+        class NotHandedOver:
+            """Lists every file. A download of one of them never finishes, and uploads may fail as well."""
+            asked = 0
+
+            def open(self, request, timeout=None):
+                asset = next(a for a in github.releases[101]["assets"].values() if str(a["id"]) == request.full_url.rsplit("/", 1)[1])
+                if asset["name"] == name:
+                    raise urllib.error.URLError("the download stopped")
+                return github.cdn.open(request, timeout)
+
+        class Link:
+            cdn = NotHandedOver()
+
+            def open(self, request, timeout=None):
+                if request.get_method() == "POST" and not uploads_work:
+                    raise urllib.error.HTTPError(request.full_url, 502, "Bad Gateway", {}, None)
+                return github.open(request, timeout)
+        with pytest.raises(StorageError):
+            send(github, three_days.folders[0], Link())
+        assert {n: github.data(RELEASE, n) for n in github.names(RELEASE)} == stored, "nothing is removed that could not be read"
+        assert a_service_starts(github, tmp_path / "service")[0] == first
+        assert send(github, three_days.folders[1])[0]["published"] == three_days.ids[1], "and the next healthy run goes through"
+
     def test_a_folder_whose_pointer_does_not_name_its_archive_changes_nothing(self, three_days, tmp_path):
         github = a_release_after(three_days, 1)
         stored = {name: github.data(RELEASE, name) for name in github.names(RELEASE)}

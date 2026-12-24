@@ -43,6 +43,7 @@ class FakeGitHub:
         self.cdn_calls = []             # (url, authorization header)
         self.read_only = False          # a token that may read but not write
         self.sees_drafts = True
+        self.private = False            # what GitHub says about the repository
         self.failing_uploads = 0        # the next N uploads fail and leave an empty stub
         self.network_down = 0           # the next N calls fail at the network
         self.retired_versions = set()   # API versions answered with 410 Gone
@@ -102,6 +103,8 @@ class FakeGitHub:
         if authorization != f"Bearer {self.token}":
             raise refuse(url, 401, "Bad credentials")
         prefix = f"/repos/{self.repository}".lower()
+        if path.lower() == prefix and request.get_method() == "GET":
+            return Answer(json.dumps({"full_name": self.repository, "private": self.private}).encode())
         if not path.lower().startswith(prefix + "/"):
             raise refuse(url, 404, "Not Found")
         rest, method = path[len(prefix):], request.get_method()
