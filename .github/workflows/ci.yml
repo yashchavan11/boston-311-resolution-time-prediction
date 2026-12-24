@@ -13,7 +13,7 @@ name: CI
 
 on:
   push:
-    branches: [main, product/boston-311]
+    branches: [main, product/boston-311, product/already-open]
   pull_request:
   workflow_dispatch:
 
