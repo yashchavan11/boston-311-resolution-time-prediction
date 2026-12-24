@@ -26,7 +26,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from b311.serving import lookup as lk
 from b311.serving.app import create_app
-from tests.resident_world import resident_bundle, resident_cases
+from b311.serving.predictor import Predictor
+from b311.bundle import load_bundle
+from b311.serving.remaining import CountingGivenOpen
+from tests.resident_world import DISPLAY_CHECKS, resident_bundle, resident_cases
 
 T = pd.Timestamp
 NOW = T("2026-12-10 13:00")
@@ -43,7 +46,8 @@ def bundle_dir(tmp_path_factory):
 
 
 def app_for(bundle_dir, **settings):
-    given = dict(admin_token="admin", now=lambda: NOW, open_requests="standin", lookup="synthetic", rate_limit_per_minute=10_000, lookup_rate_limit_per_minute=10_000)
+    given = dict(admin_token="admin", now=lambda: NOW, open_requests="standin", lookup="synthetic", display_checks=DISPLAY_CHECKS, rate_limit_per_minute=10_000,
+                 lookup_rate_limit_per_minute=10_000)
     given.update(settings)
     return TestClient(create_app(bundle_dir, **given))
 
@@ -127,77 +131,134 @@ class TestTheInventedRequests:
 # ---------------------------------------------------------------------------
 
 SITUATIONS = [
-    # reference, result, request status, kind of answer, contract rule
-    ("BCS-90000101", "found", "open", "open_request", 8),               # a newly filed request
-    ("BCS-90000103", "found", "open", "open_request", 8),               # an existing open request
-    ("BCS-90000107", "found", "closed", "closed_request", 1),           # a closed request
-    ("BCS-90000108", "found", "closed", "closed_request", 1),           # closed with no work recorded
-    ("BCS-90000109", "found", "closed", "closed_request", 1),           # closed by a hand-off
-    ("BCS-90000110", "found", "reopened", "no_estimate", None),         # a reopened request
-    ("BCS-90000111", "found", "reassigned", "open_request", 8),         # a request being reassigned
-    ("BCS-90000112", "found", "no_longer_listed", "lookup_miss", None), # gone from the latest file
-    ("BCS-90000113", "found", "open", "no_estimate", 3),                # an unsupported issue type
-    ("BCS-90000114", "found", "open", "no_estimate", 3),                # an issue type with counts only
-    ("BCS-90000104", "found", "open", "open_request", 5),               # open beyond 30 days
-    ("BCS-90000115", "found", "open", "open_request", 7),               # an unusually long wait
-    ("BCS-90000116", "found", "open", "open_request", 6),               # too few earlier requests waited this long
-    ("999900001234", "legacy_reference", None, "lookup_miss", None),    # an old legacy reference
-    ("BCS-90001234", "not_listed_yet", None, "lookup_miss", 4),         # too recent to be in the file
-    ("BCS-90000500", "not_found", None, "lookup_miss", None),           # not in the file
-    ("BCS-00123456", "samples_only", None, "lookup_miss", None),        # a number that could be real
+    # reference, result, request status, kind of answer, contract rule, screen
+    ("BCS-90000101", "found", "open", "open_request", 9, "weekly_estimate"),              # a newly filed request
+    ("BCS-90000103", "found", "open", "open_request", 9, "weekly_estimate"),              # an existing open request
+    ("BCS-90000107", "found", "closed", "closed_request", 1, "closed"),                   # a closed request
+    ("BCS-90000108", "found", "closed", "closed_request", 1, "closed"),                   # closed with no work recorded
+    ("BCS-90000109", "found", "closed", "closed_request", 1, "closed"),                   # closed by a hand-off
+    ("BCS-90000110", "found", "reopened", "open_request", 0, "primary_only"),             # a reopened request
+    ("BCS-90000111", "found", "reassigned", "open_request", 9, "weekly_estimate"),        # a request being reassigned
+    ("BCS-90000112", "no_longer_listed", None, "lookup_miss", None, "not_found"),         # gone from the latest file
+    ("BCS-90000113", "found", "open", "no_estimate", 3, "issue_type"),                    # an unsupported issue type
+    ("BCS-90000114", "found", "open", "no_estimate", 3, "issue_type"),                    # an issue type with counts only
+    ("BCS-90000104", "found", "open", "open_request", 5, "unusual_wait"),                 # open beyond 30 days
+    ("BCS-90000106", "found", "open", "open_request", 6, "unusual_wait"),                 # a quick type, half a day old
+    ("BCS-90000115", "found", "open", "open_request", 6, "unusual_wait"),                 # an unusually long wait
+    ("BCS-90000120", "found", "open", "open_request", 9, "weekly_estimate"),              # the City's records are three days old
+    ("BCS-90000122", "found", "open", "no_estimate", 2, "data_out_of_date"),              # and too old to estimate from
+    ("999900001234", "legacy_reference", None, "lookup_miss", None, "not_found"),         # an old legacy reference
+    ("BCS-90001234", "not_listed_yet", None, "lookup_miss", None, "not_found"),           # too recent to be in the file
+    ("BCS-95000000", "check_number", None, "lookup_miss", None, "not_found"),             # far above the newest number
+    ("BCS-90000500", "not_found", None, "lookup_miss", None, "not_found"),                # not in the file
+    ("BCS-91234567", "example", None, "lookup_miss", None, "not_found"),                  # the example beside the field
+    ("BCS-50000000", "samples_only", None, "lookup_miss", None, "not_found"),             # a number outside the invented range
 ]
 
 
 class TestEverySituation:
-    @pytest.mark.parametrize("reference,result,status,kind,rule", SITUATIONS, ids=[s[0] for s in SITUATIONS])
-    def test_the_answer_is_of_the_right_kind(self, client, reference, result, status, kind, rule):
+    @pytest.mark.parametrize("reference,result,status,kind,rule,screen", SITUATIONS, ids=[s[0] for s in SITUATIONS])
+    def test_the_answer_is_of_the_right_kind(self, client, reference, result, status, kind, rule, screen):
         reply = look(client, reference)
         body = reply.json()
         assert reply.status_code == 200 and body["kind"] == "lookup" and body["synthetic"] is True and body["result"] == result
         assert (body["request"] or {}).get("status") == status and body["answer"]["kind"] == kind
-        assert (body["answer"].get("contract") or {}).get("rule") == rule
-        assert body["answer"]["headline"] and body["next"] and all(step.get("url", "https://").startswith("https://") for step in body["next"])
-        assert "not affiliated" in body["disclaimer"] and body["answered_at_boston_time"] == "2026-12-10T13:00:00"
+        assert (body["answer"]["contract"]["rule"], body["answer"]["contract"]["screen"]) == (rule, screen)
+        assert body["answer"]["headline"].endswith(".") and body["next"] == {"label": "Track your request with Boston 311", "url": "https://311.boston.gov/"}
+        assert "not affiliated" in body["disclaimer"].lower() and body["answered_at_boston_time"] == "2026-12-10T13:00:00"
 
     def test_an_invalid_number_is_a_documented_error_with_a_reason_from_a_fixed_list(self, client):
         for typed, reason in (("BCS-12", "wrong_length"), ("hello there", "not_a_reference"), ("", "empty"), ("x" * 41, "too_long")):
             reply = look(client, typed)
             assert reply.status_code == 422 and reply.json()["error"] == {
-                "code": "invalid_reference", "message": "That does not look like a Boston 311 request number. New numbers look like BCS-00123456.",
+                "code": "invalid_reference", "message": "That does not look like a Boston 311 request number. New numbers look like BCS-91234567.",
                 "field": "reference", "reason": reason}
 
-    def test_stale_records_are_said_to_be_stale_and_the_answer_still_given(self, client):
+    def test_an_older_status_is_worded_as_of_its_day_and_never_as_the_status_now(self, client):
         body = look(client, "BCS-90000120").json()
-        assert body["source"]["is_stale"] is True and body["source"]["is_expired"] is False and body["source"]["age_hours"] == 80.0
-        assert body["answer"]["caveats"][0] == "The City's records are older than usual, so this request may have changed since."
-        assert "as of Dec 7, 5:00 AM" in body["request"]["facts"][1][1]
+        assert body["source"]["is_stale"] is True and body["source"]["is_expired"] is False and body["source"]["is_from_today"] is False
+        assert body["request"]["status_as_of"] == "2026-12-07" and body["request"]["status_is_from_today"] is False
+        assert body["answer"]["status_line"] == "Open for 6 days as of December 7"
+        folded = [block["text"] for block in body["answer"]["details"] if block["type"] == "text"]
+        assert "The City's public file was last updated on December 7, so the status and the days are counted to that date." in folded
+        outdated = look(client, "BCS-90000122").json()["answer"]
+        assert outdated["status_line"] == "Open for 4 days as of December 5" and outdated["sentences"] == []
 
     def test_an_index_that_cannot_be_read_is_a_503_that_says_nothing_about_the_request(self, client):
         reply = look(client, "BCS-90000121")
         assert reply.status_code == 503 and reply.headers["retry-after"] == "60"
         assert reply.json()["error"] == {"code": "lookup_unavailable", "message": "The lookup is not available right now. Nothing is known about the request either way."}
 
-    def test_a_miss_never_says_the_request_does_not_exist_and_always_offers_the_city_and_the_fallback(self, client):
-        for reference in ("BCS-90000500", "BCS-90001234", "999900001234"):
+    def test_a_miss_never_says_the_request_does_not_exist_and_offers_the_manual_path(self, client):
+        for reference in ("BCS-90000500", "BCS-90001234"):
             body = look(client, reference).json()
-            words = " ".join(body["answer"]["sentences"]).lower()
-            assert "does not exist" not in words.replace("does not mean the request does not exist", "") and "invalid" not in words
-            assert {"label": "Tell us what you reported instead", "action": "describe"} in body["next"]
-            assert any(step.get("url") == "https://311.boston.gov/" for step in body["next"])
-        assert {"label": "See how long new requests take", "action": "planning"} in look(client, "BCS-90001234").json()["next"]
+            assert body["answer"]["headline"] == "We could not find this request in the City's latest file."
+            assert body["answer"]["sentences"] == ["New requests take about a day to appear there, and some never do."]
+            assert {"type": "text", "text": "Not finding a request here does not mean it does not exist."} in body["answer"]["details"]
+            assert body["alternative"] == {"label": "Enter the issue type and the day instead", "action": "describe"}
+        for reference in ("999900001234", "BCS-95000000", "BCS-91234567", "BCS-90000112"):
+            assert look(client, reference).json()["alternative"]["action"] == "describe", reference
 
-    def test_a_closed_request_says_that_closed_is_not_fixed_and_how_to_report_again(self, client):
+    def test_only_a_number_a_little_above_the_newest_is_told_to_wait_and_one_far_above_to_check_it(self, client):
+        for reference, result in (("BCS-90001000", "not_listed_yet"), ("BCS-90005899", "not_listed_yet"), ("BCS-90005900", "check_number"), ("BCS-99999999", "check_number")):
+            body = look(client, reference).json()
+            assert body["result"] == result, reference
+        assert body["answer"]["headline"] == "Please check the number." and "New requests" not in str(body["answer"])
+
+    def test_a_request_the_city_stopped_listing_gets_nothing_back_but_that(self, client):
+        body = look(client, "BCS-90000112").json()
+        assert body["request"] is None and body["source"] is None, "the City may have withdrawn the record on purpose"
+        assert "Pothole" not in str(body) and "in progress" not in str(body).lower() and "still open" not in str(body)
+        assert body["answer"]["sentences"] == ["It was listed until December 7. We do not know why it is no longer listed, so please check with Boston 311."]
+
+    def test_a_closed_request_says_that_closed_is_not_done_and_what_the_city_recorded_behind_the_fold(self, client):
         body = look(client, "BCS-90000108").json()
-        assert body["answer"]["headline"].startswith("Closed on ") and "no work recorded" in body["answer"]["sentences"][0]
-        assert body["answer"]["sentences"][1] == "Closed in the City's records does not always mean the problem is fixed."
-        assert body["next_note"] == "If the problem is still there, you can report it again or call 311 or 617-635-4500."
+        assert body["answer"]["headline"] == "The City's records show this request as closed on November 29."
+        assert body["answer"]["sentences"] == ["Closed means the City has ended the case. It does not always mean the work was done."]
+        folded = [block["text"] for block in body["answer"]["details"] if block["type"] == "text"]
+        assert "The City's record marks it noted. Noted means it was acknowledged, with no work recorded." in folded and "It was open for 1 day." in folded
+        assert folded[-1] == "If the problem is still there, you can report it to Boston 311 again."
+
+
+class TestOlderRecords:
+    """A closed request can be opened again. The answer says which day it speaks for once the file is stale, and at every age after that."""
+
+    @pytest.fixture(scope="class")
+    def predictor(self, bundle_dir):
+        return Predictor(load_bundle(bundle_dir))
+
+    def answer(self, predictor, record):
+        class One:
+            synthetic = False
+            def updated_at(self): return NOW - pd.Timedelta(hours=4)
+            def highest_number(self): return 1_000_000
+            def numbers_per_day(self): return 700.0
+            def find(self, reference): return record
+        return lk.answer_lookup("BCS-00900103", index=One(), services=predictor.services, method=CountingGivenOpen.from_predictor(predictor), now=NOW)
+
+    @pytest.mark.parametrize("hours,said", [(4, "The City's records show"), (30, "The City's records show"), (60, "The City's records of December 8 show"),
+                                            (120, "The City's records of December 5 show"), (400, "The City's records of November 23 show")])
+    def test_a_closed_answer_names_the_day_of_its_records_at_every_age_past_stale(self, predictor, hours, said):
+        body = self.answer(predictor, lk.CaseRecord("Pothole", NOW - pd.Timedelta(days=30), NOW - pd.Timedelta(hours=hours), "Closed", closed_at=NOW - pd.Timedelta(days=20), closure_class="resolved"))
+        assert body["answer"]["headline"] == f"{said} this request as closed on November 20."
+
+    def test_a_request_just_filed_is_answered_as_a_new_one_only_within_its_first_hour(self, predictor):
+        asked = []
+        new = lk.display.new_request_answer({"closed_within": [{"days": 7, "probability": 0.62}], "typical_days": None, "range_days": {}, "longest_horizon_days": 7}, "supported")
+        method = CountingGivenOpen.from_predictor(predictor)
+        index = lambda age: type("One", (), {"synthetic": False, "updated_at": lambda s: NOW, "highest_number": lambda s: 10**9, "numbers_per_day": lambda s: None,
+                                             "find": lambda s, r: lk.CaseRecord("Pothole", NOW - age, NOW)})()
+        young = lk.answer_lookup("BCS-00900103", index=index(pd.Timedelta(minutes=40)), services=predictor.services, method=method, now=NOW, new_answer_for=lambda name: asked.append(name) or new)
+        assert young["answer"]["contract"]["screen"] == "just_filed" and asked == ["Pothole"] and young["answer"]["status_line"] == "Open for less than a day"
+        later = lk.answer_lookup("BCS-00900103", index=index(pd.Timedelta(hours=5)), services=predictor.services, method=method, now=NOW, new_answer_for=lambda name: asked.append(name) or new)
+        assert later["answer"]["contract"]["rule"] == 8 and asked == ["Pothole"], "from one hour on the answer for a new request is not even built"
 
 
 # ---------------------------------------------------------------------------
 # Privacy
 # ---------------------------------------------------------------------------
 
-ALLOWED_REQUEST_FIELDS = {"issue", "reported_on", "reported_text", "city_status", "status", "status_text", "closed_on", "facts"}
+ALLOWED_REQUEST_FIELDS = {"issue", "reported_on", "city_status", "status", "status_as_of", "status_is_from_today", "closed_on"}
 
 
 class TestPrivacy:
@@ -205,7 +266,7 @@ class TestPrivacy:
         for typed in [s[0] for s in SITUATIONS] + ["BCS-90000121", "BCS-12", "BCS-9000010x", "#bcs 9000 0103"]:
             reply = look(client, typed, request_id="request-id-0001")
             digits = "".join(ch for ch in typed if ch.isdigit())
-            assert len(digits) < 6 or digits not in reply.text.replace("BCS-00123456", ""), typed
+            assert len(digits) < 6 or digits not in reply.text.replace("BCS-91234567", ""), typed
             assert "9000 0103" not in reply.text
 
     def test_an_answer_holds_the_least_that_explains_itself(self, client):
@@ -214,7 +275,7 @@ class TestPrivacy:
             if body["request"] is not None:
                 assert set(body["request"]) <= ALLOWED_REQUEST_FIELDS, reference
             text = json.dumps(body).lower()
-            for never in ("address", "latitude", "longitude", "neighborhood", "zip", "ward", "team", "department", "photo", "description", "match_key"):
+            for never in ("address", "latitude", "longitude", "neighborhood", "zip", "ward", "team", "department", "photo", "description", "match_key", "opened_at"):
                 assert f'"{never}' not in text, (reference, never)
 
     def test_the_number_reaches_no_log_line_and_no_counter(self, client, caplog):
@@ -230,14 +291,15 @@ class TestPrivacy:
         for piece in ("90000103", "90000500", "9999"):
             assert piece not in json.dumps(counters)
 
-    def test_answers_about_open_requests_are_counted_by_rule_and_by_lines_shown_and_by_nothing_about_the_request(self, client):
-        # The contract asks that it can be seen later which rule decided how often, and how often each line was shown.
-        for reference in ("BCS-90000103", "BCS-90000104", "BCS-90000107", "BCS-90000116", "BCS-90000114", "BCS-90001234"):
+    def test_answers_about_open_requests_are_counted_by_rule_and_by_screen_and_by_nothing_about_the_request(self, client):
+        # The contract asks that it can be seen later which rule decided how often, and how often each screen was shown.
+        for reference in ("BCS-90000103", "BCS-90000104", "BCS-90000107", "BCS-90000115", "BCS-90000114", "BCS-90001234"):
             assert look(client, reference).status_code == 200
         assert client.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-04"}).status_code == 200
         counters = client.get("/admin/metrics", headers={"X-Admin-Token": "admin"}).json()["counters"]
-        counted = {name: count for name, count in counters.items() if name.startswith(("open_rule_", "open_lines_"))}
-        assert counted == {"open_rule_8": 2, "open_lines_1_2": 2, "open_rule_5": 1, "open_lines_1": 1, "open_rule_1": 1, "open_rule_6": 1, "open_rule_3": 1, "open_rule_4": 1}
+        counted = {name: count for name, count in counters.items() if name.startswith(("open_rule_", "open_screen_"))}
+        assert counted == {"open_rule_9": 2, "open_screen_weekly_estimate": 2, "open_rule_5": 1, "open_rule_6": 1, "open_screen_unusual_wait": 2, "open_rule_1": 1,
+                           "open_screen_closed": 1, "open_rule_3": 1, "open_screen_issue_type": 1, "open_screen_not_found": 1}
         for name in counters:
             assert re.fullmatch(r"[a-z0-9_]+", name), f"a counter is a fixed name and never text from a request: {name!r}"
 
@@ -248,8 +310,8 @@ class TestPrivacy:
 
     def test_a_lookup_is_never_a_statement_about_who_made_the_request(self, client):
         body = look(client, "BCS-90000103").json()
-        said = json.dumps(body).lower()
-        for word in ("your request", "you reported", "owner", "account", "verified"):
+        said = json.dumps({key: value for key, value in body.items() if key != "next"}).lower()           # the button is the owner's wording, and leads to the City
+        for word in ("your request", "you reported", "you told us", "owner", "account", "verified"):
             assert word not in said, word
 
 
@@ -261,11 +323,10 @@ class TestOffUnlessADeploymentAsks:
     def test_by_default_neither_part_is_offered_and_the_page_is_told_so(self, bundle_dir, monkeypatch):
         monkeypatch.delenv("B311_LOOKUP", raising=False); monkeypatch.delenv("B311_OPEN_REQUESTS", raising=False)
         plain = TestClient(create_app(bundle_dir, admin_token="admin", now=lambda: NOW))
-        assert plain.get("/api/v1/options").json()["features"] == {"open_requests": "off", "lookup": "off", "reference_example": "BCS-00123456", "open_requests_validated": None,
-                                                                   "open_main_line": None}
+        assert plain.get("/api/v1/options").json()["features"] == {"open_requests": "off", "lookup": "off", "reference_example": "BCS-91234567", "open_requests_validated": None}
         for reply in (look(plain, "BCS-90000103"), plain.get("/api/v1/lookups/samples"), plain.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-04"})):
             assert reply.status_code == 404 and reply.json()["error"]["code"] == "not_enabled"
-        assert plain.get("/api/v1/predictions", params={"service": "Pothole"}).json()["answer"]["headline"].startswith("About ")
+        assert plain.get("/api/v1/predictions", params={"service": "Pothole"}).json()["answer"]["headline"] == "About 6 in 10 requests like this are closed within a week."
 
     def test_the_environment_can_switch_each_part_on(self, bundle_dir, monkeypatch):
         monkeypatch.setenv("B311_LOOKUP", "synthetic"); monkeypatch.setenv("B311_OPEN_REQUESTS", " StandIn ")
@@ -273,24 +334,7 @@ class TestOffUnlessADeploymentAsks:
         assert on.get("/api/v1/options").json()["features"]["lookup"] == "synthetic" and look(on, "BCS-90000103").status_code == 200
         assert on.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-04"}).status_code == 200
 
-    def test_an_open_request_leads_with_the_two_recommended_lines_unless_the_owner_chose_a_number_of_days(self, bundle_dir, monkeypatch):
-        monkeypatch.delenv("B311_OPEN_MAIN_LINE", raising=False)
-        recommended = app_for(bundle_dir)
-        assert recommended.get("/api/v1/options").json()["features"]["open_main_line"] == "comparison"
-        answer = look(recommended, "BCS-90000102").json()["answer"]
-        assert answer["contract"] == {"version": "0.2", "rule": 8, "line": "1+2"} and answer["headline"] == "This is a usual wait for this kind of request."
-        assert answer["shown"] is None and answer["numbers"]["median_more_days"] is None and "within a week, and" in answer["sentences"][1]
-        monkeypatch.setenv("B311_OPEN_MAIN_LINE", "Days")
-        chosen = app_for(bundle_dir)
-        assert chosen.get("/api/v1/options").json()["features"]["open_main_line"] == "days"
-        answer = look(chosen, "BCS-90000102").json()["answer"]
-        assert answer["contract"]["line"] == "days+1+2" and answer["headline"].startswith("Half of the requests like this were closed within ")
-        assert answer["sentences"][0] == "Many took much longer." and not answer["headline"].startswith("About")
-        described = chosen.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-08"}).json()["answer"]
-        assert described["contract"]["line"] == "days+1+2", "the choice holds for a request described by hand too"
-
-    @pytest.mark.parametrize("name,value", [("B311_LOOKUP", "real"), ("B311_LOOKUP", "on"), ("B311_LOOKUP", "true"), ("B311_OPEN_REQUESTS", "validated"), ("B311_OPEN_REQUESTS", "1"),
-                                            ("B311_OPEN_MAIN_LINE", "date"), ("B311_OPEN_MAIN_LINE", "number")])
+    @pytest.mark.parametrize("name,value", [("B311_LOOKUP", "real"), ("B311_LOOKUP", "on"), ("B311_LOOKUP", "true"), ("B311_OPEN_REQUESTS", "validated"), ("B311_OPEN_REQUESTS", "1")])
     def test_no_setting_looks_up_a_real_request_and_a_mistyped_one_stops_the_start(self, bundle_dir, monkeypatch, name, value):
         monkeypatch.setenv(name, value)
         with pytest.raises(RuntimeError):
@@ -300,6 +344,7 @@ class TestOffUnlessADeploymentAsks:
         only_lookup = app_for(bundle_dir, open_requests="off")
         body = look(only_lookup, "BCS-90000103").json()
         assert body["result"] == "found" and body["answer"]["reason"] == "not_switched_on" and body["request"]["status"] == "open"
+        assert body["answer"]["status_line"] == "Open for 9 days", "how long it has been open is a fact, and is still said"
 
 
 # ---------------------------------------------------------------------------
@@ -314,7 +359,29 @@ class TestLimitsAndBadInput:
         blocked = look(limited, "BCS-90000103")
         assert blocked.json()["error"]["code"] == "rate_limited" and int(blocked.headers["retry-after"]) >= 1
         assert limited.get("/api/v1/predictions", params={"service": "Pothole"}).status_code == 200
-        assert look(limited, "not a number").status_code == 429, "a refused try counts too, so guessing is slowed like looking"
+        assert look(limited, "not a number").status_code == 429, "what cannot be read as a number is held to the same limit"
+
+    def test_a_try_that_was_refused_does_not_use_up_the_hour(self, bundle_dir):
+        # Measured by the independent review: sixty tries in a minute got ten answers, and then the visitor was refused for the rest of the hour.
+        app = create_app(bundle_dir, admin_token="admin", now=lambda: NOW, lookup="synthetic", lookup_rate_limit_per_minute=3)
+        per_minute, per_hour = app.state.lookup_limiters
+        moment = [1000.0]
+        per_minute.clock = per_hour.clock = lambda: moment[0]
+        visitor = TestClient(app)
+        assert [look(visitor, "BCS-90000103").status_code for _ in range(30)].count(200) == 3
+        moment[0] += 61.0
+        assert [look(visitor, "BCS-90000103").status_code for _ in range(30)].count(200) == 3, "a minute later the next three are answered"
+        for _ in range(4):
+            moment[0] += 61.0
+            for _ in range(5): look(visitor, "BCS-90000103")
+        moment[0] += 61.0
+        assert look(visitor, "BCS-90000103").status_code == 429, "eighteen answers in the hour is six times the minute's allowance, and then it is the hour that holds"
+
+    def test_a_try_before_the_service_is_ready_is_not_counted(self, tmp_path):
+        app = create_app(None, admin_token="admin", now=lambda: NOW, lookup="synthetic", open_requests="standin", lookup_rate_limit_per_minute=2)
+        waiting = TestClient(app)
+        assert [look(waiting, "BCS-90000103").status_code for _ in range(5)] == [503] * 5, "the page retries by itself while the service starts"
+        assert not any(app.state.lookup_limiters[0].hits.values()) and not any(app.state.limiter.hits.values())
 
     def test_six_times_the_minute_s_allowance_is_the_hour_s(self, bundle_dir):
         app = create_app(bundle_dir, admin_token="admin", now=lambda: NOW, lookup="synthetic", lookup_rate_limit_per_minute=7)
@@ -330,12 +397,43 @@ class TestLimitsAndBadInput:
         reply = client.post("/api/v1/lookups", content=json.dumps({"reference": "BCS-90000103", "padding": "x" * 600}), headers={"Content-Type": "application/json"})
         assert reply.status_code == 422 and reply.json()["error"]["code"] == "input_too_long"
 
-    def test_the_id_sent_with_a_question_comes_back_unchanged_and_anything_else_does_not(self, client):
+    def test_a_body_with_no_length_stated_is_given_up_at_the_limit_and_the_rest_is_never_read(self, bundle_dir):
+        # Measured by the independent review: a 157 MB body with no length stated was read whole before it was refused, and took the
+        # service from 174 to 325 MB. The service is asked here without a client in between, so that every piece it asks for is counted.
+        import asyncio
+
+        app = create_app(bundle_dir, admin_token="admin", now=lambda: NOW, lookup="synthetic")
+        asked, sent = [], []
+
+        async def receive():
+            asked.append(1)
+            return {"type": "http.request", "body": b'{"reference": "' + b"9" * 65_536, "more_body": len(asked) < 2_400}
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http", "path": "/api/v1/lookups", "raw_path": b"/api/v1/lookups",
+                 "query_string": b"", "headers": [(b"host", b"testserver"), (b"content-type", b"application/json"), (b"transfer-encoding", b"chunked")],
+                 "client": ("127.0.0.1", 5000), "server": ("testserver", 80), "root_path": "", "app": app}
+        asyncio.run(app(scope, receive, send))
+        assert sent[0]["status"] == 422 and b"input_too_long" in b"".join(m.get("body", b"") for m in sent)
+        assert len(asked) <= 3, f"{len(asked)} pieces of 64 kB were read, and one is already past the limit"
+
+    def test_the_id_sent_with_a_question_comes_back_unchanged_and_one_that_is_not_random_text_is_refused(self, client):
         assert look(client, "BCS-90000103", request_id="AbC123_def-4567").json()["request_id"] == "AbC123_def-4567"
-        for bad in ("short", "has spaces in it", "<script>alert(1)</script>", "x" * 41, 12345678, None):
-            assert look(client, "BCS-90000103", request_id=bad).json()["request_id"] is None
+        assert look(client, "BCS-90000103").json()["request_id"] is None and look(client, "BCS-90000103", request_id=None).json()["request_id"] is None
+        for bad in ("short", "has spaces in it", "<script>alert(1)</script>", "x" * 41, 12345678):
+            reply = look(client, "BCS-90000103", request_id=bad)
+            assert reply.status_code == 422 and reply.json()["error"]["code"] == "invalid_request_id" and str(bad) not in reply.text
         described = client.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-04", "request_id": "AbC123_def-4567"}).json()
         assert described["request_id"] == "AbC123_def-4567"
+
+    @pytest.mark.parametrize("number", ["BCS-90000103", "90000103", "bcs90000103", "999900001234", "BCS-9000-0103"])
+    def test_a_request_number_in_the_place_of_the_id_is_refused_and_never_repeated(self, client, number):
+        reply = look(client, "BCS-90000101", request_id=number)
+        assert reply.status_code == 422 and reply.json()["error"]["code"] == "invalid_request_id" and number not in reply.text
+        described = client.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-04", "request_id": number})
+        assert described.status_code == 422 and number not in described.text
 
     @pytest.mark.parametrize("params,code,field", [
         ({"reported_on": "2026-12-04"}, "missing_service", "service"),
@@ -363,29 +461,50 @@ class TestLimitsAndBadInput:
 # ---------------------------------------------------------------------------
 
 class TestAPageOnAnotherAddress:
-    ORIGIN = {"Origin": "https://b311-staging.onrender.com"}
+    """The estimates are public and any page may read them. A lookup is answered for this project's own pages only: the numbers can
+    be walked through, and a busy site could spread such a walk over all its visitors' addresses, past every limit per visitor."""
 
-    def test_the_browser_s_question_before_a_lookup_is_answered_for_that_route_only(self, client):
-        ask = {**self.ORIGIN, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"}
-        reply = client.options("/api/v1/lookups", headers=ask)
-        assert reply.status_code == 204 and reply.headers["access-control-allow-origin"] == "*"
-        assert reply.headers["access-control-allow-methods"] == "POST" and reply.headers["access-control-allow-headers"] == "Content-Type"
-        assert "access-control-allow-origin" not in client.options("/admin/reload", headers=ask).headers
-        assert client.options("/api/v1/predictions", headers=ask).status_code == 405
+    OURS, ELSEWHERE = {"Origin": "https://b311-staging.onrender.com"}, {"Origin": "https://elsewhere.example"}
 
-    def test_the_lookup_s_answer_may_be_read_by_that_page_and_admin_answers_may_not(self, client):
-        assert client.post("/api/v1/lookups", json={"reference": "BCS-90000103"}, headers=self.ORIGIN).headers["access-control-allow-origin"] == "*"
-        assert client.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-04"}, headers=self.ORIGIN).headers["access-control-allow-origin"] == "*"
-        assert "access-control-allow-origin" not in client.post("/admin/reload", headers={**self.ORIGIN, "X-Admin-Token": "admin"}).headers
-
-    def test_a_narrowed_list_of_pages_is_respected_for_the_lookup_too(self, bundle_dir, monkeypatch):
+    @pytest.fixture
+    def named(self, bundle_dir, monkeypatch):
         monkeypatch.setenv("B311_ALLOWED_ORIGINS", "https://b311-staging.onrender.com")
-        narrow = app_for(bundle_dir)
-        ask = {"Access-Control-Request-Method": "POST"}
-        allowed = narrow.options("/api/v1/lookups", headers={**self.ORIGIN, **ask})
-        assert allowed.headers["access-control-allow-origin"] == "https://b311-staging.onrender.com" and allowed.headers["vary"] == "Origin"
-        other = narrow.options("/api/v1/lookups", headers={"Origin": "https://elsewhere.example", **ask})
-        assert other.status_code == 204 and "access-control-allow-origin" not in other.headers
+        return app_for(bundle_dir)
+
+    def test_a_page_that_is_named_may_ask_and_read(self, named):
+        ask = {**self.OURS, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"}
+        reply = named.options("/api/v1/lookups", headers=ask)
+        assert reply.status_code == 204 and reply.headers["access-control-allow-origin"] == self.OURS["Origin"] and reply.headers["vary"] == "Origin"
+        assert reply.headers["access-control-allow-methods"] == "POST" and reply.headers["access-control-allow-headers"] == "Content-Type"
+        answered = named.post("/api/v1/lookups", json={"reference": "BCS-90000103"}, headers=self.OURS)
+        assert answered.status_code == 200 and answered.headers["access-control-allow-origin"] == self.OURS["Origin"]
+
+    @pytest.mark.parametrize("setting", ["*", "https://b311-staging.onrender.com"])
+    def test_any_other_page_is_refused_even_where_the_estimates_are_open_to_all(self, bundle_dir, monkeypatch, setting):
+        monkeypatch.setenv("B311_ALLOWED_ORIGINS", setting)
+        app = app_for(bundle_dir)
+        asked = app.options("/api/v1/lookups", headers={**self.ELSEWHERE, "Access-Control-Request-Method": "POST"})
+        assert asked.status_code == 204 and "access-control-allow-origin" not in asked.headers, "the browser is not told it may"
+        sent = app.post("/api/v1/lookups", json={"reference": "BCS-90000103"}, headers=self.ELSEWHERE)
+        assert sent.status_code == 403 and sent.json()["error"]["code"] == "origin_not_allowed" and "access-control-allow-origin" not in sent.headers
+        assert not any(app.app.state.lookup_limiters[0].hits.values()), "and nothing is counted against the visitor whose browser was used"
+        estimate = app.get("/api/v1/predictions", params={"service": "Pothole"}, headers=self.ELSEWHERE)
+        assert ("access-control-allow-origin" in estimate.headers) == (setting == "*"), "the estimates keep the setting they had"
+
+    def test_the_service_s_own_pages_need_no_setting(self, client):
+        assert client.post("/api/v1/lookups", json={"reference": "BCS-90000103"}, headers={"Origin": "http://testserver"}).status_code == 200
+
+    @pytest.mark.parametrize("sent_as,status", [("text/plain", 415), ("application/x-www-form-urlencoded", 415), ("multipart/form-data; boundary=x", 415), ("", 415),
+                                                ("application/json", 200), ("Application/JSON; charset=utf-8", 200)])
+    def test_a_lookup_is_read_only_when_it_is_declared_as_json(self, client, sent_as, status):
+        # A page elsewhere can send plain text without its browser asking this service first. It cannot send JSON that way.
+        reply = client.post("/api/v1/lookups", content=b'{"reference": "BCS-90000103"}', headers={"Content-Type": sent_as} if sent_as else {})
+        assert reply.status_code == status and (status == 200 or reply.json()["error"]["code"] == "not_json")
+
+    def test_no_other_post_and_no_admin_route_is_opened(self, named):
+        ask = {**self.OURS, "Access-Control-Request-Method": "POST"}
+        assert "access-control-allow-origin" not in named.options("/admin/reload", headers=ask).headers and named.options("/api/v1/predictions", headers=ask).status_code == 405
+        assert "access-control-allow-origin" not in named.post("/admin/reload", headers={**self.OURS, "X-Admin-Token": "admin"}).headers
 
 
 # ---------------------------------------------------------------------------
@@ -393,17 +512,30 @@ class TestAPageOnAnotherAddress:
 # ---------------------------------------------------------------------------
 
 class TestARequestNotYetMade:
-    def test_the_one_line_sits_beside_everything_the_route_already_returned(self, client):
+    def test_a_typical_duration_is_shown_only_where_that_line_was_validated_as_displayed(self, client, bundle_dir):
         body = client.get("/api/v1/predictions", params={"service": "Pothole"}).json()
         assert {"estimate", "notes", "closure_kinds", "evidence", "status", "model_version"} <= set(body), "nothing the route returned before is gone"
-        assert body["answer"]["kind"] == "new_request" and body["answer"]["headline"].startswith("About ")
+        assert body["answer"]["kind"] == "new_request" and body["answer"]["headline"].startswith("About ") and body["answer"]["headline"].endswith(" days")
         assert body["answer"]["shown"]["low_days"] <= body["estimate"]["typical_days"] < body["answer"]["shown"]["high_days"], "the line shown is the estimate's own typical time, in words"
-        assert body["source"]["is_stale"] is False and body["next"] == [{"label": "Report it to Boston 311", "url": "https://www.boston.gov/departments/boston-311"}]
-        assert body["next_note"] == "This site never files a request. Reporting is done with the City."
+        assert body["answer"]["sentences"] == ["That is the typical time until the City marks a request like this closed."] and body["answer"]["stated"] is None
+        assert body["next"] == {"label": "Report it to Boston 311", "url": "https://www.boston.gov/departments/boston-311"}
+        # The file that ships with the service names no issue type yet, so the real service shows one checked share and no duration.
+        shipped = TestClient(create_app(bundle_dir, admin_token="admin", now=lambda: NOW)).get("/api/v1/predictions", params={"service": "Pothole"}).json()["answer"]
+        assert shipped["headline"] == "About 6 in 10 requests like this are closed within a week." and shipped["shown"] is None
+        assert shipped["stated"] == {"text": "about 6 in 10", "within_days": 7, "low_share": 0.55, "high_share": 0.65} and shipped["sentences"] == []
 
-    def test_a_slow_type_gets_no_number_of_days_and_a_thin_one_no_estimate(self, client):
+    def test_the_shipped_list_of_validated_lines_is_well_formed_and_anything_unclear_is_no(self):
+        from b311.serving import app as service
+        checks = service.load_display_checks()
+        assert checks["basis"] and set(checks["typical_duration"]) == {"all", "services"}
+        for unclear in (None, {}, {"typical_duration": None}, {"typical_duration": {"all": "yes"}}, {"typical_duration": {"all": 1, "services": None}}):
+            assert service.typical_duration_validated(unclear, "Pothole") is False
+        assert service.typical_duration_validated({"typical_duration": {"all": False, "services": ["Pothole"]}}, "Pothole") is True
+        assert service.typical_duration_validated({"typical_duration": {"all": True, "services": []}}, "Anything") is True
+
+    def test_a_slow_type_gets_a_share_and_a_thin_one_a_sentence_that_says_why(self, client):
         slow = client.get("/api/v1/predictions", params={"service": "Sidewalk Repair"}).json()
-        assert slow["answer"]["headline"] == "More than a month" and slow["estimate"]["typical_days"] is None
+        assert slow["answer"]["headline"] == "About 1 in 10 requests like this are closed within a month." and slow["estimate"]["typical_days"] is None
         counts = client.get("/api/v1/predictions", params={"service": "Illegal Graffiti"}).json()
         assert counts["answer"]["kind"] == "no_estimate" and counts["answer"]["reason"] == "too_new" and counts["refine"]["neighborhood"]["offered"] is False
         assert client.get("/api/v1/predictions", params={"service": "Bridge Maintenance"}).json()["answer"]["reason"] == "too_few"
@@ -414,13 +546,13 @@ class TestARequestNotYetMade:
         assert body["refine"] == {"neighborhood": {"offered": False, "chosen": None}}
         chosen = client.get("/api/v1/predictions", params={"service": "Pothole", "neighborhood": "Roxbury"}).json()
         assert chosen["refine"]["neighborhood"] == {"offered": False, "chosen": "Roxbury"} and chosen["answer"]["headline"] == body["answer"]["headline"]
-        # Make one neighborhood slower in the table the service reads, and the question appears.
-        app = create_app(bundle_dir, admin_token="admin", now=lambda: NOW)
-        predictor = app.state.service.predictor
-        table = predictor.table_at(NOW.floor("5min"))
-        table.loc[("Pothole", "Roxbury"), "typical_days"] = float(table.loc[("Pothole", ""), "typical_days"]) + 9.0
-        differs = TestClient(app).get("/api/v1/predictions", params={"service": "Pothole"}).json()
-        assert differs["refine"]["neighborhood"]["offered"] is True
+        # Make one neighborhood slower in the table the service reads, and the question appears: for a duration, and for a share.
+        for service, column, change in (("Pothole", "typical_days", 9.0), ("Litter & Debris", "closed_within_3d", -0.3)):
+            app = create_app(bundle_dir, admin_token="admin", now=lambda: NOW, display_checks=DISPLAY_CHECKS)
+            table = app.state.service.predictor.table_at(NOW.floor("5min"))
+            table.loc[(service, "Roxbury"), column] = float(table.loc[(service, ""), column]) + change
+            differs = TestClient(app).get("/api/v1/predictions", params={"service": service}).json()
+            assert differs["refine"]["neighborhood"]["offered"] is True, service
 
     def test_the_page_gets_the_busiest_issue_types_as_shortcuts(self, client):
         options = client.get("/api/v1/options").json()

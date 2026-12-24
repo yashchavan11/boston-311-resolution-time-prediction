@@ -2,8 +2,16 @@
 
    Two halves. "I already reported it" is the main one: a request number, or failing that the
    issue type and the day it was reported. "I haven't reported it yet" asks for the issue type.
-   Each shows one main line that the service wrote (b311/serving/display.py). This script lays
-   that out and decides nothing about its wording.
+
+   Every answer has the same few parts, and the service writes all the words
+   (b311/serving/display.py and open_contract.py). This script lays them out and decides nothing
+   about them:
+       what it is about        Pothole · BCS-91234567
+       how long it is open     Open for 9 days
+       one primary answer      This is taking longer than usual.
+       what stands under it    one estimate, or one explanation, or nothing
+       one next action         Track your request with Boston 311
+       More details            everything else, folded
 
    The rule that matters most here: the answer on the screen always belongs to the question on
    the screen. All talking to the service goes through one asker (core.js), and this script
@@ -26,6 +34,7 @@
   var extras = Core.createAsker({ transport: transport });          // and the sample numbers, where offered
   var OPTIONS_KEY = "b311-options-v2";
   var TRACKER = "https://311.boston.gov/";
+  var METHODOLOGY = document.getElementById("method-link").getAttribute("href");      // the page about the method: a preview keeps it at another address
 
   var main = document.getElementById("main");
   var modeLinks = { reported: document.getElementById("mode-reported"), planning: document.getElementById("mode-planning") };
@@ -197,10 +206,12 @@
   // Stop whatever is on its way for this half and take its answer off the screen.
   function forget(view) {
     asker.cancel();
+    sections[view].classList.remove("answered");
     clear(statusBox[view]); clear(resultBox[view]);
     main.removeAttribute("aria-busy");
   }
   function restoreForm(view, focus) {
+    sections[view].classList.remove("answered");
     if (view === "reported") {
       reportedAsk.hidden = false;
       if (focus) { (lookupForm.hidden ? describedCombo.input : referenceInput).focus(); }
@@ -357,6 +368,7 @@
   function ask(view, question, context) {
     lastAsked[view] = { question: question, context: context };
     clear(resultBox[view]);
+    sections[view].classList.add("answered");           // for a request already made, the answer takes the place of the question
     if (view === "reported") { reportedAsk.hidden = true; }
     main.setAttribute("aria-busy", "true");
     var working = question.kind === "lookup" ? "Looking up that request…" : "Working out the estimate…";
@@ -398,7 +410,7 @@
     if (reply.status === 503 && error.code === "lookup_unavailable") {
       var extra = features().open_requests !== "off" ? [describeButton()] : [];
       drawProblem(view, "The lookup is not available right now", ["Nothing is known about your request either way. You can try again in a minute, or use the City's own tracker."],
-                  function () { askAgain(view); }, extra.concat([officialLink("Go to Boston 311", TRACKER, true)]));
+                  function () { askAgain(view); }, extra.concat([officialLink("Track your request with Boston 311", TRACKER, true)]));
       return;
     }
     if (reply.status === 404 && error.code === "not_enabled") {
@@ -413,7 +425,7 @@
     planning = { service: service, neighborhood: neighborhood || "" };
     showShortcuts(false);
     ask("planning", { kind: "new", service: service, neighborhood: neighborhood || "" },
-        { eyebrow: service + (neighborhood ? " in " + neighborhood : ", anywhere in Boston"), keepFocusOnNeighborhood: !!fromNeighborhoodField });
+        { eyebrow: service + (neighborhood ? " in " + neighborhood : ""), keepFocusOnNeighborhood: !!fromNeighborhoodField });
   }
   function submitLookup() {
     var read = Core.readReference(referenceInput.value);
@@ -422,8 +434,8 @@
     referenceInput.value = read.canonical;
     ask("reported", { kind: "lookup", reference: read.canonical }, { eyebrow: "Request " + read.canonical });
   }
-  function describeButton() {
-    var button = el("button", "Tell us what you reported instead", "secondary");
+  function describeButton(label, style) {
+    var button = el("button", label || "Enter the issue type and the day instead", style || "secondary");
     button.type = "button";
     button.addEventListener("click", function () {
       forget("reported"); reportedAsk.hidden = false; setDescribeOpen(true); describedCombo.input.focus();
@@ -433,12 +445,6 @@
 
   // The only thing this page ever writes to its own address: the name of the other half of the product.
   function goPlanning() { window.location.hash = "#planning"; }
-  function planningButton(label, secondary) {
-    var button = el("button", label, secondary ? "secondary" : "");
-    button.type = "button";
-    button.addEventListener("click", goPlanning);
-    return button;
-  }
 
   lookupForm.addEventListener("submit", function (event) { event.preventDefault(); submitLookup(); });
   referenceInput.addEventListener("input", function () { fieldError(referenceError, referenceInput, ""); });
@@ -490,14 +496,20 @@
     holder.appendChild(button); parent.appendChild(holder);
   }
 
-  function drawDetails(blocks) {
+  // "More details": everything that is not on the default screen, in the order the service gave it.
+  function drawDetails(blocks, first) {
     var details = el("details", null, "more");
-    details.appendChild(el("summary", "More detail"));
+    details.appendChild(el("summary", "More details"));
+    if (first) { details.appendChild(first); }
     blocks.forEach(function (block) {
       var part = el("div", null, "block");
-      part.appendChild(el("h3", block.title));
       if (block.type === "text") { part.appendChild(el("p", block.text)); }
-      else {
+      else if (block.type === "link") {
+        var link = el("a", block.label);
+        link.href = METHODOLOGY;
+        part.appendChild(el("p")).appendChild(link);
+      } else {
+        part.appendChild(el("h3", block.title));
         var rows = el("ul", null, "rows");
         (block.rows || []).forEach(function (row) {
           var item = el("li");
@@ -514,6 +526,27 @@
     return details;
   }
 
+  // For an unusually long wait: how to reach the City, in the City's own words, each quoted and linked to its page.
+  // A phone number in the quote can be tapped, as on the City's page. The words stay as they are.
+  function drawSteps(steps) {
+    var box = el("div", null, "steps");
+    box.appendChild(el("p", steps.intro));
+    steps.quotes.forEach(function (words) {
+      var quote = el("blockquote");
+      ("\u201c" + words + "\u201d").split(/(3-1-1|\d{3}-\d{3}-\d{4})/).forEach(function (piece) {
+        if (!/^\d[\d-]+\d$/.test(piece)) { quote.appendChild(document.createTextNode(piece)); return; }
+        var call = el("a", piece);
+        call.href = piece === "3-1-1" ? "tel:311" : "tel:+1" + piece.replace(/-/g, "");
+        quote.appendChild(call);
+      });
+      box.appendChild(quote);
+    });
+    var source = el("p", null, "source"), link = el("a", steps.source.label);
+    link.href = steps.source.url; link.rel = "noopener noreferrer";
+    source.appendChild(link); box.appendChild(source);
+    return box;
+  }
+
   function drawAnswer(view, body, context, question) {
     var answer = body.answer, box = resultBox[view];
     clear(box);
@@ -521,39 +554,38 @@
     card.tabIndex = -1;
     card.setAttribute("aria-label", "Answer");
     var request = body.request && body.request.issue ? body.request : null;
-    var eyebrow = context.eyebrow;
-    if (question.kind === "lookup" && request) { eyebrow = request.issue + " · " + question.reference; }
-    card.appendChild(el("p", eyebrow, "eyebrow"));
-    card.appendChild(el("h2", answer.headline, "headline" + (answer.headline.length > 26 ? " sentence" : "")));
-    if (answer.assessment) { card.appendChild(el("p", answer.assessment, "assessment")); }
+    var about = question.kind === "lookup" ? (request ? request.issue + " \u00b7 " : "Request ") + question.reference : context.eyebrow;
+    // The one thing to take in at a glance: what this is about, how long it has been open, and the primary answer. Its
+    // tint says at a distance what the words say up close, and never says anything the words do not.
+    var top = el("div", null, "answer-top");
+    top.appendChild(el("p", about, "eyebrow"));
+    if (answer.status_line) { top.appendChild(el("p", answer.status_line, "status-line")); }
+    top.appendChild(el("h2", answer.headline, "headline" + (answer.headline.length > 26 ? " sentence" : "")));
+    card.appendChild(top);
     var sentences = el("div", null, "sentences");
     (answer.sentences || []).forEach(function (sentence) { sentences.appendChild(el("p", sentence)); });
-    card.appendChild(sentences);
+    if (sentences.firstChild) { card.appendChild(sentences); }
     (answer.caveats || []).forEach(function (caveat) { card.appendChild(el("p", caveat, "caveat")); });
+    if (answer.steps) { card.appendChild(drawSteps(answer.steps)); }
 
-    // "I haven't reported it yet": the neighborhood is offered only where it would change the line above.
-    if (question.kind === "new" && body.refine && body.refine.neighborhood) {
-      if (body.refine.neighborhood.offered || question.neighborhood) { card.appendChild(neighborhoodChoice(question)); }
-      else if (answer.kind === "new_request") { card.appendChild(el("p", "This estimate is the same in every neighborhood.", "same-everywhere")); }
-    }
-
-    if (request && request.facts && request.facts.length) {
-      var facts = el("dl", null, "facts");
-      request.facts.forEach(function (row) {
-        var line = el("div"); line.appendChild(el("dt", row[0])); line.appendChild(el("dd", row[1])); facts.appendChild(line);
-      });
-      card.appendChild(facts);
-    }
-
+    // One next action, the same place on every answer. Where a number could not be used, the way round it is a quiet link below.
     var next = el("div", null, "next");
-    (body.next || []).forEach(function (step, i) {
-      if (step.url) { next.appendChild(officialLink(step.label, step.url, i > 0)); }
-      else if (step.action === "describe" && features().open_requests !== "off") { next.appendChild(describeButton()); }
-      else if (step.action === "planning") { next.appendChild(planningButton(step.label, i > 0)); }
-    });
+    if (body.next && body.next.url) { next.appendChild(officialLink(body.next.label, body.next.url, false)); }
+    if (body.alternative && body.alternative.action === "describe" && features().open_requests !== "off") { next.appendChild(describeButton(body.alternative.label, "link")); }
     if (next.firstChild) { card.appendChild(next); }
-    if (body.next_note) { card.appendChild(el("p", body.next_note, "next-note")); }
-    if (answer.details && answer.details.length) { card.appendChild(drawDetails(answer.details)); }
+
+    // "I haven't reported it yet": a neighborhood can be chosen under "More details", and only where it would change the
+    // line above. Choosing one asks again, and the details stay open so that the next choice is at hand.
+    var choice = null;
+    if (question.kind === "new" && body.refine && body.refine.neighborhood) {
+      if (body.refine.neighborhood.offered || question.neighborhood) { choice = neighborhoodChoice(question); }
+      else if (answer.kind === "new_request") { choice = el("p", "Choosing a neighborhood would not change this estimate.", "same-everywhere"); }
+    }
+    if (choice || (answer.details && answer.details.length)) {
+      var details = drawDetails(answer.details || [], choice);
+      if (context.keepFocusOnNeighborhood) { details.open = true; }
+      card.appendChild(details);
+    }
 
     box.appendChild(card);
     if (view === "reported") { appendStartOver(box); }
@@ -562,7 +594,7 @@
       // The neighborhood was changed with the keyboard, which may go on to the next one. Keep the focus where it was
       // and say the new answer aloud instead of moving to it.
       select.focus({ preventScroll: true });
-      announce(view, "Updated. " + answer.headline + ".");
+      announce(view, "Updated. " + answer.headline + (/[.?!]$/.test(answer.headline) ? "" : "."));
     } else {
       card.focus({ preventScroll: true });
       if (card.scrollIntoView) { card.scrollIntoView({ block: "nearest" }); }
@@ -570,7 +602,7 @@
   }
 
   function neighborhoodChoice(question) {
-    var holder = el("div", null, "refine"), label = el("label", "Narrow it to a neighborhood (optional)"), select = el("select");
+    var holder = el("div", null, "refine"), label = el("label", "Choose a neighborhood (optional)"), select = el("select");
     select.id = "neighborhood-select"; label.htmlFor = select.id;
     var anywhere = el("option", "Anywhere in Boston"); anywhere.value = ""; select.appendChild(anywhere);
     ((options && options.neighborhoods) || []).forEach(function (name) { var option = el("option", name); option.value = name; select.appendChild(option); });
@@ -594,8 +626,7 @@
   }
   window.B311_PAGE = {
     snapshot: function () { return { mode: mode, service: planning.service, neighborhood: planning.neighborhood }; },
-    restore: restore,
-    again: function () { askAgain(mode); }       // ask the question on the screen once more: a preview uses it after switching between two wordings
+    restore: restore
   };
 
   // ---- start -----------------------------------------------------------------------------------

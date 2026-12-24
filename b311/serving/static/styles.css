@@ -15,10 +15,10 @@
   --notice-bg: #fff4d6;
   --notice-ink: #5a4100;
   /* How a wait compares. Never red: a long wait is not an error. */
-  --usual: #0b6b55;        --usual-bg: #e2f3ed;
-  --longer: #7a4a00;       --longer-bg: #fdeec8;   --longer-rule: #c58a12;
-  --much-longer: #8a3210;  --much-longer-bg: #fde2d4;  --much-longer-rule: #c4531c;
-  --closed: #364453;       --closed-bg: #e8edf2;
+  --usual-bg: #dff1ea;
+  --longer-bg: #fdebbf;
+  --much-longer-bg: #fcdccb;
+  --closed-bg: #e4eaf0;
   --radius: 8px;
   --text: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --display: "Segoe UI Variable Display", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -30,10 +30,7 @@
     --ink: #e8efeb; --muted: #a9b7b0; --paper: #0f1513; --wash: #18201d; --line: #33403a;
     --accent: #7fd4bd; --accent-ink: #06231c; --focus: #9cc2ff; --error: #ff9d9f; --error-bg: #3a1617;
     --notice-bg: #3d3210; --notice-ink: #ffe9a8;
-    --usual: #8fdcc6; --usual-bg: #12332b;
-    --longer: #f5cf7a; --longer-bg: #3a2c0a; --longer-rule: #d9a53a;
-    --much-longer: #ffb597; --much-longer-bg: #40200f; --much-longer-rule: #e07a4a;
-    --closed: #c3cfdb; --closed-bg: #232c36;
+    --usual-bg: #12332b; --longer-bg: #3d2e0b; --much-longer-bg: #452311; --closed-bg: #232c36;
     color-scheme: dark;
   }
 }
@@ -41,10 +38,7 @@
   --ink: #e8efeb; --muted: #a9b7b0; --paper: #0f1513; --wash: #18201d; --line: #33403a;
   --accent: #7fd4bd; --accent-ink: #06231c; --focus: #9cc2ff; --error: #ff9d9f; --error-bg: #3a1617;
   --notice-bg: #3d3210; --notice-ink: #ffe9a8;
-  --usual: #8fdcc6; --usual-bg: #12332b;
-  --longer: #f5cf7a; --longer-bg: #3a2c0a; --longer-rule: #d9a53a;
-  --much-longer: #ffb597; --much-longer-bg: #40200f; --much-longer-rule: #e07a4a;
-  --closed: #c3cfdb; --closed-bg: #232c36;
+  --usual-bg: #12332b; --longer-bg: #3d2e0b; --much-longer-bg: #452311; --closed-bg: #232c36;
   color-scheme: dark;
 }
 
@@ -73,20 +67,20 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   outline-offset: 2px;
 }
 /* A heading or an answer that the script moves to is not a control: it takes the focus so that it is read out, and shows no ring. */
-h1:focus, h1:focus-visible, .answer:focus, .answer:focus-visible, .problem:focus, .problem:focus-visible { outline: none; }
+h1[tabindex]:focus, h1[tabindex]:focus-visible, .answer:focus, .answer:focus-visible, .problem:focus, .problem:focus-visible { outline: none; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .skip { position: absolute; left: -999rem; top: 0; padding: 0.6rem 1rem; background: var(--paper); z-index: 20; }
 .skip:focus { left: 0.5rem; top: 0.5rem; }
 
 /* ---- top of the page ------------------------------------------------------------------ */
-.masthead { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-top: 0.25rem; padding-bottom: 0.25rem; }
-.brand { margin: 0; font-weight: 700; }
+.masthead { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding-top: 0.35rem; padding-bottom: 0.9rem; }
+.brand { margin: 0; font-weight: 700; line-height: 1.25; }
 .brand a { color: var(--ink); text-decoration: none; }
 /* The two links at the top are small text. Their padding makes them large enough to tap. */
-.brand a, .masthead-link { display: inline-block; padding: 0.65rem 0; }
-.brand-note { margin-left: 0.4rem; font-weight: 400; font-size: 0.9rem; color: var(--muted); white-space: nowrap; }
-.masthead-link { font-size: 0.95rem; white-space: nowrap; }
+.brand a { display: inline-block; padding: 0.65rem 0 0.15rem; }
+.masthead-link { display: inline-block; padding: 0.65rem 0; font-size: 0.95rem; white-space: nowrap; }
+.brand-note { display: block; font-weight: 400; font-size: 0.88rem; color: var(--muted); }
 
 .notice { margin: 0 0 1rem; padding: 0.6rem 0.85rem; border-radius: var(--radius); background: var(--notice-bg); color: var(--notice-ink); font-size: 0.95rem; }
 
@@ -94,7 +88,7 @@ h1:focus, h1:focus-visible, .answer:focus, .answer:focus-visible, .problem:focus
 .modes a {
   display: flex; align-items: center; justify-content: center;
   min-height: 3rem; padding: 0.45rem 0.5rem;
-  text-align: center; text-decoration: none; font-weight: 600; line-height: 1.2;
+  text-align: center; text-wrap: balance; text-decoration: none; font-weight: 600; line-height: 1.2;
   color: var(--ink); background: var(--paper);
 }
 .modes a[aria-current="page"] { color: var(--paper); background: var(--ink); }
@@ -196,17 +190,20 @@ button.link {
 .problem h2 { font-size: 1.35rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
 
-/* ---- the answer ---------------------------------------------------------------------------- */
-.answer { margin-top: 1.5rem; padding: 0.15rem 0 0.15rem 1.1rem; border-left: 6px solid var(--accent); }
-.answer.tone-usual { border-left-color: var(--usual); }
-.answer.tone-longer { border-left-color: var(--longer-rule); }
-.answer.tone-much_longer { border-left-color: var(--much-longer-rule); }
-.answer.tone-closed { border-left-color: var(--closed); }
-.answer.tone-none { border-left-color: var(--line); }
+/* ---- the answer ----------------------------------------------------------------------------
+   One tinted block holds what a resident needs at a glance: what it is about, how long it has been open, and the primary
+   answer. On a phone it runs from edge to edge. The tint follows the answer and repeats what the words say, never more. */
+.answer { margin-top: 1.5rem; }
+.answer-top { margin: 0 -1.25rem; padding: 1.15rem 1.25rem 1.3rem; background: var(--wash); }
+.tone-usual .answer-top { background: var(--usual-bg); }
+.tone-longer .answer-top { background: var(--longer-bg); }
+.tone-much_longer .answer-top { background: var(--much-longer-bg); }
+.tone-closed .answer-top { background: var(--closed-bg); }
 
-.eyebrow { margin: 0 0 0.4rem; color: var(--muted); font-size: 0.98rem; overflow-wrap: anywhere; }
+.eyebrow { margin: 0; color: var(--muted); font-size: 1rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.status-line { margin: 0.1rem 0 0; font-size: 1.0625rem; }
 .headline {
-  margin: 0;
+  margin: 0.75rem 0 0;
   font-family: var(--display);
   font-size: clamp(2.2rem, 10.5vw, 3.3rem);
   font-weight: 750;
@@ -214,30 +211,32 @@ button.link {
   letter-spacing: -0.025em;
   text-wrap: balance;
 }
-/* A main line that is a sentence, not a number, is set smaller so that it stays a few lines long on a phone. */
-.answer.tone-none .headline, .answer.kind-lookup_miss .headline, .answer.kind-no_estimate .headline, .headline.sentence { font-size: clamp(1.6rem, 7.2vw, 2.1rem); line-height: 1.12; letter-spacing: -0.015em; }
+/* A primary answer that is a sentence, not a duration, is set smaller so that it stays a few lines long on a phone. */
+.headline.sentence { font-size: clamp(1.6rem, 7.2vw, 2.1rem); line-height: 1.14; letter-spacing: -0.015em; }
+.tone-none .headline, .kind-lookup_miss .headline, .kind-no_estimate .headline { font-size: clamp(1.35rem, 5.8vw, 1.7rem); font-weight: 650; line-height: 1.22; letter-spacing: -0.01em; }
 
-.assessment { display: inline-block; margin: 0.8rem 0 0; padding: 0.2rem 0.75rem; border-radius: 999px; font-weight: 650; font-size: 0.98rem; background: var(--wash); }
-.tone-usual .assessment { color: var(--usual); background: var(--usual-bg); }
-.tone-longer .assessment { color: var(--longer); background: var(--longer-bg); }
-.tone-much_longer .assessment { color: var(--much-longer); background: var(--much-longer-bg); }
+/* Once a request number or a described request has its answer, the question above it steps back to where only a screen
+   reader finds it: the answer itself says what it is about. */
+#reported.answered h1 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+#reported.answered .answer, #reported.answered .problem { margin-top: 1.1rem; }
 
 .sentences { margin-top: 0.85rem; }
-.sentences p { margin: 0.3rem 0 0; font-size: 1.1rem; }
+.sentences p { margin: 0.3rem 0 0; font-size: 1.125rem; max-width: 34em; }
 .caveat { margin: 0.7rem 0 0; color: var(--muted); font-size: 0.93rem; }
-.same-everywhere { margin: 0.9rem 0 0; color: var(--muted); font-size: 0.93rem; }
+.same-everywhere { margin: 0.2rem 0 1rem; color: var(--muted); font-size: 0.98rem; }
 
-.refine { margin-top: 1.1rem; }
+/* How to reach the City, in the City's words. A quote, set apart from this project's own sentences. */
+.steps { margin: 1.15rem 0 0; padding: 0.85rem 1rem; background: var(--wash); border-radius: var(--radius); }
+.steps p { margin: 0; font-size: 0.98rem; }
+.steps blockquote { margin: 0.5rem 0 0; font-size: 1.02rem; }
+.steps a[href^="tel:"] { white-space: nowrap; }
+.steps .source { margin-top: 0.55rem; }
+
+.refine { margin: 0.2rem 0 1.1rem; }
 .refine label { font-weight: 600; font-size: 1rem; }
 .refine select { margin-top: 0.3rem; min-height: 3rem; font-size: 1.05rem; border-width: 1.5px; border-color: var(--muted); }
 
-.facts { margin: 1.3rem 0 0; border-top: 1px solid var(--line); }
-.facts div { display: grid; grid-template-columns: 9.5rem 1fr; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--line); }
-.facts dt { color: var(--muted); }
-.facts dd { margin: 0; overflow-wrap: anywhere; }
-
-.next { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.3rem; }
-.next-note { margin: 0.7rem 0 0; color: var(--muted); font-size: 0.95rem; }
+.next { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1.2rem; margin-top: 1.4rem; }
 
 details.more { margin-top: 1.3rem; border-top: 1px solid var(--line); }
 details.more summary { cursor: pointer; padding: 0.8rem 0; color: var(--accent); font-weight: 600; }
@@ -268,10 +267,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .table-wrap { overflow-x: auto; }
 
 @media (max-width: 26rem) {
-  .brand-note { display: block; margin-left: 0; }
   .row { flex-direction: column; }
-  .next .button, .next button, #describe-button, .actions button, .actions .button { width: 100%; }
-  .facts div { grid-template-columns: 1fr; gap: 0.1rem; }
+  .next .button, #describe-button, .actions button, .actions .button { width: 100%; }
   dl.plain { grid-template-columns: 1fr; }
   dl.plain dt { margin-top: 0.4rem; }
   .samples button { flex-direction: column; align-items: flex-start; gap: 0.1rem; }

@@ -102,7 +102,8 @@ class TestTheStaticFrontEnd:
             text = page.read_text(encoding="utf-8")
             assert "connect-src 'self' https://boston-311-api.onrender.com;" in text and "script-src 'self'" in text
             assert text.index("Content-Security-Policy") < text.index("<script"), "the policy comes before any script"
-            assert "Not run by or affiliated with the City of Boston" in text.replace("\n", " ").replace("  ", " ") or "Independent project" in text
+            said = " ".join(text.split())
+            assert "An independent project, not the City of Boston" in said and "is an independent project.</strong> It is not run by or affiliated with the City of Boston." in said
         assert not (site / "ops.html").exists() and not (site / "static" / "ops.js").exists(), "the operator page stays on the API's own address"
 
     def test_the_same_scripts_are_served_by_the_api_and_by_the_static_site(self, tmp_path):

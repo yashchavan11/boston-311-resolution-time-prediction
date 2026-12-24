@@ -306,7 +306,7 @@ class TestApi:
 
     def test_security_headers_and_pages(self, client):
         page = client.get("/")
-        assert page.status_code == 200 and "Independent project" in page.text and "boston.gov/departments/boston-311" in page.text
+        assert page.status_code == 200 and "An independent project, not the City of Boston" in page.text and "boston.gov/departments/boston-311" in page.text
         assert page.headers["x-content-type-options"] == "nosniff" and page.headers["x-frame-options"] == "DENY"
         assert "default-src 'self'" in page.headers["content-security-policy"] and page.headers["referrer-policy"] == "no-referrer"
         assert client.get("/methodology").status_code == 200 and client.get("/static/app.js").status_code == 200

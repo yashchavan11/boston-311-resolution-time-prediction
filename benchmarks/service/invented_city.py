@@ -39,7 +39,7 @@ import pandas as pd
 from b311.serving import predictor as predictor_module
 from b311.serving.app import create_app
 from b311.serving.predictor import boston_now
-from tests.resident_world import resident_bundle, resident_cases
+from tests.resident_world import DISPLAY_CHECKS, resident_bundle, resident_cases
 
 # The described requests the preview can answer: these many days back from the day of recording.
 DESCRIBED_DAYS_BACK = list(range(0, 61))
@@ -57,7 +57,7 @@ def serve(args) -> int:
     predictor_module.FLOOR_FILE = None
     work = Path(tempfile.mkdtemp(prefix="b311-invented-city-"))
     bundle = build(work, boston_now())
-    app = create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", open_main_line=args.open_main_line, rate_limit_per_minute=600,
+    app = create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", display_checks=DISPLAY_CHECKS, rate_limit_per_minute=600,
                      lookup_rate_limit_per_minute=args.lookups_per_minute)
     if args.slow:
         # For trying the pages on a slow connection: answers about one issue type arrive late. A page that draws a late
@@ -85,11 +85,8 @@ def record(args) -> int:
     work = Path(tempfile.mkdtemp(prefix="b311-invented-city-"))
     bundle = build(work, now)
 
-    def service(main_line: str) -> "TestClient":
-        return TestClient(create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", open_main_line=main_line, now=lambda: now,
-                                     rate_limit_per_minute=10**9, lookup_rate_limit_per_minute=10**9))
-
-    client = service("comparison")
+    client = TestClient(create_app(bundle, admin_token="", open_requests="standin", lookup="synthetic", display_checks=DISPLAY_CHECKS, now=lambda: now,
+                                   rate_limit_per_minute=10**9, lookup_rate_limit_per_minute=10**9))
     options = client.get("/api/v1/options").json()
     samples = client.get("/api/v1/lookups/samples").json()
     recorded = {"recorded_at_boston_time": now.strftime("%Y-%m-%dT%H:%M:%S"), "today": now.strftime("%Y-%m-%d"),
@@ -99,33 +96,21 @@ def record(args) -> int:
         for place in [""] + (options["neighborhoods"] if args.neighborhoods else []):
             params = {"service": entry["name"], **({"neighborhood": place} if place else {})}
             recorded["predictions"][f"{entry['name']}|{place}"] = client.get("/api/v1/predictions", params=params).json()
-    extra = ["BCS-00123456", "BCS-90000777"]             # a real-looking number, and one more that is not in the invented file
-    references = [sample["reference"] for sample in samples["samples"]] + extra
+    # One number outside the invented range, which gets "real numbers are not looked up", and one inside it that is in no file.
+    # The first is far above anything the City has issued, so it is nobody's request either.
+    extra = ["BCS-50000000", "BCS-90000777"]
+    for reference in [sample["reference"] for sample in samples["samples"]] + extra:
+        reply = client.post("/api/v1/lookups", json={"reference": reference})
+        recorded["lookups"][reference] = {"status": reply.status_code, "body": reply.json(), "retry_after": reply.headers.get("retry-after")}
     days = [(now.normalize() - pd.Timedelta(days=back)).strftime("%Y-%m-%d") for back in DESCRIBED_DAYS_BACK]
-
-    def ask_all(asked: "TestClient") -> tuple:
-        lookups, described = {}, {}
-        for reference in references:
-            reply = asked.post("/api/v1/lookups", json={"reference": reference})
-            lookups[reference] = {"status": reply.status_code, "body": reply.json(), "retry_after": reply.headers.get("retry-after")}
-        for entry in options["services"]:
-            for day in days:
-                described[f"{entry['name']}|{day}"] = asked.get("/api/v1/open-requests", params={"service": entry["name"], "reported_on": day}).json()
-        return lookups, described
-
-    recorded["lookups"], recorded["open_requests"] = ask_all(client)
-    # The other version of an open request's answer, the one that leads with a number of days. It is the owner's choice
-    # whether that version is ever shown, so the preview holds both. Only the answers that differ are kept.
-    lookups, described = ask_all(service("days"))
-    recorded["with_a_number_of_days"] = {
-        "lookups": {key: value for key, value in lookups.items() if value != recorded["lookups"][key]},
-        "open_requests": {key: value for key, value in described.items() if value != recorded["open_requests"][key]}}
+    for entry in options["services"]:
+        for day in days:
+            recorded["open_requests"][f"{entry['name']}|{day}"] = client.get("/api/v1/open-requests", params={"service": entry["name"], "reported_on": day}).json()
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(recorded, indent=1, sort_keys=True), encoding="utf-8", newline="\n")
     print(json.dumps({"written": str(out), "bytes": out.stat().st_size, "recorded_at": recorded["recorded_at_boston_time"],
-                      "predictions": len(recorded["predictions"]), "lookups": len(recorded["lookups"]), "open_requests": len(recorded["open_requests"]),
-                      "answers_that_differ_with_a_number_of_days": len(lookups and recorded["with_a_number_of_days"]["lookups"]) + len(recorded["with_a_number_of_days"]["open_requests"])}))
+                      "predictions": len(recorded["predictions"]), "lookups": len(recorded["lookups"]), "open_requests": len(recorded["open_requests"])}))
     return 0
 
 
@@ -136,8 +121,6 @@ def main(argv=None) -> int:
     run.add_argument("--host", default="127.0.0.1")
     run.add_argument("--port", type=int, default=8765)
     run.add_argument("--lookups-per-minute", type=int, default=120)
-    run.add_argument("--open-main-line", choices=["comparison", "days"], default="comparison",
-                     help="what an open request's answer leads with: the two recommended lines, or a number of days (the owner's choice)")
     run.add_argument("--slow", help='answer late for one issue type, to try the pages on a slow connection: "Pothole=3" waits three seconds')
     run.set_defaults(action=serve)
     rec = commands.add_parser("record", help="write the service's answers on the invented city to one file")

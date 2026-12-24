@@ -126,7 +126,7 @@ class TestTheServiceHoldsItBack:
             answer = client.get("/api/v1/predictions", params={"service": HELD}).json()
             assert answer["status"] == "limited" and answer["estimate"] is None and answer["what_happened_so_far"], f"restart {restart}"
             assert answer["held_back_after_accuracy_check"] is True, "the page must not tell a resident this issue type is too new"
-            assert answer["answer"]["reason"] == "held_back" and "accuracy check" in answer["answer"]["sentences"][0], "and the line a resident reads says so"
+            assert answer["answer"]["reason"] == "held_back" and "accuracy check" in answer["answer"]["headline"], "and the line a resident reads says so"
             listed = {s["name"]: s["status"] for s in client.get("/api/v1/options").json()["services"]}
             assert listed[HELD] == "limited" and listed["Pothole"] == "supported"
 

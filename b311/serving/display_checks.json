@@ -1,0 +1,7 @@
+{
+ "basis": "No displayed line for a new request has been validated as displayed yet. That check is in progress in the duration research. Until it reports, a new request is answered with one chance the final evaluation checked, and with no typical duration.",
+ "typical_duration": {
+  "all": false,
+  "services": []
+ }
+}

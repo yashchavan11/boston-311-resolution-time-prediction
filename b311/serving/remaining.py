@@ -1,4 +1,4 @@
-"""How much longer, for a request that is already open: the arithmetic, and a stand-in method.
+"""What happens next, for a request that is already open: the arithmetic, and a stand-in method.
 
 A resident whose request has been open for five days asks a different
 question from one who is about to report. The forecast for a new request is
@@ -8,7 +8,7 @@ five days, 13% were closed within seven more days, where a new request is
 told about 50%.
 
 The right quantity is conditional: of requests like this one that were
-still open at the same age, what share was closed within d more days?
+still open at the same age, what share was closed within the next week?
 From a closing curve that is
 
     (closed by age + d  -  closed by age) / (still open at age)
@@ -19,7 +19,7 @@ Three things are kept apart on purpose:
 
 ``OpenCurves``              the arithmetic above, on any pair of curves;
 ``b311.serving.open_contract``  when an estimate may be shown and in which words
-                            (the research's contract, version 0.2);
+                            (the research's contract, version 0.3);
 ``OpenRequestMethod``       where the curves come from.
 
 THE METHOD IN THIS FILE IS A STAND-IN
@@ -29,10 +29,10 @@ already carries (issue type and time of filing, recounted from every City
 file). The contract's own method differs in three ways this bundle cannot
 supply yet: its curves are split by weekday of filing, recent weeks count
 more, and the result is multiplied by a ratio counted on the last eight
-weeks (0.79 to 0.81 on the build of 22 November 2026: unrescaled, the
-counting forecast says about a fifth too much). The number of earlier
-requests that waited as long, which rule 6 of the contract needs, is
-estimated here from two totals the bundle carries and is not a count.
+weeks (0.81 on the build of 22 November 2026: unrescaled, the counting
+forecast says about a fifth too much). The number of earlier requests that
+waited as long, which rule 7 of the contract needs, is estimated here from
+two totals the bundle carries and is not a count.
 
 So the stand-in's numbers are too hopeful by about a fifth and must not be
 shown to residents as real estimates. It exists so that the product's
@@ -130,26 +130,6 @@ class OpenCurves:
             return None
         return float(min(1.0, max(0.0, (end["closed"] - start["closed"]) / start["open"])))
 
-    def median_more(self, age: float, window_days: float) -> Optional[float]:
-        """Further days after ``age`` by which half of the requests still open at ``age`` are marked closed.
-
-        ``None`` when that does not happen within ``window_days`` or within the grid.
-        """
-        limit = min(float(window_days), self.last_age - age)
-        if limit <= 0.0:
-            return None
-        at_limit = self.chance_closed_between(age, age + limit)
-        if at_limit is None or at_limit < 0.5:
-            return None
-        low, high = 0.0, limit
-        for _ in range(40):                                  # halving 40 times: far finer than any wording needs
-            middle = (low + high) / 2.0
-            if (self.chance_closed_between(age, age + middle) or 0.0) >= 0.5:
-                high = middle
-            else:
-                low = middle
-        return float(high)
-
 
 class OpenRequestMethod(Protocol):
     """What a remaining-time method has to provide. The stand-in below is one. The validated method will be another."""
@@ -167,8 +147,8 @@ class OpenRequestMethod(Protocol):
     def earlier_requests(self, service: str, age_days: float) -> Optional[float]:
         """How many requests of the issue type were filed at least ``age_days`` before the data ends, or ``None`` if not known."""
 
-    # Optional: ``line_two_paused``. A method that watches how its chances have turned out sets it to True while they
-    # run too high (the contract's section 8), and the page then gives line 1 only. Left out, it is taken as False.
+    # Optional: ``withheld``. A method that watches how its estimates have turned out sets it to True while they run
+    # too high (the contract's section 8), and the page then gives the primary answer only. Left out, it is taken as False.
 
 
 class CountingGivenOpen:
@@ -180,8 +160,7 @@ class CountingGivenOpen:
 
     id = "standin-counting-given-open-v0"
     validated = False
-    label = ("A stand-in, not validated: among earlier requests of the same type and time of filing that were still open at the same age, "
-             "the share the City went on to mark closed.")
+    label = "This is counted from past requests of the same type and time of filing, by a stand-in method that has not been validated yet."
 
     def __init__(self, counting_model: Any, evidence: Optional[Dict[str, Dict[str, Any]]] = None):
         self.counting = counting_model
@@ -218,52 +197,50 @@ class CountingGivenOpen:
 
 
 def open_request(method: Optional[OpenRequestMethod], service: str, opened_at: pd.Timestamp, now: pd.Timestamp, *,
-                 opening: Optional[str] = None, new_request_answer: Optional[Dict[str, Any]] = None,
-                 main_line: str = open_contract.COMPARISON) -> Dict[str, Any]:
+                 status_line: Optional[str] = None, record_lines: Sequence[str] = (), age_days: Optional[float] = None, as_of: bool = False,
+                 asked_at: Optional[pd.Timestamp] = None, reopened: bool = False, new_answer_for=None) -> Dict[str, Any]:
     """The answer for one open request: the numbers from whichever method is in use, the rules and words from the contract.
 
-    The request is taken as open at the moment of asking. For a request read
-    from the City's file that is the file's word, up to a day old, and the
-    page shows when the file was written. ``opening`` replaces the sentence
-    that says how long the request has been open, for a request whose hour
-    of reporting is not known. ``new_request_answer`` is the product's
-    answer for a new request of the type, which the contract's rule 4 uses
-    for a request less than an hour old. ``main_line`` is the owner's choice
-    between the two recommended lines and a number of days.
+    ``now`` is the moment the request is known to be open at. For a status
+    read from today's file, or taken on the resident's word, that is the
+    moment of asking. For a status from an older file it is the date of that
+    file, with ``as_of`` set and ``asked_at`` the moment of asking, and the
+    days are counted to it. ``age_days`` replaces the elapsed time for a
+    request whose hour of reporting is not known. ``record_lines`` are
+    sentences about the record itself for "More details".
+    ``new_answer_for`` is a function from an issue type to the product's
+    answer for a new request of that type. Rule 4 uses it for a request less
+    than an hour old and no other rule uses it at all, so it is called only
+    then: building that answer reads the whole table of forecasts, which is
+    far too much work to do for every lookup.
     """
     if method is None:
-        return display.no_estimate_answer("not_switched_on")          # this part of the product is off: no rule of the contract was reached
-    age = max(0.0, elapsed_days(opened_at, now))
+        return display.no_estimate_answer("not_switched_on", status_line=status_line)        # this part of the product is off: no rule was reached
+    age = max(0.0, elapsed_days(opened_at, now)) if age_days is None else max(0.0, float(age_days))
+    line = status_line or open_contract.status_line(pd.Timestamp(opened_at), pd.Timestamp(now), age, as_of=as_of, now=asked_at if asked_at is not None else now)
     leave_out = open_contract.left_out(service, pd.Timestamp(opened_at).date(), pd.Timestamp(now).date())
     curves, whole = method.curves(service, opened_at), method.service_curves(service)
     if curves is None or whole is None:
-        return open_contract.tag(display.no_estimate_answer("too_few"), 3)
+        return open_contract.tag(display.no_estimate_answer("too_few", status_line=line), 3, open_contract.ISSUE_TYPE)
     at_age = whole.at(age)
     earlier = method.earlier_requests(service, age)
     stayed_open = None if earlier is None else float(earlier) * float(at_age["open"])
-    window = float(open_contract.WINDOW_DAYS)
-    in_range = age <= open_contract.MAX_AGE_DAYS and age + window <= curves.last_age
-    chances: Dict[int, float] = {}
-    median = still_open = None
-    if in_range:
-        for days in sorted({*open_contract.CHANCE_DAYS, open_contract.WEEK_DAYS, open_contract.WINDOW_DAYS}):
-            chance = curves.chance_closed_between(age, age + days)
-            if chance is not None:
-                chances[int(days)] = round(chance, 3)
-        median = curves.median_more(age, window)
-        open_now, open_later = float(curves.at(age)["open"]), float(curves.at(age + window)["open"])
-        still_open = open_later / open_now if open_now > 1e-9 else None
+    week = curves.chance_closed_between(age, age + open_contract.WEEK_DAYS)
+    month = curves.chance_closed_between(age, age + open_contract.MONTH_DAYS)
     answer = open_contract.answer(
-        age_days=age, opening=opening or f"Open for {display.elapsed_phrase(age)}.", open_share=float(at_age["open"]), closed_share=float(at_age["closed"]),
-        stayed_open=stayed_open, median_more_days=median, chances=chances, still_open_in_a_month=still_open, main_line=main_line,
-        line_two_paused=bool(getattr(method, "line_two_paused", False)), leave_out=leave_out,
-        method={"id": method.id, "validated": method.validated, "label": method.label}, new_request_answer=new_request_answer)
-    lines = str(answer["contract"].get("line") or "")
+        age_days=age, status_line=line, open_share=float(at_age["open"]), closed_share=float(at_age["closed"]), stayed_open=stayed_open,
+        week_chance=week, month_chance=month, record_lines=record_lines, leave_out=leave_out, reopened=reopened,
+        withheld=bool(getattr(method, "withheld", False)),
+        new_request_answer=new_answer_for(service) if new_answer_for is not None and age < open_contract.JUST_FILED_DAYS else None,
+        method={"id": method.id, "validated": method.validated, "label": method.label})
     # The numbers behind the answer, for whoever reads the API. What the contract does not let the page say is not given here
     # either: a figure left in the answer would still be read by someone.
-    compared = leave_out != open_contract.NO_COMPARISON             # where the wait may not be compared, the share behind a comparison is not given
+    screen = answer["contract"]["screen"]
+    compared = screen in (open_contract.WEEKLY, open_contract.PRIMARY_ONLY, open_contract.UNUSUAL_WAIT)
+    estimated = screen == open_contract.WEEKLY
     answer["numbers"] = {"age_days": round(age, 3), "open_share_at_this_age": round(float(at_age["open"]), 3) if compared else None,
+                         "closed_share_at_this_age": round(float(at_age["closed"]), 3) if compared else None,
                          "earlier_requests_that_waited_this_long": None if not compared or stayed_open is None or stayed_open < 11 else int(round(stayed_open, -1)),
-                         "median_more_days": round(median, 2) if lines.startswith("days") and median is not None else None,
-                         "chance_within_more_days": chances if answer["contract"]["rule"] == 8 and "2" in lines else {}}
+                         "chance_within_more_days": {open_contract.WEEK_DAYS: round(float(week), 3),
+                                                     **({open_contract.MONTH_DAYS: round(float(month), 3)} if month is not None else {})} if estimated else {}}
     return answer

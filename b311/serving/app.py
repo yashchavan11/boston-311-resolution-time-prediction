@@ -35,9 +35,6 @@ B311_NOINDEX             "1" asks search engines not to list this host. Set on t
                          separately hosted front end, and on any staging copy
 B311_OPEN_REQUESTS       "standin" answers for requests that are already open with a method that is NOT validated yet, marked
                          as such in every answer (b311/serving/remaining.py). Default "off": no such answer is given
-B311_OPEN_MAIN_LINE      what an open request's answer leads with: "comparison" (default: how unusual the wait is and two chances in
-                         words, as the research's contract recommends) or "days" (a number of further days, worded as the middle
-                         it is). "days" is the owner's decision and is not made by default (b311/serving/open_contract.py)
 B311_LOOKUP              "synthetic" answers lookups by reference number from INVENTED requests only (b311/serving/lookup.py).
                          Default "off". No value makes the service look up a real request: that code does not exist
 B311_LOOKUP_RATE_LIMIT   lookups per minute per client (default 10). Six times as many are allowed per hour
@@ -64,13 +61,15 @@ import pandas as pd
 from fastapi import FastAPI, Header, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from b311 import __version__
 from b311.bundle import BundleError, load_bundle
 from b311.serving import display, open_contract
 from b311.serving.fetch import Refresher, folder_reader, http_reader, private_release_reader
 from b311.serving.lookup import (
-    OFFICIAL_TRACKING_URL, InvalidReference, LookupUnavailable, SyntheticIndex, answer_described, answer_lookup, source_block,
+    EXAMPLE_REFERENCE, OFFICIAL_TRACKING_URL, InvalidReference, LookupUnavailable, SyntheticIndex, answer_described, answer_lookup, parse_reference,
+    source_block,
 )
 from b311.serving.predictor import (
     EXPIRED_AFTER_HOURS, OFFICIAL_311_URL, STALE_AFTER_HOURS, TIME_STEP_MINUTES, Predictor, UnknownOption, boston_now, load_floor, release_check,
@@ -78,6 +77,9 @@ from b311.serving.predictor import (
 from b311.serving.remaining import CountingGivenOpen
 
 STATIC = Path(__file__).resolve().parent / "static"
+# Which lines, exactly as they are displayed, have been validated. It ships with the code, like the release floor. Today it
+# names none, so a new request is answered with one chance the final evaluation checked and with no typical duration.
+DISPLAY_CHECKS_FILE = Path(__file__).resolve().parent / "display_checks.json"
 API = "/api/v1"
 MAX_TIME_SHIFT_HOURS = 36.0
 LATENCY_BUCKETS_MS = (5, 10, 25, 50, 100, 250, 500, 1000, 2500)
@@ -110,8 +112,11 @@ ERRORS = {
     "reload_failed": (409, "The new bundle failed its checks. The previous bundle is still serving."),
     "not_found": (404, "No such resource."),
     "not_enabled": (404, "This service does not offer that yet."),
-    "invalid_reference": (422, "That does not look like a Boston 311 request number. New numbers look like BCS-00123456."),
+    "invalid_reference": (422, f"That does not look like a Boston 311 request number. New numbers look like {EXAMPLE_REFERENCE}."),
     "invalid_body": (422, "Send a JSON object with a 'reference' field."),
+    "not_json": (415, "Send the lookup as JSON, with the header Content-Type: application/json."),
+    "origin_not_allowed": (403, "Lookups are answered for this project's own pages only."),
+    "invalid_request_id": (422, "'request_id' must be random text of 8 to 40 letters, digits, - or _. It must not be a request number."),
     "invalid_date": (422, "'reported_on' must be a day such as 2026-12-14, not in the future and at most two years back."),
     "lookup_unavailable": (503, "The lookup is not available right now. Nothing is known about the request either way."),
 }
@@ -264,11 +269,21 @@ def client_of(request: Request, trusted_proxy_hops: int = 0) -> str:
     return peer
 
 
+def load_display_checks() -> Dict[str, Any]:
+    return json.loads(DISPLAY_CHECKS_FILE.read_text(encoding="utf-8"))
+
+
+def typical_duration_validated(checks: Optional[Dict[str, Any]], service: str) -> bool:
+    """Whether "About 5 days", as displayed, has been validated for this issue type. Anything unclear is taken as no."""
+    rule = (checks or {}).get("typical_duration") or {}
+    return rule.get("all") is True or service in set(rule.get("services") or [])
+
+
 def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = None, rate_limit_per_minute: int = 60,
                pinned_manifest_sha256: Optional[str] = None, now=boston_now, trusted_proxy_hops: Optional[int] = None,
                bundle_source=None, bundle_key: Optional[bytes] = None, start_refresher: bool = True, monitoring_file: Optional[Path] = None,
                open_requests: Optional[str] = None, lookup: Optional[str] = None, lookup_rate_limit_per_minute: int = 10,
-               open_main_line: Optional[str] = None) -> FastAPI:
+               display_checks: Optional[Dict[str, Any]] = None) -> FastAPI:
     bundle_dir = bundle_dir or (Path(os.environ["B311_BUNDLE_DIR"]) if os.environ.get("B311_BUNDLE_DIR") else None)
     admin_token = admin_token if admin_token is not None else os.environ.get("B311_ADMIN_TOKEN")
     pinned = pinned_manifest_sha256 or os.environ.get("B311_BUNDLE_SHA256") or None
@@ -281,9 +296,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         raise RuntimeError("B311_OPEN_REQUESTS must be 'off' or 'standin'")
     if lookup not in ("off", "synthetic"):
         raise RuntimeError("B311_LOOKUP must be 'off' or 'synthetic'. Looking up real requests is not built.")
-    main_line = (open_main_line if open_main_line is not None else os.environ.get("B311_OPEN_MAIN_LINE", open_contract.COMPARISON)).strip().lower() or open_contract.COMPARISON
-    if main_line not in open_contract.MAIN_LINES:
-        raise RuntimeError("B311_OPEN_MAIN_LINE must be 'comparison' or 'days'")
+    display_checks = display_checks if display_checks is not None else load_display_checks()
 
     app = FastAPI(
         title="Boston 311 closure estimate",
@@ -377,13 +390,11 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         if request.method == "OPTIONS" and request.url.path == lookups and origin and request.headers.get("access-control-request-method"):
             # A lookup is sent as a POST with a JSON body, so that the reference number is never part of an address.
             # A browser asks first whether a page on another address may send one. This is that answer, for this route only.
-            headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
-            allow = allowed_origin(origin)
+            headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Vary": "Origin"}
+            allow = lookup_origin(origin)
             if allow:
                 headers.update({"Access-Control-Allow-Origin": allow, "Access-Control-Allow-Methods": "POST",
                                 "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "600"})
-                if allow != "*":
-                    headers["Vary"] = "Origin"
             metrics.observe(f"{lookups} (preflight)", 204, (time.perf_counter() - started) * 1000)
             return Response(status_code=204, headers=headers)
         try:
@@ -407,7 +418,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         # its read-only routes, and the lookup, which is a POST only so that the reference number stays out of addresses.
         # It uses no cookies and no credentials, so another page reading it learns nothing it could not fetch itself.
         if origin and request.url.path.startswith(API) and (request.method in ("GET", "HEAD") or (request.method == "POST" and request.url.path == lookups)):
-            allow = allowed_origin(origin)
+            allow = lookup_origin(origin) if request.url.path.startswith(lookups) else allowed_origin(origin)
             if allow:
                 response.headers["Access-Control-Allow-Origin"] = allow
                 if allow != "*":
@@ -470,12 +481,45 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
 
     # -- public API -------------------------------------------------------------
     def limited(request: Request, limiters) -> None:
-        """Count this request against each limiter, and refuse it with the longest wait when one is full."""
+        """Count this request against the limiters in turn, shortest window first, and refuse it at the first that is full.
+
+        A try that is refused stops there, so it is not counted toward the
+        longer limits. Otherwise sixty hurried presses in one minute, of
+        which ten were answered, would use up the whole hour.
+        """
         client = client_of(request, hops)
-        waits = [wait for wait in (one.allow(client) for one in limiters) if wait is not None]
-        if waits:
-            metrics.count("rate_limited")
-            raise error("rate_limited", headers={"Retry-After": str(int(max(waits)) + 1)})
+        for one in limiters:
+            wait = one.allow(client)
+            if wait is not None:
+                metrics.count("rate_limited")
+                raise error("rate_limited", headers={"Retry-After": str(int(wait) + 1)})
+
+    def reads_as_reference(text_sent: Optional[str]) -> bool:
+        """Whether something sent as a request_id would be read as a request number. Such an id is refused, never repeated."""
+        try:
+            parse_reference(text_sent)
+            return True
+        except InvalidReference:
+            return False
+
+    def lookup_origin(origin: str) -> Optional[str]:
+        """Which page on another address may send a lookup: only one that is named in B311_ALLOWED_ORIGINS. Never "any page".
+
+        The estimates are public and any page may read them. A lookup is
+        different: the numbers can be walked through one after another, and a
+        page on a busy site could spread such a walk over all its visitors'
+        addresses, past every per-visitor limit.
+        """
+        return origin if origin in allowed_origins and origin != "*" else None
+
+    async def body_up_to(request: Request, limit: int) -> Optional[bytes]:
+        """The request's body, or ``None`` as soon as it is longer than ``limit``. Nothing beyond the limit is kept."""
+        kept = bytearray()
+        async for piece in request.stream():
+            kept.extend(piece[:limit + 1 - len(kept)])
+            if len(kept) > limit:
+                return None
+        return bytes(kept)
 
     def method_in_use(predictor: Predictor):
         """The method that answers for requests already open, or ``None`` when that part of the product is off."""
@@ -483,12 +527,15 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
 
     def new_request_answer(predictor: Predictor, result: Dict[str, Any]) -> Dict[str, Any]:
         """The one line a resident reads for a request not yet made, from the predictor's own answer for it."""
-        info = predictor.services[result["request"]["service"]]
+        name = result["request"]["service"]
+        info = predictor.services[name]
+        stale = "The City's records behind this are older than usual." if result.get("data_is_stale") and result["estimate"] is not None else None
         return display.new_request_answer(result["estimate"], result["status"], held_back=bool(info.get("held_back_by_policy")),
-                                          counts=result.get("what_happened_so_far"), closure_kinds=result.get("closure_kinds"), evidence=result.get("evidence"))
+                                          counts=result.get("what_happened_so_far"), closure_kinds=result.get("closure_kinds"), evidence=result.get("evidence"),
+                                          typical_validated=typical_duration_validated(display_checks, name), data_note=stale)
 
     def new_answer_for(predictor: Predictor, moment: pd.Timestamp):
-        """For a request less than an hour old the contract gives the answer for a new request of its type, citywide. This builds it."""
+        """A request less than an hour old is a new request, and the contract gives it that answer, citywide. This builds it."""
         def build(name: str) -> Optional[Dict[str, Any]]:
             return new_request_answer(predictor, predictor.predict(name, None, moment)) if name in predictor.services else None
         return build
@@ -502,35 +549,33 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
     matters_known: Dict[Any, bool] = {}
 
     def neighborhood_matters(predictor: Predictor, name: str, moment: pd.Timestamp) -> bool:
-        """Whether naming a neighborhood would change the main line shown for this issue type right now.
+        """Whether naming a neighborhood would change the primary answer shown for this issue type right now.
 
         The page offers the neighborhood only when it does. Asking a
         question whose answer changes nothing on the screen is asking for
         nothing. The table already holds the forecast for every
-        neighborhood, so this reads it and compares the displayed lines.
-        The answer is the same for every request in a time step, so it is
-        worked out once per step and issue type and kept.
+        neighborhood, so this builds the displayed line for each and
+        compares them. The answer is the same for every request in a time
+        step, so it is worked out once per step and issue type and kept.
         """
         step = moment.floor(f"{TIME_STEP_MINUTES}min")
         key = (predictor.bundle.bundle_id, step, name)
         if key not in matters_known:
             if len(matters_known) > 5000:                      # a few thousand answers at most are ever current
                 matters_known.clear()
-            table = predictor.table_at(step)
             lines, supported = set(), True
-            for place in [""] + predictor.neighborhoods:
-                row = table.loc[(name, place)]
-                if str(row["status"]) != "supported":
+            for place in [None] + list(predictor.neighborhoods):
+                asked = predictor.predict(name, place, step)
+                if asked["estimate"] is None:
                     supported = False
                     break
-                typical = float(row["typical_days"])
-                lines.add("none" if typical != typical else display.shown_duration(typical).phrase)
+                lines.add(new_request_answer(predictor, asked)["headline"])
             matters_known[key] = supported and len(lines) > 1
         return matters_known[key]
 
     def stamped(body: Dict[str, Any], predictor: Predictor, current: pd.Timestamp, request_id: Optional[str]) -> Dict[str, Any]:
         """What every answer about a request carries, whichever route gave it."""
-        body.update({"request_id": request_id if request_id and REQUEST_ID.fullmatch(request_id) else None,
+        body.update({"request_id": request_id if request_id and REQUEST_ID.fullmatch(request_id) and not reads_as_reference(request_id) else None,
                      "model_version": predictor.bundle.model_version, "bundle_id": predictor.bundle.bundle_id,
                      "answered_at_boston_time": current.strftime("%Y-%m-%dT%H:%M:%S"), "disclaimer": DISCLAIMER})
         return body
@@ -542,9 +587,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
                 "data_cutoff_boston_time": predictor.bundle.data_cutoff.strftime("%Y-%m-%dT%H:%M:%S"), **predictor.options(),
                 "common_services": common_services(predictor),
                 # What this deployment offers beyond the estimate for a new request, so the page can show only what works.
-                "features": {"open_requests": open_requests, "lookup": lookup, "reference_example": "BCS-00123456",
-                             "open_requests_validated": False if open_requests == "standin" else None,
-                             "open_main_line": main_line if open_requests != "off" else None}}
+                "features": {"open_requests": open_requests, "lookup": lookup, "reference_example": EXAMPLE_REFERENCE,
+                             "open_requests_validated": False if open_requests == "standin" else None}}
 
     @app.get(f"{API}/predictions", tags=["estimates"], summary="Estimate when a new case is likely to be closed",
              responses={422: {"description": "Invalid input"}, 429: {"description": "Rate limit reached"}, 503: {"description": "Not ready"}})
@@ -589,13 +633,12 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         # The one line a resident reads, built from the same estimate block that is returned beside it. Everything else
         # in the answer stays as it was: the API keeps every detail, and the page chooses how little of it to show first.
         result["answer"] = new_request_answer(predictor, result)
-        if result["data_is_stale"] and result["estimate"] is not None:
-            result["answer"]["caveats"].insert(0, "The City's records behind this are older than usual.")
         result["source"] = source_block(predictor.bundle.data_cutoff, moment)
-        result["refine"] = {"neighborhood": {"offered": bool(result["estimate"] is not None and neighborhood_matters(predictor, service_name, moment)),
-                                             "chosen": neighborhood or None}}
-        result["next"] = [{"label": "Report it to Boston 311", "url": OFFICIAL_311_URL}]
-        result["next_note"] = "This site never files a request. Reporting is done with the City."
+        # In a worker thread, like everything here that may have to compute a whole table of answers: the service must keep
+        # answering its health checks and other visitors meanwhile.
+        offered = result["estimate"] is not None and await run_in_threadpool(neighborhood_matters, predictor, service_name, moment)
+        result["refine"] = {"neighborhood": {"offered": bool(offered), "chosen": neighborhood or None}}
+        result["next"] = {"label": "Report it to Boston 311", "url": OFFICIAL_311_URL}       # the one next action. This site never files a request
         result["answered_at_boston_time"] = current.strftime("%Y-%m-%dT%H:%M:%S")
         result["disclaimer"] = DISCLAIMER
         return result
@@ -616,13 +659,16 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         """
         if open_requests == "off":
             raise error("not_enabled")
+        predictor = require_ready()                 # before anything is counted: a page waiting for the service to start must not use up its tries
         limited(request, (limiter,))
-        predictor = require_ready()
         if not service_name:
             raise error("missing_service", "service")
         if len(service_name) > 120 or (request_id and len(request_id) > 40):
             metrics.count("input_too_long")
             raise error("input_too_long")
+        if request_id and (not REQUEST_ID.fullmatch(request_id) or reads_as_reference(request_id)):
+            metrics.count("invalid_request_id")     # an id is random text. A request number in its place would end up in an address
+            raise error("invalid_request_id", "request_id")
         if service_name not in predictor.services:
             metrics.count("unknown_service")
             raise error("unknown_service", "service")
@@ -636,10 +682,10 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         except ValueError:
             metrics.count("invalid_date")
             raise error("invalid_date", "reported_on")
-        body = answer_described(service_name, day, current, services=predictor.services, method=method_in_use(predictor),
-                                data_cutoff=predictor.bundle.data_cutoff, new_answer_for=new_answer_for(predictor, current), main_line=main_line)
+        body = await run_in_threadpool(answer_described, service_name, day, current, services=predictor.services, method=method_in_use(predictor),
+                                       data_cutoff=predictor.bundle.data_cutoff)
         metrics.count(f"open_request_{body['answer']['kind']}")
-        for name in open_contract.counter_names(body["answer"]):          # which rule decided and which lines were shown: counts only
+        for name in open_contract.counter_names(body["answer"]):          # which rule decided and which screen was shown: counts only
             metrics.count(name)
         return stamped({"kind": "open_request", "synthetic": False, **body}, predictor, current, request_id)
 
@@ -656,14 +702,27 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         """
         if lookup == "off":
             raise error("not_enabled")
+        # Only this project's own pages may send a lookup. A browser names the page that sent the request, and a page that
+        # is neither this service's own nor named in B311_ALLOWED_ORIGINS is refused before anything is read or counted.
+        origin = (request.headers.get("origin") or "").rstrip("/")
+        if origin and lookup_origin(origin) is None and origin.split("://", 1)[-1] != request.headers.get("host", ""):
+            metrics.count("lookup_other_origin")
+            raise error("origin_not_allowed")
+        # And only as JSON. A page elsewhere can send plain text without asking first. It cannot send JSON without the
+        # browser asking this service, and the answer to that question is the rule above.
+        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+            metrics.count("lookup_not_json")
+            raise error("not_json")
+        predictor = require_ready()                 # before anything is counted: a page waiting for the service to start must not use up its tries
         limited(request, lookup_limiters)
-        predictor = require_ready()
         declared = request.headers.get("content-length", "")
         if declared.isdigit() and int(declared) > MAX_LOOKUP_BODY_BYTES:
             metrics.count("input_too_long")
             raise error("input_too_long")
-        raw = await request.body()
-        if len(raw) > MAX_LOOKUP_BODY_BYTES:
+        # The body is read piece by piece and given up at the limit. Reading it whole first would let anyone fill the
+        # service's memory with one request that never states its length.
+        raw = await body_up_to(request, MAX_LOOKUP_BODY_BYTES)
+        if raw is None:
             metrics.count("input_too_long")
             raise error("input_too_long")
         try:
@@ -673,11 +732,16 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         except (ValueError, UnicodeDecodeError):
             metrics.count("invalid_body")
             raise error("invalid_body")
+        sent_id = sent.get("request_id")
+        if sent_id is not None and (not isinstance(sent_id, str) or not REQUEST_ID.fullmatch(sent_id) or reads_as_reference(sent_id)):
+            metrics.count("invalid_request_id")     # an id is random text. A request number in its place would be repeated in the answer
+            raise error("invalid_request_id", "request_id")
         current = now()
         index = SyntheticIndex(predictor.bundle.options["services"], lambda: current, lambda: predictor.bundle.data_cutoff)
         try:
-            body = answer_lookup(sent["reference"], index=index, services=predictor.services, method=method_in_use(predictor), now=current,
-                                 new_answer_for=new_answer_for(predictor, current), main_line=main_line)
+            # In a worker thread: a request less than an hour old gets the answer for a new one, which may need a whole table.
+            body = await run_in_threadpool(answer_lookup, sent["reference"], index=index, services=predictor.services, method=method_in_use(predictor),
+                                           now=current, new_answer_for=new_answer_for(predictor, current))
         except InvalidReference as exc:
             metrics.count("lookup_invalid")                    # counted, never recorded
             status, message = ERRORS["invalid_reference"]
@@ -690,8 +754,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         metrics.count(f"lookup_{body['result']}")
         for name in open_contract.counter_names(body["answer"]):
             metrics.count(name)
-        sent_id = sent.get("request_id")
-        return stamped({"kind": "lookup", "synthetic": True, **body}, predictor, current, sent_id if isinstance(sent_id, str) else None)
+        return stamped({"kind": "lookup", "synthetic": True, **body}, predictor, current, sent_id)
 
     @app.get(f"{API}/lookups/samples", tags=["estimates"], summary="Invented reference numbers to try, and what each one shows")
     async def lookup_samples() -> Dict[str, Any]:
@@ -806,14 +869,11 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
     parser.add_argument("--open-requests", choices=["off", "standin"], default=None,
                         help="'standin' answers for requests already open with a method that is not validated yet (default: B311_OPEN_REQUESTS, else off)")
-    parser.add_argument("--open-main-line", choices=list(open_contract.MAIN_LINES), default=None,
-                        help="what an open request's answer leads with (default: B311_OPEN_MAIN_LINE, else comparison)")
     parser.add_argument("--lookup", choices=["off", "synthetic"], default=None,
                         help="'synthetic' answers lookups from invented requests only (default: B311_LOOKUP, else off)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    uvicorn.run(create_app(args.bundle, open_requests=args.open_requests, lookup=args.lookup, open_main_line=args.open_main_line),
-                host=args.host, port=args.port, access_log=False)
+    uvicorn.run(create_app(args.bundle, open_requests=args.open_requests, lookup=args.lookup), host=args.host, port=args.port, access_log=False)
     return 0
 
 

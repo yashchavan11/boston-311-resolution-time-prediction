@@ -29,10 +29,12 @@
   "use strict";
 
   // ---- request numbers ---------------------------------------------------------------------
-  // Dropped before reading: the kinds of space a keyboard or a pasted message may hold, "#", and
-  // every kind of hyphen or dash. Listed one by one, with digits 0 to 9 only, exactly as in the
+  // Dropped before reading: the kinds of space a keyboard or a pasted message may hold, "#",
+  // every kind of hyphen or dash, and characters that take no room on the screen but come along
+  // when a number is copied from a mail (soft hyphen, zero-width space and joiners, direction
+  // marks, byte-order mark). Listed one by one, with digits 0 to 9 only, exactly as in the
   // service, so the two cannot disagree about what a space or a digit is.
-  var IGNORED = /[ \t\n\r\u00a0\u2000-\u200a\u202f\u3000#\-\u2010-\u2015\u2212]+/g;
+  var IGNORED = /[ \t\n\r\u00a0\u2000-\u200a\u202f\u3000#\-\u2010-\u2015\u2212\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]+/g;
   var NEW_NUMBER = /^(?:BCS)?([0-9]{6,8})$/;
   var NEW_ANY_LENGTH = /^BCS[0-9]*$/;
   var OLDER_NUMBER = /^[0-9]{12}$/;
@@ -54,11 +56,12 @@
     return { ok: false, reason: "not_a_reference" };
   }
 
+  // The example is an invented number, far above any the City has given out, so that it is nobody's request.
   var REFERENCE_HELP = {
-    empty: "Enter your request number. It looks like BCS-00123456.",
-    too_long: "That is too long for a request number. It looks like BCS-00123456.",
-    wrong_length: "A request number has 8 digits after BCS, like BCS-00123456. Check for a missing or extra digit.",
-    not_a_reference: "That does not look like a Boston 311 request number. It looks like BCS-00123456."
+    empty: "Enter your request number. It looks like BCS-91234567.",
+    too_long: "That is too long for a request number. It looks like BCS-91234567.",
+    wrong_length: "A request number has 8 digits after BCS, like BCS-91234567. Check for a missing or extra digit.",
+    not_a_reference: "That does not look like a Boston 311 request number. It looks like BCS-91234567."
   };
   function referenceHelp(reason) { return REFERENCE_HELP[reason] || REFERENCE_HELP.not_a_reference; }
 

@@ -52,6 +52,12 @@ SERVICES = (
 )
 REASONS = {"resolved": "Resolved", "noted": "Noted", "moved": "Transitioned"}
 
+# Which issue types of the invented city count as having "a typical duration that was validated as displayed". In the
+# real product a check of the displayed line decides that, and today it names none. Here three are named so that both
+# forms of the answer for a new request can be seen and tested: a duration, and one chance in words.
+DISPLAY_CHECKS = {"basis": "Invented, so that both forms of the answer for a new request can be seen.",
+                  "typical_duration": {"all": False, "services": ["Illegal Parking", "Missed Waste Pick-up", "Pothole"]}}
+
 
 def resident_rows(now: pd.Timestamp, seed: int = 311) -> List[dict]:
     """The raw rows, as the City's file would hold them, ending a few hours before ``now``."""

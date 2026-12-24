@@ -33,7 +33,7 @@ test("every refused form is refused for the same reason the service gives", () =
     const read = core.readReference(entry.typed);
     assert.equal(read.ok, false, JSON.stringify(entry.typed));
     assert.equal(read.reason, entry.reason, JSON.stringify(entry.typed));
-    assert.ok(core.referenceHelp(read.reason).includes("BCS-00123456"), "the help shows what a number looks like");
+    assert.ok(core.referenceHelp(read.reason).includes("BCS-91234567"), "the help shows what a number looks like");
   }
   // The help is chosen by the reason alone. It takes no part of what was typed, so it cannot repeat it.
   assert.equal(core.referenceHelp.length, 1);

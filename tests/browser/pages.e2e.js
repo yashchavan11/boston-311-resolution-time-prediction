@@ -107,9 +107,9 @@ const HELPERS = `
 const CHECKS = [
   ["the first screen is one question, ready to use, and nothing is wider than a phone", async (tab) => {
     const seen = await tab.evaluate(`${HELPERS} return { state: $("main").dataset.state, heading: text("#reported-title"), lookup: !$("lookup-form").hidden, describe: $("describe-form").hidden,
-      planning: $("planning").hidden, overflow: overflow(), independent: document.body.textContent.includes("Not run by or affiliated with the City of Boston"),
+      planning: $("planning").hidden, overflow: overflow(), independent: document.querySelector(".brand-note").textContent.includes("An independent project") && document.body.textContent.includes("not run by or affiliated with the City of Boston"),
       fields: document.querySelectorAll("#reported input:not([type=hidden])").length, visibleFields: Array.from(document.querySelectorAll("input, select")).filter((e) => e.offsetParent !== null).length };`);
-    expect(seen.state === "ready" && seen.heading === "When will my 311 request be closed?", "the main half is not the first screen: " + JSON.stringify(seen));
+    expect(seen.state === "ready" && seen.heading === "Is my 311 request taking longer than usual?", "the main half is not the first screen: " + JSON.stringify(seen));
     expect(seen.lookup && seen.describe && seen.planning, "more than the request number is asked for on the first screen");
     expect(seen.visibleFields === 1, `the first screen shows ${seen.visibleFields} fields, and it should show one`);
     expect(!seen.overflow && seen.independent, "the page is wider than the screen or does not say it is independent");
@@ -120,15 +120,19 @@ const CHECKS = [
       const stored = []; for (let i = 0; i < localStorage.length; i++) { stored.push(localStorage.key(i) + "=" + localStorage.getItem(localStorage.key(i))); }
       return { headline: text("#reported-result .headline"), eyebrow: text("#reported-result .eyebrow"), address: location.href, sameAddress: location.href === before,
         stored: stored.join(" "), session: sessionStorage.length, cookies: document.cookie, formHidden: $("reported-ask").hidden, answers: document.querySelectorAll(".answer").length,
-        focus: document.activeElement.className, overflow: overflow(), history: history.length, facts: Array.from(document.querySelectorAll(".facts dt")).map((d) => d.textContent),
-        official: Array.from(document.querySelectorAll(".next a")).map((a) => a.href + "|" + a.rel) };`);
+        focus: document.activeElement.className, overflow: overflow(), history: history.length, status: text("#reported-result .status-line"),
+        folded: !document.querySelector("#reported-result details.more").open, question: getComputedStyle($("reported-title")).position,
+        visible: Array.from(document.querySelectorAll("#reported-result p, #reported-result h2, #reported-result li")).filter((n) => !n.closest("details") && n.offsetParent !== null).map((n) => n.textContent),
+        buttons: Array.from(document.querySelectorAll("#reported-result .button")).length,
+        official: Array.from(document.querySelectorAll(".next a")).map((a) => a.textContent + "|" + a.href + "|" + a.rel) };`);
     expect(seen.headline && seen.answers === 1 && seen.eyebrow.endsWith("BCS-90000103"), "no single answer was drawn: " + JSON.stringify(seen));
     expect(seen.sameAddress && !seen.address.includes("9000"), "the address changed or holds the number: " + seen.address);
     expect(!seen.stored.includes("9000") && seen.session === 0 && seen.cookies === "", "the number or something else was stored in the browser: " + seen.stored.slice(0, 200));
     expect(seen.formHidden && seen.focus.includes("answer"), "the answer did not replace the form and take the focus");
-    expect(!seen.overflow && seen.facts.join() === "Reported,City's status", "the answer is wider than the screen or its facts are not the two expected: " + seen.facts.join());
-    expect(seen.official.length >= 1 && seen.official.every((link) => link.startsWith("https://311.boston.gov/|") || link.startsWith("https://www.boston.gov/departments/boston-311|")) &&
-           seen.official.every((link) => link.endsWith("noopener noreferrer")), "the next step is not the City's own service: " + seen.official.join(" "));
+    expect(!seen.overflow && /^Open for \d+ days( as of [A-Z][a-z]+ \d+)?$/.test(seen.status) && seen.question === "absolute", "the answer is wider than the screen or does not say how long the request has been open: " + seen.status);
+    expect(seen.folded && !seen.visible.some((line) => /month|%|closed by now|more days/.test(line)) && seen.visible.filter((line) => /in 10|Very few|More than half/.test(line)).length === 1,
+           "the default screen holds more than one estimate: " + seen.visible.join(" | "));
+    expect(seen.buttons === 1 && seen.official.length === 1 && seen.official[0] === "Track your request with Boston 311|https://311.boston.gov/|noopener noreferrer", "there is not one next action, the City's own: " + seen.official.join(" "));
     const again = await tab.evaluate(`${HELPERS} Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Check another request").click(); await wait(100);
       return { form: !$("reported-ask").hidden, field: $("reference-input").value, answers: document.querySelectorAll(".answer").length, focus: document.activeElement.id };`);
     expect(again.form && again.field === "" && again.answers === 0 && again.focus === "reference-input", "checking another request did not start from an empty field: " + JSON.stringify(again));
@@ -151,7 +155,7 @@ const CHECKS = [
       await wait(${SLOW_SECONDS * 1000 + 1200});
       return { waiting, second, afterTheLateAnswer: text("#planning-result .eyebrow"), field: input.value, everDrawn: seenAnswers, answers: document.querySelectorAll(".answer").length };`);
     expect(seen.waiting.status && seen.waiting.answers === 0, "nothing said that the page was waiting: " + JSON.stringify(seen.waiting));
-    expect(seen.second === "Litter & Debris, anywhere in Boston" && seen.afterTheLateAnswer === seen.second && seen.field === "Litter & Debris", "the answer on the screen is not the newer question's: " + JSON.stringify(seen));
+    expect(seen.second === "Litter & Debris" && seen.afterTheLateAnswer === seen.second && seen.field === "Litter & Debris", "the answer on the screen is not the newer question's: " + JSON.stringify(seen));
     expect(seen.everDrawn.length === 1 && seen.everDrawn[0].startsWith("Litter & Debris") && seen.answers === 1, "an answer for the older question was drawn at some point: " + seen.everDrawn.join(" / "));
   }],
   ["an answer goes the moment its field is edited, and comes back only for a new choice", async (tab) => {
@@ -167,15 +171,30 @@ const CHECKS = [
     expect(seen.drawn.length === 0 && seen.answers === 0, "an answer was drawn after the resident had moved on: " + seen.drawn.join(" / "));
     expect(seen.mode === "page" && seen.planningHidden && seen.field === "", "the other half was not left clean: " + JSON.stringify(seen));
   }],
+  ["an unusually long wait gets the City's own next steps with numbers a phone can call, and no figure", async (tab) => {
+    const seen = await tab.evaluate(`${HELPERS} $("reference-input").value = "BCS-90000115"; $("lookup-button").click(); await until(() => document.querySelector("#reported-result .steps"));
+      return { headline: text("#reported-result .headline"), body: text("#reported-result .sentences"), calls: Array.from(document.querySelectorAll(".steps a[href^='tel:']")).map((a) => a.textContent + "|" + a.getAttribute("href")),
+        quotes: Array.from(document.querySelectorAll(".steps blockquote")).map((q) => q.textContent), source: document.querySelector(".steps .source a").href, overflow: overflow() };`);
+    expect(seen.headline === "This has been open much longer than usual." && !/in 10|week|month|%/.test(seen.body) && !seen.overflow, "an unusually long wait was given a figure: " + JSON.stringify(seen));
+    expect(seen.calls.join() === "3-1-1|tel:311,617-635-4500|tel:+16176354500" && seen.quotes[0] === "\u201cContact us by calling 3-1-1 or 617-635-4500\u201d" &&
+           seen.source === "https://www.boston.gov/departments/boston-311", "the City's words were changed or cannot be called: " + JSON.stringify(seen));
+  }],
+  ["everything about the estimate that is not the answer waits under More details", async (tab) => {
+    const seen = await tab.evaluate(`${HELPERS} $("reference-input").value = "BCS-90000103"; $("lookup-button").click(); await until(() => document.querySelector("#reported-result .headline"));
+      const details = document.querySelector("#reported-result details.more"); details.querySelector("summary").click(); await wait(50);
+      return { open: details.open, lines: Array.from(details.querySelectorAll(".block p")).map((p) => p.textContent), method: details.querySelector("a").getAttribute("href"), overflow: overflow() };`);
+    expect(seen.open && !seen.overflow && seen.lines[1].endsWith("requests of this kind are closed by now.") && seen.lines[2].endsWith("were closed within the next month."), "the details are not the contract's: " + JSON.stringify(seen));
+    expect(seen.method === "/methodology", "the way to the method is missing: " + seen.method);
+  }],
   ["without the number, the issue type and the day are enough, and the page says the status was not checked", async (tab) => {
     const seen = await tab.evaluate(`${HELPERS} $("no-number-button").click(); const input = $("described-service-input"); input.focus(); input.value = "Sidewalk"; input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       const day = new Date(Date.now() - 12 * 86400000).toISOString().slice(0, 10); $("reported-on").value = day; $("reported-on").dispatchEvent(new Event("input", { bubbles: true }));
       $("describe-button").click(); await until(() => document.querySelector("#reported-result .headline"));
-      return { chosen: input.value, headline: text("#reported-result .headline"), facts: Array.from(document.querySelectorAll(".facts div")).map((d) => d.textContent), caveat: text("#reported-result .caveat"), overflow: overflow() };`);
+      return { chosen: input.value, headline: text("#reported-result .headline"), folded: text("#reported-result details.more"), caveat: text("#reported-result .caveat"), overflow: overflow() };`);
     expect(seen.chosen === "Sidewalk Repair" && seen.headline, "the described request got no answer: " + JSON.stringify(seen));
-    expect(seen.facts.some((fact) => fact.includes("Not checked")) && !seen.overflow, "the page does not say that the status was not checked: " + seen.facts.join(" | "));
-    expect(seen.caveat && seen.caveat.includes("not a commitment by the City"), "an estimate for an open request must say it is no commitment: " + seen.caveat);
+    expect(seen.folded.includes("We did not check the City's records for this request.") && !seen.overflow, "the page does not say that the status was not checked: " + seen.folded);
+    expect(seen.folded.includes("It is not a promise by the City."), "an estimate for an open request must say it is no promise: " + seen.folded);
   }],
   ["the keyboard alone reaches the field, chooses an issue type and gets an answer", async (tab) => {
     await tab.key("Tab", "Tab", 9);
