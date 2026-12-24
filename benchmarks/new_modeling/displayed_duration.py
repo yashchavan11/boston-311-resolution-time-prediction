@@ -103,7 +103,7 @@ from benchmarks.new_modeling.common import (
     stored_forecasts, write,
 )
 from benchmarks.new_modeling.page_words import in_ten, shown_duration
-from benchmarks.new_modeling.recoverable import Groups
+from benchmarks.new_modeling.recoverable import Groups, hold_back_a_second, publish, safe_together, with_shares
 from benchmarks.new_modeling.target_dates import new_system_requests
 
 FOLDER = REPORTS / "displayed_duration"
@@ -264,62 +264,6 @@ def choose(said: pd.DataFrame, moment: pd.Timestamp, limits: Limits = DECLARED) 
 
 
 # ---------------------------------------------------------------------------
-# Shares of one group that may stand side by side
-# ---------------------------------------------------------------------------
-
-def safe_together(answers: Dict[str, np.ndarray], order: Optional[Sequence[str]] = None) -> Dict[str, float]:
-    """The shares of one group of requests that may be written side by side. The others come back missing.
-
-    Shares of one group can be subtracted. "Closed by twice the time" minus "closed by the time" is the share closed in
-    between, and that may be three requests though neither share is small. Taken in ``order``, a share is kept only if it
-    is safe by itself and if every difference with a share already kept (one inside the other, the two apart, or the two
-    covering everyone) describes nobody or at least 11 requests.
-    """
-    ok = lambda k: k == 0 or k >= small_groups.SMALL
-    kept, out = {}, {name: np.nan for name in answers}
-    for name in (order or list(answers)):
-        a = np.asarray(answers[name], dtype=bool)
-        n = len(a)
-        if n < small_groups.SMALL or not (ok(int(a.sum())) and ok(int(n - a.sum()))):
-            continue
-        fine = True
-        for b in kept.values():
-            only_a, only_b, both, neither = int((a & ~b).sum()), int((b & ~a).sum()), int((a & b).sum()), int((~a & ~b).sum())
-            if only_a == 0:
-                fine &= ok(only_b)
-            if only_b == 0:
-                fine &= ok(only_a)
-            if both == 0:
-                fine &= ok(neither)
-            if neither == 0:
-                fine &= ok(both)
-        if fine:
-            kept[name], out[name] = a, float(a.mean())
-    return out
-
-
-def with_shares(row: Dict, part: pd.DataFrame, names: Dict[str, str], order: Sequence[str]) -> Dict:
-    """A table row with the shares of ``part`` that may stand side by side. ``names`` maps a column of ``part`` to its published name."""
-    shares = safe_together({column: part[column].to_numpy() for column in names}, order)
-    for column, published in names.items():
-        row[published] = shares[column]
-        row[f"_{published}"] = int(part[column].sum()) if not np.isnan(shares[column]) else np.nan
-    return row
-
-
-def hold_back_a_second(table: pd.DataFrame, columns: Sequence[str], count_column: str, within: Sequence[str]) -> pd.DataFrame:
-    """Where the rows of a group add up to a total that another table gives, and one row's share is held back alone, hold back another one with it."""
-    out = table.copy()
-    for _, index in ([(None, out.index)] if not within else [(key, part.index) for key, part in out.groupby(list(within), sort=False)]):
-        for column in columns:
-            missing = out.loc[index, column].isna() & (number(out.loc[index, count_column]).fillna(1) > 0)
-            others = number(out.loc[index, count_column])[~missing]
-            if int(missing.sum()) == 1 and len(others):
-                out.loc[others.idxmin(), [column, f"_{column}"]] = np.nan
-    return out
-
-
-# ---------------------------------------------------------------------------
 # The run
 # ---------------------------------------------------------------------------
 
@@ -328,34 +272,6 @@ IN_ORDER = ("badly_late", "by_stated", "about_then")
 NESTED = {"by_half": "closed_by_half_the_time", "by_stated": "closed_by_the_stated_time", "by_twice": "closed_by_twice_the_time", "by_three_times": "closed_by_three_times",
           "about_then": "closed_about_then", "badly_late": "badly_late"}
 NESTED_ORDER = ("by_stated", "badly_late", "about_then", "by_three_times", "by_twice", "by_half")
-
-
-def publish(table: pd.DataFrame, folder: Path, name: str, groups: Groups, count_column: str, questions: Optional[Dict[str, str]] = None, within: Optional[Sequence[str]] = None) -> pd.DataFrame:
-    """Write a table so that nothing small can be worked out from it and the tables written before it. Column ``_group`` numbers the group of each row.
-
-    Tables are published in order, and the later one gives way: where it and an earlier table give a small group away, the share
-    (or the count) of its smallest group that takes part is held back, and with it a second one where the rows add up to a known
-    total (``within`` names the columns that say which rows do).
-    """
-    table = table.copy()
-    for _ in range(30):
-        written = write(table, folder, name)
-        groups.as_written(written, table["_group"].tolist(), count_column, questions)
-        own = set(int(g) for g in table["_group"])
-        trouble = [p for p in groups.problems() if own & {p.whole, *p.parts}]
-        if not trouble:
-            return written
-        first = trouble[0]
-        row = table["_group"] == min(own & {first.whole, *first.parts}, key=groups.size)
-        if first.question is None:
-            table[count_column] = table[count_column].astype("object")
-            table.loc[row, count_column] = small_groups.WITHHELD
-        else:
-            column = questions[first.question]
-            table.loc[row, [column, f"_{column}"]] = np.nan
-            if within is not None:
-                table = hold_back_a_second(table, [column], count_column, within)
-    raise SmallGroupFound(f"{name}: what it gives away beside the other tables could not be settled")
 
 
 def interval(values: np.ndarray, opened: pd.Series) -> Dict[str, float]:

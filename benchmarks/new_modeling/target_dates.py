@@ -45,7 +45,8 @@ A count of a service's requests is always the same number: all of its developmen
 requests a share is computed from (those with a target, those whose target moment has passed) are never written
 beside it, because the difference would be a small count of its own. Where a table splits a total that another
 table gives (a service's requests by target, all requests by department), it carries a row for the rest, so that
-the rule can see the whole split and hold back what would give a small part away.
+the rule can see the whole split and hold back what would give a small part away. Every group of new-system requests
+whose size is written is also compared with every other, across tables (``recoverable.py``).
 
 Run:  python benchmarks/new_modeling/target_dates.py
 """
@@ -62,7 +63,8 @@ import pandas as pd
 from b311.config import DEVELOPMENT_SNAPSHOT, FINAL_HOLDOUT_START
 from b311.snapshot import SnapshotStore
 from b311.target import BIN_EDGES_DAYS, CLOSED, EVENT_CLASSES, STILL_OPEN
-from benchmarks.new_modeling.common import REPORTS, data_root, load_development, load_new_system, number, record_run, rule, say, show, snapshot_of, write
+from benchmarks.new_modeling.common import REPORTS, SmallGroupFound, data_root, load_development, load_new_system, number, record_run, rule, say, show, snapshot_of, write
+from benchmarks.new_modeling.recoverable import Groups, publish
 
 FOLDER = REPORTS / "target_dates"
 MIN_SERVICE = 300            # a service or department is listed by name with at least this many requests
@@ -147,8 +149,11 @@ def chance_by_stretch(part: pd.DataFrame, edges) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def around_a_mark(part: pd.DataFrame, mark_days: float) -> dict:
-    """Closures in the tenth of the time before a mark and in the tenth after it, each among the requests still open at its start."""
+def around_a_mark(part: pd.DataFrame, mark_days: float, note=None) -> dict:
+    """Closures in the tenth of the time before a mark and in the tenth after it, each among the requests still open at its start.
+
+    ``note`` is told which requests were still open and which of them closed before the mark, to be compared with other tables.
+    """
     before, after = 0.9 * mark_days, 1.1 * mark_days
     watched = part[part["follow_up_days"] >= after]
     open_before = watched[~(watched["ended"] & (watched["time_days"] <= before))]
@@ -156,6 +161,8 @@ def around_a_mark(part: pd.DataFrame, mark_days: float) -> dict:
     open_at_mark = open_before[~(open_before["ended"] & (open_before["time_days"] <= mark_days))]
     closed_after = open_at_mark["closed"] & (open_at_mark["time_days"] <= after)
     first = float(closed_before.mean()) if len(open_before) else np.nan
+    if note is not None:
+        note(open_before.index, closed_before)
     second = float(closed_after.mean()) if len(open_at_mark) else np.nan
     return {"open_before": len(open_before), "_closed_before": int(closed_before.sum()), "closed_in_the_tenth_before": first, "_open_at_the_mark": len(open_at_mark),
             "_closed_after": int(closed_after.sum()), "closed_in_the_tenth_after": second}
@@ -191,15 +198,19 @@ def main() -> int:
     prep = load_new_system(dev, log=lambda m: None)
     requests = new_system_requests(prep)
     with_target = requests[requests["target"].notna()].copy()
+    groups = Groups(len(requests))                                                           # every group of new-system requests whose size is published
+    assert (requests.index == np.arange(len(requests))).all()
     only_met = lambda part: {k: v for k, v in target_record(part).items() if k in ("_due", "_met", "met")}
 
     # ---------------------------------------------------------------- how many requests carry a target
     legacy = dev[dev["source_system"] == "legacy"]
     coverage = pd.DataFrame([
-        {"system": "new system", "requests": len(requests), "_with": len(with_target), "with_a_target": len(with_target) / len(requests)},
-        {"system": "legacy system", "requests": len(legacy), "_with": int(legacy["target_at"].notna().sum()), "with_a_target": float(legacy["target_at"].notna().mean())},
+        {"system": "new system", "requests": len(requests), "_with": len(with_target), "with_a_target": len(with_target) / len(requests),
+         "_group": groups.add("coverage", "new system", requests.index)},
+        {"system": "legacy system", "requests": len(legacy), "_with": int(legacy["target_at"].notna().sum()), "with_a_target": float(legacy["target_at"].notna().mean()),
+         "_group": groups.add("coverage", "legacy system, none of these requests", [])},
     ])
-    show(write(coverage, FOLDER, "coverage"), view_of="target_dates/coverage.csv", title="HOW MANY REQUESTS CARRY A TARGET (development requests)")
+    show(publish(coverage, FOLDER, "coverage", groups, "requests"), view_of="target_dates/coverage.csv", title="HOW MANY REQUESTS CARRY A TARGET (development requests)")
 
     # ---------------------------------------------------------------- which services follow a working-day rule
     whole_by_service = with_target.groupby("service")["whole_days"].agg(["size", "mean"])
@@ -208,7 +219,8 @@ def main() -> int:
     for name in working_day_services:
         part = with_target[with_target["service"] == name]
         usual, hour = most_common(part["working_days"]), most_common(part["target_hour_utc"])
-        rows.append({"service": name, "requests": int((requests["service"] == name).sum()), "_with": len(part), "_whole": int(part["whole_days"].sum()),
+        rows.append({"service": name, "requests": int((requests["service"] == name).sum()), "_group": groups.add("working_day_rules", name, requests.index[requests["service"] == name]),
+                     "_with": len(part), "_whole": int(part["whole_days"].sum()),
                      "a_whole_number_of_days": float(part["whole_days"].mean()), "_working": int((part["target_weekday"] < 5).sum()),
                      "target_on_a_working_day": float((part["target_weekday"] < 5).mean()), "usual_working_days": usual, "_at_usual": int((part["working_days"] == usual).sum()),
                      "at_the_usual_working_days": float((part["working_days"] == usual).mean()), "_at_hour": int((part["target_hour_utc"] == hour).sum()),
@@ -216,6 +228,7 @@ def main() -> int:
     # One more row for comparison: every other service together. Their targets fall on any day of the week.
     others = with_target[~with_target["service"].isin(working_day_services)]
     rows.append({"service": "every other service", "requests": int((~requests["service"].isin(working_day_services)).sum()), "_with": len(others), "_whole": int(others["whole_days"].sum()),
+                 "_group": groups.add("working_day_rules", "every other service", requests.index[~requests["service"].isin(working_day_services)]),
                  "a_whole_number_of_days": float(others["whole_days"].mean()), "_working": int((others["target_weekday"] < 5).sum()),
                  "target_on_a_working_day": float((others["target_weekday"] < 5).mean())})
     working = pd.DataFrame(rows)
@@ -228,11 +241,12 @@ def main() -> int:
         minute = part["whole_days"] & ~part["exact"]
         for label, mask in (("a whole number of 24-hour days after the opening, to the second", part["exact"]),
                             ("a whole number of 24-hour days, and up to a minute more", minute), ("anything else", ~part["whole_days"])):
-            rows.append({"population": population, "what": label, "requests": int(mask.sum()), "_all": len(part), "share": float(mask.mean())})
+            rows.append({"population": population, "what": label, "requests": int(mask.sum()), "_all": len(part), "share": float(mask.mean()),
+                         "_group": groups.add("offsets", f"{population}, {label}", part.index[mask])})
     offsets = pd.DataFrame(rows)
-    show(write(offsets, FOLDER, "offsets"), view_of="target_dates/offsets.csv", title="THE TARGET AGAINST THE OPENING TIME (new system)")
+    show(publish(offsets, FOLDER, "offsets", groups, "requests"), view_of="target_dates/offsets.csv", title="THE TARGET AGAINST THE OPENING TIME (new system)")
     if len(working):
-        show(write(working, FOLDER, "working_day_rules"), view_of="target_dates/working_day_rules.csv",
+        show(publish(working, FOLDER, "working_day_rules", groups, "requests"), view_of="target_dates/working_day_rules.csv",
              title=f"SERVICES WHOSE TARGETS ARE NOT WHOLE DAYS ({MIN_RULE} or more requests, fewer than half of them at a whole number of days)")
 
     # ---------------------------------------------------------------- which targets exist
@@ -242,8 +256,11 @@ def main() -> int:
     durations = pd.concat([listed, pd.DataFrame([{"target_days": "any other", "requests": int(counts.loc[counts["requests"] < rule.SMALL, "requests"].sum())}])], ignore_index=True)
     durations["_all"] = len(with_target)
     durations["share_of_requests"] = durations["requests"] / len(with_target)
+    rare = set(counts.loc[counts["requests"] < rule.SMALL, "target_days"])
+    durations["_group"] = [groups.add("durations", days, with_target.index[with_target["target_days"].isin(rare) if days == "any other" else with_target["target_days"] == float(days)])
+                           for days in durations["target_days"]]
     durations = durations.sort_values("requests", ascending=False)
-    show(write(durations, FOLDER, "durations"), view_of="target_dates/durations.csv", title="WHICH TARGETS EXIST, IN WHOLE DAYS AFTER THE OPENING")
+    show(publish(durations, FOLDER, "durations", groups, "requests"), view_of="target_dates/durations.csv", title="WHICH TARGETS EXIST, IN WHOLE DAYS AFTER THE OPENING")
 
     # ---------------------------------------------------------------- service by service
     recent_from = FINAL_HOLDOUT_START - pd.Timedelta(days=RECENT_DAYS)
@@ -260,7 +277,7 @@ def main() -> int:
         due = part[part["due"]]
         twice = share_of(closed_within(part, 2.0 * part["target_after_days"]))
         still_open = due[~(due["ended"] & (due["time_days"] <= due["target_after_days"]))]
-        row = {"service": name, "requests": len(everything), "_with": len(part), "usual_target_days": usual, "_at_usual": int((part["target_days"] == usual).sum()),
+        row = {"service": name, "requests": len(everything), "_group": groups.add("by_service", name, everything.index), "_with": len(part), "usual_target_days": usual, "_at_usual": int((part["target_days"] == usual).sum()),
                "share_at_the_usual_target": float((part["target_days"] == usual).mean()), "targets_with_11_or_more_requests": int((seen >= rule.SMALL).sum()),
                "_recent": len(recent), "current_target_days": most_common(recent["target_days"]), **target_record(everything),
                "_n_twice": twice["n"], "_k_twice": twice["k"], "closed_within_twice_the_target": twice["share"],
@@ -270,7 +287,7 @@ def main() -> int:
             row.update({f"_n_{more}_more": later["n"], f"_k_{more}_more": later["k"], f"of_those_closed_within_{more}_more_days": later["share"]})
         rows.append(row)
     by_service = pd.DataFrame(rows).sort_values("requests", ascending=False).reset_index(drop=True)
-    by_service_written = write(by_service, FOLDER, "by_service")
+    by_service_written = publish(by_service, FOLDER, "by_service", groups, "requests")
     first = ["service", "requests", "usual_target_days", "share_at_the_usual_target", "targets_with_11_or_more_requests", "current_target_days", "share_due", "met", "closed_within_twice_the_target"]
     show(by_service_written[first], view_of="target_dates/by_service.csv", title=f"SERVICE BY SERVICE ({len(by_service)} services with {MIN_SERVICE} or more requests)")
     show(by_service_written[["service", "usual_target_days", "still_open_at_the_target"] + [f"of_those_closed_within_{more}_more_days" for more in MORE_DAYS]],
@@ -284,7 +301,7 @@ def main() -> int:
         if len(everything) < MIN_SERVICE or name == "unknown":
             continue
         days = part["target_days"]
-        row = {"department": name, "requests": len(everything), "services": int((everything.groupby("service").size() >= rule.SMALL).sum()), "_with": len(part),
+        row = {"department": name, "requests": len(everything), "_group": groups.add("by_department", name, everything.index), "services": int((everything.groupby("service").size() >= rule.SMALL).sum()), "_with": len(part),
                "_k1": int((days <= 1).sum()), "_k23": int(days.between(2, 3).sum()), "_klong": int((days > 3).sum()), "target_1_day": float((days <= 1).mean()),
                "target_2_or_3_days": float(days.between(2, 3).mean()), "target_longer": float((days > 3).mean()), **target_record(everything)}
         row = protect_a_split(row, {"_k1": "target_1_day", "_k23": "target_2_or_3_days", "_klong": "target_longer"})
@@ -295,17 +312,18 @@ def main() -> int:
             row["requests"] = rule.WITHHELD
         rows.append(row)
     by_department = pd.DataFrame(rows)
-    rest = len(requests) - int(requests["department"].isin(set(by_department["department"])).sum())
-    by_department = pd.concat([by_department.sort_values("_with", ascending=False), pd.DataFrame([{"department": OTHER_DEPARTMENT, "requests": rest}])], ignore_index=True)
-    show(write(by_department, FOLDER, "by_department"), view_of="target_dates/by_department.csv", title="BY DEPARTMENT")
+    rest = requests.index[~requests["department"].isin(set(by_department["department"]))]
+    by_department = pd.concat([by_department.sort_values("_with", ascending=False),
+                               pd.DataFrame([{"department": OTHER_DEPARTMENT, "requests": len(rest), "_group": groups.add("by_department", OTHER_DEPARTMENT, rest)}])], ignore_index=True)
+    show(publish(by_department, FOLDER, "by_department", groups, "requests"), view_of="target_dates/by_department.csv", title="BY DEPARTMENT")
 
     # ---------------------------------------------------------------- by month, and the largest services month by month
-    by_month = pd.DataFrame([{"month": month, "requests": len(part), **only_met(part)} for month, part in requests.groupby("month")])
-    show(write(by_month, FOLDER, "by_month"), view_of="target_dates/by_month.csv", title="BY MONTH OF OPENING: how often the target was met")
+    by_month = pd.DataFrame([{"month": month, "requests": len(part), "_group": groups.add("by_month", month, part.index), **only_met(part)} for month, part in requests.groupby("month")])
+    show(publish(by_month, FOLDER, "by_month", groups, "requests"), view_of="target_dates/by_month.csv", title="BY MONTH OF OPENING: how often the target was met")
     top = list(by_service["service"].head(TOP_BY_MONTH))
-    by_service_month = pd.DataFrame([{"service": name, "month": month, "requests": len(part), **only_met(part)}
+    by_service_month = pd.DataFrame([{"service": name, "month": month, "requests": len(part), "_group": groups.add(f"by_service_month, {name}", month, part.index), **only_met(part)}
                                      for name in top for month, part in requests[requests["service"] == name].groupby("month")])
-    written = write(by_service_month, FOLDER, "by_service_month")
+    written = publish(by_service_month, FOLDER, "by_service_month", groups, "requests")
     wide = written.assign(met=number(written["met"])).pivot_table(index="service", columns="month", values="met", aggfunc="first", sort=False)
     wide = wide[sorted(wide.columns)]
     show(wide.reset_index(), view_of="target_dates/by_service_month.csv", title=f"THE {TOP_BY_MONTH} LARGEST SERVICES MONTH BY MONTH: share that met the target",
@@ -324,12 +342,13 @@ def main() -> int:
             months = era.groupby("month").size()
             months = months[months >= rule.SMALL].index
             seven, thirty = share_of(closed_within(era, 7.0)), share_of(closed_within(era, 30.0))
-            rows.append({"service": name, "target": f"{int(days)} days" if days != 1 else "1 day", "first_month": min(months), "last_month": max(months), "requests": len(era),
+            rows.append({"service": name, "target": f"{int(days)} days" if days != 1 else "1 day", "first_month": min(months), "last_month": max(months), "requests": len(era), "_group": groups.add(f"target_changes, {name}", f"{int(days)} days", era.index),
                          **target_record(era), "_n7": seven["n"], "_k7": seven["k"], "closed_7d": seven["share"], "_n30": thirty["n"], "_k30": thirty["k"], "closed_30d": thirty["share"]})
             eras.append((name, int(days), era))
-        rows.append({"service": name, "target": OTHER_TARGET, "requests": len(everything) - int(part["target_days"].isin(used).sum())})
+        rest = everything.index[~everything["target_days"].isin(used)]
+        rows.append({"service": name, "target": OTHER_TARGET, "requests": len(rest), "_group": groups.add(f"target_changes, {name}", OTHER_TARGET, rest)})
     target_changes = pd.DataFrame(rows)
-    show(write(target_changes, FOLDER, "target_changes"), view_of="target_dates/target_changes.csv",
+    show(publish(target_changes, FOLDER, "target_changes", groups, "requests"), view_of="target_dates/target_changes.csv",
          title=f"SERVICES WHOSE TARGET CHANGED (each target carried by {MIN_ERA} or more requests)")
 
     edges = [float(e) for e in BIN_EDGES_DAYS if e <= 30.0]
@@ -352,11 +371,14 @@ def main() -> int:
 
     # ---------------------------------------------------------------- do closures bunch before a deadline?
     regular = with_target[with_target["whole_days"]]
-    rows = [{"mark_hours": int(mark * 24), "requests_with_a_target_of_days": days, **around_a_mark(regular[regular["target_days"] == days], mark)}
-            for mark in (1.0, 3.0) for days in (1, 3)]
-    around = pd.DataFrame(rows)
+    rows, numbers = [], []
+    for mark in (1.0, 3.0):
+        for days in (1, 3):
+            note = lambda index, closed: numbers.append(groups.add(f"around_the_deadline, {int(mark * 24)} hours", f"target {days} days", index, {f"closed before {int(mark * 24)} hours": closed}))
+            rows.append({"mark_hours": int(mark * 24), "requests_with_a_target_of_days": days, **around_a_mark(regular[regular["target_days"] == days], mark, note)})
+    around = pd.DataFrame(rows).assign(_group=numbers)
     ratio = lambda t: t.assign(before_over_after=(number(t["closed_in_the_tenth_before"]) / number(t["closed_in_the_tenth_after"])).round(2))
-    show(write(around, FOLDER, "around_the_deadline", derive=ratio), view_of="target_dates/around_the_deadline.csv",
+    show(publish(around, FOLDER, "around_the_deadline", groups, "open_before", {f"closed before {hours} hours": "closed_in_the_tenth_before" for hours in (24, 72)}, derive=ratio), view_of="target_dates/around_the_deadline.csv",
          title="AROUND A DEADLINE: closures in the tenth of the time before the mark and in the tenth after, among requests still open")
 
     # ---------------------------------------------------------------- two daily copies: is the target there from the first day, and does it move?
@@ -425,6 +447,10 @@ def main() -> int:
         show(write(legacy_versions, FOLDER, "legacy_versions"), view_of="target_dates/legacy_versions.csv", title="LEGACY YEARLY FILES: THE COPY OF MARCH 2026 AGAINST THE COPY OF DECEMBER 2026")
     else:
         say("the earlier import of the legacy files was not found: legacy_versions.csv is not written")
+
+    left_over = groups.problems()
+    if left_over:
+        raise SmallGroupFound(f"{len(left_over)} small group(s) can be worked out by combining tables, the first: {left_over[0]}")
 
     due_all = with_target[with_target["due"]]
     at_usual = with_target["target_days"] == with_target.groupby("service")["target_days"].transform(most_common)

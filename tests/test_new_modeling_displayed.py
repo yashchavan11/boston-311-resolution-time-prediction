@@ -247,16 +247,32 @@ def test_a_request_cannot_be_in_a_group_twice_and_every_row_needs_its_group():
         groups.as_written(written([5, 6]), [number], "requests")
 
 
-def test_every_table_with_a_count_of_requests_takes_part_in_the_comparison():
-    """A table that publishes counts has to be written through ``publish``, which registers them. The exceptions are named, with the reason."""
+# Tables that publish a count of requests and are not compared with the others, and why.
+NOT_COMPARED = {
+    "displayed_duration": {"comparators": "counts of tens of thousands of requests known for two forecasts at once"},
+    "target_dates": {name: "not requests of the new system's development table" for name in ("first_seen", "changed_between_copies", "legacy_by_year", "legacy_versions")},
+}
+
+
+@pytest.mark.parametrize("study, folder_name", [("displayed_duration", "folder"), ("target_dates", "FOLDER")])
+def test_every_table_with_a_count_of_requests_takes_part_in_the_comparison(study, folder_name):
+    """A table that publishes a count has to be written through ``publish``, which registers its groups. The exceptions are named above."""
     from benchmarks.new_modeling import fields
-    source = (ROOT / "benchmarks" / "new_modeling" / "displayed_duration.py").read_text(encoding="utf-8")
-    exceptions = {"comparators": "counts of tens of thousands of requests known for two forecasts at once"}
+    source = (ROOT / "benchmarks" / "new_modeling" / f"{study}.py").read_text(encoding="utf-8")
+    assert "groups.problems()" in source and "raise SmallGroupFound" in source
+    seen = 0
     for key, table in fields.REGISTRY.items():
         folder, name = key.rsplit("/", 1)
-        if folder != "displayed_duration":
+        if folder != study:
             continue
-        name = name[: -len(".csv")]
+        name, seen = name[: -len(".csv")], seen + 1
         has_count = any(f.kind == "count" and not column.startswith("_") for column, f in table.fields.items())
-        published = f'folder, "{name}", groups' in source
-        assert published == (has_count and name not in exceptions), name
+        assert (f'{folder_name}, "{name}", groups' in source) == (has_count and name not in NOT_COMPARED[study]), name
+    assert seen >= 10
+
+
+def test_an_empty_group_gives_nothing_away():
+    groups = Groups(50)
+    empty, whole = groups.add("a", "legacy", []), groups.add("a", "new", np.arange(50))
+    groups.as_written(written([900, 50]), [empty, whole], "requests")
+    assert groups.problems() == [] and groups.size(empty) == 0
