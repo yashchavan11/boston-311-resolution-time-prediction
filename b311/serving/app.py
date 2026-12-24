@@ -71,6 +71,7 @@ from b311.serving.predictor import (
 STATIC = Path(__file__).resolve().parent / "static"
 API = "/api/v1"
 MAX_TIME_SHIFT_HOURS = 36.0
+WARM_AHEAD_SECONDS = 90.0         # the next step's answers are started this long before the step begins
 LATENCY_BUCKETS_MS = (5, 10, 25, 50, 100, 250, 500, 1000, 2500)
 
 log = logging.getLogger("b311.serving")
@@ -85,6 +86,7 @@ ERRORS = {
     "unknown_service": (422, "The issue type is not in the list returned by /api/v1/options."),
     "unknown_neighborhood": (422, "The neighborhood is not in the list returned by /api/v1/options."),
     "invalid_time": (422, f"'at' must be a Boston local time within {int(MAX_TIME_SHIFT_HOURS)} hours of now, such as 2026-12-22T09:30:00."),
+    "time_needs_token": (403, "A time other than now can be asked about only with the administrator token. Leave 'at' out to ask about now."),
     "missing_service": (422, "The 'service' parameter is required."),
     "input_too_long": (422, "A parameter is longer than allowed."),
     "rate_limited": (429, "Too many requests. Try again shortly."),
@@ -177,7 +179,8 @@ class Service:
         self.previous: Optional[Predictor] = None
         self.loaded_at: Optional[float] = None
         self.last_error: Optional[str] = None
-        self.warmed_in_seconds: Optional[float] = None
+        self.warmed_in_seconds: Optional[float] = None     # how long the latest table computed ahead of a visitor took
+        self.steps_computed_ahead = 0
         self.lock = threading.Lock()
 
     def load(self) -> Dict[str, Any]:
@@ -209,31 +212,60 @@ class Service:
             self.bundle_dir, self.pinned = previous_dir, previous_pin
             raise
 
-    def warm(self, moment, in_background: bool = True) -> None:
-        """Compute the answers for the current time step now, so that the first visitor does not wait for them.
+    def warm(self, moment, in_background: bool = True, lead_seconds: float = WARM_AHEAD_SECONDS) -> None:
+        """Compute the answers a visitor could need at this moment before one asks: the current time step, and the next
+        one once it is near.
 
-        The first table after a start is the slow one: 11.5 seconds on a
-        free host that had just woken (measured on staging, 24 December
-        2026), against a tenth of a second afterwards. It is computed in
-        its own thread, so the service is ready, and answers its health
-        checks, while it runs. A visitor who asks before it is done waits
-        for the same computation, not for a second one.
+        The first answer of every five-minute step is the slow one, not
+        only the first after a start: each step has its own table of
+        answers, and a table took 11.5 seconds on the free host (staging,
+        24 December 2026) against a tenth of a second for a lookup. It is
+        computed in its own thread, so the service is ready, and answers
+        its health checks, while it runs. A visitor who asks before it is
+        done waits for the same computation, not for a second one.
         """
         predictor = self.predictor
         if predictor is None:
             return
+        moment = pd.Timestamp(moment)
+        step = moment.floor(f"{TIME_STEP_MINUTES}min")
+        following = step + pd.Timedelta(minutes=TIME_STEP_MINUTES)
+        wanted = [step] + ([following] if (following - moment).total_seconds() <= lead_seconds else [])
 
         def work() -> None:
-            started = time.perf_counter()
-            try:
-                predictor.table_at(pd.Timestamp(moment).floor(f"{TIME_STEP_MINUTES}min"))
-                self.warmed_in_seconds = round(time.perf_counter() - started, 2)
-            except Exception as exc:  # noqa: BLE001 - warming is a courtesy. A request computes the table itself if this failed
-                log.error("warming the first answers failed: %s", type(exc).__name__)
+            for one in wanted:
+                if one in predictor._tables:
+                    continue
+                started = time.perf_counter()
+                try:
+                    predictor.table_at(one)
+                    self.warmed_in_seconds = round(time.perf_counter() - started, 2)
+                    self.steps_computed_ahead += 1
+                except Exception as exc:  # noqa: BLE001 - warming is a courtesy. A request computes the table itself if this failed
+                    log.error("computing answers ahead failed: %s", type(exc).__name__)
+                    return
         if in_background:
             threading.Thread(target=work, name="warm-first-answers", daemon=True).start()
         else:
             work()
+
+    def keep_warm(self, now, stop: threading.Event, lead_seconds: float = WARM_AHEAD_SECONDS) -> None:
+        """Until told to stop: have each step's answers ready before the step begins.
+
+        Without this a quiet site makes nearly every visitor the first of
+        their step, and that visitor waits for the whole table. The loop
+        wakes twice per step: shortly before the next step, to compute its
+        table, and when the step begins. It costs one table every five
+        minutes while the service is awake, and nothing while a free host
+        has it asleep.
+        """
+        while not stop.is_set():
+            moment = pd.Timestamp(now())
+            self.warm(moment, in_background=False, lead_seconds=lead_seconds)
+            boundary = moment.floor(f"{TIME_STEP_MINUTES}min") + pd.Timedelta(minutes=TIME_STEP_MINUTES)
+            start_next = boundary - pd.Timedelta(seconds=lead_seconds)
+            target = start_next if moment < start_next else boundary
+            stop.wait(max(1.0, (target - pd.Timestamp(now())).total_seconds() + 0.5))
 
     def try_load(self) -> bool:
         try:
@@ -325,7 +357,7 @@ def client_of(request: Request, trusted_proxy_hops: int = 0, address_header: Opt
 def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = None, rate_limit_per_minute: int = 60,
                pinned_manifest_sha256: Optional[str] = None, now=boston_now, trusted_proxy_hops: Optional[int] = None,
                bundle_source=None, bundle_key: Optional[bytes] = None, start_refresher: bool = True, monitoring_file: Optional[Path] = None,
-               client_address_header: Optional[str] = None, warm_in_background: bool = True) -> FastAPI:
+               client_address_header: Optional[str] = None, warm_in_background: bool = True, keep_warm: bool = False) -> FastAPI:
     bundle_dir = bundle_dir or (Path(os.environ["B311_BUNDLE_DIR"]) if os.environ.get("B311_BUNDLE_DIR") else None)
     admin_token = admin_token if admin_token is not None else os.environ.get("B311_ADMIN_TOKEN")
     pinned = pinned_manifest_sha256 or os.environ.get("B311_BUNDLE_SHA256") or None
@@ -394,6 +426,9 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         if start_refresher:
             refresher.start()
     app.state.refresher = refresher
+    app.state.stop_warming = threading.Event()
+    if keep_warm:
+        threading.Thread(target=service.keep_warm, args=(now, app.state.stop_warming), name="warm-ahead", daemon=True).start()
 
     def error(code: str, field: Optional[str] = None, headers: Optional[Dict[str, str]] = None) -> ApiError:
         status, message = ERRORS[code]
@@ -448,8 +483,11 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             raise error("not_ready")
         return service.predictor
 
+    def is_admin(token: Optional[str]) -> bool:
+        return bool(admin_token and token and hmac.compare_digest(token.encode(), admin_token.encode()))
+
     def require_admin(token: Optional[str]) -> None:
-        if not admin_token or not token or not hmac.compare_digest(token.encode(), admin_token.encode()):
+        if not is_admin(token):
             raise error("forbidden")
 
     # -- health ---------------------------------------------------------------
@@ -506,7 +544,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         request: Request,
         service_name: Optional[str] = Query(None, alias="service", description="Issue type, exactly as listed by /options"),
         neighborhood: Optional[str] = Query(None, description="Neighborhood, exactly as listed by /options. Leave out for a citywide estimate."),
-        at: Optional[str] = Query(None, description="Boston local time of the request. Defaults to now."),
+        at: Optional[str] = Query(None, description="For the operator only, with the administrator token: a Boston local time to ask about instead of now."),
+        x_admin_token: Optional[str] = Header(None),
     ) -> Dict[str, Any]:
         # Whose request this is counted as, and counts of what the proxies in front reported. Counts only, never an address.
         # They show whether the address settings match the host the service actually runs on.
@@ -536,6 +575,14 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             if abs((moment - current).total_seconds()) > MAX_TIME_SHIFT_HOURS * 3600:
                 metrics.count("invalid_time")
                 raise error("invalid_time", "at")
+            # Only the operator may ask about another time than now. Every five-minute step that is asked about needs a whole
+            # table of answers, computed one at a time. A visitor free to choose the time could ask for a different step with
+            # each request and, from inside the rate limit, keep the service busy for everyone else. A question put to the
+            # past would also get round the rule that no forecast is shown once the data is 96 hours old, because the data
+            # was younger then. The page never sends this parameter.
+            if not is_admin(x_admin_token):
+                metrics.count("time_refused")
+                raise error("time_needs_token", "at")
         try:
             # In a worker thread: the first answer of a time step computes a whole table, and the service must keep
             # answering its health checks and other visitors while it does.
@@ -622,6 +669,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             "service": {**metrics.snapshot(), "ready": predictor is not None, "last_bundle_error": service.last_error,
                         "bundle_refresh": refresher.last_result if refresher is not None else None,
                         "first_answers_computed_in_seconds": service.warmed_in_seconds,
+                        "steps_computed_ahead": service.steps_computed_ahead,
                         "requests_counted_by": {"edge_header": address_header, "trusted_proxies": hops}},
             "bundle": None if predictor is None else {"bundle_id": predictor.bundle.bundle_id, "model_version": predictor.bundle.model_version,
                                                       "recipe": predictor.bundle.recipe, "data_cutoff_boston_time": str(predictor.bundle.data_cutoff),
@@ -657,7 +705,7 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    uvicorn.run(create_app(args.bundle), host=args.host, port=args.port, access_log=False)
+    uvicorn.run(create_app(args.bundle, keep_warm=True), host=args.host, port=args.port, access_log=False)
     return 0
 
 

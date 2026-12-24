@@ -68,7 +68,8 @@ class Predictor:
             raise BundleError(f"the model in the bundle cannot be used: {exc}") from exc
         self.description = RECIPES[self.bundle.recipe].description
         self._tables: "OrderedDict[pd.Timestamp, pd.DataFrame]" = OrderedDict()
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()               # held for a moment, to look a table up or to put one away
+        self._computing = threading.Lock()          # held while a table is computed: one at a time
 
     # -- tables -------------------------------------------------------------------
     def forecast(self, requests: pd.DataFrame, with_curves: bool = False, ignore_support: bool = False) -> pd.DataFrame:
@@ -132,19 +133,31 @@ class Predictor:
         time step in one call costs little more, and every request in that
         step is then a lookup. The table comes from ``forecast``, so a
         looked-up answer is the same number a direct computation gives.
+
+        A table that exists is handed out at once, whatever else is being
+        computed: the lookup does not wait for the computation of another
+        step. Tables are computed one at a time, and two requests for the
+        same new step lead to one computation, because the second finds
+        the table when its turn comes.
         """
         with self._lock:
             if step in self._tables:
                 self._tables.move_to_end(step)
                 return self._tables[step]
+        with self._computing:
+            with self._lock:                         # it may have been computed while this request waited its turn
+                if step in self._tables:
+                    self._tables.move_to_end(step)
+                    return self._tables[step]
             names = list(self.services)
             places: List[Optional[str]] = [None] + self.neighborhoods
             requests = pd.DataFrame({"service": np.repeat(names, len(places)), "neighborhood": places * len(names), "opened_at": step})
             table = self.forecast(requests)
             table.index = pd.MultiIndex.from_arrays([requests["service"], requests["neighborhood"].fillna("")])
-            self._tables[step] = table
-            while len(self._tables) > TABLES_KEPT:
-                self._tables.popitem(last=False)
+            with self._lock:
+                self._tables[step] = table
+                while len(self._tables) > TABLES_KEPT:
+                    self._tables.popitem(last=False)
             return table
 
     # -- one request, as the API returns it ---------------------------------------------
