@@ -1,0 +1,19 @@
+{
+  "age_elapsed_hours": 72,
+  "bounds_sha256": "2ec4f109310698bb9eae32675f31b2f82252464634c9bf1547e5894cb07f29f5",
+  "certificate": "protected_partition_and_public_box",
+  "contract": "0.4.2",
+  "cutoff_exclusive": "2026-11-23",
+  "from_boston_noon": "2026-08-03",
+  "implementation": "af2a5374a83f5dbca653122cdf7e3d3d9f8f6b1f",
+  "method": "f44cf1a7ee85b9b3b6b723ee8ca6339ad642ec4d",
+  "projection_blob": "ed34aad8c9192b5da621f342d59715f9b0a5ad7d",
+  "protocol": "5d63d6a76539222a85088604d920c02bc658c3bc",
+  "resamples": 4000,
+  "seed": 20261225,
+  "snapshot": "20261222T165551Z",
+  "sources_sha256": "ff1e614d1bd9e916541a35ee6ef985f2f8c012b4ec7e5acbe9766bc588fc1571",
+  "study": "O2_forward_service_benchmark",
+  "until_boston_noon_exclusive": "2026-11-09",
+  "written_at_utc": "20261224T235523Z"
+}
