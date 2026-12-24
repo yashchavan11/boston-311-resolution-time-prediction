@@ -69,6 +69,22 @@ Exploratory by construction, because it answers what the first round showed.
 8. The line about a month, behind "More details", is given only for those
    groups of waits where every judged sentence of it holds.
 
+What the second round showed, and what was chosen after it
+----------------------------------------------------------
+Rules 5 and 7 hold. Rule 6 does not meet its own condition and is not kept: that
+an issue type was off in the last eight weeks says little about the next two.
+No group of waits passes rule 8, so the line about a month is gone.
+
+The issue types that were far off turned out to be new ones. The City moves
+issue types into its current system one after another, and in the first weeks
+nobody has seen yet how their long waits end.
+
+9. No estimate for an issue type that has been on record for less than six
+   weeks, counted from its twentieth request. This rule was found by looking at
+   the same requests it is measured on. Its length was not tuned: a request open
+   30 days asks about day 37, and six weeks is the first whole number of weeks
+   beyond that. ``short_history.csv`` shows both sides of the line.
+
 What is left out, and why
 -------------------------
 Illegal Graffiti gets no estimate (rule 3 of the contract), so it is in no
@@ -118,7 +134,9 @@ AS_NOW, OWN = "the ratio in use, counted on requests open 1 to 30 days", "a rati
 REST = " similar requests that were still open this long were closed within the next week."
 CLOSE_BY = 0.05
 HIGH = 0.35                                                          # from here on a chance is worded as 4 in 10 or more
+RECENTLY_OFF_BY, RECENTLY_OFF_REQUESTS = 0.10, 30                    # rule 6: ten points, judged from thirty different requests on
 WORTH_IT, AT_MOST = 2.0, 0.10                                        # rule 6: how much worse the withheld estimates must be, and how many may go
+ARRIVED_AT = 20                                                      # rule 9: an issue type is on record from its twentieth request on
 
 
 def words_of(chances: np.ndarray, sentence: Callable[..., str], ages=None) -> np.ndarray:
@@ -147,6 +165,23 @@ def every_tenth_sentence(chance: float) -> str:
     if chance >= 0.95:
         return "Nearly all" + REST
     return first_round_sentence(chance) if chance < 0.65 else f"About {open_screens.tenths(chance)} in 10" + REST
+
+
+def monthly_sentence(chance: float, age: float) -> str:
+    """The line about a month that version 0.3 of the contract had behind "More details". No longer in the contract."""
+    return "Very few were closed within a month." if chance < 0.05 else f"About {min(open_screens.tenths(chance), open_screens.highest_tenth(age))} in 10 were closed within a month."
+
+
+def recently_off(said: float, happened: float, requests: int) -> bool:
+    """Rule 6: whether the recent estimates for an issue type were too far off to give another."""
+    return requests >= RECENTLY_OFF_REQUESTS and abs(said - happened) > RECENTLY_OFF_BY
+
+
+def on_record_since(opened: pd.Series, service: np.ndarray, nth: int = ARRIVED_AT) -> pd.Series:
+    """Rule 9: when each issue type had its ``nth`` request. Missing for a type with fewer."""
+    order = np.argsort(pd.to_datetime(opened).to_numpy(), kind="stable")
+    frame = pd.DataFrame({"service": np.asarray(service)[order], "opened": pd.to_datetime(opened).to_numpy()[order]})
+    return frame[frame.groupby("service").cumcount() == nth - 1].set_index("service")["opened"]
 
 
 def holds(sentence_shown: str, happened: float, sentence: Callable[[float], str]) -> bool:
@@ -196,10 +231,10 @@ def pairs_given_away(cells: Sequence[Tuple[object, np.ndarray, np.ndarray, str]]
 
 
 def recently_off_types(service: np.ndarray, request: np.ndarray, said: np.ndarray, answer: np.ndarray) -> List[str]:
-    """Rule 6 on one build's recent moments: the issue types whose estimates were too far off, by the contract's own function."""
+    """Rule 6 on one build's recent moments: the issue types whose estimates were too far off."""
     frame = pd.DataFrame({"service": service, "request": request, "said": said, "answer": answer})
     each = frame.groupby("service").agg(said=("said", "mean"), happened=("answer", "mean"), requests=("request", "nunique"))
-    return [name for name, row in each.iterrows() if open_screens.recently_off(row["said"], row["happened"], int(row["requests"]))]
+    return [name for name, row in each.iterrows() if recently_off(row["said"], row["happened"], int(row["requests"]))]
 
 
 class Moments:
@@ -302,8 +337,11 @@ def main(argv=None) -> int:
     chance_in_use = np.clip(m.raw_week * in_use[fold], 0.0, 1.0)
     chance = np.where(young, np.clip(m.raw_week * own[fold], 0.0, 1.0), chance_in_use)
     month = np.maximum(chance, np.clip(m.raw_month * np.where(young, own[fold], in_use[fold]), 0.0, 1.0))
-    # Rules 3 to 7 of the contract, by the contract's own function. Rule 8 is what the second round adds.
-    rule = np.asarray([open_screens.choose(a, s, n, type_has_estimate=bool(e)).rule for a, s, n, e in zip(m.age, m.still, m.stayed, has_estimate)])
+    since = on_record_since(opened, names)
+    on_record = (m.asked - pd.to_datetime(pd.Series(service).map(since))).dt.total_seconds().to_numpy() / 86400.0
+    on_record = np.where(np.isnan(on_record), 0.0, on_record)
+    # The rules of the contract, by the contract's own function. The first two rounds came before the rule about new issue types.
+    rule = np.asarray([open_screens.choose(a, s, n, float("inf"), type_has_estimate=bool(e)).rule for a, s, n, e in zip(m.age, m.still, m.stayed, has_estimate)])
     could = rule == 9
     first = scored & could
 
@@ -405,6 +443,8 @@ def main(argv=None) -> int:
     limit_stays = bool((halves[halves["chance"].str.startswith("35%")]["share_closed"] < HIGH).all())
 
     # ==== the contract as it comes out: every table below is about its own sentences ================================================================
+    final_rule = np.asarray([open_screens.choose(a, s, n, d, type_has_estimate=bool(e)).rule for a, s, n, d, e in zip(m.age, m.still, m.stayed, on_record, has_estimate)])
+    second_round, given = given, scored & (final_rule == 9)
     shown = words_of(chance, open_screens.weekly_sentence, m.age)
     value = worded_value(shown)
     by_age = {UNDER_A_DAY: 0.5, FEW_DAYS: 2.0, LONGER_THAN: 10.0}      # any age of the group words a share the same way
@@ -425,14 +465,13 @@ def main(argv=None) -> int:
     sentences = sentence_table(shown, y, given, open_screens.weekly_sentence, "week")
     for text in sorted(set(shown[given & ~young]), key=value_of):
         publish(given & ~young & (shown == text), y, f"a day or more, {text[:13]}")
-    said_month = words_of(month, open_screens.monthly_sentence, m.age)
-    months = sentence_table(said_month, m.month, given & ~np.isnan(m.month), open_screens.monthly_sentence, "month")
+    said_month = words_of(month, monthly_sentence, m.age)
+    months = sentence_table(said_month, m.month, given & ~np.isnan(m.month), monthly_sentence, "month")
     month_given = {label: not (months[months["open_for"] == label]["verdict"] == "does not hold").any() for label in GROUPS}
     months["the_line"] = months["open_for"].map({label: "given" if ok else "not given" for label, ok in month_given.items()})
 
     # ---- coverage: which screen, and what became of the requests on it ------------------------------------------------------------------------------
-    final_rule = np.where((rule == 9) & off, 8, rule)
-    reasons = {9: "primary answer and weekly estimate", 6: "unusually long wait", 7: "primary answer only: too few similar requests", 8: "primary answer only: recent estimates too far off"}
+    reasons = {9: "primary answer and weekly estimate", 6: "unusually long wait", 7: "primary answer only: too few similar requests", 8: "primary answer only: an issue type new on record"}
     screen_rows = []
     for label in GROUPS:
         base = scored & has_estimate & in_group[label]
@@ -482,6 +521,30 @@ def main(argv=None) -> int:
         step = np.abs(said_closed[base] - was_closed[base])
         closed_rows.append({"open_for": label, "rows": int(base.sum()), "share_with_the_same_words": float((step == 0).mean()), "share_within_one_tenth": float((step <= 1).mean())})
     primary, closed_by_now = pd.DataFrame(primary_rows), pd.DataFrame(closed_rows)
+
+    # ---- rule 9: estimates for issue types new on record, against all others, and what the primary answer does for them -----------------------------------------
+    new_type = on_record < open_screens.MIN_DAYS_ON_RECORD
+    right_band = np.zeros(len(m.row), dtype=bool)
+    for text, (low, high) in limits.items():
+        right_band |= (said_primary == text) & (actual_open > low) & (actual_open <= high)
+    history_rows = []
+    for part, which in ((UNDER_A_DAY, young), (A_DAY_OR_MORE, ~young)):
+        for what, mine in (("less than six weeks", new_type), ("six weeks or more", ~new_type)):
+            mask = second_round & which & mine
+            entry = {"open_for": part, "issue_type_on_record_for": what, "service": "every issue type", "rows": publish(mask, y, f"rule 9, {part}, {what}")}
+            publish(mask, right_band.astype("float64"), f"rule 9, {part}, {what}", "primary answer right")
+            if mask.sum() >= common.SMALL_GROUP:
+                entry.update({"share_closed": float(y[mask].mean()), "average_as_worded": float(value[mask].mean()), "distance_by_issue_type_and_period": distance_by_type_and_period(mask),
+                              "primary_answer_right": float(right_band[mask].mean())})
+            history_rows.append(entry)
+        for name, n in pd.Series(service[second_round & which & new_type]).value_counts().items():
+            mask, rest = second_round & which & new_type & (service == name), scored & which & (service == name) & ~(second_round & new_type)
+            if n < MIN_JUDGED or (rest.any() and not report_fields.share_is_safe(float(y[rest].sum()), float(rest.sum()))):
+                continue
+            publish(mask, y, f"rule 9, {part}, new type {name}"); publish(mask, right_band.astype("float64"), f"rule 9, {part}, new type {name}", "primary answer right")
+            history_rows.append({"open_for": part, "issue_type_on_record_for": "less than six weeks", "service": name, "rows": int(mask.sum()), "share_closed": float(y[mask].mean()),
+                                 "average_as_worded": float(value[mask].mean()), "primary_answer_right": float(right_band[mask].mean())})
+    short_history = pd.DataFrame(history_rows)
 
     # ---- by two weeks of asking, and by issue type ------------------------------------------------------------------------------------------------------------
     period_rows, type_rows, left_out = [], [], 0
@@ -570,7 +633,7 @@ def main(argv=None) -> int:
     folder = common.OUTPUTS / "open_wording_trial" if args.trial else FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     tables = {"first_test": first_test, "under_a_day": decision, "recently_off": gate, "limit_by_half": halves, "sentences": sentences, "months": months, "screens": screens,
-              "primary_answers": primary, "closed_by_now": closed_by_now, "by_period": by_period, "by_type": by_type, "cost_of_words": cost, "next_wait": stable}
+              "primary_answers": primary, "short_history": short_history, "closed_by_now": closed_by_now, "by_period": by_period, "by_type": by_type, "cost_of_words": cost, "next_wait": stable}
     for name, table in tables.items():
         kept = common.write(table, folder, name, spec=report_fields.REGISTRY[f"open_wording/{name}.csv"])
         for column in ("sentence", "ratio", "chance", "screen", "primary_answer"):
@@ -587,7 +650,8 @@ def main(argv=None) -> int:
     enough = sentences[sentences["verdict"].isin(["holds", "does not hold"])]
     common.record_run("open_wording", prep.snapshot,
                       {"contract_version": open_screens.VERSION, "waits_days": {k: [round(a, 4) for a in v] for k, v in WAITS.items()}, "min_judged": MIN_JUDGED,
-                       "min_actual": MIN_ACTUAL, "held_back": list(HELD_BACK), "recently_off_by": open_screens.RECENTLY_OFF_BY, "recently_off_requests": open_screens.RECENTLY_OFF_REQUESTS},
+                       "min_actual": MIN_ACTUAL, "held_back": list(HELD_BACK), "recently_off_by": RECENTLY_OFF_BY, "recently_off_requests": RECENTLY_OFF_REQUESTS,
+                       "min_days_on_record": open_screens.MIN_DAYS_ON_RECORD},
                       {"scored_rows": int(scored.sum()), "sentences_judged": int(len(enough)), "sentences_that_do_not_hold": int((enough["verdict"] == "does not hold").sum()),
                        "rule_6": str(keep_gate), "limit_from_the_fourth_day": str(limit_stays), "month_line": str(month_given)},
                       time.time() - started)

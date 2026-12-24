@@ -638,6 +638,8 @@ REGISTRY: Dict[str, Table] = {
     "open_wording/primary_answers.csv": _table({"open_for": KEY, "primary_answer": KEY, "rows": COUNT, "share_right": share("rows"), "share_right_or_within_5_points": share("rows"),
                                                 "average_share_still_open_stated": stat("rows"), "average_share_still_open_that_held": stat("rows")},
                                                rows_split=(("rows", ("open_for",)),)),
+    "open_wording/short_history.csv": _table({"open_for": KEY, "issue_type_on_record_for": KEY, "service": KEY, "rows": COUNT, "share_closed": share("rows"),
+                                              "primary_answer_right": share("rows"), "*": stat("rows")}),
     "open_wording/closed_by_now.csv": _table({"open_for": KEY, "rows": COUNT, "share_with_the_same_words": share("rows"), "share_within_one_tenth": share("rows")}),
     "open_wording/by_period.csv": _table({"open_for": KEY, "two_weeks_from": KEY, "rows": COUNT, "share_closed": share("rows"), "*": stat("rows")}, rows_split=(("rows", ("open_for",)),)),
     "open_wording/by_type.csv": _table({"open_for": KEY, "service": KEY, "rows": COUNT, "share_closed": share("rows"), "*": stat("rows")}),

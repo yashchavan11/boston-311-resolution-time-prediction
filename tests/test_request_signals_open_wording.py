@@ -60,21 +60,23 @@ def test_nothing_is_closed_at_filing_and_no_chance_is_given_where_nothing_is_lef
     (dict(age=0.5, still_open=0.2, stayed_open=500), 6),
     (dict(age=9, still_open=0.201, stayed_open=99.9), 7),
     (dict(age=0.99, still_open=0.4, stayed_open=500), 9),
-    (dict(age=9, still_open=0.4, stayed_open=500, type_recently_off=True), 8),
-    (dict(age=9, still_open=0.4, stayed_open=99, type_recently_off=True), 7),
-    (dict(age=9, still_open=0.1, stayed_open=500, type_recently_off=True), 6),
+    (dict(age=9, still_open=0.4, stayed_open=500, days_on_record=41.9), 8),
+    (dict(age=9, still_open=0.4, stayed_open=99, days_on_record=5), 7),
+    (dict(age=9, still_open=0.1, stayed_open=500, days_on_record=5), 6),
+    (dict(age=9, still_open=0.4, stayed_open=500, days_on_record=42), 9),
     (dict(age=1.0, still_open=0.4, stayed_open=100), 9),
     (dict(age=30.0, still_open=0.4, stayed_open=100), 9),
 ])
 def test_the_first_rule_that_applies_decides(given, rule):
-    assert screens.choose(**given).rule == rule
+    assert screens.choose(**{"days_on_record": 400, **given}).rule == rule
 
 
 def test_an_open_request_is_never_sent_to_the_answer_for_a_new_one_from_an_hour_on():
     for age in (1 / 24, 0.2, 1, 5, 30, 31, 400):
         for still_open in (0.0, 0.1, 0.3, 0.9):
             for stayed_open in (0, 50, 5000):
-                assert screens.choose(age, still_open, stayed_open).screen != screens.JUST_FILED
+                for days_on_record in (0, 100):
+                    assert screens.choose(age, still_open, stayed_open, days_on_record).screen != screens.JUST_FILED
 
 
 # ---- the words ---------------------------------------------------------------------------------------------------------
@@ -102,12 +104,6 @@ def test_no_higher_tenth_is_worded_than_held_when_it_was_checked():
         assert screens.weekly_sentence(0.27, age).startswith("About 3 in 10")
 
 
-def test_an_issue_type_is_recently_off_only_from_enough_requests_and_beyond_ten_points():
-    assert screens.recently_off(0.45, 0.19, 30) and screens.recently_off(0.20, 0.31, 30)
-    assert not screens.recently_off(0.45, 0.19, 29)
-    assert not screens.recently_off(0.30, 0.25, 5000)
-
-
 def test_the_status_line_counts_whole_days_and_says_when_the_word_is_old():
     assert screens.status_line(0.9) == "Open for less than a day"
     assert screens.status_line(1.0) == "Open for 1 day"
@@ -116,7 +112,7 @@ def test_the_status_line_counts_whole_days_and_says_when_the_word_is_old():
 
 
 def test_a_screen_with_an_estimate_holds_one_answer_one_estimate_and_one_action():
-    shown = screens.screen(9.3, 0.4, 800, 0.58, 0.31, 0.55)
+    shown = screens.screen(9.3, 0.4, 800, 400, 0.58, 0.31)
     assert (shown["rule"], shown["status"], shown["primary"]) == (9, "Open for 9 days", screens.LONGER)
     assert shown["weekly"].startswith("About 3 in 10")
     assert shown["explanation"] is None
@@ -124,36 +120,30 @@ def test_a_screen_with_an_estimate_holds_one_answer_one_estimate_and_one_action(
     front = " ".join(str(shown[k]) for k in ("status", "primary", "weekly"))
     assert len(re.findall(r"\d+ in 10", front)) == 1 and "month" not in front
     assert shown["details"][0] == "About 6 in 10 requests of this kind are closed by now."
-    assert "About 3 in 10 were closed within a month." in shown["details"]      # 0.55, held to the highest tenth for a wait of nine days
-    assert "About 6 in 10 were closed within a month." in screens.screen(2.0, 0.4, 800, 0.58, 0.31, 0.55)["details"]      # 0.55, a half rounded up
+    assert not any("month" in line for line in shown["details"])       # that line did not hold when it was checked
 
 
 @pytest.mark.parametrize("given, rule", [
     (dict(age=9, still_open=0.1, stayed_open=800), 6), (dict(age=40, still_open=0.4, stayed_open=800), 5), (dict(age=9, still_open=0.4, stayed_open=20), 7),
     (dict(age=9, still_open=0.4, stayed_open=800, estimate_paused=True), 9), (dict(age=9, still_open=0.4, stayed_open=800, may_compare=False), 9),
-    (dict(age=9, still_open=0.4, stayed_open=800, type_recently_off=True), 8),
+    (dict(age=9, still_open=0.4, stayed_open=800, days_on_record=20), 8),
     (dict(age=9, still_open=0.4, stayed_open=800, out_of_date=True), 2), (dict(age=9, still_open=0.4, stayed_open=800, closed=True, closed_on="22 December"), 1),
     (dict(age=9, still_open=0.4, stayed_open=800, type_has_estimate=False), 3)])
 def test_no_other_screen_carries_an_estimate(given, rule):
-    shown = screens.screen(closed_by_now=0.5, week=0.3, month=0.5, **given)
+    shown = screens.screen(closed_by_now=0.5, week=0.3, **{"days_on_record": 400, **given})
     assert shown["rule"] == rule and shown["weekly"] is None
     assert not any("were closed within" in line for line in shown["details"])
 
 
 def test_an_unusually_long_wait_is_explained_without_a_number():
-    shown = screens.screen(20, 0.04, 900, 0.95, 0.1, 0.2)
+    shown = screens.screen(20, 0.04, 900, 400, 0.95, 0.1)
     assert shown["primary"] == screens.MUCH_LONGER and shown["explanation"] == screens.UNUSUAL_WHY
     assert not re.search(r"\d", shown["primary"] + shown["explanation"])
 
 
-def test_the_month_is_never_said_to_be_less_likely_than_the_week():
-    shown = screens.screen(2, 0.4, 800, 0.6, 0.42, 0.31)
-    assert "About 4 in 10 were closed within a month." in shown["details"]
-
-
 def test_nothing_shown_promises_blames_or_calls_closed_fixed():
     texts = [screens.UNUSUAL_WHY, screens.STALE_DATA, screens.CLOSED_MEANS, screens.NOT_A_PROMISE, *screens.WHY_NO_ESTIMATE.values(), screens.USUAL_WAIT, screens.LONGER, screens.MUCH_LONGER]
-    texts += [f(float(c), 2.0) for c in np.linspace(0, 1, 21) for f in (screens.weekly_sentence, screens.monthly_sentence)]
+    texts += [f(float(c), 2.0) for c in np.linspace(0, 1, 21) for f in (screens.weekly_sentence, wording.monthly_sentence)]
     texts += [screens.closed_by_now_sentence(float(c)) for c in np.linspace(0, 1, 21)]
     for text in texts:
         assert not re.search(r"\b(fixed|repaired|guarantee|will be|negligen|fault|escalate|complain)\b", text, re.I), text
@@ -200,6 +190,17 @@ def test_issue_types_are_judged_by_different_requests_and_not_by_repeated_moment
     assert wording.recently_off_types(service, request, said, answer) == ["b"]
 
 
+def test_an_issue_type_is_recently_off_only_from_enough_requests_and_beyond_ten_points():
+    assert wording.recently_off(0.45, 0.19, 30) and wording.recently_off(0.20, 0.31, 30)
+    assert not wording.recently_off(0.45, 0.19, 29) and not wording.recently_off(0.30, 0.25, 5000)
+
+
+def test_an_issue_type_is_on_record_from_its_twentieth_request_and_not_from_a_stray_early_one():
+    days = [pd.Timestamp("2026-01-05")] + list(pd.date_range("2026-10-01", periods=30, freq="D"))
+    since = wording.on_record_since(pd.Series(days + [pd.Timestamp("2026-02-01")] * 5), np.array(["new"] * 31 + ["rare"] * 5))
+    assert since["new"] == pd.Timestamp("2026-10-19") and "rare" not in since.index
+
+
 def test_the_guard_names_two_rows_whose_difference_is_small():
     everyone, most = np.ones(40, dtype=bool), np.arange(40) < 35
     answer = np.tile([1.0, 0.0], 20)
@@ -227,7 +228,7 @@ def test_the_distance_by_issue_type_does_not_let_two_wrong_types_cancel():
 
 
 def test_every_table_of_the_study_is_registered():
-    for name in ("first_test", "under_a_day", "recently_off", "limit_by_half", "sentences", "months", "screens", "primary_answers", "closed_by_now", "by_period", "by_type",
+    for name in ("first_test", "under_a_day", "recently_off", "limit_by_half", "sentences", "months", "screens", "primary_answers", "short_history", "closed_by_now", "by_period", "by_type",
                  "cost_of_words", "next_wait"):
         assert f"open_wording/{name}.csv" in report_fields.REGISTRY
     assert "open_wording" in report_fields.LEDGER
