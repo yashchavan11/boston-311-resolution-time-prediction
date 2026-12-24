@@ -291,7 +291,8 @@ NOT_A_PROMISE = "It is not a promise by the City."
 # What a new request of an issue type may be shown. The two lists behind these are b311/serving/display_checks.json.
 DURATION, SHARE, NO_NUMBER = "duration", "share", "no_number"
 SHARE_DAYS, SHARE_FROM = (1, 3, 7), 0.65        # the sentence is asked of a day, 3 days or a week: the shortest by which this share is closed, else the week
-TYPICAL_MEANS = "Half of requests like this are closed sooner, and half take longer."
+TYPICAL_MEANS = "We expect about half of similar requests to close by then. Some take longer."
+UNDER_AN_HOUR_MEANS = "We expect about half to close in that time. Some requests take an hour or more."
 ABOUT_NEW = f"This estimate comes from the City's public records of past requests of this type. {NOT_A_PROMISE}"
 
 
@@ -346,7 +347,8 @@ def new_request_answer(estimate: Optional[Dict[str, Any]], status: str, *, held_
     if has_duration:
         shown = shown_duration(float(typical))
         spread = f"Most are closed {span_phrase(shown_duration(float(low)), shown_duration(float(high)))}." if low is not None and high is not None and not noted else None
-        return _answer("new_request", capital(shown.phrase), NEUTRAL, [TYPICAL_MEANS, open_screens.CLOSED_MEANS], (), [text(ABOUT_NEW), text(spread), *tail], shown)
+        meaning = UNDER_AN_HOUR_MEANS if shown.unit == "hour" and shown.count == 0 else TYPICAL_MEANS
+        return _answer("new_request", capital(shown.phrase), NEUTRAL, [meaning, open_screens.CLOSED_MEANS], (), [text(ABOUT_NEW), text(spread), *tail], shown)
     words = share_words(asked_of[share_days])
     headline = f"{capital(words[0])} requests like this are closed within {horizon_words(share_days)}."
     return _answer("new_request", headline, NEUTRAL, [open_screens.CLOSED_MEANS], (), [text(ABOUT_NEW), *tail], stated=stated_share(asked_of[share_days], share_days, words))

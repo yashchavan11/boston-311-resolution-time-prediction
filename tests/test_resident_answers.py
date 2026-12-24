@@ -108,9 +108,17 @@ class TestARequestNotYetMade:
     def test_where_the_duration_was_checked_it_is_the_answer_with_one_line_that_says_what_it_is(self):
         answer = d.new_request_answer(estimate(self.QUICK, typical=16 / 24, low=0.5 / 24, high=2.0), "supported", show=d.DURATION)
         assert set(answer) == SHAPE and answer["kind"] == "new_request" and answer["headline"] == "About 16 hours" and answer["tone"] == "neutral"
-        assert answer["sentences"] == ["Half of requests like this are closed sooner, and half take longer.", DONE] and answer["caveats"] == []
+        assert answer["sentences"] == ["We expect about half of similar requests to close by then. Some take longer.", DONE] and answer["caveats"] == []
         assert answer["shown"]["text"] == "about 16 hours" and answer["shown"]["unit"] == "hour" and answer["stated"] is None
         assert "Most are closed within 2 days." in folded(answer), "the spread stays, folded"
+
+    @pytest.mark.parametrize("hours", [0, 0.5, 0.999])
+    def test_under_an_hour_is_an_estimate_of_the_middle_and_never_a_deadline(self, hours):
+        answer = d.new_request_answer(estimate(self.QUICK, typical=hours / 24), "supported", show=d.DURATION)
+        assert answer["headline"] == "Under an hour"
+        assert answer["sentences"] == [
+            "We expect about half to close in that time. Some requests take an hour or more.", DONE]
+        assert answer["shown"]["text"] == "under an hour" and answer["stated"] is None
 
     def test_where_the_sentence_was_checked_it_is_asked_of_the_shortest_time_by_which_most_are_closed(self):
         for curve, sentence in ((self.QUICK, "About 8 in 10 requests like this are closed within a day."),

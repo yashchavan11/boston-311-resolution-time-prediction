@@ -556,7 +556,7 @@ class TestARequestNotYetMade:
         assert body["closure_kinds"] is body["evidence"] is body["what_happened_so_far"] is None
         assert body["answer"]["kind"] == "new_request" and body["answer"]["headline"] == "About a day"
         assert body["answer"]["shown"]["low_days"] <= body["estimate"]["typical_days"] < body["answer"]["shown"]["high_days"], "the line shown is the estimate's own typical time, in words"
-        assert body["answer"]["sentences"] == ["Half of requests like this are closed sooner, and half take longer.", DONE] and body["answer"]["stated"] is None
+        assert body["answer"]["sentences"] == ["We expect about half of similar requests to close by then. Some take longer.", DONE] and body["answer"]["stated"] is None
         assert body["next"] == {"label": "Report it to Boston 311", "url": "https://www.boston.gov/departments/boston-311"}
 
     def test_a_type_whose_sentence_was_checked_gets_the_sentence_and_one_nobody_checked_no_number(self, client):
