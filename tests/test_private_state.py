@@ -13,6 +13,7 @@ tests hold the rules that keep that true:
 * no key is written to disk, packed into the state, or tracked by Git.
 """
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -540,7 +541,7 @@ def published(tmp_path: Path, bundle_id: str = "blend-1+20270105T0831+abcd1234",
     folder.mkdir(exist_ok=True)
     archive = f"bundle-{bundle_id.replace('+', '_')}.tar.gz"
     (folder / archive).write_bytes(content)
-    pointer = {"bundle_id": bundle_id, "archive": archive, "archive_sha256": "0" * 64, "archive_bytes": len(content), "signature": "f" * 64}
+    pointer = {"bundle_id": bundle_id, "archive": archive, "archive_sha256": hashlib.sha256(content).hexdigest(), "archive_bytes": len(content), "signature": "f" * 64}
     (folder / "ACTIVE.json").write_text(json.dumps(pointer), encoding="utf-8")
     (folder / "monitoring.json").write_text(json.dumps({"alerts": {"open": ["PRIVATE-MONITORING-DATA"]}}), encoding="utf-8")
     return {"GITHUB_REPOSITORY": "someone/public", "GITHUB_TOKEN": TOKEN, "B311_PUBLISH_DIR": str(folder)}
@@ -587,6 +588,30 @@ class TestPublishingTheBundle:
         pointer_path.write_text(json.dumps(pointer), encoding="utf-8")
         assert hosted.publish_bundle(env, store=self.public(github, env))["archive_uploaded"] is False
         assert json.loads(github.data("service-data", "ACTIVE.json"))["signature"] == "e" * 64
+
+    def test_an_archive_made_again_with_the_same_size_and_other_bytes_is_not_taken_for_the_stored_one(self, tmp_path):
+        # What broke staging on 24 December 2026: the same bundle was packed again a moment later. Same name, same size,
+        # other bytes. The stored archive was kept and the pointer replaced, so the pointer named contents that were not there.
+        github = FakeGitHub("someone/public")
+        github.new_release("service-data")
+        env = published(tmp_path, content=b"archive bytes, packed at one moment")
+        hosted.publish_bundle(env, store=self.public(github, env))
+        env = published(tmp_path, content=b"archive bytes, packed at another one")
+        assert hosted.publish_bundle(env, store=self.public(github, env))["archive_uploaded"] is True
+        pointer = json.loads(github.data("service-data", "ACTIVE.json"))
+        stored = github.data("service-data", pointer["archive"])
+        assert hashlib.sha256(stored).hexdigest() == pointer["archive_sha256"], "what the pointer names is what is stored"
+
+    def test_a_pointer_that_does_not_name_its_own_archive_is_never_published(self, tmp_path):
+        github = FakeGitHub("someone/public")
+        github.new_release("service-data")
+        env = published(tmp_path)
+        pointer_path = Path(env["B311_PUBLISH_DIR"]) / "ACTIVE.json"
+        pointer = json.loads(pointer_path.read_text(encoding="utf-8")); pointer["archive_sha256"] = "0" * 64
+        pointer_path.write_text(json.dumps(pointer), encoding="utf-8")
+        with pytest.raises(SystemExit, match="not the one its pointer names"):
+            hosted.publish_bundle(env, store=self.public(github, env))
+        assert github.names("service-data") == []
 
     def test_old_archives_are_thinned_and_the_one_in_service_always_stays(self, tmp_path):
         github = FakeGitHub("someone/public")

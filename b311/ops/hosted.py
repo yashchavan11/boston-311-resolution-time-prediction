@@ -40,6 +40,7 @@ log, which is public when the repository is.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -56,6 +57,7 @@ from typing import Any, Dict, List, Mapping, Optional
 import pandas as pd
 
 from b311.github_releases import ReleaseStore, StorageError
+from b311.ops.publish import MAX_ARCHIVE_BYTES
 from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT
 
 DEFAULT_OPS = PROJECT_ROOT / "data" / "ops"
@@ -441,9 +443,19 @@ def publish_bundle(env: Mapping[str, str], store: Optional[ReleaseStore] = None)
     if store.find() is None:
         raise SystemExit(f"The public release {store.release!r} does not exist. Putting the model in public is the owner's decision: "
                          "create that release once by hand (docs/product/deployment.md). Nothing was published.")
+    made = hashlib.sha256((folder / archive).read_bytes()).hexdigest()
+    if made != pointer.get("archive_sha256"):
+        raise SystemExit("the archive in the publish folder is not the one its pointer names. Nothing was published.")
     files = {f["name"]: f for f in store.files()}
-    size = (folder / archive).stat().st_size
-    in_place = files.get(archive, {}).get("size") == size
+    # A stored file of the same name is the same file only if its contents are. Name and size are not enough: an archive
+    # made again can have the same size and other bytes, and the pointer would then name contents that are not stored.
+    # A service that starts refuses such a pair, and it did, on staging on 24 December 2026.
+    in_place = False
+    if archive in files:
+        try:
+            in_place = hashlib.sha256(store.read(archive, MAX_ARCHIVE_BYTES)).hexdigest() == made
+        except StorageError:
+            in_place = False
     if in_place and POINTER in files:
         try:
             if json.loads(store.read(POINTER, 64 * 1024).decode("utf-8")) == pointer:

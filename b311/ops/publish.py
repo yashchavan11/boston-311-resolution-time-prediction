@@ -20,6 +20,7 @@ allow-list, never by following paths stored inside it.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import hmac
 import io
@@ -43,9 +44,15 @@ def signature(key: bytes, archive_sha256: str, manifest_sha256: str, bundle_id: 
 
 
 def pack(bundle_dir: Path) -> bytes:
-    """A reproducible archive of a bundle: fixed order, no timestamps, no owner names."""
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz", compresslevel=6) as archive:
+    """A reproducible archive of a bundle: fixed order, no timestamps, no owner names.
+
+    The same bundle gives the same bytes whenever it is packed. That
+    includes the time gzip writes into its own header, which is set to
+    zero here. Left to itself, gzip writes the current second, and an
+    archive made a second later has the same size and another hash.
+    """
+    plain = io.BytesIO()
+    with tarfile.open(fileobj=plain, mode="w") as archive:
         for path in sorted(Path(bundle_dir).iterdir()):
             if path.name not in ALLOWED_FILES:
                 raise ValueError(f"unexpected file in bundle: {path.name}")
@@ -53,6 +60,9 @@ def pack(bundle_dir: Path) -> bytes:
             info = tarfile.TarInfo(path.name)
             info.size, info.mtime, info.mode, info.uid, info.gid, info.uname, info.gname = len(data), 0, 0o644, 0, 0, "", ""
             archive.addfile(info, io.BytesIO(data))
+    buffer = io.BytesIO()
+    with gzip.GzipFile(filename="", fileobj=buffer, mode="wb", compresslevel=6, mtime=0) as packed:
+        packed.write(plain.getvalue())
     return buffer.getvalue()
 
 
