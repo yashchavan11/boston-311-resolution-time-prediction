@@ -32,8 +32,6 @@ from b311.clock import BOSTON_TZ
 from b311.open_method import Reading
 from b311.serving import display, open_contract
 
-SMALLEST_GROUP = 11            # no share is given from which a count of 1 to 10 requests could be worked out
-
 
 def elapsed_days(start: pd.Timestamp, end: pd.Timestamp) -> float:
     """Days between two Boston wall-clock moments, measured on the clock that never jumps.
@@ -63,22 +61,6 @@ class OpenRequestMethod(Protocol):
 
     def read(self, service: str, filed_at: Any, known_open_at: Any) -> Reading:
         """Everything the rules and the words need for one request."""
-
-
-def public_numbers(one: Reading, screen: str) -> Dict[str, Any]:
-    """The numbers behind an answer, for whoever reads the API.
-
-    What the contract does not let the page say is not given here either: a
-    figure left in the answer would still be read by someone. And no figure
-    is given from which a group of 1 to 10 requests could be worked out.
-    """
-    compared = screen in (open_contract.WEEKLY, open_contract.PRIMARY_ONLY, open_contract.UNUSUAL_WAIT)
-    ended = one.stayed_open / one.still_open - one.stayed_open if one.still_open > 0.0 else 0.0
-    large_enough = compared and one.stayed_open >= SMALLEST_GROUP and ended >= SMALLEST_GROUP
-    return {"age_days": round(one.age, 3), "open_share_at_this_age": round(one.still_open, 2) if large_enough else None,
-            "closed_share_at_this_age": round(one.closed_by_now, 2) if large_enough else None,
-            "earlier_requests_that_waited_this_long": int(round(one.stayed_open, -1)) if compared and one.stayed_open >= SMALLEST_GROUP else None,
-            "chance_within_a_week": round(float(one.week), 3) if screen == open_contract.WEEKLY and one.week is not None else None}
 
 
 def open_request(method: Optional[OpenRequestMethod], service: str, opened_at: pd.Timestamp, known_open_at: pd.Timestamp, *, status_line: str,
@@ -114,5 +96,7 @@ def open_request(method: Optional[OpenRequestMethod], service: str, opened_at: p
         one, status_line=status_line, record_lines=record_lines, leave_out=open_contract.left_out(service, opened.date(), known.date()),
         withheld=bool(getattr(method, "withheld", False)), new_request_answer=new_answer_for(service) if just_filed and new_answer_for is not None else None,
         method=about)
-    answer["numbers"] = public_numbers(one, answer["contract"]["screen"])
+    # Never serialize the reader's weekly chance, shares, or effective counts.
+    # The age is an input, and supports checks of the as-of clock.
+    answer["numbers"] = {"age_days": round(one.age, 3)}
     return answer

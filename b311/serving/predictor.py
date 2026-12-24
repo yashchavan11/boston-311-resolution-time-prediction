@@ -151,7 +151,13 @@ class Predictor:
     def options(self) -> Dict[str, Any]:
         return self.bundle.options
 
-    def predict(self, service: str, neighborhood: Optional[str] = None, at: Optional[pd.Timestamp] = None) -> Dict[str, Any]:
+    def predict(self, service: str, neighborhood: Optional[str] = None, at: Optional[pd.Timestamp] = None, *,
+                for_display: bool = False) -> Dict[str, Any]:
+        # The duration and frequency decisions were replayed on full-precision curves.
+        # Keep the historical internal API intact for existing callers.
+        def number(value, places):
+            return float(value) if for_display else round(float(value), places)
+
         if service not in self.services:
             raise UnknownOption("service", service)
         if neighborhood is not None and neighborhood not in self.neighborhoods:
@@ -196,12 +202,12 @@ class Predictor:
         horizon_notes = (self.bundle.options.get("release_policy") or {}).get("horizon_notes") or {}
         result["estimate"] = {
             # A horizon that has not been checked on reserved cases says so on the figure itself, not only in the notes.
-            "closed_within": [{"days": h, "probability": round(float(row[f"closed_within_{h}d"]), 3),
+            "closed_within": [{"days": h, "probability": number(row[f"closed_within_{h}d"], 3),
                                **({"validation": horizon_notes[str(h)]} if horizon_notes.get(str(h)) else {})} for h in horizons],
-            "typical_days": None if np.isnan(typical) else round(typical, 2),
+            "typical_days": None if np.isnan(typical) else number(typical, 2),
             "range_days": {
-                "low": None if np.isnan(low) else round(low, 2),
-                "high": None if np.isnan(high) else round(high, 2),
+                "low": None if np.isnan(low) else number(low, 2),
+                "high": None if np.isnan(high) else number(high, 2),
                 "meaning": "About 8 in 10 similar cases are closed between the low and the high value. "
                            f"No high value means more than 1 in 10 were still open after {longest} days.",
             },
@@ -225,9 +231,27 @@ FLOOR_FILE: Optional[Path] = Path(__file__).resolve().parents[1] / "release_floo
 
 
 def load_floor() -> Optional[Dict[str, Any]]:
-    if FLOOR_FILE is None or not Path(FLOOR_FILE).is_file():
+    if FLOOR_FILE is None:  # Explicit opt-out for invented tests only.
         return None
-    return json.loads(Path(FLOOR_FILE).read_text(encoding="utf-8"))
+    try:
+        floor = json.loads(Path(FLOOR_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise BundleError("The required release floor cannot be read") from exc
+    fields = {"basis", "forecasts_released", "released_recipe", "limited_services", "longest_horizon_days", "labelled_horizons"}
+    if not isinstance(floor, dict) or set(floor) != fields:
+        raise BundleError("Invalid release floor schema")
+    held, labelled = floor["limited_services"], floor["labelled_horizons"]
+    recipe, longest = floor["released_recipe"], floor["longest_horizon_days"]
+    if (type(floor["forecasts_released"]) is not bool
+            or not isinstance(floor["basis"], str) or not floor["basis"].strip()
+            or not (isinstance(recipe, str) and recipe in RECIPES or recipe is None and not floor["forecasts_released"])
+            or type(longest) is not int or longest not in HORIZON_DAYS
+            or not isinstance(held, list) or not all(isinstance(s, str) and s.strip() for s in held)
+            or "Illegal Graffiti" not in held
+            or not isinstance(labelled, list)
+            or not all(type(h) is int and h in HORIZON_DAYS and h <= longest for h in labelled)):
+        raise BundleError("Invalid release floor values")
+    return floor
 
 
 def check_floor(bundle: Bundle, floor: Optional[Dict[str, Any]]) -> None:
@@ -236,8 +260,10 @@ def check_floor(bundle: Bundle, floor: Optional[Dict[str, Any]]) -> None:
     This does not rely on the bundle's own policy or on the support rule.
     It looks at what the bundle would actually show.
     """
-    if not floor:
+    if floor is None:
         return
+    if not floor:
+        raise BundleError("Missing release floor values")
     services = {s["name"]: s for s in bundle.options["services"]}
     shown = [name for name, s in services.items() if s.get("status") == SUPPORTED]
     if floor.get("released_recipe") and bundle.recipe != floor["released_recipe"]:

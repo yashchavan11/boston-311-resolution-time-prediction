@@ -305,10 +305,10 @@ class SyntheticIndex:
 
 def source_block(updated: pd.Timestamp, now: pd.Timestamp) -> Dict[str, Any]:
     """The City file something was read from: when it is current to, and how old that makes it."""
-    age = max(0.0, elapsed_days(updated, now) * 24.0)
+    age = elapsed_days(updated, now) * 24.0
     return {"name": "City of Boston 311 public records", "updated_boston_time": pd.Timestamp(updated).strftime("%Y-%m-%dT%H:%M:%S"),
-            "updated_text": display.moment_text(updated), "age_hours": round(age, 1), "is_from_today": is_from_today(updated, now),
-            "is_stale": bool(age > STALE_AFTER_HOURS), "is_expired": bool(age > EXPIRED_AFTER_HOURS)}
+            "updated_text": display.moment_text(updated), "age_hours": round(max(age, 0.0), 1), "is_from_today": age >= 0 and is_from_today(updated, now),
+            "is_future": age < 0, "is_stale": age < 0 or age > STALE_AFTER_HOURS, "is_expired": age < 0 or age > EXPIRED_AFTER_HOURS}
 
 
 def is_from_today(updated: pd.Timestamp, now: pd.Timestamp) -> bool:
@@ -318,7 +318,7 @@ def is_from_today(updated: pd.Timestamp, now: pd.Timestamp) -> bool:
     skips about one day in ten. So on an ordinary morning the newest file is
     yesterday's, and a status from it is worded as of yesterday.
     """
-    return pd.Timestamp(updated).date() >= pd.Timestamp(now).date()
+    return pd.Timestamp(updated).date() == pd.Timestamp(now).date()
 
 
 def track_action() -> Dict[str, str]:

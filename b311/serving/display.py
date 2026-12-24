@@ -185,12 +185,12 @@ def share_words(share: float) -> Tuple[str, float, float]:
     share = float(share)
     if not 0.0 <= share <= 1.0:
         raise ValueError("a share to show must lie between 0 and 1")
-    if share < 0.05:
+    if share <= 0.05:
         return "very few", 0.0, 0.05
     if share >= 0.95:
         return "almost all", 0.95, 1.0
     n = min(9, max(1, _half_up(share * 10)))
-    return f"about {n} in 10", max(0.05, (n - 0.5) / 10.0), min(0.95, (n + 0.5) / 10.0)
+    return ("about half" if n == 5 else f"about {n} in 10"), max(0.05, (n - 0.5) / 10.0), min(0.95, (n + 0.5) / 10.0)
 
 
 def stated_share(share: float, days: int, words: Optional[Tuple[str, float, float]] = None) -> Dict[str, Any]:
@@ -276,11 +276,6 @@ def chances_block(title: str, rows: Sequence[Dict[str, Any]]) -> Optional[Dict[s
     return {"type": "chances", "title": title, "rows": rows} if rows else None
 
 
-def facts_block(title: str, rows: Sequence[Sequence[Any]]) -> Optional[Dict[str, Any]]:
-    kept = [[str(label), str(value)] for label, value in rows if value not in (None, "")]
-    return {"type": "facts", "title": title, "rows": kept} if kept else None
-
-
 # The last thing under "More details": the way to the page that says how the estimates are made. The page knows its address.
 METHOD_LINK = {"type": "link", "label": "How these estimates are made", "page": "methodology"}
 
@@ -300,32 +295,8 @@ TYPICAL_MEANS = "Half of requests like this are closed sooner, and half take lon
 ABOUT_NEW = f"This estimate comes from the City's public records of past requests of this type. {NOT_A_PROMISE}"
 
 
-def closure_kinds_text(kinds: Optional[Dict[str, Any]]) -> Optional[str]:
-    """What "closed" has meant for an issue type, from the counts the bundle carries."""
-    if not kinds or not kinds.get("closed_cases"):
-        return None
-    parts = []
-    if kinds.get("resolved", 0) >= 0.005:
-        parts.append(f"{percent(kinds['resolved'])} were marked resolved")
-    if kinds.get("noted", 0) >= 0.005:
-        parts.append(f"{percent(kinds['noted'])} were marked noted, which means acknowledged with no work recorded")
-    if kinds.get("transferred", 0) >= 0.005:
-        parts.append(f"{percent(kinds['transferred'])} were passed to another team, which this estimate does not count as closed")
-    if kinds.get("not_stated", 0) >= 0.005:
-        parts.append(f"{percent(kinds['not_stated'])} gave no reason")
-    if not parts:
-        return None
-    return f"Of {int(kinds['closed_cases']):,} recent requests of this type that the City closed: " + "; ".join(parts) + "."
-
-
-def _whole(evidence: Optional[Dict[str, Any]], key: str) -> Optional[str]:
-    value = (evidence or {}).get(key)
-    return None if value is None else f"{int(value):,}"
-
-
-def new_request_answer(estimate: Optional[Dict[str, Any]], status: str, *, held_back: bool = False, counts: Optional[Sequence[Dict[str, Any]]] = None,
-                       closure_kinds: Optional[Dict[str, Any]] = None, evidence: Optional[Dict[str, Any]] = None, show: str = NO_NUMBER,
-                       data_note: Optional[str] = None) -> Dict[str, Any]:
+def new_request_answer(estimate: Optional[Dict[str, Any]], status: str, *, held_back: bool = False,
+                       show: str = NO_NUMBER, data_note: Optional[str] = None) -> Dict[str, Any]:
     """The answer for "I am about to report this". ``estimate`` is the predictor's own estimate block, or ``None``.
 
     ``show`` says what the check of the displayed words allows for the issue
@@ -351,22 +322,12 @@ def new_request_answer(estimate: Optional[Dict[str, Any]], status: str, *, held_
     """
     if show not in (DURATION, SHARE, NO_NUMBER):
         raise ValueError(f"unknown kind of answer {show!r}")
-    based_on = facts_block("What this is based on", [
-        ("Requests of this type on record", _whole(evidence, "cases_on_record")),
-        ("In the City's new system since", (evidence or {}).get("on_record_since")),
-        ("Opened in the last 28 days", _whole(evidence, "opened_last_28_days")),
-        ("Open right now", _whole(evidence, "open_now")),
-    ])
-    kinds = text(closure_kinds_text(closure_kinds))
     if estimate is None:
         if status == "limited":
-            rows = [(f"Marked closed within {int(c['days'])} day{'s' if int(c['days']) != 1 else ''}",
-                     f"{int(c['closed']):,} of {int(c['of']):,} recent requests old enough to tell") for c in (counts or [])]
-            return no_estimate_answer("held_back" if held_back else "too_new", details=[
-                facts_block("What has happened to recent requests", rows),
-                text("These are counts from the City's records, not a forecast. Each line looks at a different set of requests.") if rows else None,
-                kinds, based_on, WHAT_CLOSED_MEANS, METHOD_LINK])
-        return no_estimate_answer("data_too_old_new" if status == "unavailable" else "too_few", details=[kinds, based_on, METHOD_LINK])
+            reason = "held_back" if held_back else "too_new"
+        else:
+            reason = "data_too_old_new" if status == "unavailable" else "too_few"
+        return no_estimate_answer(reason, details=[WHAT_CLOSED_MEANS, METHOD_LINK])
 
     points = sorted(estimate["closed_within"], key=lambda p: p["days"])
     typical = estimate.get("typical_days")
@@ -377,14 +338,14 @@ def new_request_answer(estimate: Optional[Dict[str, Any]], status: str, *, held_
     resting_on = next((int(p["days"]) for p in points if float(p["probability"]) >= 0.5), None)
     has_duration = show == DURATION and typical is not None and resting_on is not None and resting_on not in noted
     if show == NO_NUMBER or not (has_duration or share_days in asked_of):
-        return no_estimate_answer("not_checked", details=[kinds, based_on, WHAT_CLOSED_MEANS, text(data_note), METHOD_LINK])
+        return no_estimate_answer("not_checked", details=[WHAT_CLOSED_MEANS, text(data_note), METHOD_LINK])
 
     chances = chances_block("Share marked closed, by time since reporting", [
         {"label": days_label(p["days"]), "share": float(p["probability"]), "text": percent(float(p["probability"])), "note": p.get("validation")} for p in points])
-    tail = [chances, kinds, based_on, text(data_note), METHOD_LINK]
+    tail = [chances, text(data_note), METHOD_LINK]
     if has_duration:
         shown = shown_duration(float(typical))
-        spread = f"Most are closed {span_phrase(shown_duration(float(low)), shown_duration(float(high)))}." if low is not None and high is not None else None
+        spread = f"Most are closed {span_phrase(shown_duration(float(low)), shown_duration(float(high)))}." if low is not None and high is not None and not noted else None
         return _answer("new_request", capital(shown.phrase), NEUTRAL, [TYPICAL_MEANS, open_screens.CLOSED_MEANS], (), [text(ABOUT_NEW), text(spread), *tail], shown)
     words = share_words(asked_of[share_days])
     headline = f"{capital(words[0])} requests like this are closed within {horizon_words(share_days)}."

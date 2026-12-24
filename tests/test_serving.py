@@ -236,7 +236,9 @@ class TestApi:
     def test_api_equals_the_predictor(self, client, bundle_dir):
         direct = Predictor(load_bundle(bundle_dir)).predict("Pothole", "Dorchester", NOW)
         via_api = client.get("/api/v1/predictions", params={"service": "Pothole", "neighborhood": "Dorchester"}).json()
-        assert via_api["estimate"] == direct["estimate"] and via_api["closure_kinds"] == direct["closure_kinds"]
+        assert via_api["estimate"]["closed_within"] == direct["estimate"]["closed_within"]
+        assert via_api["estimate"]["typical_days"] is None, "only a checked duration can be served"
+        assert via_api["closure_kinds"] is via_api["evidence"] is None
 
     @pytest.mark.parametrize("params,code,field", [
         ({}, "missing_service", "service"),
@@ -258,7 +260,7 @@ class TestApi:
         limited = client.get("/api/v1/predictions", params={"service": "Rat Activity"})
         nothing = client.get("/api/v1/predictions", params={"service": "Lost Pet"})
         assert limited.status_code == nothing.status_code == 200
-        assert limited.json()["status"] == "limited" and limited.json()["estimate"] is None and limited.json()["what_happened_so_far"]
+        assert limited.json()["status"] == "limited" and limited.json()["estimate"] is None and limited.json()["what_happened_so_far"] is None
         assert nothing.json()["status"] == "unsupported" and nothing.json()["official_311_url"]
 
     def test_rate_limit(self, bundle_dir):
@@ -291,7 +293,7 @@ class TestApi:
     def test_model_page_data(self, client):
         body = client.get("/api/v1/model").json()
         assert body["model_version"] == "slots-test" and body["recipe"] == "curve_daily_time_slot" and body["description"]
-        assert body["evaluation"] == {"summary": "test evaluation"} and body["provenance"]["snapshot_id"] == "test"
+        assert body["evaluation"] == {} and "snapshot_id" not in body["provenance"], "the test bundle holds no valid snapshot date"
 
     def test_admin_needs_the_token(self, client):
         for path in ("/admin/reload", "/admin/rollback"):

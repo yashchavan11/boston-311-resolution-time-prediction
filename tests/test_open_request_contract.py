@@ -32,7 +32,7 @@ from b311.release import build_bundle
 from b311.serving import display, open_contract as contract
 from b311.serving.lookup import answer_described, answer_open, source_block
 from b311.serving.predictor import Predictor
-from b311.serving.remaining import elapsed_days, open_request, public_numbers
+from b311.serving.remaining import elapsed_days, open_request
 from tests.resident_world import resident_bundle, resident_cases
 
 T = pd.Timestamp
@@ -384,17 +384,16 @@ class TestTheMethodInTheProduct:
         usual = self.ask(method, "Pothole", pd.Timedelta(days=2))
         week = method.read("Pothole", (NOW - pd.Timedelta(days=2)).to_pydatetime(), NOW.to_pydatetime()).week
         assert screen(usual) == (9, "weekly_estimate") and usual["headline"] == "This is a usual wait for this kind of request."
-        assert usual["numbers"]["chance_within_a_week"] == round(week, 3) and usual["sentences"] == [open_screens.weekly_sentence(week, 2.0)]
+        assert usual["numbers"] == {"age_days": 2.0} and usual["sentences"] == [open_screens.weekly_sentence(week, 2.0)]
         for service, ago, rule in (("Illegal Parking", pd.Timedelta(days=2), 6), ("Sidewalk Repair", pd.Timedelta(days=40), 5), ("Abandoned Vehicles", pd.Timedelta(days=5), 8)):
             answer = self.ask(method, service, ago)
-            assert answer["contract"]["rule"] == rule and answer["numbers"]["chance_within_a_week"] is None, "no figure is left in the answer for someone to read"
+            assert answer["contract"]["rule"] == rule and set(answer["numbers"]) == {"age_days"}, "no figure is left in the answer for someone to read"
 
-    @pytest.mark.parametrize("stayed_open,still_open,given_out", [(400.0, 0.4, True), (10.9, 0.02, False), (400.0, 0.99, False), (11.0, 0.5, True)])
-    def test_no_figure_is_given_out_from_which_a_small_group_could_be_told(self, stayed_open, still_open, given_out):
-        # 400 still open at 99% means four that are not. Such a share is not given, on either side.
-        out = public_numbers(READING._replace(stayed_open=stayed_open, still_open=still_open), contract.PRIMARY_ONLY)
-        assert (out["open_share_at_this_age"] is not None) == given_out == (out["closed_share_at_this_age"] is not None)
-        assert out["earlier_requests_that_waited_this_long"] == (None if stayed_open < 11 else round(stayed_open, -1))
+    @pytest.mark.parametrize("days", [1 / 24, 1, 2, 7, 29, 40])
+    def test_no_effective_count_or_uncapped_chance_is_returned(self, method, days):
+        answer = self.ask(method, "Pothole", pd.Timedelta(days=days))
+        assert set(answer["numbers"]) == {"age_days"}
+        assert not {"still_open", "stayed_open", "week", "closed_by_now"} & set(answer)
 
     def test_a_status_from_an_older_file_is_read_at_the_age_it_had_then(self, method):
         opened, file_time = NOW - pd.Timedelta(days=9), NOW - pd.Timedelta(days=3)
@@ -413,8 +412,7 @@ class TestTheMethodInTheProduct:
         monkeypatch.setitem(contract.SEASONAL_TYPES, "Pothole", ((11, 15), (3, 31)))
         winter = self.ask(method, "Pothole", pd.Timedelta(days=2))
         assert screen(winter) == (0, "issue_type")
-        assert winter["numbers"] == {"age_days": 2.0, "open_share_at_this_age": None, "closed_share_at_this_age": None,
-                                     "earlier_requests_that_waited_this_long": None, "chance_within_a_week": None}, "no figure is left in the answer for someone to read"
+        assert winter["numbers"] == {"age_days": 2.0}
 
     def test_with_the_part_switched_off_there_is_no_estimate_and_no_rule_was_reached(self):
         answer = open_request(None, "Pothole", NOW - pd.Timedelta(days=2), NOW, status_line="Open for 2 days")
@@ -501,5 +499,6 @@ class TestARequestDescribedByHand:
 
     def test_before_one_in_the_morning_a_request_reported_today_is_a_new_request_whatever_the_minute(self, describe):
         new = display.new_request_answer({"closed_within": [{"days": 7, "probability": 0.62}], "typical_days": None, "range_days": {}, "longest_horizon_days": 7}, "supported", show=display.SHARE)
-        body = describe("Pothole", "2026-12-10", now=T("2026-12-10 00:20"), new_answer_for=lambda name: new)
+        # The test bundle was built on December 10 at 08:30, so use the next midnight.
+        body = describe("Pothole", "2026-12-11", now=T("2026-12-11 00:20"), new_answer_for=lambda name: new)
         assert screen(body["answer"]) == (4, "just_filed") and body["answer"]["headline"] == new["headline"]

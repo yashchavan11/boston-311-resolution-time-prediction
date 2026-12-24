@@ -551,9 +551,9 @@ class TestAPageOnAnotherAddress:
 # ---------------------------------------------------------------------------
 
 class TestARequestNotYetMade:
-    def test_a_checked_type_gets_its_duration_and_everything_the_route_returned_before_is_still_there(self, client):
+    def test_a_checked_type_gets_its_duration_and_no_historical_count_or_group_fraction(self, client):
         body = client.get("/api/v1/predictions", params={"service": "Missed Waste Pick-up"}).json()
-        assert {"estimate", "notes", "closure_kinds", "evidence", "status", "model_version"} <= set(body), "nothing the route returned before is gone"
+        assert body["closure_kinds"] is body["evidence"] is body["what_happened_so_far"] is None
         assert body["answer"]["kind"] == "new_request" and body["answer"]["headline"] == "About a day"
         assert body["answer"]["shown"]["low_days"] <= body["estimate"]["typical_days"] < body["answer"]["shown"]["high_days"], "the line shown is the estimate's own typical time, in words"
         assert body["answer"]["sentences"] == ["Half of requests like this are closed sooner, and half take longer.", DONE] and body["answer"]["stated"] is None
@@ -569,7 +569,7 @@ class TestARequestNotYetMade:
         assert slow["answer"]["headline"] == "Very few requests like this are closed within a week." and slow["estimate"]["typical_days"] is None
         unchecked = client.get("/api/v1/predictions", params={"service": "Abandoned Vehicles"}).json()
         assert unchecked["answer"]["reason"] == "not_checked" and unchecked["refine"]["neighborhood"]["offered"] is False
-        assert unchecked["estimate"] is not None, "the figures stay in the API, where they always were. The page shows none"
+        assert unchecked["estimate"] is None, "the API also withholds a number when we cannot justify one"
 
     def test_the_list_that_ships_is_the_research_s_and_an_unnamed_type_gets_no_number(self):
         from b311.serving import app as service
@@ -613,3 +613,64 @@ class TestARequestNotYetMade:
         options = client.get("/api/v1/options").json()
         assert options["common_services"][0] == "Illegal Parking" and len(options["common_services"]) == 6
         assert "Illegal Graffiti" not in options["common_services"] and "Bridge Maintenance" not in options["common_services"], "only types that get an estimate"
+
+
+class TestResidentDisclosure:
+    def test_route_suppresses_all_group_counts_even_on_older_bundles(self, client):
+        predictor = client.app.state.service.predictor
+        demo = "do-not-display"
+        for item in predictor.bundle.options["services"]:
+            item.update(extra=demo, recent_cases_closed={}, recent_cases_old_enough={}, closure_kinds={"closed_cases": demo},
+                        what_happened_so_far=[{"closed": demo, "of": demo, "days": 1}])
+        for item in predictor.bundle.evidence.values():
+            item["cases_on_record"] = demo
+        for path in ("options", "model", "predictions?service=Pothole", "predictions?service=Illegal%20Graffiti",
+                     "predictions?service=Bridge%20Maintenance", "open-requests?service=Pothole&reported_on=2026-12-08"):
+            reply = client.get("/api/v1/" + path)
+            assert reply.status_code == 200
+            assert demo not in reply.text
+            assert "recent_cases" not in reply.text and "cases_on_record" not in reply.text
+
+    @pytest.mark.parametrize("advance", [-10, 105])
+    def test_future_and_expired_sources_do_not_give_numbers(self, bundle_dir, advance):
+        now = NOW + pd.Timedelta(hours=advance)
+        client = app_for(bundle_dir, now=lambda: now)
+        assert client.get("/api/v1/freshness").status_code == 503
+        assert client.get("/readyz").json()["forecasts_withheld"]
+        body = client.get("/api/v1/predictions", params={"service": "Pothole"}).json()
+        assert body["source"]["is_expired"] and body["estimate"] is None
+        assert body["answer"]["kind"] == "no_estimate"
+
+    def test_only_an_operator_can_override_time_and_invalid_times_fail_safely(self, client):
+        for txt, status in (("NaT", 422), ("2026-12-10T12:00:00", 403)):
+            assert client.get("/api/v1/predictions", params={"service": "Pothole", "at": txt}).status_code == status
+
+    def test_every_threshold_is_applied_before_serialization(self, client):
+        table = client.app.state.service.predictor.table_at(NOW.floor("5min"))
+        table.loc[("Needle Pickup", ""), "typical_days"] = 1 / 24
+        body = client.get("/api/v1/predictions", params={"service": "Needle Pickup"}).json()
+        assert body["answer"]["headline"] == "About an hour"
+        for day, probability in ((1, 0.6496), (3, 0.68), (7, 0.72), (14, 0.77), (30, 0.80)):
+            table.loc[("Pothole", ""), f"closed_within_{day}d"] = probability
+        body = client.get("/api/v1/predictions", params={"service": "Pothole"}).json()
+        assert body["answer"]["stated"]["within_days"] == 3 and body["estimate"]["typical_days"] is None
+
+    @pytest.mark.parametrize("damage", ["missing", "empty", "not-json", "no-limits", "unrestricted", "wrong-types"])
+    def test_a_damaged_release_floor_never_opens_the_service(self, bundle_dir, damage, tmp_path, monkeypatch):
+        from b311.serving import predictor
+        path = tmp_path / "test-floor.json"
+        synthetic = {"forecasts_released": True, "released_recipe": "curve_daily_time_slot", "basis": "invented",
+                     "limited_services": ["Illegal Graffiti"], "longest_horizon_days": 30, "labelled_horizons": []}
+        monkeypatch.setattr(predictor, "FLOOR_FILE", path)
+        path.write_text(json.dumps(synthetic), encoding="utf-8")
+        assert app_for(bundle_dir).get("/readyz").status_code == 200
+        if damage == "missing":
+            monkeypatch.setattr(predictor, "FLOOR_FILE", tmp_path / "missing-floor.json")
+        else:
+            changed = {"empty": {}, "not-json": None, "no-limits": {"forecasts_released": True},
+                       "unrestricted": dict(synthetic, limited_services=[]),
+                       "wrong-types": dict(synthetic, forecasts_released="yes")}[damage]
+            path.write_text(json.dumps(changed) if changed is not None else "[", encoding="utf-8")
+        client = app_for(bundle_dir)
+        assert client.get("/readyz").status_code == 503
+        assert client.get("/api/v1/predictions", params={"service": "Pothole"}).status_code == 503

@@ -83,7 +83,7 @@ class TestTheWordsForADuration:
 
 
 class TestTheWordsForAShare:
-    @pytest.mark.parametrize("share,words", [(0.0, "very few"), (0.0499, "very few"), (0.05, "about 1 in 10"), (0.149, "about 1 in 10"), (0.15, "about 2 in 10"), (0.5, "about 5 in 10"),
+    @pytest.mark.parametrize("share,words", [(0.0, "very few"), (0.0499, "very few"), (0.05, "very few"), (0.149, "about 1 in 10"), (0.15, "about 2 in 10"), (0.5, "about half"),
                                              (0.62, "about 6 in 10"), (0.94, "about 9 in 10"), (0.95, "almost all"), (1.0, "almost all")])
     def test_each_share_gets_its_words(self, share, words):
         assert d.share_words(share)[0] == words
@@ -148,33 +148,21 @@ class TestARequestNotYetMade:
         unchecked_week = d.new_request_answer(estimate([(1, 0.1), (3, 0.2), (7, 0.3)], notes={7: "x"}), "supported", show=d.SHARE)
         assert unchecked_week["kind"] == "no_estimate", "without a checked week there is no sentence left"
 
-    def test_the_folded_details_hold_the_chances_the_kinds_of_closure_and_the_evidence(self):
-        kinds = {"closed_cases": 1234, "resolved": 0.91, "noted": 0.06, "transferred": 0.02, "not_stated": 0.001}
-        evidence = {"cases_on_record": 4321, "on_record_since": "5 Nov 2026", "opened_last_28_days": 321, "open_now": 55}
-        answer = d.new_request_answer(estimate([(1, 0.1), (3, 0.3), (7, 0.62)], typical=5.0, low=1.0, high=None, longest=7), "supported", closure_kinds=kinds, evidence=evidence,
-                                      show=d.SHARE, data_note="The City's records behind this are older than usual.")
-        assert [block.get("title", block["type"]) for block in answer["details"]] == ["text", "Share marked closed, by time since reporting", "text", "What this is based on", "text", "link"]
-        assert folded(answer)[0] == "This estimate comes from the City's public records of past requests of this type. It is not a promise by the City."
-        kinds_line = folded(answer)[1]
-        assert kinds_line.startswith("Of 1,234 recent requests of this type that the City closed: 91% were marked resolved; 6% were marked noted")
-        assert "passed to another team, which this estimate does not count as closed" in kinds_line and "gave no reason" not in kinds_line
-        assert answer["details"][3]["rows"] == [["Requests of this type on record", "4,321"], ["In the City's new system since", "5 Nov 2026"],
-                                                ["Opened in the last 28 days", "321"], ["Open right now", "55"]]
-        assert folded(answer)[-1] == "The City's records behind this are older than usual." and answer["details"][-1] == d.METHOD_LINK
+    def test_folded_detail_has_checked_probabilities_and_no_group_evidence(self):
+        note = "The data is older than usual."
+        answer = d.new_request_answer(estimate(self.CURVE), "supported", show=d.SHARE, data_note=note)
+        assert [block["type"] for block in answer["details"]] == ["text", "chances", "text", "link"]
+        assert folded(answer) == [d.ABOUT_NEW, note]
 
     @pytest.mark.parametrize("status,held_back,words,reason", [
         ("limited", False, "too new in the City's system", "too_new"), ("limited", True, "missed their last accuracy check", "held_back"),
         ("unsupported", False, "too few recent requests", "too_few"), ("unavailable", False, "out of date", "data_too_old_new"),
     ])
     def test_no_estimate_is_one_sentence_that_says_why(self, status, held_back, words, reason):
-        counts = [{"days": 1, "closed": 40, "of": 200}, {"days": 3, "closed": 90, "of": 180}]
-        answer = d.new_request_answer(None, status, held_back=held_back, counts=counts if status == "limited" else None)
+        answer = d.new_request_answer(None, status, held_back=held_back)
         assert set(answer) == SHAPE | {"reason"} and answer["kind"] == "no_estimate" and words in answer["headline"] and answer["reason"] == reason
         assert answer["tone"] == "none" and answer["shown"] is None and answer["sentences"] == [] and answer["headline"].count(".") == 1
-        if status == "limited":
-            block = answer["details"][0]
-            assert block["rows"] == [["Marked closed within 1 day", "40 of 200 recent requests old enough to tell"], ["Marked closed within 3 days", "90 of 180 recent requests old enough to tell"]]
-            assert "not a forecast" in answer["details"][1]["text"]
+        assert all(block["type"] != "facts" for block in answer["details"])
 
 
 class TestARequestTheCityHasClosed:
