@@ -150,6 +150,21 @@ def test_nothing_shown_promises_blames_or_calls_closed_fixed():
         assert chr(8212) not in text
 
 
+def test_the_contract_and_its_code_say_the_same():
+    said = [screens.USUAL_WAIT, screens.LONGER, screens.MUCH_LONGER, screens.UNUSUAL_WHY, screens.STALE_DATA, screens.CLOSED_MEANS, screens.NOT_A_PROMISE, screens.NEXT_ACTION,
+            *screens.WHY_NO_ESTIMATE.values(), screens.weekly_sentence(0.01, 9.0), screens.weekly_sentence(0.3, 9.0).replace("3 in 10", "N in 10"),
+            screens.closed_by_now_sentence(0.4).replace("4 in 10", "N in 10"), screens.closed_by_now_sentence(0.01).rstrip(".")]
+    for sentence in said:
+        assert sentence in CONTRACT, sentence
+    assert f"Version {screens.VERSION}," in CONTRACT
+    for row in ("| Less than a day | 9 |", "| 1 to 3 days | 6 |", "| More than 3 days | 3 |"):
+        assert row in CONTRACT
+    assert [screens.highest_tenth(age) for age in (0.5, 2.0, 10.0)] == [9, 6, 3]
+    assert screens.MIN_DAYS_ON_RECORD == 6 * 7 and "less than six weeks" in CONTRACT
+    assert screens.MIN_STAYED_OPEN == 100 and "Fewer than 100 earlier requests" in CONTRACT
+    assert screens.UNUSUAL_AT_MOST == 0.2 and "At most one request in five" in CONTRACT
+
+
 # ---- scoring the words ---------------------------------------------------------------------------------------------------
 
 def test_a_sentence_holds_when_what_happened_gives_the_same_sentence():
