@@ -79,7 +79,8 @@ class TestOnlyTheOperatorChoosesTheTime:
         earlier = NOW - pd.Timedelta(hours=3)
         answer = client.get(ASK, params={"service": "Pothole", "at": stamp(earlier)}, headers=OPERATOR)
         assert answer.status_code == 200 and answer.json()["request"]["asked_at_boston_time"] == stamp(earlier)
-        assert answer.json()["estimate"] == Predictor(load_bundle(bundle_dir)).predict("Pothole", None, earlier)["estimate"]
+        from b311.serving.public import prediction
+        assert answer.json()["estimate"] == prediction(Predictor(load_bundle(bundle_dir)).predict("Pothole", None, earlier))["estimate"]
 
     @pytest.mark.parametrize("token", ["", "wrong", TOKEN + "x", TOKEN[:-1]])
     def test_a_wrong_token_is_no_token(self, bundle_dir, token):

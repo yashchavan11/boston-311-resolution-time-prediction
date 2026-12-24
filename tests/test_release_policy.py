@@ -104,11 +104,11 @@ class TestInTheBundleAndTheService:
         release_check(Predictor(bundle))
         client = TestClient(create_app(tmp_path / "b", admin_token="t", rate_limit_per_minute=1000, now=lambda: NOW))
         held = client.get("/api/v1/predictions", params={"service": "Needle Pickup"}).json()
-        assert held["status"] == "limited" and held["estimate"] is None and held["what_happened_so_far"], "counts, and no forecast"
+        assert held["status"] == "limited" and held["estimate"] is None and held["what_happened_so_far"] is None
         assert any("accuracy check" in note for note in held["notes"])
         shown = client.get("/api/v1/predictions", params={"service": "Pothole", "neighborhood": "Dorchester"}).json()
         assert shown["status"] == "supported" and [p["days"] for p in shown["estimate"]["closed_within"]] == [1, 3, 7, 14, 30]
-        assert NOTE_30 in shown["notes"], "a horizon that has not been checked says so next to the estimate"
+        assert any("30-day" in s and "validated on development data only" in s for s in shown["notes"])
         listed = {s["name"]: s["status"] for s in client.get("/api/v1/options").json()["services"]}
         assert listed["Needle Pickup"] == "limited"
 
@@ -124,7 +124,7 @@ class TestInTheBundleAndTheService:
         assert release_check(Predictor(bundle))["counts_only"] >= 2
         client = TestClient(create_app(tmp_path / "b", admin_token="t", rate_limit_per_minute=1000, now=lambda: NOW))
         answer = client.get("/api/v1/predictions", params={"service": "Pothole"}).json()
-        assert answer["estimate"] is None and answer["what_happened_so_far"] and client.get("/readyz").status_code == 200
+        assert answer["estimate"] is None and answer["what_happened_so_far"] is None and client.get("/readyz").status_code == 200
 
     def test_a_daily_rebuild_keeps_the_policy_unless_given_a_new_one(self, world, tmp_path):
         first = bundle_with(world, tmp_path / "first", limited_services={"Needle Pickup": None})

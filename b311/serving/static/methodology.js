@@ -49,7 +49,7 @@
       if (rule.cases_for_a_forecast) {
         document.getElementById("support-rule").textContent = "An issue type gets a forecast when at least " + rule.cases_for_a_forecast +
           " of its cases from the last " + rule.window_days + " days are old enough to answer each of the 1-, 3- and 7-day questions, and at least " +
-          rule.month_old_cases + " are a month old. With at least " + rule.cases_for_a_count + " recent cases it gets plain counts of what has happened so far. Below that it gets no number.";
+          rule.month_old_cases + " are a month old. A failed accuracy check can still rule out a forecast.";
       }
       if (data.description) { document.getElementById("model-kind").textContent = data.description; }
 

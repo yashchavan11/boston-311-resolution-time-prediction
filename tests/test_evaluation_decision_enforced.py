@@ -129,7 +129,7 @@ class TestTheServiceHoldsItBack:
         publish(store.path("bundles", current["folder"]), folder, KEY)
         return current
 
-    def test_it_survives_a_restart_and_shows_counts_on_the_api(self, run, tmp_path):
+    def test_it_survives_a_restart_and_suppresses_counts_on_the_api(self, run, tmp_path):
         _, store, _, _ = run
         current = self.published(store, tmp_path / "published")
         moment = T(current["data_cutoff"]) + pd.Timedelta(hours=5)
@@ -139,7 +139,7 @@ class TestTheServiceHoldsItBack:
             client = TestClient(app)
             assert client.get("/readyz").json()["bundle_id"] == current["bundle_id"]
             answer = client.get("/api/v1/predictions", params={"service": HELD}).json()
-            assert answer["status"] == "limited" and answer["estimate"] is None and answer["what_happened_so_far"], f"restart {restart}"
+            assert answer["status"] == "limited" and answer["estimate"] is None and answer["what_happened_so_far"] is None, f"restart {restart}"
             assert answer["held_back_after_accuracy_check"] is True, "the page must not tell a resident this issue type is too new"
             listed = {s["name"]: s["status"] for s in client.get("/api/v1/options").json()["services"]}
             assert listed[HELD] == "limited" and listed["Pothole"] == "supported"
@@ -151,8 +151,9 @@ class TestTheServiceHoldsItBack:
                          bundle_source=folder_reader(tmp_path / "published"), bundle_key=KEY, start_refresher=False)
         answer = TestClient(app).get("/api/v1/predictions", params={"service": "Pothole", "neighborhood": "Dorchester"}).json()
         points = {p["days"]: p for p in answer["estimate"]["closed_within"]}
-        assert points[30]["validation"] == NOTE and all("validation" not in points[d] for d in (1, 3, 7, 14))
-        assert NOTE in answer["notes"]
+        assert "validated on development data only" in points[30]["validation"]
+        assert all("validation" not in points[d] for d in (1, 3, 7, 14))
+        assert points[30]["validation"] in answer["notes"]
         page = (Path(__file__).resolve().parents[1] / "b311" / "serving" / "static" / "app.js").read_text(encoding="utf-8")
         assert "point.validation" in page and '"caveat"' in page, "the page shows the label under the 30-day bar"
 

@@ -37,9 +37,9 @@
 
       <div class="field">
         <label for="neighborhood-select">Which neighborhood?</label>
-        <p id="neighborhood-hint" class="hint">Optional. Leave as "Anywhere in Boston" if you are not sure.</p>
+        <p id="neighborhood-hint" class="hint">Optional. If you skip it, we use the model’s estimate for an unspecified neighborhood.</p>
         <select id="neighborhood-select" aria-describedby="neighborhood-hint">
-          <option value="">Anywhere in Boston</option>
+          <option value="">Neighborhood not specified</option>
         </select>
       </div>
 
@@ -63,17 +63,6 @@
       </div>
 
       <div id="typical-block" class="typical"></div>
-
-      <div id="sofar-block" hidden>
-        <h3>What has happened to recent cases</h3>
-        <ul id="sofar"></ul>
-        <p class="hint">These are counts from the City's records, not a forecast. Each line looks at a different set of cases, so the lines need not agree with each other.</p>
-      </div>
-
-      <div id="kinds-block" hidden>
-        <h3>What "closed" has meant for this issue</h3>
-        <p id="kinds-text"></p>
-      </div>
 
       <div id="notes-block" hidden>
         <h3>Keep in mind</h3>

@@ -42,7 +42,7 @@ def main(argv=None) -> int:
     by_status = {}
     for service in options["services"]:
         by_status.setdefault(service["status"], []).append(service["name"])
-    held = [s["name"] for s in options["services"] if s.get("held_back_by_policy")]
+    held = sorted((options.get("release_policy") or {}).get("limited_services", {}))
     example = next(s["name"] for s in options["services"] if s["status"] == "supported" and 30 in s["horizons"])
     answer, answer_headers = get("/api/v1/predictions?service=" + urllib.parse.quote(example) + "&neighborhood=" + urllib.parse.quote(options["neighborhoods"][0]),
                                  origin="https://a-front-end-hosted-elsewhere.example")
@@ -72,7 +72,7 @@ def main(argv=None) -> int:
         "issue types": {k: len(v) for k, v in sorted(by_status.items())},
         "held back by the release policy": held,
         "Illegal Graffiti": {"status": graffiti["status"], "forecast shown": graffiti["estimate"] is not None, "counts shown": bool(graffiti["what_happened_so_far"])},
-        "example": {"issue type": example, "neighborhood": options["neighborhoods"][0], "chances": [p["probability"] for p in answer["estimate"]["closed_within"]]},
+        "example": {"forecast available": bool(answer["estimate"])},
         "horizons carrying the development-data label": [p["days"] for p in labelled],
         "model": {"recipe": model["recipe"], "version": model["model_version"], "data cutoff": model["data_cutoff_boston_time"],
                   "accuracy section": (model.get("evaluation") or {}).get("summary", "")[:160]},
@@ -89,7 +89,8 @@ def main(argv=None) -> int:
     print(json.dumps(facts, indent=1))
     assert graffiti["estimate"] is None and graffiti["status"] != "supported", "Illegal Graffiti must not show a forecast"
     assert "Illegal Graffiti" in held and floor.get("limited_services") == ["Illegal Graffiti"], "the hold must come from the release policy and the service's own floor"
-    assert [p["days"] for p in labelled] == [30] and "20 January 2027" in labelled[0]["validation"], "the 30-day figure, and only it, must carry the development-data label"
+    assert [p["days"] for p in labelled] == [30] and "validated on development data only" in labelled[0]["validation"]
+    assert graffiti["what_happened_so_far"] is None and graffiti["evidence"] is None
     assert model["recipe"] == "blend_slot_curve_joint_gbm" == floor.get("released_recipe")
     assert fresh["fresh"] is True and fresh["limit_hours"] == 36.0
     assert facts["a page hosted elsewhere may read the public API"] == "*" and facts["a page hosted elsewhere may read the operator's data"] is None

@@ -233,10 +233,13 @@ class TestApi:
         assert "not affiliated" in body["disclaimer"] and "not a promise" in body["disclaimer"]
         assert response.headers["cache-control"] == "no-store"
 
-    def test_api_equals_the_predictor(self, client, bundle_dir):
+    def test_api_preserves_the_forecast_and_withholds_group_statistics(self, client, bundle_dir):
         direct = Predictor(load_bundle(bundle_dir)).predict("Pothole", "Dorchester", NOW)
         via_api = client.get("/api/v1/predictions", params={"service": "Pothole", "neighborhood": "Dorchester"}).json()
-        assert via_api["estimate"] == direct["estimate"] and via_api["closure_kinds"] == direct["closure_kinds"]
+        assert via_api["estimate"]["closed_within"] == direct["estimate"]["closed_within"]
+        assert via_api["estimate"]["typical_days"] == direct["estimate"]["typical_days"]
+        assert via_api["closure_kinds"] is None and via_api["evidence"] is None
+        assert direct["evidence"], "this older bundle must actually contain evidence"
 
     @pytest.mark.parametrize("params,code,field", [
         ({}, "missing_service", "service"),
@@ -258,7 +261,7 @@ class TestApi:
         limited = client.get("/api/v1/predictions", params={"service": "Rat Activity"})
         nothing = client.get("/api/v1/predictions", params={"service": "Lost Pet"})
         assert limited.status_code == nothing.status_code == 200
-        assert limited.json()["status"] == "limited" and limited.json()["estimate"] is None and limited.json()["what_happened_so_far"]
+        assert limited.json()["status"] == "limited" and limited.json()["estimate"] is None and limited.json()["what_happened_so_far"] is None
         assert nothing.json()["status"] == "unsupported" and nothing.json()["official_311_url"]
 
     def test_rate_limit(self, bundle_dir):
@@ -291,7 +294,28 @@ class TestApi:
     def test_model_page_data(self, client):
         body = client.get("/api/v1/model").json()
         assert body["model_version"] == "slots-test" and body["recipe"] == "curve_daily_time_slot" and body["description"]
-        assert body["evaluation"] == {"summary": "test evaluation"} and body["provenance"]["snapshot_id"] == "test"
+        assert body["evaluation"] == {} and body["provenance"] == {}
+
+    def test_no_service_counts_on_any_public_route_even_for_old_bundles(self, client):
+        catalog = client.get("/api/v1/options").json()
+        assert all(set(s) == {"name", "status", "horizons"} for s in catalog["services"])
+        for s in catalog["services"]:
+            answer = client.get("/api/v1/predictions", params={"service": s["name"]}).json()
+            assert answer["evidence"] is answer["closure_kinds"] is answer["what_happened_so_far"] is None
+            assert "recent_cases_closed" not in json.dumps(answer)
+
+    def test_future_cutoff_is_not_fresh(self, bundle_dir):
+        visit = TestClient(create_app(bundle_dir, admin_token=TOKEN, now=lambda: CUTOFF - pd.Timedelta(minutes=1)))
+        assert visit.get("/api/v1/freshness").status_code == 503
+        assert visit.get("/readyz").json()["forecasts_withheld"] is True
+        answer = visit.get("/api/v1/predictions", params={"service": "Pothole"}).json()
+        assert answer["status"] == "unavailable" and answer["estimate"] is None
+
+    @pytest.mark.parametrize("day, expected", [("2026-03-07", 23), ("2026-10-31", 25)])
+    def test_source_age_uses_elapsed_hours(self, day, expected):
+        from b311.serving.app import elapsed_hours
+        noon = pd.Timestamp(day) + pd.Timedelta(hours=12)
+        assert elapsed_hours(noon, noon + pd.Timedelta(days=1)) == expected
 
     def test_admin_needs_the_token(self, client):
         for path in ("/admin/reload", "/admin/rollback"):

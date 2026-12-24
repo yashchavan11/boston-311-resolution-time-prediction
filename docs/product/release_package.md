@@ -15,6 +15,8 @@ Two approvals. They can be given together or one at a time.
 
 ## 2. What a visitor gets
 
+**Response boundary on the review branch.** The public API builds a new catalog, model description and forecast from named fields only. It never sends internal counts, small-group evidence, operator reasons or arbitrary evaluation records, including those in an older bundle. A held service remains limited. A visitor sees the reason for withholding a forecast without raw counts. The model endpoint retains the validated snapshot date for the staging check. Readiness distinguishes serving a bundle from confirming a new publication. With an expected bundle, the probe requires that exact ID, a successful refresh and no fallback or rollback. A healthy older process alone is insufficient.
+
 A page that answers one question: if I report this issue in my neighborhood now, when is the City likely to close the case? It shows the chance that the case is closed within 1, 3, 7, 14 and 30 days, what happened to recent cases of that type, how old the data is, and a link to the City's own 311 service. It says at the top that it is an independent project, and it never files or looks up a case.
 
 ## 3. Proposed addresses

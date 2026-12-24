@@ -6,12 +6,36 @@ have visited for hours, so its first call usually finds the service
 asleep. Reporting that as an outage would page the owner every morning.
 """
 
+import json
 import sys
+
+import pytest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from b311.ops import cli, quality
+
+
+@pytest.mark.parametrize("signal", ["answering_from_fallback", "refresh_failed", "rolled_back", "unknown"])
+def test_new_publication_requires_positive_confirmation_even_if_bundle_id_matches(signal, monkeypatch, tmp_path):
+    from benchmarks.service import check_service
+    current = tmp_path / "active.json"
+    current.write_text(json.dumps({"bundle_id": "invented"}), encoding="utf-8")
+    response = {"bundle_id": "invented", "status": "ready"}
+    if signal != "unknown":
+        response.update(answering_from_fallback=False, refresh_failed=False, rolled_back=False)
+        response[signal] = True
+    messages = []
+    monkeypatch.setattr(check_service, "_say", messages.append)
+
+    def fetch(base, path, **kwargs):
+        assert path == "/readyz"
+        return 200, response
+
+    monkeypatch.setattr(check_service, "fetch", fetch)
+    assert check_service.main(["--base", "https://site.example", "--expect-bundle-from", str(current)]) == 1
+    assert "fallback" in messages[-1]
 
 
 class Host:

@@ -78,10 +78,13 @@ def main(argv=None) -> int:
     while True:
         try:
             status, ready = fetch(args.base, "/readyz", timeout=60 if expected else 10)   # a sleeping host may hold the first call while it wakes
-            if status == 200 and ready.get("status") == "ready" and (expected is None or ready.get("bundle_id") == expected):
+            if status == 200 and ready.get("status") == "ready" and (
+                expected is None or (ready.get("bundle_id") == expected and ready.get("answering_from_fallback") is False
+                                     and ready.get("refresh_failed") is False and ready.get("rolled_back") is False)
+            ):
                 break
         except Exception as error:  # noqa: BLE001 - a refused connection while starting is expected
-            ready = {"error": f"{type(error).__name__}: {error}"}
+            ready = {"error": type(error).__name__}
         if time.perf_counter() >= deadline:
             break
         time.sleep(0.25)
@@ -95,6 +98,10 @@ def main(argv=None) -> int:
     if expected is not None and ready.get("bundle_id") != expected:
         print(json.dumps({**report, "problems": [f"the service is serving {ready.get('bundle_id')}, not the published bundle {expected}"]}, indent=1))
         _say(f"The service is serving {ready.get('bundle_id')}, not the published bundle {expected}")
+        return 1
+    if expected is not None and any(ready.get(field) is not False for field in
+                                    ("answering_from_fallback", "refresh_failed", "rolled_back")):
+        _say("The expected bundle was not verified as the active publication. Check refresh, rollback and fallback status.")
         return 1
     if args.max_ready_seconds is not None and report["ready_after_seconds"] > args.max_ready_seconds:
         problems.append(f"ready after {report['ready_after_seconds']} s, over the limit of {args.max_ready_seconds} s")
@@ -123,12 +130,12 @@ def main(argv=None) -> int:
         status, body = fetch(args.base, prediction_path(name, neighborhoods[0] if neighborhoods else None))
         points = (body.get("estimate") or {}).get("closed_within", []) if status == 200 else []
         chances = [p["probability"] for p in points]
-        report["example"] = {"issue_type_status": "supported", "http": status, "chances": chances, "model_version": body.get("model_version"),
+        report["example"] = {"issue_type_status": "supported", "http": status, "model_version": body.get("model_version"),
                              "data_cutoff_boston_time": body.get("data_cutoff_boston_time")}
         if status != 200 or body.get("status") != "supported" or not chances:
             problems.append(f"a supported issue type did not get a forecast (HTTP {status}, status {body.get('status')})")
         elif any(not 0.0 <= c <= 1.0 for c in chances) or any(b < a - 1e-9 for a, b in zip(chances, chances[1:])):
-            problems.append(f"the chances for a supported issue type are not a valid non-decreasing curve: {chances}")
+            problems.append("the forecast curve was invalid")
         for field in ("model_version", "data_cutoff_boston_time", "answered_at_boston_time"):
             if status == 200 and not body.get(field):
                 problems.append(f"the answer does not state {field}")
@@ -138,11 +145,11 @@ def main(argv=None) -> int:
         if by_status.get(kind):
             status, body = fetch(args.base, prediction_path(by_status[kind][0]))
             if status != 200 or body.get("estimate") is not None:
-                problems.append(f"an issue type with status {kind} got HTTP {status} and estimate {body.get('estimate')!r}; it must get no forecast")
+                problems.append(f"withholding failed for status {kind} (HTTP {status})")
     status, body = fetch(args.base, prediction_path("no such issue type, typed by a test"))
     report["unknown_issue_type"] = {"http": status, "code": (body.get("error") or {}).get("code")}
     if status != 422 or not (body.get("error") or {}).get("code"):
-        problems.append(f"an unknown issue type was answered with HTTP {status}: {str(body)[:120]}")
+        problems.append(f"an unknown issue type was answered with HTTP {status}")
     status, body = fetch(args.base, prediction_path(services[0]["name"], "no such neighborhood")) if services else (None, {})
     if services and status != 422:
         problems.append(f"an unknown neighborhood was answered with HTTP {status}")

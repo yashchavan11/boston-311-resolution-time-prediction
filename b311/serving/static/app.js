@@ -130,7 +130,7 @@
       option.id = "service-option-" + i;
       option.setAttribute("role", "option");
       option.setAttribute("aria-selected", "false");
-      if (service.status === "limited") { option.appendChild(el("span", "recent counts only", "tag")); }
+      if (service.status === "limited") { option.appendChild(el("span", "estimate withheld", "tag")); }
       if (service.status === "unsupported") { option.appendChild(el("span", "no estimate yet", "tag")); }
       option.addEventListener("mousedown", function (event) { event.preventDefault(); choose(i); });
       list.appendChild(option);
@@ -343,14 +343,10 @@
     var horizons = document.getElementById("horizons");
     var horizonsBlock = document.getElementById("horizons-block");
     var typical = document.getElementById("typical-block");
-    var kindsBlock = document.getElementById("kinds-block");
     var notesBlock = document.getElementById("notes-block");
     var notes = document.getElementById("notes");
     var evidence = document.getElementById("evidence-list");
-    var sofarBlock = document.getElementById("sofar-block");
-    var sofar = document.getElementById("sofar");
-    clear(horizons); clear(typical); clear(notes); clear(evidence); clear(sofar);
-    sofarBlock.hidden = true;
+    clear(horizons); clear(typical); clear(notes); clear(evidence);
 
     var where = data.request.neighborhood ? " in " + data.request.neighborhood : " in Boston";
     document.getElementById("result-heading").textContent = data.request.service + where;
@@ -362,18 +358,10 @@
 
     if (!data.estimate) {
       horizonsBlock.hidden = true;
-      var seen = data.what_happened_so_far || [];
-      if (data.status === "limited" && seen.length) {
-        headline.textContent = data.held_back_after_accuracy_check
-          ? "No forecast is shown for this issue type, because its forecasts missed the last accuracy check. Here is what has happened to recent cases."
-          : "This issue type is too new for a forecast. Here is what has happened to recent cases so far.";
-        seen.forEach(function (count) {
-          sofar.appendChild(el("li", count.closed.toLocaleString("en-US") + " of the " + count.of.toLocaleString("en-US") + " recent cases that are at least " +
-            count.days + (count.days === 1 ? " day" : " days") + " old were closed within " + count.days + (count.days === 1 ? " day." : " days.")));
-        });
-        sofarBlock.hidden = false;
+      if (data.status === "limited" && data.held_back_after_accuracy_check) {
+        headline.textContent = "We can’t give an estimate for this issue. The last accuracy check found too much error.";
       } else if (data.status === "unavailable") {
-        headline.textContent = "No forecast is shown right now because the City's data has not updated for several days.";
+        headline.textContent = "We can’t verify a current estimate. Check with Boston 311 for the latest information.";
       } else {
         headline.textContent = "There is not enough evidence to give an estimate for this issue type yet.";
       }
@@ -407,20 +395,9 @@
       }
     }
 
-    var kinds = data.closure_kinds;
-    if (kinds && kinds.closed_cases) {
-      var parts = [];
-      if (kinds.resolved >= 0.005) { parts.push(percent(kinds.resolved) + " were marked Resolved"); }
-      if (kinds.noted >= 0.005) { parts.push(percent(kinds.noted) + " were marked Noted, which means acknowledged with no work recorded"); }
-      if (kinds.transferred >= 0.005) { parts.push(percent(kinds.transferred) + " were passed to another team, which this estimate does not count as closed"); }
-      if (kinds.not_stated >= 0.005) { parts.push(percent(kinds.not_stated) + " gave no reason"); }
-      document.getElementById("kinds-text").textContent = "Of " + kinds.closed_cases.toLocaleString("en-US") + " recent cases the City marked as closed: " + parts.join("; ") + ".";
-      kindsBlock.hidden = false;
-    } else { kindsBlock.hidden = true; }
-
     // A label already shown under its own bar is not repeated in the list of notes.
     var underBars = ((data.estimate && data.estimate.closed_within) || []).map(function (point) { return point.validation; });
-    var shownNotes = (data.notes || []).filter(function (note) { return underBars.indexOf(note) === -1; });
+    var shownNotes = (data.notes || []).filter(function (note) { return underBars.indexOf(note) === -1 && !data.held_back_after_accuracy_check; });
     shownNotes.forEach(function (note) { notes.appendChild(el("li", note)); });
     notesBlock.hidden = !shownNotes.length;
 
@@ -428,11 +405,6 @@
       if (value === null || value === undefined || value === "") { return; }
       evidence.appendChild(el("dt", label)); evidence.appendChild(el("dd", String(value)));
     }
-    var ev = data.evidence || {};
-    row("Cases of this type on record", ev.cases_on_record !== undefined ? Number(ev.cases_on_record).toLocaleString("en-US") : null);
-    row("In the City's new system since", ev.on_record_since);
-    row("Opened in the last 28 days", ev.opened_last_28_days);
-    row("Open right now", ev.open_now);
     row("City data current to", formatDateTime(data.data_cutoff_boston_time) + " (Boston time)");
     row("Model version", data.model_version);
     row("Estimate made", formatDateTime(data.answered_at_boston_time) + " (Boston time)");

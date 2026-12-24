@@ -63,6 +63,8 @@ from starlette.concurrency import run_in_threadpool
 
 from b311 import __version__
 from b311.bundle import BundleError, load_bundle
+from b311.clock import BOSTON_TZ
+from b311.serving import public
 from b311.serving.fetch import Refresher, folder_reader, http_reader, private_release_reader
 from b311.serving.predictor import (
     EXPIRED_AFTER_HOURS, OFFICIAL_311_URL, STALE_AFTER_HOURS, TIME_STEP_MINUTES, Predictor, UnknownOption, boston_now, load_floor, release_check,
@@ -273,7 +275,7 @@ class Service:
             self.load(); return True
         except Exception as exc:  # noqa: BLE001 - startup must not crash on a bad bundle
             self.last_error = f"{type(exc).__name__}: {exc}"
-            log.error("bundle load failed: %s", self.last_error)
+            log.error("bundle load failed (%s)", type(exc).__name__)
             return False
 
     def rollback(self) -> bool:
@@ -290,6 +292,14 @@ class Service:
             self.loaded_at = time.time()
             self.rolled_back_from = self.previous.bundle.bundle_id
             return True
+
+
+def elapsed_hours(start: pd.Timestamp, end: pd.Timestamp) -> float:
+    """Input clocks show Boston time. An hour across a clock change is still 60 minutes."""
+    def instant(t):
+        t = pd.Timestamp(t)
+        return t if t.tzinfo is not None else t.tz_localize(BOSTON_TZ, ambiguous=True, nonexistent="shift_forward")
+    return (instant(end) - instant(start)).total_seconds() / 3600
 
 
 def rate_key(address: str) -> Optional[str]:
@@ -426,7 +436,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         def note_error(message: str) -> None:
             service.last_error = message
             metrics.count("bundle_refresh_failed")
-            log.error("bundle refresh failed: %s", message)
+            log.error("bundle refresh failed")
 
         refresher = Refresher(source, key, cache, after_load, lambda: service.predictor.bundle.bundle_id if service.predictor else None,
                               interval_seconds=float(os.environ.get("B311_REFRESH_SECONDS", "600")), on_error=note_error,
@@ -457,8 +467,9 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             response = await call_next(request)
         except Exception:  # noqa: BLE001
             metrics.observe("unhandled", 500, (time.perf_counter() - started) * 1000)
-            log.exception("unhandled error")
-            return JSONResponse({"error": {"code": "internal_error", "message": "Something went wrong on our side."}}, status_code=500)
+            log.error("request failed before response validation")
+            return JSONResponse({"error": {"code": "internal_error", "message": "Something went wrong on our side."}},
+                                status_code=500, headers={"Cache-Control": "no-store"})
         route = request.scope.get("route")
         template = getattr(route, "path", "static" if request.url.path.startswith("/static") else "other")
         millis = (time.perf_counter() - started) * 1000
@@ -512,14 +523,16 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         predictor = service.predictor
         if predictor is None:
             return JSONResponse({"status": "not_ready", "reason": "no verified bundle is loaded"}, status_code=503)
-        age_hours = (now() - predictor.bundle.data_cutoff).total_seconds() / 3600
+        age_hours = elapsed_hours(predictor.bundle.data_cutoff, now())
         return JSONResponse({
             "status": "ready", "model_version": predictor.bundle.model_version,
             "data_cutoff_boston_time": predictor.bundle.data_cutoff.strftime("%Y-%m-%dT%H:%M:%S"),
             "bundle_id": predictor.bundle.bundle_id, "data_age_hours": round(age_hours, 1),
-            "data_is_stale": bool(age_hours > STALE_AFTER_HOURS), "forecasts_withheld": bool(age_hours > EXPIRED_AFTER_HOURS),
+            "data_is_stale": not 0 <= age_hours <= STALE_AFTER_HOURS, "forecasts_withheld": not 0 <= age_hours <= EXPIRED_AFTER_HOURS,
             # True while the service could not use the newest publication when it started and answers from the fallback instead.
             "answering_from_fallback": bool(refresher is not None and refresher.last_result.get("on_fallback")),
+            "refresh_failed": bool(refresher is not None and refresher.last_result.get("last_error")),
+            "rolled_back": bool(service.rolled_back_from),
         })
 
     @app.head(f"{API}/freshness", include_in_schema=False)
@@ -535,8 +548,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         predictor = service.predictor
         if predictor is None:
             return JSONResponse({"fresh": False, "reason": "no verified bundle is loaded", "limit_hours": fresh_within_hours}, status_code=503)
-        age_hours = (now() - predictor.bundle.data_cutoff).total_seconds() / 3600
-        fresh = age_hours <= fresh_within_hours
+        age_hours = elapsed_hours(predictor.bundle.data_cutoff, now())
+        fresh = 0 <= age_hours <= fresh_within_hours
         return JSONResponse({"fresh": bool(fresh), "data_age_hours": round(age_hours, 1), "limit_hours": fresh_within_hours,
                              "data_cutoff_boston_time": predictor.bundle.data_cutoff.strftime("%Y-%m-%dT%H:%M:%S")}, status_code=200 if fresh else 503)
 
@@ -545,7 +558,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
     async def options() -> Dict[str, Any]:
         predictor = require_ready()
         return {"model_version": predictor.bundle.model_version,
-                "data_cutoff_boston_time": predictor.bundle.data_cutoff.strftime("%Y-%m-%dT%H:%M:%S"), **predictor.options()}
+                "data_cutoff_boston_time": predictor.bundle.data_cutoff.strftime("%Y-%m-%dT%H:%M:%S"),
+                **public.options(predictor.options())}
 
     @app.get(f"{API}/predictions", tags=["estimates"], summary="Estimate when a new case is likely to be closed",
              responses={422: {"description": "Invalid input"}, 429: {"description": "Rate limit reached"}, 503: {"description": "Not ready"}})
@@ -599,6 +613,13 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         except UnknownOption as exc:
             metrics.count(f"unknown_{exc.field}")            # counted, never recorded
             raise error(f"unknown_{exc.field}", exc.field)
+        age = elapsed_hours(predictor.bundle.data_cutoff, moment)
+        result.update(data_age_hours=round(max(age, 0), 1), data_is_stale=not 0 <= age <= STALE_AFTER_HOURS)
+        if not 0 <= age <= EXPIRED_AFTER_HOURS:
+            result.update(status="unavailable", estimate=None)
+        result = public.prediction(result)
+        if result.get("held_back_after_accuracy_check"):
+            result["notes"].append("This service did not pass its accuracy check. No forecast is available.")
         metrics.count(f"answer_{result['status']}")
         result["answered_at_boston_time"] = current.strftime("%Y-%m-%dT%H:%M:%S")
         result["disclaimer"] = ("Independent project, not affiliated with the City of Boston. This is an estimate of when the "
@@ -609,7 +630,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
     async def model() -> Dict[str, Any]:
         predictor = require_ready()
         manifest = predictor.bundle.manifest
-        return {
+        response = public.model({
             "model_version": manifest["model_version"], "recipe": manifest["recipe"], "description": predictor.description,
             "bundle_id": predictor.bundle.bundle_id,
             "created_at_utc": manifest["created_at_utc"], "data_cutoff_boston_time": manifest["data_cutoff"],
@@ -618,7 +639,18 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             # What the final evaluation allows to be shown: as the bundle carries it, and as this service enforces it on every bundle.
             "release_policy": predictor.bundle.options.get("release_policy"), "enforced_floor": load_floor(),
             "official_311_url": OFFICIAL_311_URL,
-        }
+        })
+        # Fixed, reviewed aggregate copy only. No scores or operator text from the bundle.
+        if (response["recipe"] == "blend_slot_curve_joint_gbm"
+                and (response.get("enforced_floor") or {}).get("released_recipe") == response["recipe"]):
+            response["evaluation"] = {
+                "summary": "Accuracy was measured once on 11,905 initially supported requests in November and December 2026. "
+                           "The average squared probability error at 1, 3 and 7 days was 0.1105, compared with 0.1145 "
+                           "for a daily average by service. Lower scores are better.",
+                "known_limits": ["The check covered the original policy. It cannot establish current performance.",
+                                 "The 30-day estimate was too early to check in that evaluation."],
+            }
+        return response
 
     # -- administration ---------------------------------------------------------
     @app.post("/admin/reload", tags=["administration"], summary="Load the bundle on disk if it passes its checks")
@@ -673,7 +705,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         if summary is None and path is not None and Path(path).exists():
             summary = json.loads(Path(path).read_text(encoding="utf-8"))
         predictor = service.predictor
-        age = None if predictor is None else round((now() - predictor.bundle.data_cutoff).total_seconds() / 3600, 1)
+        age = None if predictor is None else round(elapsed_hours(predictor.bundle.data_cutoff, now()), 1)
         return {
             "service": {**metrics.snapshot(), "ready": predictor is not None, "last_bundle_error": service.last_error,
                         "bundle_refresh": refresher.last_result if refresher is not None else None,
