@@ -492,6 +492,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
                    for name, info in predictor.services.items() if info.get("status") == "supported"]
         return [name for count, name in sorted(counted, key=lambda pair: (-pair[0], pair[1]))[:COMMON_SERVICES] if count > 0]
 
+    matters_known: Dict[Any, bool] = {}
+
     def neighborhood_matters(predictor: Predictor, name: str, moment: pd.Timestamp) -> bool:
         """Whether naming a neighborhood would change the main line shown for this issue type right now.
 
@@ -499,16 +501,25 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         question whose answer changes nothing on the screen is asking for
         nothing. The table already holds the forecast for every
         neighborhood, so this reads it and compares the displayed lines.
+        The answer is the same for every request in a time step, so it is
+        worked out once per step and issue type and kept.
         """
-        table = predictor.table_at(moment.floor(f"{TIME_STEP_MINUTES}min"))
-        lines = set()
-        for place in [""] + predictor.neighborhoods:
-            row = table.loc[(name, place)]
-            if str(row["status"]) != "supported":
-                return False
-            typical = float(row["typical_days"])
-            lines.add("none" if typical != typical else display.shown_duration(typical).phrase)
-        return len(lines) > 1
+        step = moment.floor(f"{TIME_STEP_MINUTES}min")
+        key = (predictor.bundle.bundle_id, step, name)
+        if key not in matters_known:
+            if len(matters_known) > 5000:                      # a few thousand answers at most are ever current
+                matters_known.clear()
+            table = predictor.table_at(step)
+            lines, supported = set(), True
+            for place in [""] + predictor.neighborhoods:
+                row = table.loc[(name, place)]
+                if str(row["status"]) != "supported":
+                    supported = False
+                    break
+                typical = float(row["typical_days"])
+                lines.add("none" if typical != typical else display.shown_duration(typical).phrase)
+            matters_known[key] = supported and len(lines) > 1
+        return matters_known[key]
 
     def stamped(body: Dict[str, Any], predictor: Predictor, current: pd.Timestamp, request_id: Optional[str]) -> Dict[str, Any]:
         """What every answer about a request carries, whichever route gave it."""
