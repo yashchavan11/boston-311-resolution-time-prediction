@@ -147,13 +147,15 @@ def main() -> int:
     big = frame["service"].value_counts()
     big = big[big >= 1000].index
     parts = [frame.assign(service="every service")] + [frame[frame["service"] == name] for name in big]
-    shares = pd.concat([part.groupby(["service", "channel"]).agg(requests=("closed_1d", "size"), closed_1d=("closed_1d", "mean"), closed_7d=("closed_7d", "mean"),
+    # The columns that start with an underscore hold how many requests were old enough for each answer, and the service's total. write() checks
+    # each share against them and does not publish them. A channel with fewer than 11 requests is not dropped: its count is written as "under 11",
+    # and a second count of the same service is held back with it, so that the total cannot give it away.
+    shares = pd.concat([part.groupby(["service", "channel"]).agg(requests=("closed_1d", "size"), _n_1d=("closed_1d", "count"), _n_7d=("closed_7d", "count"),
+                                                                 _n_30d=("closed_30d", "count"), closed_1d=("closed_1d", "mean"), closed_7d=("closed_7d", "mean"),
                                                                  closed_30d=("closed_30d", "mean")).reset_index() for part in parts], ignore_index=True)
-    shares = shares[shares["requests"] >= 30]
-    shares["share_of_service"] = shares["requests"] / shares.groupby("service")["requests"].transform("sum")
-    write(shares, FOLDER, "shares")
-    wide = shares.pivot_table(index="service", columns="channel", values=["share_of_service", "closed_7d", "closed_30d"], sort=False)
-    print("\nWHO REPORTS HOW, AND WHAT IS CLOSED (services with 1,000 or more requests)"); print(wide.round(2).to_string())
+    shares["_service_requests"] = shares.groupby("service")["requests"].transform("sum")
+    shares["share_of_service"] = shares["requests"] / shares["_service_requests"]
+    shares = write(shares, FOLDER, "shares")
 
     # ---------------------------------------------------------------- scores
     labels = prep.labels.iloc[rows].reset_index(drop=True)
@@ -197,8 +199,7 @@ def main() -> int:
 
     pick = lambda name, population: round(float(scores[(scores["split"] == name) & (scores["population"] == population)]["difference_pct"].iloc[0]), 3)
     record_run("filing_inputs", prep.snapshot, {"service_prior": SERVICE_PRIOR, "cell_prior": CELL_PRIOR, "trees": "stored forecasts of gbm_joint_flag, unchanged", "slow_services": SLOW},
-               {"change_vs_release_split_pct": {name: {population: pick(name, population) for population in populations} for name in forecasts if name != base_of(name)},
-                "channel_shares": {str(k): round(float(v), 3) for k, v in frame["channel"].value_counts(normalize=True).items()}},
+               {"change_vs_release_split_pct": {name: {population: pick(name, population) for population in populations} for name in forecasts if name != base_of(name)}},
                time.time() - started)
     print(f"\ntables in {FOLDER}; {time.time() - started:.0f}s")
     return 0

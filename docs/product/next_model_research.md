@@ -7,6 +7,7 @@ Three rules hold throughout.
 - **Development data only.** Every script cuts the data at 23 November 2026 before anything else sees it, and stops if it finds a later row. The reserved period has had its one evaluation. Nothing here is fitted to it or scored on it.
 - **The released model does not change.** Its forecasts are read as they were stored when it was chosen.
 - **A candidate from this research has earned a test on requests that do not exist yet, and nothing more.** The reserved period cannot be that test any longer. Its result is known and it shaped which questions were asked here.
+- **Nothing here describes fewer than 11 requests.** A count from 1 to 10 is written as "under 11", and a share is left empty when its numerator, or what is left of its group, is from 1 to 10. This rule was strengthened on 23 December 2026, after these tables were first published. They were produced again through it on 24 December, and the few figures this page had quoted from cells that are now empty were taken out (section 11).
 
 Everything can be regenerated. Each script writes aggregate tables to [`reports/next_model/`](../../reports/next_model/) and one line to `ledger.jsonl` there, with the data version and the code revision.
 
@@ -23,8 +24,10 @@ python benchmarks/next_model/little_history_legacy.py   # the same experiment on
 python benchmarks/next_model/tree_inputs.py             # the released trees without the state of the system
 python benchmarks/next_model/filing_inputs.py           # counting curves split by other things known at filing
 python benchmarks/next_model/combined_candidate.py      # everything that helped, stacked
-python -m pytest tests/test_next_model.py -q            # 31 tests
+python -m pytest tests/test_next_model.py tests/test_next_model_report_rule.py -q    # 94 tests
 ```
+
+The studies print nothing. Each writes its tables and one ledger line through `benchmarks/next_model/report_rule.py`, where every column of every table is classified, and says only that it ran.
 
 The two scripts that refit trees (`input_ablation.py`, `tree_inputs.py`) keep their forecasts in `outputs/next_model/`, outside Git, and reuse them. A first run takes about 10 and 20 minutes, a rerun seconds. Every other script takes between 5 seconds and 2 minutes.
 
@@ -151,16 +154,16 @@ A parking complaint is about a car that is there now. If nobody comes within hou
 
 | Opening week | Requests | Closed within 4 hours | Within 1 day | Within 7 days | Handed off within 7 days | Released model's 7-day forecast, minus what happened |
 |---|---|---|---|---|---|---|
-| 12 October | 881 | 27% | 63% | 84.3% | 0.5% | +0.7 points |
-| 19 October | 1,468 | 51% | 90% | 93.8% | 0.1% | −4.2 |
-| 26 October | 1,661 | 58% | 96% | 96.0% | 0.0% | −0.8 |
+| 12 October | 881 | 27% | 63% | 84.3% | under 11 requests | +0.7 points |
+| 19 October | 1,468 | 51% | 90% | 93.8% | under 11 requests | −4.2 |
+| 26 October | 1,661 | 58% | 96% | 96.0% | none | −0.8 |
 | 2 November | 1,500 | 68% | 96% | 97.1% | 1.1% | −1.3 |
 | 9 November | 1,385 | 70% | 88% | 90.8% | 3.0% | +4.4 |
 | 16 November | 1,522 | 70% | 95% | not yet known | | |
 
 - **The first week was a service settling in.** On its first weekend, 17 and 18 October, 34% and 27% of requests were closed within a day, and most of the rest later in the week. Every later weekend day closed between 78% and 100% within a day (`by_day.csv`).
-- **Then three good weeks.** From 26 October, requests filed Monday to Thursday were closed within 7 days 97% to 100% of the time.
-- **Then a worse week.** From 5 November some parking requests began to be closed as hand-offs, which the product counts as not closed: 1% to 6% a day, where there had been almost none. And fewer were closed the same day. On every day of the week of 9 November the 7-day share was below that of the same weekday a week earlier, by 1 to 12 points. The model, which averages over all six weeks equally, said 95.2% and 90.8% closed. That is half of the miss the final evaluation later measured, already present in the last complete development week.
+- **Then three better weeks.** 93.8%, 96.0% and 97.1% of requests were closed within 7 days.
+- **Then a worse week.** In the week of 9 November 3.0% of parking requests were closed as hand-offs, which the product counts as not closed. In the week before it was 1.1%, and earlier there were none or too few to report. Fewer were closed the same day as well: 88% within a day, against 96% in each of the two weeks before. The model, which averages over all six weeks equally, said 95.2% would be closed within 7 days and 90.8% were. That is half of the miss the final evaluation later measured, already present in the last complete development week.
 
 ### The first weekend stayed in the forecast for five weeks
 
@@ -492,6 +495,8 @@ None of these changes the release candidate, and none should delay staging.
 ## 11. Mistakes and surprises
 
 Mistakes in this research's own work:
+
+- **The tables were published before the stricter small-group rule, and this page quoted from cells the rule holds back.** Yash's rule of 23 December 2026 also covers a share whose numerator, or what is left of its group, is from 1 to 10. Applied to this branch on 24 December it held back 364 cells in 16 of the 71 tables: closing shares of single days and of small windows, one service with a single scored request, and average counts under 11. Five columns were taken out because each was one week's or one request's own number: the lowest and the highest week of a year, the range between them, the largest gap of a service, and the day of a service's first case. Four more were redundant and went with them. No other number changed, apart from two shares of a service's requests by channel, which moved slightly because the service's total now includes a channel that used to be left out. This page had quoted five such figures about Illegal Parking's hand-offs and single days. They are replaced by weekly figures that the rule allows. One ledger line had recorded the share of a reporting channel with a single request, and that field was removed. Earlier commits still hold the tables as they were: history is not rewritten in this project.
 
 - **The replay counted two closures a morning early.** It first kept moments as fractions of a day. Two closures in the development data were recorded at exactly 08:30:00, the daily cutoff, and rounding put them before it. The check against the stored forecasts caught it (two mornings off by up to 0.0007). Moments are now whole nanoseconds and compared exactly.
 - **I described settings as fixed in advance when they were not.** The half-lives and strengths of the counting candidates were explored on the development folds. The script's own description says so now, and so does section 3.

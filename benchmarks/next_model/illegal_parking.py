@@ -41,7 +41,10 @@ import pandas as pd
 from b311.config import FINAL_HOLDOUT_START
 from b311.stats import week_blocks
 from b311.target import CLOSED, COMPETING, EVENT_CLASSES
-from benchmarks.next_model.common import REFERENCE, RELEASED, REPORTS, load_development, load_new_system, record_run, request_status, stored_forecasts, write
+from benchmarks.next_model import report_rule
+from benchmarks.next_model.common import (
+    REFERENCE, RELEASED, REPORTS, SmallGroupFound, load_development, load_new_system, record_run, request_status, stored_forecasts, write,
+)
 
 FOLDER = REPORTS / "illegal_parking"
 SERVICE = "Illegal Parking"
@@ -58,6 +61,25 @@ def closed_by(frame: pd.DataFrame, days: float) -> pd.Series:
     """1 if closed within ``days``, 0 if not, missing if the request is too recent to say (calendar only)."""
     done = ((frame["state"] == CLOSED) & (frame["time_days"] <= days)).astype("float64")
     return done.where(frame["follow_up_days"] >= days)
+
+
+def timing_is_safe(n_closed: int, closed_within_a_day: int, n_week_old: int, week_old_closed_1d: int, week_old_closed_7d: int, n_open_after_a_day: int,
+                   later_closed: int, later_handed_off: int) -> None:
+    """Stop unless every figure of the table of single facts may be written under the small-group rule.
+
+    That table has one row per fact, so its rows cannot be classified one by one in report_rule.py. Each share is
+    checked here against its own numerator and what is left of its group, and each percentile against the number
+    of closures on either side of it.
+    """
+    shares = {"closures within a day": (closed_within_a_day, n_closed), "a week old, closed within a day": (week_old_closed_1d, n_week_old),
+              "a week old, closed within seven days": (week_old_closed_7d, n_week_old), "open after a day, closed by day seven": (later_closed, n_open_after_a_day),
+              "open after a day, handed off by day seven": (later_handed_off, n_open_after_a_day)}
+    unsafe = [name for name, (k, n) in shares.items() if not report_rule.share_is_safe(k, n)]
+    unsafe += [f"the {int(100 * q)}th percentile of hours to closure" for q in (0.5, 0.75, 0.9) if not report_rule.quantile_is_safe(n_closed, q)]
+    unsafe += [name for name, n in {"closures": n_closed, "requests a week old": n_week_old, "requests open after a day": n_open_after_a_day}.items()
+               if not report_rule.count_is_safe(n)]
+    if unsafe:
+        raise SmallGroupFound("the table of single facts would rest on fewer than 11 requests in: " + ", ".join(unsafe))
 
 
 def carry_over(values: np.ndarray, lag: int) -> float:
@@ -96,15 +118,19 @@ def main() -> int:
 
     # ---------------------------------------------------------------- by week and by day
     def summary(frame, by):
-        out = frame.groupby(by).agg(requests=("closed_1d", "size"), closed_4h=("closed_4h", "mean"), closed_1d=("closed_1d", "mean"), closed_3d=("closed_3d", "mean"),
-                                    closed_7d=("closed_7d", "mean"), handed_off_7d=("handed_off_7d", "mean"), answered=("status", lambda s: float((s == "supported").mean())),
-                                    reference_1d=("reference_1d", "mean"), released_1d=("released_1d", "mean"), reference_7d=("reference_7d", "mean"),
-                                    released_7d=("released_7d", "mean")).reset_index()
+        # The columns that start with an underscore hold how many requests were old enough for each answer. write() checks each
+        # share against them and does not publish them.
+        out = frame.groupby(by, observed=True).agg(requests=("closed_1d", "size"), _n_4h=("closed_4h", "count"), _n_1d=("closed_1d", "count"), _n_3d=("closed_3d", "count"),
+                                                   _n_7d=("closed_7d", "count"), closed_4h=("closed_4h", "mean"), closed_1d=("closed_1d", "mean"), closed_3d=("closed_3d", "mean"),
+                                                   closed_7d=("closed_7d", "mean"), handed_off_7d=("handed_off_7d", "mean"),
+                                                   answered=("status", lambda s: float((s == "supported").mean())),
+                                                   reference_1d=("reference_1d", "mean"), released_1d=("released_1d", "mean"), reference_7d=("reference_7d", "mean"),
+                                                   released_7d=("released_7d", "mean")).reset_index()
         # A forecast is compared with the outcome only where the outcome is known.
         for h in (1, 7):
             known = frame[frame[f"closed_{h}d"].notna()]
-            for key in ("reference", "released"):
-                out[f"{key}_{h}d"] = out[by].map(known.groupby(by)[f"{key}_{h}d"].mean())
+            means = known.groupby(by, observed=True)[[f"reference_{h}d", f"released_{h}d"]].mean().reset_index()
+            out = out.drop(columns=[f"reference_{h}d", f"released_{h}d"]).merge(means, on=by, how="left")
             out[f"released_minus_closed_{h}d"] = out[f"released_{h}d"] - out[f"closed_{h}d"]
         return out
 
@@ -113,19 +139,12 @@ def main() -> int:
     by_day.insert(1, "weekday", by_day["day"].dt.dayofweek.map(lambda d: DAY_NAMES[d]))
     by_day["holiday"] = by_day["day"].map(parking.groupby("day")["holiday"].max()).to_numpy() > 0
     by_day["day"] = by_day["day"].dt.strftime("%Y-%m-%d")
-    write(by_week, FOLDER, "by_week"); write(by_day, FOLDER, "by_day")
-    print("\nBY OPENING WEEK"); print(by_week[["week", "requests", "closed_4h", "closed_1d", "closed_7d", "handed_off_7d", "answered", "reference_7d", "released_7d",
-                                               "released_minus_closed_7d", "released_minus_closed_1d"]].round(3).to_string(index=False))
+    by_week_written = write(by_week, FOLDER, "by_week"); write(by_day, FOLDER, "by_day")
 
     def with_forecasts(frame, by):
-        """Closing shares of each group, and the average forecasts over the same requests (those whose answer is known and that were forecast in development)."""
-        out = frame.groupby(by, observed=True).agg(requests=("closed_1d", "size"), closed_4h=("closed_4h", "mean"), closed_1d=("closed_1d", "mean"), closed_7d=("closed_7d", "mean")).reset_index()
-        for h in (1, 7):
-            known = frame[frame[f"closed_{h}d"].notna() & frame[f"released_{h}d"].notna()]
-            scored = known.groupby(by, observed=True).agg(**{f"forecast_requests_{h}d": (f"closed_{h}d", "size"), f"closed_{h}d_of_those": (f"closed_{h}d", "mean"),
-                                                             f"reference_{h}d": (f"reference_{h}d", "mean"), f"released_{h}d": (f"released_{h}d", "mean")}).reset_index()
-            out = out.merge(scored, on=by, how="left")
-        return out
+        """Closing shares of each group, and the average forecasts over the requests whose answer is known."""
+        keep = ["requests", "_n_4h", "_n_1d", "_n_7d", "closed_4h", "closed_1d", "closed_7d", "reference_1d", "released_1d", "reference_7d", "released_7d"]
+        return summary(frame, by)[(by if isinstance(by, list) else [by]) + keep]
 
     by_weekday = with_forecasts(parking, "weekday")
     by_weekday.insert(1, "name", by_weekday["weekday"].map(lambda d: DAY_NAMES[d]))
@@ -133,13 +152,6 @@ def main() -> int:
     parking["part_of_week"] = np.where(parking["weekday"] >= 5, "Saturday and Sunday", np.where(parking["weekday"] == 4, "Friday", "Monday to Thursday"))
     by_hour = with_forecasts(parking, ["part_of_week", "hours"])
     write(by_weekday, FOLDER, "by_weekday"); write(by_hour, FOLDER, "by_hour")
-    print("\nBY DAY OF THE WEEK"); print(by_weekday[["name", "requests", "closed_4h", "closed_1d", "closed_7d", "closed_1d_of_those", "reference_1d", "released_1d",
-                                                     "closed_7d_of_those", "reference_7d", "released_7d"]].round(3).to_string(index=False))
-    print("\nBY TIME OF DAY: closed within one day"); print(by_hour.pivot_table(index="hours", columns="part_of_week", values="closed_1d", observed=True).round(3).to_string())
-    print("the released model's average one-day forecast for the same cells")
-    print(by_hour.pivot_table(index="hours", columns="part_of_week", values="released_1d", observed=True).round(3).to_string())
-    print("the reference's")
-    print(by_hour.pivot_table(index="hours", columns="part_of_week", values="reference_1d", observed=True).round(3).to_string())
 
     # ---------------------------------------------------------------- hours or never
     done = parking[(parking["state"] == CLOSED)]
@@ -159,8 +171,10 @@ def main() -> int:
         {"what": "of those, closed by day seven", "value": float(open_after_a_day["closed_7d"].mean())},
         {"what": "of those, handed off by day seven", "value": float(open_after_a_day["handed_off_7d"].mean())},
     ])
+    timing_is_safe(n_closed=len(done), closed_within_a_day=int((done["time_days"] <= 1.0).sum()), n_week_old=len(week_old),
+                   week_old_closed_1d=int(week_old["closed_1d"].sum()), week_old_closed_7d=int(week_old["closed_7d"].sum()), n_open_after_a_day=len(open_after_a_day),
+                   later_closed=int(open_after_a_day["closed_7d"].sum()), later_handed_off=int(open_after_a_day["handed_off_7d"].sum()))
     write(timing, FOLDER, "timing")
-    print("\nHOURS OR NEVER"); print(timing.round(3).to_string(index=False))
 
     # ---------------------------------------------------------------- do bad days come in runs?
     daily = parking.groupby("day").agg(requests=("closed_1d", "size"), weekday=("weekday", "first"), closed_1d=("closed_1d", "mean")).reset_index()
@@ -176,7 +190,6 @@ def main() -> int:
         {"what": "correlation between a day's number of requests and its closing share", "value": float(daily[["requests", "closed_1d"]].corr().iloc[0, 1])},
     ])
     write(persistence, FOLDER, "persistence")
-    print("\nDO BAD DAYS COME IN RUNS?"); print(persistence.round(3).to_string(index=False))
 
     # ---------------------------------------------------------------- is parking unusual? every large service, weekly and daily
     rows = []
@@ -189,12 +202,11 @@ def main() -> int:
             continue
         adjusted = (days["closed_1d"] - days.groupby("weekday")["closed_1d"].transform("mean")).to_numpy()
         rows.append({"service": name, "weeks": int(len(weekly)), "mean_closed_7d": float(weekly["closed_7d"].mean()), "sd_of_weekly_closed_7d": float(weekly["closed_7d"].std()),
-                     "range_of_weekly_closed_7d": float(weekly["closed_7d"].max() - weekly["closed_7d"].min()), "sd_of_weekly_closed_1d": float(weekly["closed_1d"].std()),
+                     "sd_of_weekly_closed_1d": float(weekly["closed_1d"].std()),
                      "days": int(len(days)), "sd_of_daily_closed_1d": float(days["closed_1d"].std()), "daily_carried_to_next_day": carry_over(adjusted, 1)})
     others = pd.DataFrame(rows).sort_values("sd_of_weekly_closed_7d", ascending=False).reset_index(drop=True)
     others.insert(1, "rank_by_weekly_spread", np.arange(1, len(others) + 1))
     write(others, FOLDER, "other_services")
-    print(f"\nHOW MUCH EVERY LARGE SERVICE MOVES ({len(others)} services with 4 or more weeks of 100 requests)"); print(others.round(3).to_string(index=False))
 
     # ---------------------------------------------------------------- how often is any large service 10 points off over three weeks?
     scored = everything[everything["released_7d"].notna() & everything["closed_7d"].notna() & (everything["status"] == "supported")]
@@ -228,25 +240,21 @@ def main() -> int:
     by_length = pd.DataFrame(by_length)
     write(by_length, FOLDER, "windows_by_length")
     windows, per_window = windows_of(WINDOW_DAYS)
-    write(windows, FOLDER, "three_week_windows")
-    by_service = windows.groupby("service").agg(windows_checked=("requests", "size"), requests_per_window=("requests", "mean"), closed_7d=("closed_7d", "mean"),
+    windows_written = write(windows, FOLDER, "three_week_windows")
+    by_service = windows.groupby("service").agg(windows_checked=("requests", "size"), requests_per_window=("requests", "mean"),
                                                 windows_over_10_points_released=("released_gap", lambda g: int((g.abs() > GAP_LIMIT).sum())),
                                                 windows_over_10_points_reference=("reference_gap", lambda g: int((g.abs() > GAP_LIMIT).sum())),
-                                                mean_abs_gap_released=("released_gap", lambda g: float(g.abs().mean())),
-                                                largest_abs_gap_released=("released_gap", lambda g: float(g.abs().max()))).reset_index()
+                                                mean_abs_gap_released=("released_gap", lambda g: float(g.abs().mean()))).reset_index()
     by_service = by_service.sort_values(["windows_over_10_points_released", "mean_abs_gap_released"], ascending=False).reset_index(drop=True)
+    # A mean over a service's windows, with the other windows' gaps, gives a held-back window back. So it is left empty for such a service.
+    held_back = set(windows_written.loc[pd.to_numeric(windows_written["closed_7d"], errors="coerce").isna(), "service"])
+    by_service.loc[by_service["service"].isin(held_back), "mean_abs_gap_released"] = np.nan
     write(by_service, FOLDER, "three_week_windows_by_service")
-    print(f"\nTHREE-WEEK WINDOWS OF ANSWERED REQUESTS (services with 200 or more in the window): {len(windows)} service-windows in {len(per_window)} windows")
-    print(per_window.round(3).to_string())
     summary_windows = {"service_windows": int(len(windows)), "windows": int(len(per_window)),
                        "share_of_service_windows_released_over_10_points": float((windows["released_gap"].abs() > 0.10).mean()),
                        "share_of_service_windows_reference_over_10_points": float((windows["reference_gap"].abs() > 0.10).mean()),
                        "share_of_windows_with_at_least_one_service_over_10_points_released": float((per_window["released_over_10"] > 0).mean()),
-                       "share_of_windows_with_at_least_one_service_over_10_points_reference": float((per_window["reference_over_10"] > 0).mean()),
-                       "median_abs_gap_released": float(windows["released_gap"].abs().median()), "p90_abs_gap_released": float(windows["released_gap"].abs().quantile(0.9))}
-    print({k: round(v, 3) if isinstance(v, float) else v for k, v in summary_windows.items()})
-    print("\nPER SERVICE, THREE-WEEK WINDOWS"); print(by_service.round(3).to_string(index=False))
-    print("\nTHE SAME QUESTION FOR WINDOWS OF OTHER LENGTHS"); print(by_length.round(3).to_string(index=False))
+                       "share_of_windows_with_at_least_one_service_over_10_points_reference": float((per_window["reference_over_10"] > 0).mean())}
 
     # ---------------------------------------------------------------- the legacy predecessor
     legacy = dev[(dev["source_system"] == "legacy") & (dev["service_raw"].astype("object") == LEGACY_TYPE)]
@@ -267,15 +275,17 @@ def main() -> int:
     for year, part in weekly.groupby("year"):
         values = part["closed_7d"].to_numpy()
         rows.append({"year": int(year), "weeks": int(len(part)), "mean_weekly_closed_7d": float(values.mean()), "sd_between_weeks": float(values.std()),
-                     "lowest_week": float(values.min()), "highest_week": float(values.max()), "carried_to_next_week": carry_over(values - values.mean(), 1)})
+                     "carried_to_next_week": carry_over(values - values.mean(), 1)})
     legacy_weeks = pd.DataFrame(rows)
     write(legacy_weeks, FOLDER, "legacy_weeks")
-    print(f"\n{LEGACY_TYPE.upper()} IN THE LEGACY SYSTEM, BY YEAR"); print(legacy_by_year[legacy_by_year["year"] >= 2015].round(3).to_string(index=False))
-    print("\nITS WEEKLY 7-DAY CLOSING SHARE"); print(legacy_weeks.round(3).to_string(index=False))
+
+    def as_written(column: str) -> dict:
+        """A week's figure as by_week.csv holds it: nothing that the rule held back there is repeated in the ledger."""
+        values = pd.to_numeric(by_week_written[column], errors="coerce")
+        return {week: round(float(value), 3) for week, value in zip(by_week_written["week"], values) if pd.notna(value)}
 
     record_run("illegal_parking", prep.snapshot, {"service": SERVICE, "from": str(STEADY_FROM.date()), "legacy_type": LEGACY_TYPE, "window_days": WINDOW_DAYS},
-               {"requests": int(len(parking)), "weekly_closed_7d": {r["week"]: round(float(r["closed_7d"]), 3) for _, r in by_week.iterrows() if pd.notna(r["closed_7d"])},
-                "released_minus_closed_7d_by_week": {r["week"]: round(float(r["released_minus_closed_7d"]), 3) for _, r in by_week.iterrows() if pd.notna(r["released_minus_closed_7d"])},
+               {"requests": int(len(parking)), "weekly_closed_7d": as_written("closed_7d"), "released_minus_closed_7d_by_week": as_written("released_minus_closed_7d"),
                 "daily_carry_over": round(float(persistence.loc[3, "value"]), 3), "sd_of_daily_closed_1d": round(float(persistence.loc[1, "value"]), 3),
                 "rank_by_weekly_spread": int(others.loc[others["service"] == SERVICE, "rank_by_weekly_spread"].iloc[0]) if (others["service"] == SERVICE).any() else None,
                 "three_week_windows": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in summary_windows.items()}},

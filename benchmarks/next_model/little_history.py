@@ -373,10 +373,15 @@ def main() -> int:
     scored = pd.Series(service.to_numpy()[rows][cohort7 & old_enough]).value_counts()
     mature = sorted(name for name in names if name != "unknown" and name in scored.index and scored[name] >= MATURE_REQUESTS)
     of_service = lambda name: (service_rows == code[name]) & old_enough
-    mature_table = pd.DataFrame([{"service": name, "first_case": first_case[name].strftime("%Y-%m-%d"), "cases_in_development": int((service == name).sum()),
+    # The columns that start with an underscore are the numbers behind two shares. write() checks the shares against them and does not publish them.
+    # The day of a service's first case is not in the table: it is one request's own date.
+    mature_table = pd.DataFrame([{"service": name, "cases_in_development": int((service == name).sum()),
                                   "scored_requests": int(scored[name]), "usual_team": team_names[usual_team[-1, code[name]]] if usual_team[-1, code[name]] >= 0 else "",
+                                  "_own_cases": float(service_counts.at_risk[-1, code[name], 0]),
+                                  "_team_cases": float(max(team_counts.at_risk[-1, max(usual_team[-1, code[name]], 0), 0], 1.0)),
                                   "share_of_its_usual_team": float(service_counts.at_risk[-1, code[name], 0] / max(team_counts.at_risk[-1, max(usual_team[-1, code[name]], 0), 0], 1.0)),
-                                  "closed_within_7d": float(np.nanmean(y[7][of_service(name)])), "closed_within_30d": float(np.nanmean(y[30][of_service(name)]))}
+                                  "closed_within_7d": float(np.nanmean(y[7][of_service(name)])), "_n_30d": int((~np.isnan(y[30][of_service(name)])).sum()),
+                                  "closed_within_30d": float(np.nanmean(y[30][of_service(name)]))}
                                  for name in mature])
     write(mature_table, FOLDER, "mature_services")
     print(f"\nPART 3. {len(mature)} LARGE SERVICES MADE TO LOOK NEW ({int((cohort7 & np.isin(service_rows, [code[n] for n in mature]) & old_enough).sum()):,} scored requests)")

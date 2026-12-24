@@ -15,6 +15,19 @@ Development data only
 Nothing outside this working copy is written
     Raw snapshots, the normalised table and the forecasts stored by the
     strategy comparison are read where they lie.
+
+A third rule was added on 24 December 2026, when Yash's stricter rule on
+small groups was applied to this research.
+
+Nothing leaves a study that describes fewer than 11 requests
+    ``write`` is the only way a table leaves a script and ``record_run``
+    the only way a ledger line does. Both look the table up in
+    ``report_rule.py``, where every column is classified, hold back what
+    the rule does not allow, and refuse a table or a column that is not
+    classified. The studies used to print their working tables as they
+    went. Those prints were written before the rule and are not held to
+    it, so a study now prints nothing: ``load_development`` sends its
+    output to nowhere. Read the tables it writes.
 """
 
 from __future__ import annotations
@@ -88,8 +101,31 @@ def assert_development_only(frame: pd.DataFrame, what: str) -> None:
                                 f"{FINAL_HOLDOUT_START:%d %B %Y}, the period reserved for the final evaluation")
 
 
+_TERMINAL = None
+
+
+def quiet() -> None:
+    """Send everything a study prints from here on to nowhere.
+
+    The studies print tables as they compute them: closing shares of single days, counts of a service's cases in a
+    week. Those lines were written before the small-group rule covered terminal output and logs, and they are not
+    held to it. Rewriting some 180 print calls by hand would be the surest way to miss one. So nothing is printed:
+    the tables a study writes go through the rule, and they are the result.
+    """
+    global _TERMINAL
+    if _TERMINAL is None:
+        _TERMINAL = sys.stdout
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+
+
+def say(text: str) -> None:
+    """One plain line to the real terminal: which study ran and where its tables are. Never a number computed from requests."""
+    print(text, file=_TERMINAL or sys.stdout, flush=True)
+
+
 def load_development(log=print) -> pd.DataFrame:
     """Both systems as they stood at the start of the reserved period. Nothing later is kept in memory."""
+    quiet()
     root = data_root()
     store = SnapshotStore(root / "snapshots")
     manifest = store.load_manifest(DEVELOPMENT_SNAPSHOT)
@@ -172,10 +208,24 @@ def record_run(experiment: str, snapshot: Dict[str, str], settings: Dict, result
     """Append one line to reports/next_model/ledger.jsonl: what was run, on which data, by which code, with what result.
 
     Every run is recorded, also the ones whose candidate lost. ``b311.experiments.record`` adds the time and the code revision.
+    The line is held to the small-group rule like a table: its fields are classified per experiment in ``report_rule.LEDGER``.
     """
     from b311.experiments import record
-    record({"experiment": experiment, "data": {"development_end": str(FINAL_HOLDOUT_START), **snapshot}, "settings": settings, "results": results,
-            "seconds": round(float(seconds), 1)}, ledger=REPORTS / "ledger.jsonl")
+    from benchmarks.next_model import report_rule
+    entry = {"experiment": experiment, "data": {"development_end": str(FINAL_HOLDOUT_START), **snapshot}, "settings": settings, "results": results,
+             "seconds": round(float(seconds), 1)}
+    spec = report_rule.LEDGER.get(experiment)
+    if spec is None:
+        raise Unclassified(f"the ledger line of {experiment} is not classified: say what each of its fields is in report_rule.LEDGER")
+    try:
+        entry = report_rule.apply_json(spec, entry)
+    except KeyError as error:
+        raise Unclassified(f"ledger line of {experiment}: {error.args[0]}") from None
+    left = report_rule.check(experiment, report_rule.json_frame(entry), {experiment: spec})
+    if left:
+        raise SmallGroupFound(f"ledger line of {experiment}: the rule could not be met for {[(b.column, b.rule) for b in left]}")
+    record(entry, ledger=REPORTS / "ledger.jsonl")
+    say(f"{experiment}: recorded; tables in reports/{NAME}/")
 
 
 def snapshot_of(frame: pd.DataFrame) -> Dict[str, str]:
@@ -183,6 +233,37 @@ def snapshot_of(frame: pd.DataFrame) -> Dict[str, str]:
     return {"snapshot_id": str(frame.attrs.get("snapshot_id", "")), "snapshot_content_hash": str(frame.attrs.get("snapshot_content_hash", ""))}
 
 
-def write(table: pd.DataFrame, folder: Path, name: str) -> None:
+class Unclassified(KeyError):
+    """A table, a column of one, or a ledger line has no entry in ``report_rule.py`` saying what it is."""
+
+
+class SmallGroupFound(ValueError):
+    """Something about to be written still describes fewer than 11 requests after the rule was applied."""
+
+
+def write(table: pd.DataFrame, folder: Path, name: str) -> pd.DataFrame:
+    """Write a report table under its classification, and return it as written.
+
+    The table is looked up in ``report_rule.REGISTRY`` by its path below the reports folder. Everything the rule forbids
+    is held back before the file is written: a count from 1 to 10 becomes "under 11", a value computed from such a group
+    or a share with such a numerator or complement is left empty. Columns whose names start with an underscore exist only
+    so that a share can be checked against its own denominator, and are not written. Build any further table, and any
+    figure for the ledger, from what this function returns.
+    """
+    from benchmarks.next_model import report_rule
+    folder = Path(folder)
+    key = f"{folder.name}/{name}.csv"
+    spec = report_rule.REGISTRY.get(key)
+    if spec is None:
+        raise Unclassified(f"{key} is not classified: say what each of its columns is in report_rule.py before it is written")
+    try:
+        out = report_rule.apply(spec, table)
+    except KeyError as error:
+        raise Unclassified(f"{key}: {error.args[0]}") from None
+    left = report_rule.check(key, out, {key: spec})
+    if left:
+        raise SmallGroupFound(f"{key}: the rule could not be met for {[(b.column, b.rule) for b in left]}")
+    out = out.drop(columns=[c for c in out.columns if str(c).startswith("_")])
     folder.mkdir(parents=True, exist_ok=True)
-    table.to_csv(folder / f"{name}.csv", index=False, lineterminator="\n")
+    out.to_csv(folder / f"{name}.csv", index=False, lineterminator="\n")
+    return out
