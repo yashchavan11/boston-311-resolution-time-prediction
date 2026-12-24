@@ -67,7 +67,7 @@ Get-Content data\ops\match_salt | Set-Clipboard
 
 **7. Merge `product/boston-311` into `main`.** GitHub runs a schedule only from the default branch.
 
-**8. A watchdog.** At healthchecks.io: sign up, Add Check, name `Boston 311 daily job`, schedule Simple, Period 1 day, Grace 2 hours. Copy the ping address into a sixth repository secret, `B311_HEARTBEAT_URL`. The job calls it after each completed daily run. If a whole day passes without a call, Healthchecks.io emails you. That is the only thing that can notice a schedule GitHub has switched off.
+**8. A watchdog.** At healthchecks.io: sign up, Add Check, name `Boston 311 daily job`, schedule Simple, Period 1 day, Grace 12 hours, because GitHub can start a scheduled run hours late. Copy the ping address into a sixth repository secret, `B311_HEARTBEAT_URL`. The job calls it after each completed daily run. If a whole day passes without a call, Healthchecks.io emails you. That is the only thing that can notice a schedule GitHub has switched off.
 
 **9. The public release, by hand.** This is the decision to put the model in public, so no job can take it. On this repository: Releases, Draft a new release, tag `service-data`, title `Service data`, untick "Set as the latest release", Publish. It is empty for now. Without it the jobs refuse to publish and say so.
 
@@ -85,9 +85,9 @@ Get-Content data\ops\match_salt | Set-Clipboard
 | Render allows 750 hours a month of free running time, for all free web services together | One service can run all month. Staging and production together cannot both be awake all month. Suspend staging once production is live |
 | Render includes 5 GB of outbound traffic a month. Without a payment method it pauses the services for the rest of the month when that is used up | One visit with one estimate is 84 kB, or 19 kB if the host compresses it. That is between 60,000 and 260,000 visits a month |
 | Render says free services are not for production | This is a student project with few visitors. The page says what it is |
-| GitHub runs a schedule only from the default branch, can run it late, and can drop a run when it is busy | Staging looks three times a day. A look that finds no newer City file stops in seconds and downloads nothing |
+| GitHub runs a schedule only from the default branch, can run it late, and can drop a run when it is busy | Staging looks every four hours, so that a late look is as good as a punctual one. A look that finds no newer City file stops in seconds and downloads nothing. **The production schedule in `jobs.yml` still assumes punctual runs and must be revised first** |
 | GitHub switches a schedule off after 60 days without activity in a **public** repository. Its pages state this rule for public repositories only | Staging's schedule is in a private repository. For production, in this public one, the watchdog emails you within a day and re-enabling is one click in the Actions tab |
-| GitHub includes about 2,000 minutes a month of standard runners for an account's **private** repositories, together. Without a payment method it stops running workflows at that amount and does not bill | Staging uses about 200 of them. The research repository uses the same allowance |
+| GitHub includes about 2,000 minutes a month of standard runners for an account's **private** repositories, together. Without a payment method it stops running workflows at that amount and does not bill | Staging uses 240 to 400 of them. The research repository uses the same allowance. Both together had used 57 by the morning of 24 December, counted from the runs' own times. GitHub emails the account at 90% and at 100% if "Included usage alerts" is on in the billing settings |
 | A failed run emails one person: whoever last changed the schedule in the workflow file | That is the owner |
 | Fine-grained tokens expire | Render's read-only token for staging expires on 23 March 2027. GitHub emails you first. Make a new one with the same settings and replace it on Render |
 

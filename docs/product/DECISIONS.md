@@ -386,7 +386,7 @@ The owner built the staging copy on 23 December, in a private repository of its 
 
 ### The refresh
 
-**D84. Staging refreshes by itself, and downloads only when the City has a file it does not have.** The workflow "Refresh staging data" in the private repository looks three times a day, at 11:10, 14:10 and 18:10 Boston time. A look asks two questions before it installs anything: when did the City's catalog last see its live file replaced, and which file does the staging service answer from (the service's model page names the snapshot, and a snapshot's name is the time it was taken). It goes on only when the City's file is newer. Otherwise it stops in seconds. Three looks, because GitHub can run a schedule late or drop it, and because the City's hour moves. If the catalog or the service cannot be read, the look refreshes, since the daily job checks everything itself. If the last look of a day still finds nothing new and the data in service is over a day old, the run fails with "No new City file today", which is the owner's signal on the day itself. A run started by hand always refreshes. Cost: a refresh takes one to two minutes of a standard runner and a look that finds nothing is billed as one, about 200 of the 2,000 minutes a month that GitHub includes for an account's private repositories, which the research repository shares.
+**D84. Staging refreshes by itself, and downloads only when the City has a file it does not have.** (The hours, and the rule for a day without a file, were replaced by D95.) The workflow "Refresh staging data" in the private repository looks three times a day, at 11:10, 14:10 and 18:10 Boston time. A look asks two questions before it installs anything: when did the City's catalog last see its live file replaced, and which file does the staging service answer from (the service's model page names the snapshot, and a snapshot's name is the time it was taken). It goes on only when the City's file is newer. Otherwise it stops in seconds. Three looks, because GitHub can run a schedule late or drop it, and because the City's hour moves. If the catalog or the service cannot be read, the look refreshes, since the daily job checks everything itself. If the last look of a day still finds nothing new and the data in service is over a day old, the run fails with "No new City file today", which is the owner's signal on the day itself. A run started by hand always refreshes. Cost: a refresh takes one to two minutes of a standard runner and a look that finds nothing is billed as one, about 200 of the 2,000 minutes a month that GitHub includes for an account's private repositories, which the research repository shares.
 
 **C27. I took the hour of the City's publication from the wrong clock.** The first version ran at 10:10 and 14:10, "because the City publishes at about nine". Nine is the time of the newest request inside a file. The file itself reached the catalog at 09:48 on 22 December and at 10:47 on 23 December. The 10:10 run would have come before the file on the second of those days and downloaded the previous day's file again. Found the same night, while writing the catalog check, before any scheduled run.
 
@@ -421,11 +421,11 @@ Setting the proxy count to three would have matched the header's length and been
 
 **Not shown yet:** that the header reaches the service on Render. Render's writing says it does. The new counts will show it within the first requests after the branch is deployed to staging, and the two-visitor check will then be run again. If the header does not arrive, the service behaves exactly as it does today.
 
-**D90. A check that two visitors do not share one limit, from two machines.** `two_visitors.py` and the workflow `visitor-isolation.yml`. A bystander asks every two seconds, a burst asks five times a second for a minute, and a verdict reads both reports. Each machine asks the host which address it sees for it and reports a hash, so the verdict knows the two were different visitors, and no address is printed. The script caps itself at 10 requests a second and 600 in all and never makes up lost time by asking faster. The verdict says when it cannot tell: same address, windows that did not overlap, no refusal at all, or too many requests without any answer.
+**D90. A check that two visitors do not share one limit, from two machines.** (It now starts by hand only and reports less of the hash: D94.) `two_visitors.py` and the workflow `visitor-isolation.yml`. A bystander asks every two seconds, a burst asks five times a second for a minute, and a verdict reads both reports. Each machine asks the host which address it sees for it and reports a hash, so the verdict knows the two were different visitors, and no address is printed. The script caps itself at 10 requests a second and 600 in all and never makes up lost time by asking faster. The verdict says when it cannot tell: same address, windows that did not overlap, no refusal at all, or too many requests without any answer.
 
 ### The first answer after a sleep
 
-**D91. The first answers are computed before anyone asks, and an estimate no longer holds up the health checks.** Measured on staging on 24 December from this PC, with the page's own time limits: the sleeping service was ready 37 seconds after the first request, the first estimate then took 11.5 seconds, and the next five took under a tenth of a second each. The 11.5 seconds are the first table of answers for the current five-minute step. On the branch, that table is computed at start and after each new bundle, in its own thread, so the service is ready while it runs and a visitor who asks early waits for the same computation and not a second one. An estimate is computed in a worker thread, so a slow one no longer keeps the service from answering its host's health checks. Not measured on Render yet.
+**D91. The first answers are computed before anyone asks, and an estimate no longer holds up the health checks.** (The explanation below is wrong in one point: the slow answer is the first of every five-minute step, not only the first after a start. Corrected in C31.) Measured on staging on 24 December from this PC, with the page's own time limits: the sleeping service was ready 37 seconds after the first request, the first estimate then took 11.5 seconds, and the next five took under a tenth of a second each. The 11.5 seconds are the first table of answers for the current five-minute step. On the branch, that table is computed at start and after each new bundle, in its own thread, so the service is ready while it runs and a visitor who asks early waits for the same computation and not a second one. An estimate is computed in a worker thread, so a slow one no longer keeps the service from answering its host's health checks. Not measured on Render yet.
 
 ### What was run
 
@@ -440,3 +440,59 @@ Setting the proxy count to three would have matched the header's length and been
 - The City's publication hour is known for two days. Christmas and the weekend after it will show whether it publishes every day. If it does not, the 18:10 look will fail on such days and the rule should be changed.
 - The branch needs the owner's review. Deploying it to staging needs the owner: Render does not learn of a push, and the private workflows name one commit.
 - The page shows an answer for an earlier selection when the selection changes during a slow estimate. Another thread owns that fix.
+
+## Milestone 10: an independent review, and schedules that start late (24 December 2026)
+
+A separate reviewer read the branch `product/staging-reliability` at `6c6c35b`, changed nothing, and checked each finding by running something. The verdict: safe to deploy to staging, with four things to fix and five smaller points. I confirmed the four, and two of the smaller points, with tests that fail on the code as it was reviewed. All of them were right. The owner's rule for this work: a failed refresh must leave the last working version available whenever it is still safe to serve.
+
+### What the review found
+
+**C30. A publication that stopped halfway could still leave staging with nothing to load.** D87 fixed one way into that state. Two others were left. A file on a GitHub release cannot be overwritten, only removed and written again. A run that stopped between removing the old pointer and storing the new one left no pointer. And the first run of the new code over an archive of the old code had to remove that archive first, because both wanted the same name. A running service keeps its bundle, but the free host forgets it with every sleep, so the next visitor would have met a service without forecasts until the next run.
+
+**D92. An archive is added and never replaced, and a second pointer names a bundle to fall back on.**
+
+- An archive's name now carries the start of its own hash. Other contents never want the same name.
+- The job publishes a second signed pointer, `FALLBACK.json`. The two are replaced in the order in which one of them is whole at every moment: the fallback first while the current one answers for it, then the current one. If the stored current pointer is already broken, it is repaired first. Both are read back, and no archive a pointer names is ever thinned.
+- A service that starts and cannot use the newest publication loads the fallback under the same checks: signature, contents, release floor. `/readyz` says `answering_from_fallback`, the operator page says why, and the service moves to the newest publication as soon as it can. A service that already answers never moves to the fallback, because what it has is at least as new.
+
+What the fallback may be is the part that needed thought. The bundle in service before the current one is not always safe. It may have been withdrawn by a rollback, it may show an issue type held back since, or it may be another model. So the earlier bundle is offered only when it is the same model and recipe, shows the same things, has older data and still passes the release check. In every other case the fallback is the current bundle itself, which still protects against a lost pointer. A rollback keeps no earlier bundle at all, so a withdrawn bundle can never come back this way.
+
+How it was tested: the publishing step is stopped before every single call it makes to the storage, for an ordinary refresh, for a rollback and for the first run over a release the earlier code wrote. After each stop a service is started from what is left, and it must answer from the last bundle or the new one. A control shows that the same stops do leave nothing to load when there is one pointer. Also tested: a pointer or an archive that is missing, forged, cut short or swapped, a newest bundle that fails its release check, GitHub refusing one upload, and GitHub not reachable at all. In the last case a starting service has nothing until GitHub answers again, and asks every 20 seconds.
+
+**D93. A visitor asks about now. Only the operator may ask about another time.** The public estimate route took a time of up to 36 hours either side of now. The page never sends it. Each five-minute step asked about needs a table of its own, computed one at a time, so one visitor inside the rate limit could queue minutes of work with every other visitor waiting behind it. And a question put 36 hours back got a forecast from data that is too old to show one for today, past the 96-hour rule. The parameter now needs the administrator token. Separately, a table that exists is handed out without waiting for one that is being computed.
+
+**C31. D91 explained the slow answer wrongly.** I wrote that the 11.5 seconds were the first answer after a start. They are the first answer of every five-minute step, because each step has its own table. On a quiet site nearly every visitor is the first of their step, so computing one table at start helped only the visitor who woke the service. The service now computes the next step's table 90 seconds before the step begins, for as long as it is awake. That is one table every five minutes and nothing while the host has it asleep. The time on Render is not measured yet.
+
+**D94. The two-visitor check starts by hand only.** It started on every push that changed it, and merging this branch would have been one: 385 requests to live staging, before the new code was deployed there. A rule in the workflow tests now holds any workflow that uses the script to a start by hand. It also reported 16 characters of a hash of each machine's address, and the reviewer turned such a hash back into the address by trying all of them. It now reports two characters, which sixteen million addresses share. Two different machines look alike in 1 case out of 256, and the check then says it cannot tell.
+
+**C32. An operator's rollback inside the service was undone a minute later.** `/admin/rollback` returned to the bundle in memory, and the next check for a new bundle fetched the one just left, because the pointer still named it. The service now leaves that bundle alone until the job publishes another. The lasting rollback is still the job's own command.
+
+### When GitHub starts a schedule, and when the City publishes
+
+**C33. My refresh rules asked what time it was.** The looks of D84 were planned for 11:10, 14:10 and 18:10, and the rule for a day without a file applied to a look after 17:00. GitHub promises no starting time. On 24 December the first two looks had not begun by 14:17, and two scheduled runs of the research repository began seven hours late. A late look would have answered for the wrong hour or the wrong day. The City published at 12:49 that day, and staging had the file at 14:19 only because the refresh was started by hand.
+
+**D95. Six evenly spaced looks a day, and every rule goes by the age of the data in service.** The City's catalog lists every change to its dataset. That gives 615 days up to 23 December 2026, in place of the two days C27 rested on. The City published nothing on 58 of them, Christmas Day 2025 among them, and once for five days in a row. The hour of a day's first change was before 10:03 on half of the days and before 14:16 on nine in ten. Late and dropped looks were then played against that record:
+
+| Hours from the City's file to staging: typical, 9 in 10, longest | Three looks at the usual hours | Six looks, four hours apart |
+|---|---|---|
+| every look on time | 2.5, 3.8, 12.4 | 2.3, 3.5, 4.0 |
+| every look 7 hours late | 8.5, 10.7, 12.2 | 1.7, 3.4, 4.0 |
+| 0 to 14 hours late at random, one in three dropped | 8.2, 14.9, 46.2 | 3.6, 10.5, 25.5 |
+
+With even spacing a constant delay makes no difference. A day without a file is a warning from 36 hours. The run fails at 56 hours, at most once a day. At 56 hours no single skipped day of the record would have raised the alarm, and ten longer gaps would have. At 48 hours, where the page starts warning its visitors, 19 of 29 alarms would have been for one skipped day.
+
+**D96. Every look tells the outside watchdog, not only a refresh.** A day the City skipped looked like a stopped schedule. The watchdog now means one thing: no look has run to its end for 30 hours.
+
+If GitHub's delays grow past a day, the only thing that could start a look from outside is a service holding a credential for the private repository. That is the owner's decision and is not proposed now.
+
+### What was run
+
+- **Tests:** 813 pass in `tests/`, on this PC. Of the 22 for D93 and C31, 15 fail on the code as it was reviewed.
+- **The private repository's runs on 24 December:** a look that found nothing new and told the watchdog (run 51604471206, 12 seconds). The refresh that brought in the file of 24 December, started by hand (run 51651363242, 2 minutes 7 seconds). The first look under D95 (run 51652196368).
+- **The deciding step of a look:** 22 made-up situations, and four for "has a run already failed within a day".
+
+### Open
+
+- **No scheduled run has started in the private staging repository yet.** Everything above was started by a push or by hand.
+- The branch is not deployed. Whether the host's header reaches the service, and how long the first answer takes on Render, will show only then.
+- After deployment: name the new commit in the private workflows, and have the step that starts the service's code require the newest publication and not the fallback.

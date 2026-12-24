@@ -85,6 +85,8 @@ Drift is a reason to look. It never replaces a model. A model changes only throu
 |---|---|
 | A bad bundle is in service | `rollback` with a reason. The API follows within ten minutes |
 | The rollback target is also bad | `status` lists earlier bundles. `activate` one by id |
+| Something must change on the running service this minute | `POST /admin/rollback` with the administrator token returns to the bundle in memory. It holds until the job publishes another bundle or the service restarts, so follow it with `rollback` above |
+| `/readyz` says `answering_from_fallback` | nothing is wrong with the answers: the service could not use the newest publication when it started and uses the one before it. The operator page says why. Start the refresh by hand, which publishes again |
 | An issue type should stop showing forecasts now | `limit`, then `daily` |
 | The newest stored state is damaged | on the private repository, in the release `service-state`, delete the newest `state-...` file. The next run starts from the one before it. Six are kept, three days of runs |
 | The site must go offline now | suspend the two services on Render. The jobs can keep running |
@@ -134,28 +136,29 @@ Staging is run from the private repository `boston-311-state`. Its README has th
 
 | Workflow | What it is for |
 |---|---|
-| Refresh staging data | the daily refresh. Looks at 11:10, 14:10 and 18:10 Boston time, and can be started by hand |
+| Refresh staging data | the daily refresh. Looks for a new City file every four hours, and can be started by hand |
 | Operate staging | a form for one command: `status`, `weekly-report`, `test-alert`, `limit`, `restore`, `rollback`, `activate`, `pause`, `resume`, `train-candidate`, `approve`, `decline` |
 | Check deployed staging | compares the model in service with the signed release, sends paced requests, checks the operator page and the pages in a browser. Trains nothing |
 | Staging site | the first build. It starts staging over. **Never use it for a refresh** |
 
 **A refresh is not a retraining.** A refresh fetches the City's current file, registers new cases, stores their forecasts, scores old ones and rebuilds the counts in the bundle. It reuses the trees of the model in service. A new model exists only after `train-candidate`, and it serves only after `approve` by a named person with a reason.
 
-**What a look does.** It asks the City's catalog when its live file was last replaced and asks the staging service which file it answers from. It refreshes only when the City has a file that staging does not have, or when the staging service is running without a bundle. Otherwise it stops in seconds and downloads nothing. A run started by hand always refreshes.
+**What a look does.** It asks the City's catalog when its live file was last replaced and asks the staging service which file it answers from. It refreshes only when the City has a file that staging does not have, or when the staging service is running without a bundle. Otherwise it stops in seconds and downloads nothing. A run started by hand always refreshes. No rule asks what time it is, because GitHub can start a scheduled run hours late. Every rule goes by the age of the data in service.
 
 **After every publish the run starts the service's own code** with the staging host's settings and requires it to load the bundle from the release, the way a starting service does. A check from outside is not enough: it can pass on a service that loaded its bundle earlier (this happened on 24 December 2026, see the decision log, C29).
 
 | A staging run says | It means | Do |
 |---|---|---|
-| "No new City file today" (the 18:10 look fails) | the City's catalog shows no file newer than the one in service, and the data is more than a day old | nothing at once. The page warns at 48 hours and withholds forecasts at 96. Check Analyze Boston if it lasts |
-| "Not published yet" | an earlier look found nothing newer | nothing. A later look tries again |
+| "Not published yet" | the City has no newer file, and the data is one day old | nothing. The next look tries again |
+| "No new City file for a day and a half" (a warning) | the City skipped a day, as it does on about one day in ten | nothing. The page warns its visitors from 48 hours |
+| "No new City file for two days" (the run fails, at most once a day) | the data is over 56 hours old, which no single skipped day explains | check Analyze Boston. The page withholds forecasts at 96 hours |
 | "Staging has no bundle" | the service was running without a bundle, and the run published it again | read the run. If "Stored bundle verified" follows, it is repaired |
 | "The stored bundle cannot be loaded" | what is on the release would be refused by a starting service | start "Refresh staging data" by hand. If it fails the same way, the signing key on Render and in the repository's secrets may differ |
 | "Stored archive replaced" | the stored archive had other contents than the one about to be named. It was replaced | nothing. Until staging runs the product code with the reproducible archive, every publish of an unchanged bundle says this |
 | "A critical alert is open" | the daily job ran and an alert of the table above is open | the operator page lists it |
 | "The staging jobs are paused" | someone ran `pause` | `resume` in the form |
 
-`.github/workflows/staging.yml` in this repository is a rehearsal that needs no secret and publishes nothing: it keeps its files on unpublished releases of this repository and deletes them when it ends. If a rehearsal is cancelled by hand, look under Releases for a draft named `rehearsal-...` and delete it. `.github/workflows/visitor-isolation.yml` checks from two machines that two visitors of staging do not share one rate limit. `.github/workflows/staging-site.yml` here is superseded by the private repository's workflow of the same name.
+`.github/workflows/staging.yml` in this repository is a rehearsal that needs no secret and publishes nothing: it keeps its files on unpublished releases of this repository and deletes them when it ends. If a rehearsal is cancelled by hand, look under Releases for a draft named `rehearsal-...` and delete it. `.github/workflows/visitor-isolation.yml` checks from two machines that two visitors of staging do not share one rate limit. It sends 385 requests to staging and starts by hand only. GitHub offers that only for a workflow on the default branch, so until this file is there the check is started from the private repository. `.github/workflows/staging-site.yml` here is superseded by the private repository's workflow of the same name.
 
 ## Dates
 
@@ -167,8 +170,8 @@ Staging is run from the private repository `boston-311-state`. Its README has th
 ## Things that will bite
 
 - **GitHub switches a schedule off after 60 days without activity in a public repository.** A scheduled run is not activity. Healthchecks.io tells you within a day. Re-enable the workflow in the Actions tab. Any push resets the clock. GitHub states this rule for public repositories, so it concerns production's schedule here and not staging's, which is in a private repository.
-- **Scheduled runs can be late or dropped** when GitHub is busy. That is why staging looks three times a day.
-- **A free web host sleeps.** The pages appear at once and say the estimate service is waking up. Measured on staging on 24 December 2026 from a PC: ready 37 seconds after the first request, then 11.5 seconds for the first estimate, then under a tenth of a second. The 11.5 seconds are addressed on the branch `product/staging-reliability` and not yet measured again.
+- **Scheduled runs can be hours late, or dropped.** On 24 December 2026 two began seven hours late and two had not begun after three hours. That is why staging looks every four hours and judges by the age of the data. If Healthchecks.io says that nothing ran for 30 hours, start "Refresh staging data" by hand.
+- **A free web host sleeps.** The pages appear at once and say the estimate service is waking up. Measured on staging on 24 December 2026 from a PC: ready 37 seconds after the first request, then 11.5 seconds for the first estimate, then under a tenth of a second. The first visitor of every five-minute step waits those 11.5 seconds, not only the first after a sleep. The branch `product/staging-reliability` computes each step's answers before it begins. Not yet measured on Render.
 - **A service that restarts fetches its bundle again.** A fault in what is stored shows only then. That is why the staging runs start the service's own code after publishing.
 - **GitHub counts a missing value as equal to '0' in a workflow condition.** A condition that reads a step's exit status must also ask whether the step ran. A test holds every workflow here to that.
 - **Two free services share 750 hours a month on Render.** Suspend staging when it is not in use.
