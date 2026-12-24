@@ -1,0 +1,3 @@
+closed,requests,share_of_old_closings,service_days,resolved,noted,not_stated
+on a day when 11 or more old requests of the service were closed,999,0.287,55,0.92,0.06,0.03
+on any other day,2486,0.713,1015,0.831,0.108,0.061

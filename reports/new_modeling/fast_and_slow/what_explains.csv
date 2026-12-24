@@ -1,0 +1,19 @@
+question,when,what,explained_pct
+quick,known at filing,the service itself,39.19844933477665
+quick,known at filing,inside a service: part of the day,0.3922563520489435
+quick,known at filing,inside a service: part of the day and weekday,4.865772338540357
+quick,known at filing,inside a service: neighborhood,2.4356366876512405
+quick,known at filing,inside a service: how it was reported,1.1638479692123516
+quick,known afterwards,inside a service: the team on record,4.9169009604456155
+quick,known afterwards,inside a service: others filed the same week,2.9670056014395887
+quick,known afterwards,inside a service: others filed the same day,11.614961331518728
+quick,known afterwards,inside a service: others filed the same week in the same neighborhood,9.262589974436263
+long,known at filing,the service itself,27.416825580582813
+long,known at filing,inside a service: part of the day,0.579520747903128
+long,known at filing,inside a service: part of the day and weekday,1.3260462502207813
+long,known at filing,inside a service: neighborhood,2.7912059698888054
+long,known at filing,inside a service: how it was reported,0.8071446818596475
+long,known afterwards,inside a service: the team on record,6.496758964032956
+long,known afterwards,inside a service: others filed the same week,3.3849220422967883
+long,known afterwards,inside a service: others filed the same day,8.291317860940703
+long,known afterwards,inside a service: others filed the same week in the same neighborhood,11.300249321622962

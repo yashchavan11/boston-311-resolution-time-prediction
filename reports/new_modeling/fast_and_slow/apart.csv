@@ -1,0 +1,43 @@
+population,question,model,compared_with,squared_error,difference_pct,low_pct,high_pct
+all requests,"primary metric (1, 3 and 7 days)","level by neighborhood, shape by time slot",released model,0.11336578587067556,0.0011245839775844853,-0.14951950954794457,0.15161893125549716
+all requests,"primary metric (1, 3 and 7 days)","level from the long run, shape from recent weeks",released model,0.11331890597526671,-0.04022865346754405,-0.18287648456633104,0.0889812471038585
+all requests,"primary metric (1, 3 and 7 days)","level from recent weeks, shape from the long run",released model,0.11345272451002839,0.07781405107131241,-0.013403767562055535,0.17916923888281944
+all requests,"primary metric (1, 3 and 7 days)","trained level, released shape",released model,0.11477616893019528,1.2452379728889236,-0.3459746191235044,2.6632318726752175
+all requests,"primary metric (1, 3 and 7 days)","released level, trained shape",released model,0.11488636939474817,1.3424469350138537,0.7696584500706478,1.996825162781059
+all requests,"primary metric (1, 3 and 7 days)","trained level, trained shape",released model,0.11623106857246074,2.528619896861516,0.6803941456888704,4.149547991267245
+all requests,"primary metric (1, 3 and 7 days)","released model and trained level and shape, averaged",released model,0.11381424995657356,0.3967193622512186,-0.5569676831970927,1.1778356778802481
+all requests,closed within 14 days,"level by neighborhood, shape by time slot",released model,0.10533068895337121,-0.0187109467116263,-0.24137033758119644,0.20047852818573356
+all requests,closed within 14 days,"level from the long run, shape from recent weeks",released model,0.10535628694392739,0.005587005940272312,-0.01592554951279592,0.030464443594975115
+all requests,closed within 14 days,"level from recent weeks, shape from the long run",released model,0.10542079271326837,0.06681673902348564,-0.09624166845750932,0.23934307056153095
+all requests,closed within 14 days,"trained level, released shape",released model,0.10719314553141732,1.7491575760249902,-0.6338113462132957,3.7343830093832984
+all requests,closed within 14 days,"released level, trained shape",released model,0.10569368072225636,0.3258456619035284,-0.1579783445945768,0.683598214015696
+all requests,closed within 14 days,"trained level, trained shape",released model,0.10764529493478285,2.178343795562335,-0.2755096082753621,4.339002481547607
+all requests,closed within 14 days,"released model and trained level and shape, averaged",released model,0.105572221011481,0.2105544910963583,-1.0231798472575293,1.1914125733162204
+all requests,closed within 30 days,"level by neighborhood, shape by time slot",released model,0.10183695108965726,-0.07025458415585968,-0.3156835643042676,0.19396104582739795
+all requests,closed within 30 days,"level from the long run, shape from recent weeks",released model,0.10190854663451546,1.1705067121637293e-07,-3.259571000431676e-08,2.9002317822249257e-07
+all requests,closed within 30 days,"level from recent weeks, shape from the long run",released model,0.10192875727236018,0.019832249424090457,-0.23116282505021565,0.28008731141716153
+all requests,closed within 30 days,"trained level, released shape",released model,0.1036358769925711,1.6949809769704822,-0.9586124808677212,4.245372963623116
+all requests,closed within 30 days,"released level, trained shape",released model,0.10190854651523082,0.0,0.0,0.0
+all requests,closed within 30 days,"trained level, trained shape",released model,0.1036358769925711,1.6949809769704822,-0.9586124808677212,4.245372963623116
+all requests,closed within 30 days,"released model and trained level and shape, averaged",released model,0.10184410184572666,-0.06323774767460319,-1.479414092982194,1.1097330945349047
+answered requests,"primary metric (1, 3 and 7 days)","level by neighborhood, shape by time slot",released model,0.11484645051502104,-0.12136892362719141,-0.2399116711664111,0.00014754210309450154
+answered requests,"primary metric (1, 3 and 7 days)","level from the long run, shape from recent weeks",released model,0.11502852316867729,0.03697438887465968,-0.02656664319695353,0.09591371499730732
+answered requests,"primary metric (1, 3 and 7 days)","level from recent weeks, shape from the long run",released model,0.11503982229810379,0.046800914417356655,-0.05532972403588414,0.1620070653633686
+answered requests,"primary metric (1, 3 and 7 days)","trained level, released shape",released model,0.11596521523509958,0.8515883444197687,-0.06757174669008685,1.9486735555557084
+answered requests,"primary metric (1, 3 and 7 days)","released level, trained shape",released model,0.11585751411357705,0.7579237989782583,0.19979449380737116,1.4261450304262129
+answered requests,"primary metric (1, 3 and 7 days)","trained level, trained shape",released model,0.11702578304195856,1.7739334429205829,0.6365999586423035,3.1903409046270137
+answered requests,"primary metric (1, 3 and 7 days)","released model and trained level and shape, averaged",released model,0.11522682661557238,0.20943315207358848,-0.3407605806082058,0.8316184399395461
+answered requests,closed within 14 days,"level by neighborhood, shape by time slot",released model,0.10627198581816073,-0.20338354020113672,-0.38177314871613444,-0.01179277990431167
+answered requests,closed within 14 days,"level from the long run, shape from recent weeks",released model,0.10648014079500809,-0.007911871645152167,-0.02951397113447847,0.01647204664407099
+answered requests,closed within 14 days,"level from recent weeks, shape from the long run",released model,0.10650078698366267,0.011476302525630963,-0.15469273718223348,0.18966321693700666
+answered requests,closed within 14 days,"trained level, released shape",released model,0.10737076777206485,0.8284473829016346,-0.21868585890309294,2.0851859351516033
+answered requests,closed within 14 days,"released level, trained shape",released model,0.10692586683160431,0.41065516629889376,0.2258408072829971,0.5817356265684753
+answered requests,closed within 14 days,"trained level, trained shape",released model,0.1079170848023476,1.3414761996386533,0.1400284230870531,2.6682771763779023
+answered requests,closed within 14 days,"released model and trained level and shape, averaged",released model,0.10657822662279301,0.08419738612615545,-0.4964068956794443,0.680991164992224
+answered requests,closed within 30 days,"level by neighborhood, shape by time slot",released model,0.09951835606057864,-0.24872447788168292,-0.4362268149370264,-0.05947228509110038
+answered requests,closed within 30 days,"level from the long run, shape from recent weeks",released model,0.09976649993816358,1.7234299418492545e-07,2.251971979439946e-08,3.399059375874166e-07
+answered requests,closed within 30 days,"level from recent weeks, shape from the long run",released model,0.09971617768698741,-0.05043985641824912,-0.31425380053633967,0.2131686607682493
+answered requests,closed within 30 days,"trained level, released shape",released model,0.10092969717580437,1.165919835122022,-0.24001196115881465,2.7710825776373524
+answered requests,closed within 30 days,"released level, trained shape",released model,0.09976649976622301,0.0,0.0,0.0
+answered requests,closed within 30 days,"trained level, trained shape",released model,0.10092969717580437,1.165919835122022,-0.24001196115881465,2.7710825776373524
+answered requests,closed within 30 days,"released model and trained level and shape, averaged",released model,0.09969610086747101,-0.07056366507491421,-0.7524385623903939,0.6433026181396011

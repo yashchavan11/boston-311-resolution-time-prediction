@@ -15,6 +15,7 @@ Every run is a line in [`reports/new_modeling/ledger.jsonl`](../../reports/new_m
 python benchmarks/new_modeling/target_dates.py        # section 1: what the City's target is, and how often it is met (16 seconds)
 python benchmarks/new_modeling/displayed_duration.py  # section 2: which services may show one typical duration (9 seconds)
 python benchmarks/new_modeling/target_forecasts.py    # section 3: does the City's target improve a forecast? (8 seconds)
+python benchmarks/new_modeling/fast_and_slow.py       # section 4: quick and very long requests, and modeling them apart (41 seconds)
 ```
 
 ## 1. The City's target closure date: what it is
@@ -306,3 +307,57 @@ The target start is no better than the released one. Put under the scaled start 
 - **For requests that are already open** the time until the target is the request's age minus a constant, so it adds nothing there either.
 
 **Cost.** 8 seconds on one core. **Status.** Exploratory, on development windows used many times. The two negative results are the firmer ones: they had every chance to look good. **Decision recommended.** Do not add the target to the model.
+
+## 4. Why some requests close quickly and others stay open very long
+
+**The question.** What separates the two, and does it help to model them apart? Only what can be said at filing. Requests that are already open belong to the request-signals research.
+
+**Population and period.** Part 1: requests watched for at least 30 days, in the 33 services with 300 or more of them. "Quick" is closed within a day, "long" is not closed within 30 days. Part 2: the eight development windows from 3 August to 22 November 2026, against the released model. The bar for part 2 was committed at `8418eda` before the first run: at least 2% better, with an interval that excludes zero.
+
+### 4.1 Mostly it is the service, and the rest is not in the file
+
+| Share of the difference that goes with | Quick | Long |
+|---|---|---|
+| The service itself | 39% | 27% |
+| Inside a service, everything known at filing together (an upper limit) | 7% | 3% |
+| and the date, so what became of others filed at the same time | 9% | 7% |
+| and the team on record, known only afterwards | 14% | 12% |
+
+The last three rows are of what is left once the service is known, from a trained model scored on requests held out at random (`predictable.csv`). It may learn from requests filed the same day, so no forecast can reach it. **With hindsight and everything the file records, about 86% or more of the difference between two requests of the same service stays unexplained.**
+
+The largest single thing inside a service is the day: how other requests filed that day fared goes with 12% of "quick", of which the weekday pattern is about 5% (`what_explains.csv`). The same week gives 3%. So a service has good and bad days, and one day says little about the next.
+
+### 4.2 "Exceptionally long" is three different things
+
+Of all requests, 19% are not closed within 30 days (`what_becomes.csv`): 10% are still open, 5% were closed later, 4% were handed to another queue.
+
+1. **Slow work.** Sidewalk Repair (68% still open), Planting Request, Street Light Outage, Pruning Request, Tree or Stump Removal, Broken Park Equipment. Many do close after more than a month (17% to 36%, Sidewalk Repair 2%).
+2. **Hand-offs.** The record ends when it moves to another team or system, and the product counts it as never closed. This is over half of the long requests of Litter & Debris, and 28% of all requests filed as "Other".
+3. **Records that are never closed.** In the quick services almost nothing is closed after 30 days: 0.1% of Litter & Debris, none of Missed Waste Pick-up, Improper Trash Storage, Illegal Dumping, Trash Placed Out Early or Sticker Request, while 2% to 3% are still open in the services where the number is large enough to show. My reading, which the file cannot prove, is that such a record was forgotten rather than that the work is still under way.
+
+**How they end** (`how_closed.csv`, `clean_up_days.csv`). Of closures within an hour 27% are marked noted (acknowledged, no work recorded), against 19% within a day and 9% after more than 30 days. Of requests closed after more than 30 days, 29% were closed on one of 55 service-days when 11 or more old requests of the same service were closed together.
+
+### 4.3 Modeling the two apart does not help
+
+A forecast was split into its level (is it closed within 30 days at all) and its shape (how fast, if it is). Percent change against the released model, answered requests, negative is better (`apart.csv`; all requests are in the table and say the same):
+
+| Level | Shape | Primary metric | 30 days |
+|---|---|---|---|
+| By neighborhood | By time slot | −0.1 (−0.2 to 0.0) | −0.2 (−0.4 to −0.1) |
+| Long run | Recent weeks | 0.0 (0.0 to 0.1) | 0.0 |
+| Recent weeks | Long run | 0.0 (−0.1 to 0.2) | −0.1 (−0.3 to 0.2) |
+| Trained by itself | Released model | +0.9 (−0.1 to 1.9) | +1.2 (−0.2 to 2.8) |
+| Released model | Trained by itself | +0.8 (0.2 to 1.4) | 0.0 |
+| Trained by itself | Trained by itself | +1.8 (0.6 to 3.2) | +1.2 (−0.2 to 2.8) |
+| The last one averaged with the released model | | +0.2 (−0.3 to 0.8) | −0.1 (−0.8 to 0.6) |
+
+**None reaches the bar.** The split itself does nothing either: the same learner with the same inputs is no better with it (+1.0%, −0.3 to 2.3) (`split_or_not.csv`). The one gain that is not noise, a level that knows the neighborhood, is a quarter of a percent.
+
+**Why it had to be so.** Splitting helps when the two outcomes have different causes that the inputs can see. Here the inputs see 3% of what makes one request of a service longer than another.
+
+### 4.4 Conclusion
+
+- **Do not model them apart.** Exploratory, on development windows. Cost: 41 seconds.
+- **What would help is not in the public file:** whether a work order exists, which crew has it, and where the crew is in its round.
+- **For the page:** in the quick services, a request still open after a month is unlikely ever to be closed in the record. That supports the sentence without a number for unusually long waits, and next steps instead.
+- **For how the product counts:** a fifth of the "long" requests are hand-offs. The page already says that a handed-off request may continue under another number. It should not be described as waiting.
