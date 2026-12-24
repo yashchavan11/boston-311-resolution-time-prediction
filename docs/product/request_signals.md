@@ -8,7 +8,7 @@ This is the record of the request-signals research: what was asked, what was che
 
 1. **No public operational source gives a substantial improvement.** Whether the problem is in a park is worth 0.4% on today's mix and 2% to 6% for three services. Collection days, rain (even with a perfect forecast) and the workload of the team behind a request add nothing: the release's inputs already tell 96% or more of the team's state. Everything that helped, given to the released model together, is worth 0.9%. The research target was 5%.
 2. **The file the product is built on leaves out requests that stay open.** On 14 sampled days it lacked one request in 25, and three in four of the Litter & Debris requests still open. Counting both of the City's sources, the 7-day closing share is 1.5 points lower than the file says, and 3 points lower for Litter & Debris. Every accuracy check of the product is computed from that file, so none of them can see it.
-3. **A request that is already open should not be shown the new-case number.** Of requests still open after 5 days, 5% are closed by day 7. The new-case forecast says 51%. A ratio on the curve the product already holds says 6%. A fuller study of nine waits from 1 to 30 days (section 21) found the new-case number about three times as wrong in squared error, and found that the counting forecast given still open is not beaten by any model fitted to the question. The local prototype gives that answer now.
+3. **A request that is already open should not be shown the new-case number.** Of requests still open after 5 days, 5% are closed by day 7. The new-case forecast says 51%. A ratio on the curve the product already holds says 6%. A fuller study of nine waits from 1 to 30 days (section 21) found the new-case number about three times as wrong in squared error. What was measured: a counting forecast given still open scores 0.0813, no single fitted model is clearly better than it, and the average of fitted trees with it scores 0.0802, which is 1.36% better with an interval clear of zero (0.66 to 2.04). What was chosen: the counting forecast alone, because that gain is a quarter of the 5% target and was found on the requests it is scored on. The local prototype gives the counting answer now. For requests that have waited unusually long that answer says about twice too much, and nothing tried so far repairs it.
 4. **For a same-day answer a counting curve by hour of the week is as good as the trained model**, and 13% better than the per-service curve.
 5. **What residents wrote is on hold.** A pilot on 14 days was run before Yash's instruction to defer it arrived. Its result tables have been withdrawn and are used for nothing (section 10). One of them broke this project's own rule on small groups, and the audit that followed is in section 19.
 
@@ -682,6 +682,9 @@ Nothing here changes the release. These are the positions the evidence supports 
 - **The prototype's page contradicted itself for half an hour.** For an already-open request it took the percentages from the rescaled forecast and the middle of the remaining time from the unrescaled curve. One row of the example table I was writing said 49% closed within 3 days and "half are closed within about a day". Both now come from one forecast, and the study checks the middle that forecast names (section 21, RS47).
 - **Python subtracted two Boston times as if no clock had changed between them.** Two moments in the same time zone are subtracted as wall-clock readings. A request filed two days before the clocks went back came out as open for exactly three days where three days and an hour had passed. A test written for that night caught it before the first build (section 21, RS50).
 - **I expected the neighborhood to matter for a request that is already open.** As one more split it improves the answer by 0.17%. Alone it improves nothing.
+- **I summarised my own table wrongly.** On 23 December I wrote, in the short version above and in a message to Yash, that the counting forecast for a request that is already open "is not beaten by any model fitted to the question". The table in section 21 showed the average of the queue trees and that forecast ahead by 1.36%, with an interval from 0.66 to 2.04, and the text beside the table said so. I had let the choice (keep the simpler method, because the gain is small) turn into a statement about the scores. Yash checked the table against the sentence and caught it. The short version and RS45 now state what was measured and what was chosen as two things.
+- **I expected the workload of the team behind an open request to say something about when it closes.** Twenty-two numbers about the usual team and department, as of the moment of asking, gave trees that score no better than the trees without them.
+- **I expected a counting forecast to go wrong only where it has little history.** It also says twice what happens for waits that fewer than one request in twenty of the service reaches. Unusual waits and thin history go together, and the two tables of section 21 cannot say which of them is the cause.
 
 ## 19. The small-group rule: what was broken, what the audit found, what was done
 
@@ -863,28 +866,68 @@ A request that has been open for a day is no longer a typical request: the quick
 | Counting, per service, given still open | 0.0836 | +2.8% (+1.7 to +3.8) |
 | Counting, per service and weekday of filing, given still open | 0.0820 | +0.9% (+0.1 to +1.8) |
 | The same, rescaled to what the last eight weeks showed (the comparator) | 0.0813 | the comparator |
+| Counting, one curve for every service, given still open (added later) | 0.0915 | +12.6% (+7.3 to +17.9) |
 | Counting, per service and neighborhood, given still open (added later) | 0.0837 | +2.9% (+1.6 to +4.2) |
 | The comparator's recipe with the neighborhood as one more split (added later) | 0.0812 | −0.17% (−0.29 to −0.07) |
+| The comparator's recipe, rescaled separately by how unusual the wait is (added later) | 0.0812 | −0.13% (−1.23 to +1.10) |
 | The released blend made at filing, given still open | 0.0832 | +2.3% (+0.6 to +4.2) |
 | Trees: age, clock and the counting forecasts | 0.0813 | +0.0% (−1.5 to +1.5) |
 | Trees: plus the system state at the moment of asking | 0.0807 | −0.7% (−2.1 to +0.6) |
 | Trees: plus the place in the service's queue | 0.0806 | −0.8% (−2.1 to +0.5) |
 | Trees: plus park or street, and app or phone | 0.0806 | −0.9% (−2.2 to +0.4) |
+| Trees: the queue inputs plus the state of the usual team and department (added later) | 0.0810 | −0.3% (−1.5 to +0.9) |
 | Trees that only correct the counting forecast | 0.0814 | +0.2% (−1.0 to +1.4) |
-| The average of the queue trees and the comparator | 0.0802 | −1.4% (−2.0 to −0.7) |
+| The average of the queue trees and the comparator | 0.0802 | −1.36% (−2.04 to −0.66) |
 
 Mean squared gap over the next 1, 3 and 7 days, all nine ages. A positive difference is worse than the comparator.
 
 - **The counting forecast, given still open, is hard to beat.** (closed by then − closed by now) / (still open now), from the closing curve and the hand-off curve counted on the morning of asking. Splitting by the weekday of filing helps a little.
 - **It says too much, and a single ratio fixes most of that.** Unrescaled, the weekday forecast averages 7.1%, 13.4% and 19.6% for the next 1, 3 and 7 days where 6.1%, 11.5% and 16.9% were closed. Multiplied by what happened over what was forecast in the eight weeks before, it averages 6.9%, 12.7% and 18.4%. It is still a little high at every age.
 - **The released blend made at filing is worse** than the counting forecast of the morning of asking: its trees know nothing newer than the filing.
-- **Trees fitted to the question itself do not earn their place.** With the queue inputs they are −0.8% against the comparator with an interval that includes zero. Averaged with the comparator they are −1.4% (−2.0 to −0.7): a gain that is clear of zero and small, a quarter of what the research target asks. At 7 days 50% of what the queue trees learn comes from the counting forecasts they were handed, and 2% from the queue.
+- **No single fitted model is clearly better than the comparator.** Trees fitted to this question with the queue inputs are −0.8% against it (−2.1 to +0.5), and with place and channel as well −0.9% (−2.2 to +0.4). Both intervals include zero. At 7 days 50% of what the queue trees learn comes from the counting forecasts they were handed, and 2% from the queue.
+- **One combination is clearly better, by a little.** The plain average of the queue trees and the comparator scores 0.0802 against 0.0813: −1.36% (−2.04 to −0.66). The interval excludes zero. It is the best score in the table.
+- **The state of the usual team and department adds nothing.** Twenty-two numbers about the team and the department that usually handle the service, as of the moment of asking, give trees that are −0.3% (−1.5 to +0.9) against the comparator, no better than the trees without them. 8% of what those trees learn at 7 days comes from the new numbers.
 - **App and phone are alike.** The comparator scores 0.0786 on requests filed in the app and 0.0883 on the others, and the queue trees are −0.8% and −0.9% against it, neither clear of zero.
 - **The neighborhood is worth almost nothing.** Splitting the service curve by neighborhood alone scores 0.0837, no better than the plain service curve at 0.0836. As one more split below the weekday of filing, rescaled like the comparator, it is −0.17% against the comparator (−0.29 to −0.07): clear of zero, and about a thirtieth of the research target.
 
 **RS44. The comparator rule was amended after a trial, and says so.** A trial with 30 rounds showed the counting forecasts running high. The rescaled forecast was added then, with its place in rule 1, and so were the weekday forecast as a tree input and the correcting trees. They were chosen on the requests they are scored on. Nothing here is a result until it has been checked on requests that did not exist when it was chosen.
 
-**RS45. The recommendation is the counting forecast, not the trees.** Research target: 5% over the strongest simple method. The best anything does is −1.4%. A counting forecast can be read off the curves the product already recounts every morning, for any number of further days, and explained in one sentence.
+**RS45. The recommendation is the counting forecast, and that is a choice, not a score.** The measured ranking is above: the average of the queue trees and the comparator is first, 1.36% better than the comparator with an interval clear of zero. The choice for the prototype is the comparator alone, for four reasons. The gain is 1.4% where the research target is 5% over the strongest simple method. It was found on the requests it is scored on. Taking it means fitting trees every morning, serving them and watching them, for a question the released service does not answer at all today. And a counting forecast can be read off the curves the product already recounts every morning, for any number of further days, and explained in one sentence. Yash agreed with this choice on 23 December 2026. Rejected: calling the choice a finding. An earlier summary of this section said the counting forecast "is not beaten by any model fitted to the question". The table never said that, and section 18 records the mistake.
+
+### Requests that have waited unusually long
+
+A request that is still open when most requests of its service are closed is the one whose owner most wants a straight answer. `delayed.csv` groups every moment by how unusual the wait is: the share of the service's requests that are still open after this long, as the service's curve said on the morning of asking.
+
+| Of its service, still open this long | Moments | Closed within 7 more days | The comparator said | Rescaled by band said | Queue trees against the comparator |
+|---|---|---|---|---|---|
+| More than half | 40,813 | 16.2% | 15.7% | 16.5% | +0.1% (−0.7 to +0.9) |
+| A fifth to a half | 13,287 | 16.6% | 17.3% | 17.3% | +0.0% (−1.1 to +1.1) |
+| One in twenty to a fifth | 10,846 | 27.0% | 33.2% | 32.3% | −4.1% (−7.1 to −1.2) |
+| Fewer than one in twenty | 7,480 | 6.6% | 13.6% | 11.9% | +0.7% (−7.9 to +12.3) |
+
+- **The comparator is right for the usual wait and says too much for the unusual one.** Where fewer than one request in twenty of the service is still open this long, 6.6% are closed within the next week and the comparator says 13.6%: about twice too much. In the band before it, it says 33.2% where 27.0% are closed.
+- **Trees help in one band.** For waits that one in twenty to a fifth of the service reach, the queue trees are −4.1% against the comparator (−7.1 to −1.2). For the most unusual waits the interval runs from −7.9% to +12.3%: nothing can be said.
+- **A ratio for each band does not repair it.** The comparator uses one ratio for each of the three questions. A forecast with a ratio for each band of the table, counted on the eight weeks before, moves the most unusual band from 13.6% to 11.9% where 6.6% are closed, and is −0.13% (−1.23 to +1.10) against the comparator over all moments.
+
+**RS61. The bands were fixed before the tables were made.** One half, one fifth and one twentieth of the service still open, and 30, 100, 300 and 1,000 earlier requests in the next table, are round numbers written into the study before the run that made the tables (commit `81fcd7b`). Rejected: choosing cut points from the outcome, which would have made the comparator's error look as large or as small as wished.
+
+**RS62. The forecast rescaled by band was added after the first table was read, and is not adopted.** It was written because the table showed the comparator running high for unusual waits (commit `1102639`). It was chosen on the requests it is scored on, it changes the overall score by −0.13% with an interval that includes zero, and it leaves the most unusual band still far from what happened.
+
+### How much history an answer needs
+
+The comparator answers from the requests of the same service that had, by the morning of asking, stayed open at least this long. `support.csv` groups every moment by how many such requests there were.
+
+| Earlier requests of the service that had stayed open this long | Moments | Closed within 7 more days | The comparator said | The comparator against one curve for every service |
+|---|---|---|---|---|
+| Under 30 | 1,479 | 5.7% | 12.4% | −6.8% (−25.1 to +6.3) |
+| 30 to 99 | 4,846 | 10.8% | 16.7% | −14.9% (−39.0 to +2.3) |
+| 100 to 299 | 12,572 | 16.5% | 20.7% | −11.8% (−25.9 to +0.5) |
+| 300 to 999 | 27,253 | 21.5% | 22.7% | −7.5% (−11.3 to −3.0) |
+| 1,000 or more | 26,276 | 14.1% | 13.5% | −15.8% (−17.9 to −14.4) |
+
+With fewer than 100 earlier requests behind it the comparator says 12% to 17% where 6% to 11% were closed, and it cannot be told apart from a single curve for every service: both intervals include zero. From 300 on it is within about a point of what happened and clearly better than the single curve. Over all moments one curve for every service is 12.6% worse than the comparator (7.3 to 17.9), so it is no fallback for the thin cases either.
+
+**RS63. An answer for an open request needs at least 300 earlier requests of the service that had stayed open as long, until a better method is shown.** Below that the page should say that too few requests of this kind have waited this long to give a number, and give the share of the service still open as a fact. This is a reading of one table on development requests, made after seeing it. It is the rule to carry into the next check, not a result.
 
 ### The next two days, and how much longer
 
@@ -944,6 +987,7 @@ The file of numbers grew from 33 KB to 508 KB. An already-open answer takes 2.9 
 1. A returning resident should get an answer for a request that is still open, and it should come from the counting forecast given still open. The local prototype does this now. The released service does not, and changing it is a product decision that waits for Yash.
 2. It carries the same label the 30-day figure carries: checked on development requests only.
 3. It belongs in the next prospective check. The protocol of section 13 already scores still-open cohorts from the service curve, and its rehearsal found the same thing this study did: that forecast runs high (section 20).
+4. The comparator is not good enough for requests that have waited unusually long, and nothing tried here repairs it. That is the open problem of this section.
 
 ## 22. Labelling through a commercial API: two providers, prepared and never run
 
