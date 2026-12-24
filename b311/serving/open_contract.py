@@ -94,7 +94,8 @@ TONE_OF = {open_screens.USUAL_WAIT: USUAL, open_screens.LONGER: LONGER, open_scr
 # ---- the screens, by the names they are counted under --------------------------------------------------------------
 WEEKLY, PRIMARY_ONLY, UNUSUAL_WAIT, JUST_FILED, REOPENED = "weekly_estimate", "primary_only", "unusual_wait", "just_filed", "reopened"
 CLOSED, OUT_OF_DATE, ISSUE_TYPE, NOT_FOUND, TOO_EARLY = "closed", "data_out_of_date", "issue_type", "not_found", "too_early"
-SCREENS = (WEEKLY, PRIMARY_ONLY, UNUSUAL_WAIT, JUST_FILED, REOPENED, CLOSED, OUT_OF_DATE, ISSUE_TYPE, NOT_FOUND, TOO_EARLY)
+UNKNOWN = "unknown_status"
+SCREENS = (WEEKLY, PRIMARY_ONLY, UNUSUAL_WAIT, JUST_FILED, REOPENED, CLOSED, OUT_OF_DATE, ISSUE_TYPE, NOT_FOUND, TOO_EARLY, UNKNOWN)
 
 RULES = {0: "left out by section 10: an issue type whose wait depends on the time of year",
          1: "closed in the City's file", 2: "the City's file is too old", 3: "the issue type gets no forecast", 4: "reported less than an hour ago",

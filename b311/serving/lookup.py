@@ -58,6 +58,7 @@ import pandas as pd
 
 from b311 import open_screens
 from b311.clock import BOSTON_TZ
+from b311.open_method import OpenMethod
 from b311.serving import display, open_contract
 from b311.serving.remaining import OpenRequestMethod, elapsed_days, open_request
 
@@ -220,17 +221,19 @@ SAMPLES: Tuple[_Sample, ...] = (
     _Sample(90_000_107, "Closed as resolved", ("supported", _MIDDLE), days_ago=6, closed_days_ago=2, closure_class="resolved", city_status="Closed"),
     _Sample(90_000_108, "Closed as noted, with no work recorded", ("supported", _MIDDLE), days_ago=12, closed_days_ago=11, closure_class="noted", city_status="Closed"),
     _Sample(90_000_109, "Closed by passing it to another team", ("supported", _MIDDLE), days_ago=5, closed_days_ago=4, closure_class="transferred", city_status="Closed"),
-    _Sample(90_000_110, "Reopened by the City", ("supported", _MIDDLE), days_ago=20, times_reopened=1),
+    _Sample(90_000_110, "Reopened by the City", ("supported", ("Street Light Outage", "Pothole")), days_ago=20, times_reopened=1),
     _Sample(90_000_111, "Open, waiting to be reassigned", ("supported", _MIDDLE), days_ago=4, city_status="Needs Reallocation", reassignment="waiting"),
     _Sample(90_000_112, "No longer in the City's file", ("supported", _MIDDLE), days_ago=15, last_listed_days_ago=3),
     _Sample(90_000_113, "An issue type with too little history", ("unsupported", ()), days_ago=3),
-    _Sample(90_000_114, "An issue type that shows counts only", ("limited", ("Illegal Graffiti",)), days_ago=3),
+    _Sample(90_000_114, "An issue type with no estimate", ("limited", ("Illegal Graffiti",)), days_ago=3),
     _Sample(90_000_115, "A quick type of request, still open after 2 days", ("supported", _QUICK), days_ago=2),
     _Sample(90_000_116, "A less common type, open for 3 days", ("supported", _RARE), days_ago=3),
     _Sample(90_000_117, "A type of request that is new in the City's system", ("supported", ("Abandoned Vehicles",)), days_ago=5),
     _Sample(90_000_120, "The City's records are 3 days old", ("supported", _MIDDLE), days_ago=9, source_hours_old=80),
     _Sample(90_000_121, "The lookup is temporarily unavailable", ("supported", _MIDDLE), days_ago=1, unavailable=True),
     _Sample(90_000_122, "The City's records are too old to estimate from", ("supported", _MIDDLE), days_ago=9, source_hours_old=120),
+    _Sample(SYNTHETIC_FIRST + 123, "Just filed", ("supported", _MIDDLE), hours_ago=0.35, source_hours_old=0.1),
+    _Sample(SYNTHETIC_FIRST + 124, "Status unknown", ("supported", _MIDDLE), days_ago=3, city_status="Unknown"),
 )
 OTHER_SAMPLES = (
     ("BCS-90000500", "A number that is not in the City's file"),
@@ -240,6 +243,20 @@ OTHER_SAMPLES = (
     ("999900001234", "Twelve digits, as in the City's previous 311 system (an invented number)"),
     ("BCS-12", "Not a request number"),
 )
+
+
+# The browser deals only in these scenario labels. The invented identifiers stay
+# inside the synthetic adapter. No value typed by a visitor can become one.
+SCENARIOS = (
+    "yesterday", "pothole", "longer", "over-month", "sidewalk", "parking", "resolved", "noted", "transferred",
+    "reopened", "reassigned", "removed", "unsupported", "limited", "delayed", "rare", "new-service",
+    "old-file", "offline", "expired", "just-filed", "unknown",
+)
+MISS_SCENARIOS = ("missing", "pending", "mistyped", "example", "legacy", "invalid")
+EXAMPLE_INPUTS = {
+    **{key: str(item.number) for key, item in zip(SCENARIOS, SAMPLES, strict=True)},
+    **{key: ref for key, (ref, _) in zip(MISS_SCENARIOS, OTHER_SAMPLES, strict=True)},
+}
 
 
 class SyntheticIndex:
@@ -277,6 +294,18 @@ class SyntheticIndex:
         listed = [{"reference": f"BCS-{s.number:08d}", "shows": s.label} for s in SAMPLES if self._service_for(s.service) is not None]
         return listed + [{"reference": reference, "shows": shows} for reference, shows in OTHER_SAMPLES]
 
+    def examples(self) -> List[Dict[str, str]]:
+        """A menu of named, invented situations, with no identifiers."""
+        result = []
+        for key, item in zip(SCENARIOS, SAMPLES, strict=True):
+            service = self._service_for(item.service)
+            if service:
+                result.append({"id": key, "issue": service, "shows": item.label})
+        for key, (_, label) in zip(MISS_SCENARIOS, OTHER_SAMPLES, strict=True):
+            if key in ("missing", "pending"):
+                result.append({"id": key, "issue": "Request status", "shows": label})
+        return result
+
     def find(self, reference: Reference) -> Optional[CaseRecord]:
         sample = next((s for s in SAMPLES if s.number == reference.number), None) if reference.kind == NEW_SYSTEM else None
         if sample is None:
@@ -293,7 +322,12 @@ class SyntheticIndex:
         def at(days_ago: int, hour: float) -> pd.Timestamp:
             return (today - pd.Timedelta(days=days_ago) + pd.Timedelta(hours=hour)).floor("min")
 
-        opened = (now - pd.Timedelta(hours=sample.hours_ago)).floor("min") if sample.hours_ago is not None else at(sample.days_ago, sample.hour)
+        if sample.hours_ago is not None:
+            opened = (now - pd.Timedelta(hours=sample.hours_ago)).floor("min")
+        elif sample.closed_days_ago is None and sample.source_hours_old is None:
+            opened = (as_of - pd.Timedelta(days=sample.days_ago)).floor("min")
+        else:
+            opened = at(sample.days_ago, sample.hour)
         return CaseRecord(
             service=service, opened_at=opened, as_of=as_of, city_status=sample.city_status,
             closed_at=None if sample.closed_days_ago is None else at(sample.closed_days_ago, sample.closed_hour),
@@ -359,12 +393,19 @@ def answer_open(service: str, opened_at: pd.Timestamp, known_open_at: pd.Timesta
     """
     record = [display.text(sentence) for sentence in record_lines]
     counts_at = getattr(method, "counted_to", None)
-    too_old = counts_at and source_block(pd.Timestamp(counts_at), asked_at if asked_at is not None else known_open_at)["is_expired"]
-    if source.get("is_expired") or too_old:
+    unusable = False
+    if counts_at:
+        stamp = pd.Timestamp(counts_at)
+        current = asked_at if asked_at is not None else known_open_at
+        # A weekly window starts at the known status, never at a later build.
+        # Even a recent status cannot rescue a stale method, or vice versa.
+        unusable = elapsed_days(stamp, known_open_at) < 0 or source_block(stamp, current)["is_stale"]
+    if source.get("is_stale") or source.get("is_expired") or unusable:
         return open_contract.tag(display.no_estimate_answer("data_too_old", status_line=status_line, details=[*record, display.METHOD_LINK]), 2, open_contract.OUT_OF_DATE)
     reason = unsupported_reason(services.get(service))
     if reason is not None:
-        return open_contract.tag(display.no_estimate_answer(reason, status_line=status_line, details=[*record, display.METHOD_LINK]), 3, open_contract.ISSUE_TYPE)
+        return open_contract.tag(display.no_estimate_answer(reason, status_line=status_line, details=[display.WHAT_CLOSED_MEANS, *record, display.METHOD_LINK]),
+                                 3, open_contract.ISSUE_TYPE)
     return open_request(method, service, opened_at, known_open_at, status_line=status_line, asked_at=asked_at, record_lines=record_lines, reopened=reopened,
                         new_answer_for=new_answer_for)
 
@@ -421,15 +462,16 @@ def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str
     known_at = min(pd.Timestamp(record.as_of), now)               # the request is known to be open at the time of the City's file, and not later
     anchor = known_at
     if (source["is_future"] or record.opened_at > record.as_of
-            or closed and not record.opened_at <= record.closed_at <= record.as_of):
+            or closed and (record.city_status != "Closed" or not record.opened_at <= record.closed_at <= record.as_of)
+            or not closed and record.city_status not in ("In progress", "Needs Reallocation")):
         return {"result": "unknown_status", "request": None, "source": None, "next": track_action(),
                 "alternative": describe_action(), "answer": open_contract.tag(
-                    display.no_estimate_answer("inconsistent_status"), None, open_contract.TOO_EARLY)}
+                    display.no_estimate_answer("inconsistent_status"), None, open_contract.UNKNOWN)}
     request = {"issue": record.service, "reported_on": record.opened_at.strftime("%Y-%m-%d"), "city_status": record.city_status,
                "status": "closed" if closed else "open", "status_as_of": anchor.strftime("%Y-%m-%d"), "status_is_from_today": bool(current),
                "closed_on": record.closed_at.strftime("%Y-%m-%d") if closed else None}
     lines = [reported_line(record.opened_at, now)]
-    lines.append(f"Its status and these numbers come from the City's public file, which is current to {source['updated_text']}." if current else
+    lines.append(f"The example status is current to {source['updated_text']} Boston time." if current else
                  f"The City's public file was last updated on {display.calendar_day(anchor, now)}, so the status and the days are counted to that date.")
     if record.last_listed_at is not None:
         # The City has stopped listing this request. It may have withdrawn the record on purpose, so nothing about the
@@ -443,6 +485,8 @@ def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str
             record.closure_class or "unclassified", max(0.0, elapsed_days(record.opened_at, record.closed_at)), record.closed_at, now,
             records_as_of=display.calendar_day(record.as_of, now) if source["is_stale"] else None,
             record_lines=[lines[0], f"This comes from the City's public file, which is current to {source['updated_text']}."]), 1, open_contract.CLOSED)
+        if record.closure_class == "transferred":
+            answer["status_line"] = "Transferred to another team"
     else:
         reopened = record.times_reopened > 0
         if reopened:
@@ -451,9 +495,15 @@ def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str
             request["status"] = "reassigned"
             lines.append("The City's record says it is waiting to be assigned to another team." if record.reassignment == "waiting"
                          else "The City's record says it was moved to another team.")
-        line = open_contract.reopened_status_line(anchor, as_of=not current, now=now) if reopened else open_contract.status_line(record.opened_at, anchor, elapsed_days(record.opened_at, anchor), as_of=not current, now=now)
+        counted_to = getattr(method, "counted_to", None)
+        if counted_to:
+            lines.append(f"The comparison data runs through {display.moment_text(pd.Timestamp(counted_to))} Boston time.")
+        line = (open_contract.reopened_status_line(anchor, as_of=not current, now=now) if reopened else
+                open_contract.status_line(record.opened_at, anchor, elapsed_days(record.opened_at, anchor), as_of=not current, now=now))
         answer = answer_open(record.service, record.opened_at, known_at, status_line=line, services=services, method=method, source=source, record_lines=lines,
                              asked_at=now, reopened=reopened, new_answer_for=new_answer_for)
+        if not reopened and answer.get("reason") in ("data_too_old", "status_too_early"):
+            alternative = describe_action()
     return {"result": "found", "request": request, "source": source, "next": track_action(), "alternative": alternative, "answer": answer}
 
 
@@ -533,8 +583,55 @@ def _consistent_day(service, day, now, line, earliest, method, lines):
     if first_rule != 9 or not earliest["sentences"]:
         return checked
     sentence = earliest["sentences"][0]
-    for moment in reversed(minutes[1:].to_pydatetime()):
-        reading = read(service, moment, known)
-        if reading.week is None or open_screens.weekly_sentence(reading.week, reading.age) != sentence:
-            return open_contract.day_only(checked)
+    if not _same_week(method, service, minutes, known, last.age, sentence):
+        return open_contract.day_only(checked)
     return checked
+
+
+def _same_week(method, service, minutes, known, youngest, sentence):
+    """Prove the wording is stable, down to each possible filing minute.
+
+    For an age a between x and y, cumulative closures C and the open share S
+    bound the unscaled chance from both sides:
+
+        (C(x + 7) - C(y)) / S(x) <= (C(a + 7) - C(a)) / S(a)
+                                  <= (C(y + 7) - C(x)) / S(y).
+
+    C is nondecreasing and S is nonincreasing. The ratio changes only at
+    one day, and the maximum displayed tenth only decreases with age.
+    A range whose two extreme wordings agree needs no more work. Otherwise
+    bisect and ultimately use the original reader. This shortcut applies only
+    to the checked counting method, with one weekday of filing throughout.
+    """
+    def exact(index):
+        reading = method.read(service, minutes[index].to_pydatetime(), known)
+        return reading.week is not None and open_screens.weekly_sentence(reading.week, reading.age) == sentence
+
+    if type(method) is not OpenMethod:
+        return all(exact(i) for i in range(len(minutes) - 1, 0, -1))
+    curve = method.types[service]["weekday"][minutes[0].weekday()]
+    edges, closed, transferred = method.edges, curve["closed"], curve["handed_off"]
+
+    def shares(age):
+        return open_screens.shares_at(edges, closed, transferred, age)
+
+    def certified(start, end):
+        if end - start < 4:
+            return all(exact(i) for i in range(start, end + 1))
+        # date_range enumerates real elapsed minutes, including on both DST days.
+        x, y = (youngest + (len(minutes) - 1 - i) / 1440 for i in (end, start))
+        cx, sx = shares(x)
+        cy, sy = shares(y)
+        # Stay on this weekday's curve. A near-empty risk set uses the
+        # method's own all-service fallback and must be checked directly.
+        if 1.0 >= sx >= sy > 1e-6 and cy >= cx:
+            ratios = method.ratio(x - 1e-9), method.ratio(y + 1e-9)
+            lower = max(0.0, (shares(x + open_screens.WEEK)[0] - cy) * min(ratios) / sx - 1e-7)
+            upper = min(1.0, (shares(y + open_screens.WEEK)[0] - cx) * max(ratios) / sy + 1e-7)
+            if (open_screens.weekly_sentence(lower, y + 1e-9) == sentence
+                    and open_screens.weekly_sentence(upper, x - 1e-9) == sentence):
+                return True
+        middle = (start + end) // 2
+        return certified(start, middle) and certified(middle + 1, end)
+
+    return certified(1, len(minutes) - 1)

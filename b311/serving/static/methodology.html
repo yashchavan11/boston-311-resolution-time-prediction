@@ -3,87 +3,60 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>How these estimates are made: Boston 311 Wait Times (independent project)</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a5a4a'/%3E%3Ccircle cx='16' cy='16' r='8.5' fill='none' stroke='white' stroke-width='3'/%3E%3Cpath d='M16 11v5.5l3.5 2' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <meta name="referrer" content="no-referrer">
+  <title>How it works · Boston 311 Wait Times</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
-<body>
-  <a class="skip" href="#main">Skip to content</a>
-  <header class="masthead">
-    <p class="brand"><a href="/">Boston 311 Wait Times</a> <span class="brand-note">An independent project, not the City of Boston</span></p>
-    <a class="masthead-link" href="/">Back to the estimates</a>
+<body class="resident">
+  <a class="skip" href="#main">Skip to the main content</a>
+  <header class="site-head">
+    <a class="identity" href="/" aria-label="Boston 311 Wait Times home">
+  <svg aria-hidden="true" viewBox="0 0 42 42" width="42" height="42" fill="none">
+    <path d="M4 20a17 17 0 1 1 32 8 17 17 0 0 1-15 9H5l4-6a17 17 0 0 1-5-11Z" fill="#126451"/>
+    <path d="M21 10v11l7 4M14 13l-2 3m16-3 2 3" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="21" cy="21" r="2.4" fill="#ffce87"/>
+  </svg>
+  <span>Boston 311 <span class="brand-accent">Wait Times</span></span>
+</a>
+    <a class="method" href="/">Back to estimates</a>
   </header>
-
-  <main id="main" class="prose">
-    <h1>How the estimates are made, and how accurate they are</h1>
-    <p><strong>Boston 311 Wait Times is an independent project.</strong> It is not run by or affiliated with the City of Boston.</p>
-
-    <section aria-labelledby="what">
-      <h2 id="what">What is estimated</h2>
-      <p>For a new 311 case of a given issue type, the chance that the City of Boston records the case as <strong>closed</strong> within 1, 3, 7, 14 and 30 days of it being opened.</p>
-      <ul>
-        <li><strong>Closed</strong> means the City's public record shows the case as closed, with a reason of Resolved or Noted, or with no reason given. Noted means the City acknowledged the request without recording any work.</li>
-        <li>A case that the City passes to another team is <strong>not</strong> counted as closed, because what happens to it afterwards cannot be followed in the public data.</li>
-        <li>A case that is still open is not ignored. It counts as "not closed yet" for as long as it has been waiting.</li>
-        <li>The estimate says nothing about whether a problem is actually fixed.</li>
-      </ul>
-    </section>
-
-    <section aria-labelledby="data">
-      <h2 id="data">Where the data comes from</h2>
-      <p>The City publishes its 311 service requests on Analyze Boston under the Open Data Commons Public Domain Dedication and License. This site downloads the file for the City's new 311 system once a day, checks it, and keeps an unchanged copy.</p>
-      <p>The City usually replaces its file once a day, at varying hours, and some days not at all. Estimates therefore reflect the City's records up to the time shown as "City data current to", which is usually hours to about a day old. A request's status is worded as of the day of that file whenever the file is not from today.</p>
-      <dl id="data-facts" class="plain"></dl>
-    </section>
-
-    <section aria-labelledby="how">
-      <h2 id="how">How an estimate is produced</h2>
-      <ol>
-        <li>You choose an issue type. Where it would change the answer, you can also choose a neighborhood, under "More details". The time of your request is set to now, Boston time.</li>
-        <li>The site looks up what the City's records showed at the last update: how many cases of that type were open, how many arrived and were closed recently, and how quickly earlier cases were closed.</li>
-        <li>A statistical model turns these into the chance of closure by each horizon. <span id="model-kind"></span></li>
-      </ol>
-      <p id="support-rule"></p>
-      <p>A typical time, such as "About 16 hours", is shown only for the few issue types where that line, exactly as it is displayed, was checked against what happened to past requests and came close for most of them. Everywhere else the page gives the share of requests closed within a day, 3 days or a week. For slower types one number of days would fit about one request in four. Where there were too few recent requests to check either, it shows no number.</p>
-      <p>Only information that exists at the moment you ask is used. The model never sees what happened to a case after it was opened, and that rule is enforced by automated tests.</p>
-      <p>No address, photo, name, account or contact detail is asked for. The site keeps no record of what you choose. It counts how many estimates it gives and how long they take, nothing more. The company that hosts the site may keep ordinary web logs, such as the time and the page requested, as the host of any website does.</p>
-    </section>
-
-    <section aria-labelledby="open">
-      <h2 id="open">A request that is already open is a different question</h2>
-      <p>The estimate for a new request is the wrong answer for a request that has already waited. The requests the City closes quickly are closed by then, so the ones still open are a slower group. On past requests still open after five days, about 13 in 100 were closed within the next seven days, where a new request of the same kinds is told about 50 in 100.</p>
-      <p>So for an open request the site counts how earlier requests of the same type went on after they had been open just as long. It says how the wait compares with other requests of the same type and, where that count is reliable, about how many similar requests were closed within the next week.</p>
-      <p>The sentences were scored exactly as they are shown, on 262,000 moments of past requests. Where a wording did not hold it is not used. From the fourth day on, for example, the page never says more than "about 3 in 10", because higher figures did not come true.</p>
-      <p>It gives no estimate where one would mislead: for a wait that is unusually long, for a request open more than 30 days, where too few requests of a type have waited as long, and for types the City moved to its current system less than six weeks ago. It then says why.</p>
-      <p>It never gives a number of days to go. Among requests that are still open, some are closed soon and others stay open much longer, and one number would fall between the two.</p>
-      <p>This part is newer than the rest. Where it is shown it is marked as an estimate from past requests, and as a preview until it has been checked on requests that did not exist when the method was chosen.</p>
-    </section>
-
-    <section aria-labelledby="accuracy">
-      <h2 id="accuracy">How accurate it is</h2>
-      <p id="accuracy-intro">Accuracy was measured once, on recent cases that were set aside in advance and never used to build or choose the model.</p>
-      <div id="accuracy-tables"></div>
-      <p class="hint">Brier score: the average squared gap between the stated chance and what happened (1 or 0). Lower is better. Always saying 50% scores 0.25.</p>
-    </section>
-
-    <section aria-labelledby="limits">
-      <h2 id="limits">Limits you should know about</h2>
-      <ul id="limits-list">
-        <li>Issue types that only recently moved to the City's new system have little history. They get counts of what has happened so far instead of a forecast, or no number at all.</li>
-        <li>Seasonal issues, such as snow, have not yet had a season in the new system.</li>
-        <li>An estimate describes cases like yours in general. Your own case may be much quicker or slower.</li>
-        <li>The City can change how it records closures. Accuracy is re-measured as new cases close.</li>
-      </ul>
-    </section>
-
-    <section class="official" aria-labelledby="official-heading">
-      <h2 id="official-heading">To report or track a real case</h2>
-      <p><a class="button" href="https://www.boston.gov/departments/boston-311" rel="noopener noreferrer">Go to Boston 311 (boston.gov)</a></p>
-    </section>
+  <main class="prose" id="main">
+    <p class="preview-note" id="preview-note" role="note" hidden></p>
+    <h1>How it works</h1>
+    <p class="lede">We estimate when Boston 311 might mark a request closed. A closure can be an acknowledgment, and the problem might still need work.</p>
+    <h2>Already reported it?</h2>
+    <p>We compare the wait with other requests of the same type. If yours is still open after a week, cases that closed in the first few days no longer help answer what happens next.</p>
+    <p>Where there’s enough evidence, we estimate how often cases still open at that point closed within the <strong>following week</strong>. That week starts at the Boston time shown with the status.</p>
+    <p>The open-request feature is experimental. Its examples and manual form use invented records. The form assumes the request is still open. It cannot check a case number or confirm its status.</p>
+    <h2>About to report it?</h2>
+    <p>A typical duration is the middle of a range of waits. Even when a typical time is a few hours, individual requests can take much longer.</p>
+    <p>Where a single duration would be misleading, we show how often requests close within a day, three days or a week. That frequency gives you a way to plan without promising a deadline.</p>
+    <h2>Why you might not get a number</h2>
+    <ul>
+      <li>There may be too few comparable requests, or their recent estimates may have missed an accuracy check.</li>
+      <li>An unusually long wait or a request that reopened is hard to compare fairly.</li>
+      <li>Records can be late or incomplete. A missing record does not mean the City never received the request.</li>
+      <li>After 30 days open, we don’t give a weekly estimate. A forecast for a newly filed request is a separate question.</li>
+    </ul>
+    <p><a href="https://311.boston.gov/" rel="noopener noreferrer">Track your request with Boston 311 ↗</a></p>
+    <details>
+      <summary>How the estimates were checked</summary>
+      <p>The original filing model combined historical closure patterns with a model trained on prior requests. We checked chances at one, three and seven days on the same group of requests with a full week of follow-up.</p>
+      <p>The displayed durations and weekly wording are separate development studies. We checked how often a duration came within a factor of two and compared each verbal frequency with closures in past requests. These studies helped choose the wording, so they can overstate how well it will work on future requests.</p>
+      <p>For open requests, we count closures and hand-offs separately. A hand-off leaves the original queue and may continue elsewhere. We adjust for recent changes and limit optimistic estimates for longer waits. This preview cannot establish future accuracy.</p>
+    </details>
+    <details>
+      <summary>Data and privacy</summary>
+      <p>The historical research uses structured City of Boston 311 service records from Analyze Boston. The City can change how it categorizes or closes requests. This tool cannot verify that work was done.</p>
+      <p>This page doesn’t ask for a reference number, address, description, photo or account. It stores no selections in your browser. Official links open a general City page without the details you entered.</p>
+      <p id="model-status" role="status"></p>
+      <dl class="plain" id="data-facts"></dl>
+    </details>
   </main>
-
-  <footer class="site-footer">
-    <p><strong>Boston 311 Wait Times is an independent project.</strong> It is not run by or affiliated with the City of Boston. It gives estimates only, and it never files or changes a request.</p>
+  <footer class="resident-footer">
+    <div><strong class="brand-note">An independent project, not the City of Boston.</strong><p>We never file or change requests.</p></div>
+    <a href="https://www.boston.gov/departments/boston-311" rel="noopener noreferrer">Official Boston 311 ↗</a>
   </footer>
   <script src="/static/config.js"></script>
   <script src="/static/methodology.js" defer></script>

@@ -1,28 +1,6 @@
-/* Boston 311 wait estimates: the page.
-
-   Two halves. "I already reported it" is the main one: a request number, or failing that the
-   issue type and the day it was reported. "I haven't reported it yet" asks for the issue type.
-
-   Every answer has the same few parts, and the service writes all the words
-   (b311/serving/display.py and open_contract.py). This script lays them out and decides nothing
-   about them:
-       what it is about        Pothole · BCS-91234567
-       how long it is open     Open for 9 days
-       one primary answer      This is taking longer than usual.
-       what stands under it    one estimate, or one explanation, or nothing
-       one next action         Track your request with Boston 311
-       More details            everything else, folded
-
-   The rule that matters most here: the answer on the screen always belongs to the question on
-   the screen. All talking to the service goes through one asker (core.js), and this script
-   removes an answer the moment the thing it answers changes:
-   - a request number's answer replaces the form, so there is no form beside it to edit;
-   - typing in the issue field, or changing the neighborhood, removes the answer at once;
-   - moving to the other half removes everything and stops what is on its way;
-   - "Try again" asks the question that is current now, never an earlier one.
-
-   All text from the service is inserted with textContent, never as HTML. The request number is
-   kept in this page's memory only: never in the address, never in the browser's storage. */
+/* A question is either a named example, an open issue with a filing date,
+   or a new filing. Nothing selected here is persisted. The server owns
+   eligibility, clocks and every estimate. */
 (function () {
   "use strict";
 
@@ -32,7 +10,6 @@
   var asker = Core.createAsker({ transport: transport });           // the one question a resident is waiting on
   var lists = Core.createAsker({ transport: transport });           // the page's own needs: the lists of issue types
   var extras = Core.createAsker({ transport: transport });          // and the sample numbers, where offered
-  var OPTIONS_KEY = "b311-options-v2";
   var TRACKER = "https://311.boston.gov/";
   var METHODOLOGY = document.getElementById("method-link").getAttribute("href");      // the page about the method: a preview keeps it at another address
 
@@ -42,9 +19,15 @@
   var statusBox = { reported: document.getElementById("reported-status"), planning: document.getElementById("planning-status") };
   var resultBox = { reported: document.getElementById("reported-result"), planning: document.getElementById("planning-result") };
   var reportedAsk = document.getElementById("reported-ask");
-  var lookupForm = document.getElementById("lookup-form");
-  var referenceInput = document.getElementById("reference-input");
-  var referenceError = document.getElementById("reference-error");
+  var sampleArea = document.getElementById("sample-area");
+  var sampleList = document.getElementById("sample-list");
+  var otherSamples = document.getElementById("other-samples");
+  var sampleError = document.getElementById("sample-error");
+  var backExamples = document.getElementById("back-examples");
+  var title = document.getElementById("reported-title");
+  var intro = document.getElementById("page-question");
+  var lede = document.getElementById("intro-text");
+  var notice = document.getElementById("site-notice");
   var noNumber = document.getElementById("no-number");
   var noNumberButton = document.getElementById("no-number-button");
   var describeForm = document.getElementById("describe-form");
@@ -82,15 +65,30 @@
     if (message) { input.setAttribute("aria-invalid", "true"); } else { input.removeAttribute("aria-invalid"); }
   }
   function officialLink(label, url, secondary) {
-    var link = el("a", label, "button" + (secondary ? " secondary" : ""));
-    link.href = url; link.rel = "noopener noreferrer";
+    var copy = label.replace(/Boston 311/g, "Boston\u00a0311");
+    var link = el("a", copy, "button" + (secondary ? " secondary" : ""));
+    link.setAttribute("aria-label", label);
+    if (!secondary) {
+      var arrow = el("span", "↗", "action-arrow");
+      arrow.setAttribute("aria-hidden", "true");
+      link.appendChild(arrow);
+    }
+    // This preview never constructs a link from a visitor's input.
+    link.href = url === "https://www.boston.gov/departments/boston-311" ? url : TRACKER;
+    link.rel = "noopener noreferrer"; link.referrerPolicy = "no-referrer";
     return link;
   }
 
-  // A copy that is not the public site (a staging copy, a preview) says so at the top.
-  if (CONFIG.notice) {
-    var notice = document.getElementById("site-notice");
-    notice.textContent = CONFIG.notice; notice.hidden = false;
+  function introduction() {
+    var reported = mode === "reported";
+    var enabled = features().open_requests === "counted" || features().lookup === "synthetic";
+    intro.textContent = !reported ? "How long might it take?" : enabled || !options ? "Is this wait normal?" : "Already filed a request?";
+    lede.textContent = !reported ? "See when the City might mark a new request closed. Closing the case doesn’t always mean the issue was fixed."
+      : enabled || !options ? "Compare your wait with similar 311 requests that were still open after the same amount of time."
+      : "Check the City’s tracker for the latest status, or switch to a new request to see a filing estimate.";
+    var banner = CONFIG.notice || (options && options.synthetic ? "Preview with made-up requests and estimates" : "");
+    notice.textContent = banner;
+    notice.hidden = !banner;
   }
 
   // ---- the issue-type field: type to search, choose from the list ----------------------------
@@ -98,6 +96,7 @@
     var input = document.getElementById(prefix + "-input");
     var list = document.getElementById(prefix + "-list");
     var error = document.getElementById(prefix + "-error");
+    var feedback = document.getElementById(prefix + "-feedback");
     var visible = [], active = -1, chosen = "";
 
     function matches(query) {
@@ -119,6 +118,7 @@
     function open() {
       visible = matches(input.value);
       clear(list);
+      feedback.textContent = visible.length ? visible.length + (visible.length === 1 ? " issue type." : " issue types.") + " Use the arrow keys, then Enter." : "No matching issue type.";
       if (!visible.length) {
         var none = el("li", "No matching issue type. Try a shorter word.", "empty");
         none.setAttribute("role", "presentation");
@@ -128,15 +128,16 @@
         var option = el("li", service.name);
         option.id = prefix + "-option-" + i;
         option.setAttribute("role", "option"); option.setAttribute("aria-selected", "false");
-        if (service.status !== "supported") { option.appendChild(el("span", "no estimate yet", "tag")); }
-        option.addEventListener("mousedown", function (event) { event.preventDefault(); choose(i); });
+        if (prefix === "service" && service.status !== "supported") { option.appendChild(el("span", "no estimate yet", "tag")); }
+        option.addEventListener("mousedown", function (event) { event.preventDefault(); });
+        option.addEventListener("click", function () { choose(i); });
         list.appendChild(option);
       });
       list.hidden = false; input.setAttribute("aria-expanded", "true");
       setActive(-1);
     }
     function close() {
-      list.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); active = -1;
+      feedback.textContent = ""; list.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); active = -1;
     }
     function choose(i) {
       if (i < 0 || i >= visible.length) { return; }
@@ -144,7 +145,7 @@
       onChoose(chosen);
     }
     function set(name) { chosen = name; input.value = name; fieldError(error, input, ""); }
-    // Enter, or leaving the field, with a name typed out in full counts as choosing it.
+    // Enter also accepts a fully typed catalog match.
     function settle(announce) {
       var service = findService(input.value);
       if (service) {
@@ -160,8 +161,10 @@
       if (chosen && input.value !== chosen) { chosen = ""; onEdit(); }      // the answer on the screen no longer matches this field
       open();
     });
-    input.addEventListener("focus", function () { if (options) { open(); } });
-    input.addEventListener("blur", function () { setTimeout(close, 120); });
+    input.addEventListener("click", function () { if (options && list.hidden) { open(); } });
+    input.addEventListener("blur", function () {
+      setTimeout(function () { if (document.activeElement !== input) { close(); } }, 120);
+    });
     input.addEventListener("keydown", function (event) {
       var isOpen = !list.hidden;
       if (event.key === "ArrowDown") {
@@ -188,7 +191,10 @@
   }
 
   var planningCombo = combo("service", function (name) { askPlanning(name, ""); }, function () { forget("planning"); showShortcuts(true); });
-  var describedCombo = combo("described-service", function () { /* asked when the form is sent */ }, function () { /* nothing is shown yet */ });
+  var describedCombo = combo("described-service", function () { manualEdited(); }, manualEdited);
+  function manualEdited() {
+    if (lastAsked.reported) { forget("reported"); reportedAsk.hidden = false; }
+  }
 
   // ---- one half at a time ---------------------------------------------------------------------
   function setBusy(view, text) {
@@ -208,21 +214,25 @@
   }
   // Stop whatever is on its way for this half and take its answer off the screen.
   function forget(view) {
-    asker.cancel();
+    asker.cancel(); lastAsked[view] = null;
+    main.classList.remove("has-result");
     sections[view].classList.remove("answered");
     clear(statusBox[view]); clear(resultBox[view]);
-    main.removeAttribute("aria-busy");
+    resultBox[view].removeAttribute("aria-busy");
   }
   function restoreForm(view, focus) {
+    main.classList.remove("has-result");
     sections[view].classList.remove("answered");
     if (view === "reported") {
       reportedAsk.hidden = false;
-      if (focus) { (lookupForm.hidden ? describedCombo.input : referenceInput).focus(); }
+      if (focus) { (describeForm.hidden ? sampleList.querySelector("button") || title : describedCombo.input).focus(); }
     } else if (focus) { planningCombo.input.focus(); }
   }
   function resetReported() {
-    lookupForm.reset(); describeForm.reset(); describedCombo.reset();
-    fieldError(referenceError, referenceInput, ""); fieldError(reportedOnError, reportedOn, ""); showTimeField();
+    describeForm.reset(); describedCombo.reset();
+    fieldError(reportedOnError, reportedOn, "");
+    samples.open = false;
+    showTimeField();
     setDescribeOpen(false);
     reportedAsk.hidden = false;
   }
@@ -241,85 +251,75 @@
       sections[name].hidden = name !== mode;
       if (name === mode) { modeLinks[name].setAttribute("aria-current", "page"); } else { modeLinks[name].removeAttribute("aria-current"); }
     });
-    if (focus) { document.getElementById(mode + "-title").focus(); }
+    introduction();
+    if (focus) {
+      var target = options ? document.getElementById(mode + "-title") : modeLinks[mode];
+      target.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
   }
   function modeFromAddress() { return window.location.hash === "#planning" ? "planning" : "reported"; }
-  window.addEventListener("hashchange", function () { if (modeFromAddress() !== mode) { showMode(modeFromAddress(), true); } });
-
-  // Which parts of "I already reported it" this deployment offers.
-  function setDescribeOpen(open) {
-    var lookupOn = features().lookup !== "off", describeOn = features().open_requests !== "off";
-    var show = describeOn && (open || !lookupOn);
-    describeForm.hidden = !show;
-    noNumberButton.setAttribute("aria-expanded", show ? "true" : "false");
-    noNumber.hidden = !(lookupOn && describeOn) || show;
-  }
-  function applyFeatures() {
-    var lookupOn = features().lookup !== "off", describeOn = features().open_requests !== "off";
-    lookupForm.hidden = !lookupOn;
-    reportedOff.hidden = lookupOn || describeOn;
-    samples.hidden = features().lookup !== "synthetic";
-    setDescribeOpen(!describeForm.hidden && describeOn);
-    reportedOn.max = today();                                 // a recorded preview holds its clock still and says which day it is
-    reportedOn.min = CONFIG.earliestDay || (parseInt(today().slice(0, 4), 10) - 2) + today().slice(4);
-  }
-
-  // ---- the lists the page needs ----------------------------------------------------------------
-  function useOptions(data) {
-    options = data;
-    main.setAttribute("data-state", "ready");
-    main.setAttribute("data-issue-types", String((data.services || []).length));
-    applyFeatures();
-    var listed = document.getElementById("common-list");
-    clear(listed);
-    (data.common_services || []).forEach(function (name) {
-      var item = el("li"), button = el("button", name);
-      button.type = "button";
-      button.addEventListener("click", function () { planningCombo.set(name); planningCombo.close(); askPlanning(name, ""); });
-      item.appendChild(button); listed.appendChild(item);
+  window.addEventListener("hashchange", function () {
+    if (["", "#reported", "#planning"].includes(window.location.hash)) { showMode(modeFromAddress(), true); }
+  });
+  Object.keys(modeLinks).forEach(function (name) {
+    modeLinks[name].addEventListener("click", function (event) {
+      if (name === mode) { event.preventDefault(); showMode(name, true); }
     });
-    showShortcuts(!planning.service);
-    if (data.data_cutoff_boston_time) {
-      document.getElementById("footer-data").textContent = "Data: City of Boston 311 Service Requests, Analyze Boston, Open Data Commons Public Domain Dedication and License. " +
-        "City records current to " + momentText(data.data_cutoff_boston_time) + " (Boston time). No account, address or contact details are asked for or stored.";
-    }
-    if (features().lookup === "synthetic") { loadSamples(); }
-    if (toRestore) { restore(toRestore); }
+  });
+
+  function setDescribeOpen(open) {
+    var examples = features().lookup === "synthetic" && !!(options && options.synthetic);
+    var describeOn = features().open_requests === "counted" && !!(options && options.synthetic);
+    var show = describeOn && (open || !examples);
+    sampleArea.hidden = !examples || show;
+    describeForm.hidden = !show;
+    noNumber.hidden = show || !describeOn;
+    noNumberButton.setAttribute("aria-expanded", String(show));
+    backExamples.hidden = !examples || !show;
+    reportedOff.hidden = examples || describeOn;
+    title.textContent = show ? "Compare an open request" : examples ? "Try an example" : "Check your status";
   }
-  function remembered() {
-    // The public lists from the last visit, kept in this browser so the page is usable before the service answers.
-    // Nothing a visitor typed or chose is ever kept.
-    try { return JSON.parse(window.localStorage.getItem(OPTIONS_KEY)); } catch (e) { return null; }
-  }
-  function remember(data) {
-    try {
-      window.localStorage.setItem(OPTIONS_KEY, JSON.stringify({
-        services: data.services.map(function (s) { return { name: s.name, status: s.status }; }), neighborhoods: data.neighborhoods,
-        common_services: data.common_services || [], features: data.features || null, data_cutoff_boston_time: data.data_cutoff_boston_time || null }));
-    } catch (e) { /* private browsing or storage full: the page works without it */ }
-  }
+
   function loadOptions() {
-    var kept = remembered();
-    if (kept && kept.services && kept.services.length && kept.features) { useOptions(kept); }
-    else { main.setAttribute("data-state", "loading"); setLoading("Getting things ready…"); }
+    main.setAttribute("data-state", "loading"); setLoading("Getting things ready…");
     lists.ask({ kind: "options" }, {
-      onWaiting: function (info) { if (!options && info.waking) { main.setAttribute("data-state", "waking"); setLoading(wakingText(info.seconds)); } },
+      onWaiting: function (info) { if (info.waking) { main.setAttribute("data-state", "waking"); setLoading(wakingText(info.seconds)); } },
       onReply: function (reply) {
-        if (reply.status !== 200 || !reply.body || !reply.body.services) { if (!options) { loadFailed({ kind: "refused" }); } return; }
-        var first = !options;
-        if (first) { clearLoading(); }
-        useOptions(reply.body); remember(reply.body);
+        if (reply.status !== 200 || !Array.isArray(reply.body.services)) { loadFailed({ kind: "refused" }); return; }
+        var data = options = reply.body;
+        ["reported", "planning"].forEach(function (view) { clear(statusBox[view]); clear(resultBox[view]); });
+        reportedAsk.hidden = false; planningForm.hidden = false;
+        main.setAttribute("data-state", "ready");
+        main.setAttribute("data-issue-types", String(data.services.length));
+        setDescribeOpen(false);
+        introduction();
+        reportedOn.max = today();
+        reportedOn.min = CONFIG.earliestDay || relativeDate(730);
+        if (CONFIG.recorded) {
+          reportedAt.step = "3600";
+          document.getElementById("reported-at-hint").textContent = "This saved demo has whole hours for today and yesterday only.";
+        }
+        var listed = document.getElementById("common-list");
+        clear(listed);
+        (data.common_services || []).forEach(function (name) {
+          var item = el("li"), button = el("button", name);
+          button.type = "button";
+          button.addEventListener("click", function () { planningCombo.set(name); planningCombo.close(); askPlanning(name, ""); });
+          item.appendChild(button); listed.appendChild(item);
+        });
+        showShortcuts(true);
+        document.getElementById("footer-data").textContent = data.synthetic
+          ? "This demo uses invented data. It never checks or files a real request."
+          : "Source · Analyze Boston · " + momentText(data.data_cutoff_boston_time) + " Boston time";
+        if (!sampleArea.hidden) { loadSamples(); }
       },
-      onFailed: function (problem) { if (!options) { loadFailed(problem); } }
+      onFailed: loadFailed
     });
   }
   function setLoading(text) {
     ["reported", "planning"].forEach(function (view) { clear(statusBox[view]); statusBox[view].appendChild(el("p", text, "busy")); });
     reportedAsk.hidden = true; planningForm.hidden = true;
-  }
-  function clearLoading() {
-    ["reported", "planning"].forEach(function (view) { clear(statusBox[view]); clear(resultBox[view]); });
-    reportedAsk.hidden = false; planningForm.hidden = false;
   }
   function loadFailed(problem) {
     main.setAttribute("data-state", "failed");
@@ -329,21 +329,67 @@
                   [officialLink("Go to Boston 311", TRACKER, true)]);
     });
   }
+
+  function icon(key) {
+    var paths = {
+      pothole: "M7 3 3 21M17 3l4 18M12 3v4m0 10v4M6 12l3-2 4 1 3-1 2 3-4 2-4-1-3 1z",
+      delayed: "M7 20V4h6a5 5 0 1 1 0 10H7M3 6v12a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3V6a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3z",
+      reopened: "M4 4v6h6M4 10a8 8 0 1 1 2 8M12 8v5l3 2"
+    };
+    var holder = el("span", null, "case-icon");
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    var path = document.createElementNS(svg.namespaceURI, "path");
+    holder.setAttribute("aria-hidden", "true");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    path.setAttribute("d", paths[key]);
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.8");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    path.setAttribute("fill", "none");
+    svg.appendChild(path); holder.appendChild(svg);
+    return holder;
+  }
+
   function loadSamples() {
+    clear(sampleList); clear(otherSamples);
+    sampleError.hidden = true;
+    var featured = { pothole: "Reported 2 days ago", delayed: "Still open after 2 days", reopened: "Closed and opened again" };
+    function failed() {
+      sampleError.className = "error";
+      sampleError.hidden = false;
+      sampleError.textContent = "Examples are unavailable. You can still enter an issue and a date.";
+    }
     extras.ask({ kind: "samples" }, {
+      onWaiting: function () { sampleError.className = "hint"; sampleError.hidden = false; sampleError.textContent = "Getting examples…"; },
       onReply: function (reply) {
-        var listed = document.getElementById("sample-list");
-        clear(listed);
-        if (reply.status !== 200 || !reply.body || !reply.body.samples) { samples.hidden = true; return; }
-        reply.body.samples.forEach(function (sample) {
+        if (reply.status !== 200 || !reply.body.synthetic || !Array.isArray(reply.body.samples)) { failed(); return; }
+        sampleError.hidden = true;
+        function add(sample, feature) {
+          if (!Core.validExample(sample.id)) { return; }
           var item = el("li"), button = el("button");
-          button.type = "button";
-          button.appendChild(el("span", sample.reference, "number")); button.appendChild(el("span", sample.shows, "shows"));
-          button.addEventListener("click", function () { referenceInput.value = sample.reference; submitLookup(); });
-          item.appendChild(button); listed.appendChild(item);
+          button.type = "button"; button.dataset.sample = sample.id;
+          var copy = el("span", sample.issue, "case-copy");
+          if (feature) { button.appendChild(icon(sample.id)); }
+          copy.appendChild(el("small", feature || sample.shows));
+          button.appendChild(copy);
+          var arrow = el("span", "→", "sample-arrow");
+          arrow.setAttribute("aria-hidden", "true");
+          button.appendChild(arrow);
+          button.addEventListener("click", function () {
+            ask("reported", {kind: "lookup", sample: sample.id}, {eyebrow: sample.issue});
+          });
+          item.appendChild(button);
+          (feature ? sampleList : otherSamples).appendChild(item);
+        }
+        Object.keys(featured).forEach(function (key) {
+          var sample = reply.body.samples.find(function (s) { return s.id === key; });
+          if (sample) { add(sample, featured[key]); }
         });
+        reply.body.samples.filter(function (s) { return !Object.hasOwn(featured, s.id); }).forEach(function (s) { add(s); });
+        samples.hidden = !otherSamples.firstChild;
       },
-      onFailed: function () { samples.hidden = true; }
+      onFailed: failed
     });
   }
 
@@ -372,13 +418,13 @@
     clear(resultBox[view]);
     sections[view].classList.add("answered");           // for a request already made, the answer takes the place of the question
     if (view === "reported") { reportedAsk.hidden = true; }
-    main.setAttribute("aria-busy", "true");
-    var working = question.kind === "lookup" ? "Looking up that request…" : "Working out the estimate…";
+    resultBox[view].setAttribute("aria-busy", "true");
+    var working = question.kind === "lookup" ? "Loading the example…" : "Working out the estimate…";
     asker.ask(question, {
       onWaiting: function (info) { setBusy(view, info.waking ? wakingText(info.seconds) : working); },
-      onReply: function (reply, answered) { main.removeAttribute("aria-busy"); clear(statusBox[view]); handleReply(view, answered, context, reply); },
+      onReply: function (reply, answered) { resultBox[view].removeAttribute("aria-busy"); clear(statusBox[view]); handleReply(view, answered, context, reply); },
       onFailed: function (problem) {
-        main.removeAttribute("aria-busy"); clear(statusBox[view]);
+        resultBox[view].removeAttribute("aria-busy"); clear(statusBox[view]);
         drawProblem(view, problem.kind === "offline" ? "No connection" : "That did not work", [failureText(problem)], function () { askAgain(view); },
                     [officialLink("Go to Boston 311", TRACKER, true)]);
       }
@@ -388,11 +434,8 @@
 
   function handleReply(view, question, context, reply) {
     var body = reply.body || {}, error = body.error || {};
-    if (reply.status === 200 && body.answer) { drawAnswer(view, body, context, question); return; }
-    if (reply.status === 422 && question.kind === "lookup") {
-      restoreForm(view, false);
-      fieldError(referenceError, referenceInput, Core.referenceHelp(error.reason));
-      referenceInput.focus(); return;
+    if (reply.status === 200 && body.answer && body.synthetic === !!options.synthetic) {
+      drawAnswer(view, body, context, question); return;
     }
     if (reply.status === 422 && error.field === "service") {
       restoreForm(view, false);
@@ -406,7 +449,7 @@
     }
     if (reply.status === 422 && error.field === "reported_at") {
       restoreForm(view, false);
-      fieldError(reportedAtError, reportedAt, "That time is in the future. Choose about when you reported it, or leave it empty.");
+      fieldError(reportedAtError, reportedAt, "Choose a past Boston time. If the clocks changed at that hour, leave it blank.");
       reportedAt.focus(); return;
     }
     if (reply.status === 429) {
@@ -416,7 +459,7 @@
     }
     if (reply.status === 503 && error.code === "lookup_unavailable") {
       var extra = features().open_requests !== "off" ? [describeButton()] : [];
-      drawProblem(view, "The lookup is not available right now", ["Nothing is known about your request either way. You can try again in a minute, or use the City's own tracker."],
+      drawProblem(view, "The lookup is not available right now", ["This example shows a temporary outage. You can try entering the details instead."],
                   function () { askAgain(view); }, extra.concat([officialLink("Track your request with Boston 311", TRACKER, true)]));
       return;
     }
@@ -433,13 +476,6 @@
     showShortcuts(false);
     ask("planning", { kind: "new", service: service, neighborhood: neighborhood || "" },
         { eyebrow: service + (neighborhood ? " in " + neighborhood : ""), keepFocusOnNeighborhood: !!fromNeighborhoodField });
-  }
-  function submitLookup() {
-    var read = Core.readReference(referenceInput.value);
-    if (!read.ok) { fieldError(referenceError, referenceInput, Core.referenceHelp(read.reason)); referenceInput.focus(); return; }
-    fieldError(referenceError, referenceInput, "");
-    referenceInput.value = read.canonical;
-    ask("reported", { kind: "lookup", reference: read.canonical }, { eyebrow: "Request " + read.canonical });
   }
   function describeButton(label, style) {
     var button = el("button", label || "Enter the issue type and the day instead", style || "secondary");
@@ -458,40 +494,61 @@
     return button;
   }
 
-  // The only thing this page ever writes to its own address: the name of the other half of the product.
-  function goPlanning() { window.location.hash = "#planning"; }
-
-  lookupForm.addEventListener("submit", function (event) { event.preventDefault(); submitLookup(); });
-  referenceInput.addEventListener("input", function () { fieldError(referenceError, referenceInput, ""); });
-  noNumberButton.addEventListener("click", function () { setDescribeOpen(true); describedCombo.input.focus(); });
-  // The time of day is asked for only when the hours matter: for a request reported today or yesterday.
-  function today() { return CONFIG.today || Core.bostonToday(); }
-  function showTimeField() {
-    var day = reportedOn.value, yesterday = new Date(today() + "T12:00:00Z");
-    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-    var asked = !!day && day <= today() && day >= yesterday.toISOString().slice(0, 10);
-    reportedAtField.hidden = !asked;
-    if (!asked) { reportedAt.value = ""; }
-    fieldError(reportedAtError, reportedAt, "");
+  noNumberButton.addEventListener("click", function () {
+    forget("reported"); setDescribeOpen(true); describedCombo.input.focus();
+  });
+  backExamples.addEventListener("click", function () {
+    forget("reported"); resetReported();
+    (sampleList.querySelector("button") || title).focus();
+  });
+  function today() { return CONFIG.today || (options && options.today_boston) || Core.bostonToday(); }
+  function relativeDate(days) {
+    var date = new Date(today() + "T12:00:00Z");
+    date.setUTCDate(date.getUTCDate() - days);
+    return date.toISOString().slice(0, 10);
   }
-  reportedOn.addEventListener("input", function () { fieldError(reportedOnError, reportedOn, ""); showTimeField(); });
-  reportedAt.addEventListener("input", function () { fieldError(reportedAtError, reportedAt, ""); });
+  function showTimeField() {
+    var day = reportedOn.value;
+    var allowed = !!day && day <= today() && day >= (CONFIG.recorded ? relativeDate(1) : reportedOn.min);
+    reportedAtField.hidden = !allowed;
+    if (!allowed) { reportedAt.value = ""; }
+    fieldError(reportedAtError, reportedAt, "");
+    document.querySelectorAll("[data-back]").forEach(function (button) {
+      button.setAttribute("aria-pressed", String(relativeDate(Number(button.dataset.back)) === day));
+    });
+  }
+  function dateChanged() {
+    manualEdited();
+    fieldError(reportedOnError, reportedOn, "");
+    reportedAt.value = "";
+    showTimeField();
+  }
+  document.querySelectorAll("[data-back]").forEach(function (button) {
+    button.addEventListener("click", function () { reportedOn.value = relativeDate(Number(button.dataset.back)); dateChanged(); });
+  });
+  reportedOn.addEventListener("input", dateChanged);
+  reportedAt.addEventListener("input", function () { manualEdited(); fieldError(reportedAtError, reportedAt, ""); });
   describeForm.addEventListener("submit", function (event) {
     event.preventDefault();
     describedCombo.close();
-    if (!describedCombo.value() && !describedCombo.settle(false)) { describedCombo.fail("Choose what you reported from the list."); return; }
+    if (!describedCombo.settle(false)) { describedCombo.fail("Choose what you reported from the list."); return; }
     var day = reportedOn.value;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today()) {
-      fieldError(reportedOnError, reportedOn, day > today() ? "That day is in the future. Choose the day you reported it." : "Choose the day you reported it.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today() || day < reportedOn.min) {
+      fieldError(reportedOnError, reportedOn, day > today() ? "That day is in the future." : day && day < reportedOn.min ?
+                 "Choose a date on or after " + reportedOn.min + "." : "Choose the day you reported it.");
       reportedOn.focus(); return;
     }
     var time = reportedAtField.hidden ? "" : reportedAt.value.slice(0, 5);
+    if (reportedAt.validity.badInput || (CONFIG.recorded && time && !time.endsWith(":00"))) {
+      fieldError(reportedAtError, reportedAt, CONFIG.recorded ? "Choose a whole hour in the saved demo." : "Enter a time or leave it blank.");
+      reportedAt.focus(); return;
+    }
     ask("reported", { kind: "described", service: describedCombo.value(), reportedOn: day, reportedAt: time }, { eyebrow: describedCombo.value() });
   });
   planningForm.addEventListener("submit", function (event) {
     event.preventDefault();
     planningCombo.close();
-    if (planningCombo.value()) { askPlanning(planningCombo.value(), planning.neighborhood); return; }
+    if (planningCombo.value() && planningCombo.input.value === planningCombo.value()) { askPlanning(planningCombo.value(), planning.neighborhood); return; }
     if (!planningCombo.settle(true)) { planningCombo.fail(planningCombo.input.value.trim() ? "That issue type is not in the list. Choose one of the suggestions." : "Choose an issue type from the list."); }
   });
 
@@ -511,15 +568,15 @@
     (others || []).forEach(function (node) { actions.appendChild(node); });
     if (actions.firstChild) { box.appendChild(actions); }
     resultBox[view].appendChild(box);
-    if (view === "reported") { appendStartOver(resultBox[view]); }
-    // The control that was pressed may be gone by now (the form is hidden while a request number is looked up), so the
+    if (options && view === "reported") { appendStartOver(resultBox[view]); }
+    // The control that was pressed may be gone by now (the example list is hidden while waiting), so the
     // focus goes to the message. Not while the page is still starting: nothing was pressed then.
     if (options && view === mode) { box.focus({ preventScroll: true }); }
   }
   function appendStartOver(parent) {
     var holder = el("p", null, "again"), button = el("button", "Check another request", "link");
     button.type = "button";
-    button.addEventListener("click", function () { forget("reported"); lastAsked.reported = null; resetReported(); (lookupForm.hidden ? describedCombo.input : referenceInput).focus(); });
+    button.addEventListener("click", function () { forget("reported"); lastAsked.reported = null; resetReported(); restoreForm("reported", true); });
     holder.appendChild(button); parent.appendChild(holder);
   }
 
@@ -569,7 +626,7 @@
       box.appendChild(quote);
     });
     var source = el("p", null, "source"), link = el("a", steps.source.label);
-    link.href = steps.source.url; link.rel = "noopener noreferrer";
+    link.href = "https://www.boston.gov/departments/boston-311"; link.rel = "noopener noreferrer";
     source.appendChild(link); box.appendChild(source);
     return box;
   }
@@ -579,20 +636,40 @@
     clear(box);
     var card = el("article", null, "answer tone-" + answer.tone + " kind-" + answer.kind);
     card.tabIndex = -1;
-    card.setAttribute("aria-label", "Answer");
+    card.setAttribute("aria-labelledby", view + "-headline");
+    card.dataset.screen = (answer.contract && answer.contract.screen) || answer.kind;
+    main.classList.add("has-result");
     var request = body.request && body.request.issue ? body.request : null;
-    var about = question.kind === "lookup" ? (request ? request.issue + " \u00b7 " : "Request ") + question.reference : context.eyebrow;
+    var about = request ? request.issue : question.kind === "lookup" ? "Example request" : context.eyebrow;
     // The one thing to take in at a glance: what this is about, how long it has been open, and the primary answer. Its
     // tint says at a distance what the words say up close, and never says anything the words do not.
     var top = el("div", null, "answer-top");
-    top.appendChild(el("p", about, "eyebrow"));
+    if (question.kind !== "new") {
+      top.appendChild(el("p", about, "eyebrow"));
+    } else {
+      card.dataset.issue = question.service;
+      if (question.neighborhood) { top.appendChild(el("p", question.neighborhood, "eyebrow")); }
+    }
     if (answer.status_line) { top.appendChild(el("p", answer.status_line, "status-line")); }
-    top.appendChild(el("h2", answer.headline, "headline" + (answer.headline.length > 26 ? " sentence" : "")));
+    var headline = el("h2", answer.headline, "headline" + (answer.headline.length > 26 ? " sentence" : ""));
+    headline.id = view + "-headline";
+    top.appendChild(headline);
     card.appendChild(top);
     var sentences = el("div", null, "sentences");
     (answer.sentences || []).forEach(function (sentence) { sentences.appendChild(el("p", sentence)); });
-    if (sentences.firstChild) { card.appendChild(sentences); }
+    if (sentences.firstChild) {
+      sentences.id = view + "-explanation";
+      card.setAttribute("aria-describedby", sentences.id);
+      card.appendChild(sentences);
+    }
     (answer.caveats || []).forEach(function (caveat) { card.appendChild(el("p", caveat, "caveat")); });
+    var source = body.source || {};
+    var when = question.kind === "lookup" ? source.updated_boston_time : body.answered_at_boston_time;
+    if (when && !source.is_future) {
+      var reason = question.kind === "described" ? "Open as you entered it" : question.kind === "lookup" ? "Example status" : "Estimate";
+      if (answer.kind === "no_estimate" && question.kind === "new") { reason = "Checked"; }
+      card.appendChild(el("p", reason + " · " + momentText(when) + " Boston time", "stamp"));
+    }
     if (answer.steps) { card.appendChild(drawSteps(answer.steps)); }
 
     // One next action, the same place on every answer. Where a number could not be used, the way round it is a quiet link below.
@@ -600,7 +677,7 @@
     if (body.next && body.next.url) { next.appendChild(officialLink(body.next.label, body.next.url, false)); }
     if (body.alternative && features().open_requests !== "off") {
       if (body.alternative.action === "describe") { next.appendChild(describeButton(body.alternative.label, "link")); }
-      if (body.alternative.action === "time") { next.appendChild(addTimeButton(body.alternative.label)); }
+      if (body.alternative.action === "time" && !reportedAtField.hidden) { next.appendChild(addTimeButton(body.alternative.label)); }
     }
     if (next.firstChild) { card.appendChild(next); }
 
@@ -627,7 +704,10 @@
       announce(view, "Updated. " + answer.headline + (/[.?!]$/.test(answer.headline) ? "" : "."));
     } else {
       card.focus({ preventScroll: true });
-      if (card.scrollIntoView) { card.scrollIntoView({ block: "nearest" }); }
+      if (card.scrollIntoView) {
+        var boxRect = card.getBoundingClientRect();
+        if (boxRect.top < 0 || boxRect.bottom > window.innerHeight) { card.scrollIntoView({ block: "start" }); }
+      }
     }
   }
 
@@ -643,26 +723,35 @@
     return holder;
   }
 
-  // ---- for a host that reloads the page under the visitor (a preview that is republished) ------
-  // What may be kept across such a reload: which half was open, and the issue type and neighborhood chosen for a
-  // request not yet made. Never a request number, and never anything about a request that exists.
-  var toRestore = null;
-  function restore(kept) {
-    if (!kept || kept.mode !== "planning") { return; }
-    if (!options) { toRestore = kept; return; }
-    toRestore = null;
-    if (mode !== "planning") { goPlanning(); showMode("planning", false); }
-    if (kept.service && findService(kept.service)) { planningCombo.set(kept.service); askPlanning(kept.service, kept.neighborhood || ""); }
+  function clearVisit() {
+    lists.cancel(); extras.cancel();
+    forget("reported"); forget("planning");
+    resetReported(); resetPlanning();
+    clear(sampleList); clear(otherSamples);
+    options = null;
+    reportedAsk.hidden = true;
+    planningForm.hidden = true;
   }
-  window.B311_PAGE = {
-    snapshot: function () { return { mode: mode, service: planning.service, neighborhood: planning.neighborhood }; },
-    restore: restore
-  };
+  // A page restored from the browser history must not show a previous
+  // choice, a result for yesterday, or flags that have since been switched off.
+  window.addEventListener("pagehide", clearVisit);
+  window.addEventListener("pageshow", function (event) {
+    if (event.persisted) { start(); }
+  });
+  window.addEventListener("offline", function () {
+    if (asker.busy()) {
+      asker.cancel();
+      resultBox[mode].removeAttribute("aria-busy");
+      clear(statusBox[mode]);
+      drawProblem(mode, "No connection", [failureText({kind: "offline"})], function () { askAgain(mode); },
+                  [officialLink("Go to Boston 311", TRACKER, true)]);
+    }
+  });
 
-  // ---- start -----------------------------------------------------------------------------------
-  // A browser may put back what was typed before a reload. The page starts from nothing instead,
-  // so that what the fields show and what this script believes are the same thing.
-  resetReported(); resetPlanning();
-  showMode(modeFromAddress(), false);
-  loadOptions();
+  function start() {
+    clearVisit();
+    showMode(modeFromAddress(), false);
+    loadOptions();
+  }
+  start();
 })();

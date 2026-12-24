@@ -59,17 +59,10 @@ STAND_IN_SCRIPT = r'''/* Preview only: stands in for the estimate service by rep
   }
 
   function lookup(sent) {
-    var typed = sent.reference, known = recorded.lookups[typed];
-    if (!known) {
-      // A number that was not recorded gets the answer the service gives every number of its kind.
-      var read = window.B311Core.readReference(typed);
-      if (!read.ok) { return refused("invalid_reference", recorded.lookups["BCS-12"].body.error.message, "reference", read.reason); }
-      if (read.kind === "legacy") { known = recorded.lookups["999900001234"]; }
-      else if (read.number < 90000000) { known = recorded.lookups["BCS-50000000"]; }
-      else if (read.number > 90005899) { known = recorded.lookups["BCS-95000000"]; }       // more than a week of new numbers above the highest
-      else if (read.number > 90000999) { known = recorded.lookups["BCS-90001234"]; }
-      else { known = recorded.lookups["BCS-90000777"]; }
+    if (!Object.prototype.hasOwnProperty.call(recorded.lookups, sent.sample)) {
+      return refused("invalid_sample", "Choose one of the examples shown.", "sample");
     }
+    var known = recorded.lookups[sent.sample];
     var body = copy(known.body);
     if (known.status === 200) { body.request_id = sent.request_id || null; }
     return reply(known.status, body, known.retry_after);
@@ -86,6 +79,9 @@ STAND_IN_SCRIPT = r'''/* Preview only: stands in for the estimate service by rep
       return body ? reply(200, copy(body)) : refused("unknown_service", "The issue type is not in the list.", "service");
     }
     if (path.indexOf("/open-requests") === 0) {
+      if (asked.reported_at && !/^[0-9]{2}:00$/.test(asked.reported_at)) {
+        return refused("invalid_clock_time", "Use a whole hour in the saved preview.", "reported_at");
+      }
       if (asked.reported_at && asked.reported_on === recorded.today && asked.reported_at > recorded.recorded_at_boston_time.slice(11, 16)) {
         return refused("invalid_clock_time", "'reported_at' must be a time of day such as 14:30, and not in the future.", "reported_at");
       }
@@ -105,28 +101,17 @@ STAND_IN_SCRIPT = r'''/* Preview only: stands in for the estimate service by rep
       return answer(request);
     }, function () { throw { kind: "network" }; });
   };
-  loading.then(function (data) { config.today = data.today; config.earliestDay = data.earliest_day; });
+  loading.then(function (data) { config.today = data.today; config.earliestDay = data.earliest_day; config.recorded = true; });
 
-  // A host that republishes the preview reloads it under the reviewer. Put back which half was open and what was chosen there.
-  var hot = window.claude && window.claude.hot;
-  if (hot && hot.snapshot && hot.ready) {
-    hot.snapshot(function () { return window.B311_PAGE ? window.B311_PAGE.snapshot() : {}; });
-    hot.ready(function (kept) { var put = function () { if (window.B311_PAGE) { window.B311_PAGE.restore(kept); } }; if (document.readyState === "complete") { put(); } else { window.addEventListener("load", put); } });
-  }
 })();
 '''
-
-SEARCH_NOTE = ("A preview of a redesigned page that estimates how long Boston 311 service requests take. Enter an invented sample request number, or pick an issue type, "
-               "and it shows one plain answer, such as whether an open request is taking longer than usual, with a link to the City's own tracker. "
-               "Plain white page with dark green buttons. All requests and waits in it are invented sample data.")
-
 
 def page(name: str, title: str, home: str, methodology: str, notice_scripts: str) -> str:
     text = (STATIC / name).read_text(encoding="utf-8")
     text = text.replace('href="/static/', 'href="static/').replace('src="/static/', 'src="static/')
     text = text.replace('href="/methodology"', f'href="{methodology}"').replace('href="/"', f'href="{home}"')
     start, end = text.index("<title>"), text.index("</title>") + len("</title>")
-    text = text[:start] + f"<title>{title}</title>\n  <meta name=\"claude:search\" content=\"{SEARCH_NOTE}\">" + text[end:]
+    text = text[:start] + f"<title>{title}</title>" + text[end:]
     if notice_scripts:
         text = text.replace('  <script src="static/core.js"></script>\n', '  <script src="static/core.js"></script>\n' + notice_scripts)
     for leftover in ('"/static/', 'href="/', 'src="/'):
@@ -144,7 +129,14 @@ def main(argv=None) -> int:
     for key in ("options", "samples", "model", "predictions", "lookups", "open_requests", "today", "earliest_day"):
         if key not in recorded:
             raise SystemExit(f"{args.answers} holds no '{key}': record it again with benchmarks/service/invented_city.py")
-    if recorded["options"].get("model_version") != "invented-city":
+    if (recorded["options"].get("model_version") != "invented-city" or recorded["options"].get("synthetic") is not True
+            or recorded["samples"].get("synthetic") is not True or recorded["model"].get("model_version") != "invented-city"
+            or any(sample.keys() != {"id", "issue", "shows"} for sample in recorded["samples"]["samples"])
+            or set(recorded["lookups"]) != {sample["id"] for sample in recorded["samples"]["samples"]}
+            or any(row.get("synthetic") is not True or row.get("model_version") != "invented-city"
+                   for row in [*recorded["predictions"].values(), *recorded["open_requests"].values(),
+                               *(item["body"] for item in recorded["lookups"].values() if item["status"] == 200)]
+                   if "error" not in row)):
         raise SystemExit("the answers were not recorded on the invented city. A preview must never replay answers about real requests.")
 
     out = args.out

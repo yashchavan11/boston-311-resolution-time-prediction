@@ -71,7 +71,7 @@ from b311.open_method import OpenMethod
 from b311.serving import display, open_contract, public
 from b311.serving.fetch import Refresher, folder_reader, http_reader, private_release_reader
 from b311.serving.lookup import (
-    EXAMPLE_REFERENCE, OFFICIAL_TRACKING_URL, InvalidReference, LookupUnavailable, SyntheticIndex, answer_described, answer_lookup, parse_reference,
+    EXAMPLE_INPUTS, OFFICIAL_TRACKING_URL, InvalidReference, LookupUnavailable, SyntheticIndex, answer_described, answer_lookup, parse_reference,
     source_block,
 )
 from b311.serving.remaining import checked_method, elapsed_days
@@ -116,8 +116,8 @@ ERRORS = {
     "reload_failed": (409, "The new bundle failed its checks. The previous bundle is still serving."),
     "not_found": (404, "No such resource."),
     "not_enabled": (404, "This service does not offer that yet."),
-    "invalid_reference": (422, f"That does not look like a Boston 311 request number. New numbers look like {EXAMPLE_REFERENCE}."),
-    "invalid_body": (422, "Send a JSON object with a 'reference' field."),
+    "invalid_sample": (422, "Choose one of the examples shown."),
+    "invalid_body": (422, "Send only a sample name and an optional request id."),
     "not_json": (415, "Send the lookup as JSON, with the header Content-Type: application/json."),
     "origin_not_allowed": (403, "Lookups are answered for this project's own pages only."),
     "invalid_request_id": (422, "'request_id' must be random text of 8 to 40 letters, digits, - or _. It must not be a request number."),
@@ -774,17 +774,11 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             metrics.count(name)
         return stamped({"kind": "open_request", "synthetic": invented(predictor), **body}, predictor, current, request_id)
 
-    @app.post(f"{API}/lookups", tags=["estimates"], summary="Look a request up by its reference number (invented requests only)",
-              responses={404: {"description": "Not offered by this deployment"}, 422: {"description": "Not a reference number"},
+    @app.post(f"{API}/lookups", tags=["estimates"], summary="Try a named scenario from the invented preview",
+              responses={404: {"description": "Not offered by this deployment"}, 422: {"description": "Unknown example"},
                          429: {"description": "Rate limit reached"}, 503: {"description": "The lookup cannot be read right now"}})
     async def lookups_route(request: Request) -> Dict[str, Any]:
-        """Send ``{"reference": "BCS-90000103"}`` as JSON. The reference travels in the body so that it is never part of an address.
-
-        This deployment knows INVENTED requests only. The answer never
-        repeats the reference, holds no address and no location, and is not
-        a statement about who made the request. A number that is not found
-        is not evidence that a request does not exist.
-        """
+        """Send the name of an invented example. Never send a City reference."""
         if lookup == "off":
             raise error("not_enabled")
         # Only this project's own pages may send a lookup. A browser names the page that sent the request, and a page that
@@ -814,8 +808,9 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             raise error("input_too_long")
         try:
             sent = json.loads(raw.decode("utf-8"))
-            if not isinstance(sent, dict) or not isinstance(sent.get("reference"), str):
-                raise ValueError("not an object with a reference")
+            if (not isinstance(sent, dict) or not isinstance(sent.get("sample"), str)
+                    or not set(sent) <= {"sample", "request_id"}):
+                raise ValueError("invalid example selection")
         except (ValueError, UnicodeDecodeError):
             metrics.count("invalid_body")
             raise error("invalid_body")
@@ -825,16 +820,16 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             raise error("invalid_request_id", "request_id")
         current = now()
         index = SyntheticIndex(predictor.bundle.options["services"], lambda: current, lambda: predictor.bundle.data_cutoff)
+        choice = sent["sample"]
+        if choice not in {sample["id"] for sample in index.examples()}:
+            metrics.count("lookup_invalid")
+            raise error("invalid_sample", "sample")
         try:
             # In a worker thread: a request less than an hour old gets the answer for a new one, which may need a whole table.
-            body = await run_in_threadpool(answer_lookup, sent["reference"], index=index, services=predictor.services, method=method_in_use(predictor),
+            body = await run_in_threadpool(answer_lookup, EXAMPLE_INPUTS[choice], index=index, services=predictor.services, method=method_in_use(predictor),
                                            now=current, new_answer_for=new_answer_for(predictor, current))
-        except InvalidReference as exc:
-            metrics.count("lookup_invalid")                    # counted, never recorded
-            status, message = ERRORS["invalid_reference"]
-            failure = ApiError(status, "invalid_reference", message, "reference")
-            failure.reason = exc.reason
-            raise failure
+        except InvalidReference:
+            raise error("invalid_sample", "sample") from None
         except LookupUnavailable:
             metrics.count("lookup_unavailable")
             raise error("lookup_unavailable", headers={"Retry-After": "60"})
@@ -843,7 +838,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             metrics.count(name)
         return stamped({"kind": "lookup", "synthetic": True, **body}, predictor, current, sent_id)
 
-    @app.get(f"{API}/lookups/samples", tags=["estimates"], summary="Invented reference numbers to try, and what each one shows")
+    @app.get(f"{API}/lookups/samples", tags=["estimates"], summary="Named examples for the invented preview")
     async def lookup_samples() -> Dict[str, Any]:
         if lookup != "synthetic":
             raise error("not_enabled")
@@ -852,7 +847,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             raise error("not_enabled")
         current = now()
         index = SyntheticIndex(predictor.bundle.options["services"], lambda: current, lambda: predictor.bundle.data_cutoff)
-        return {"synthetic": True, "samples": index.samples()}
+        return {"synthetic": True, "samples": index.examples()}
 
     @app.get(f"{API}/model", tags=["estimates"], summary="Model version, data dates and measured quality")
     async def model() -> Dict[str, Any]:

@@ -45,8 +45,8 @@ class TestWhatWasRecorded:
         assert sorted(data["predictions"]) == sorted(f"{name}|" for name in names)
         assert len(data["open_requests"]) == len(names) * (61 + 11 + 24) and data["today"] == "2026-12-10" and data["earliest_day"] == "2026-10-11", "61 days, and today and yesterday by the hour"
         for sample in data["samples"]["samples"]:
-            assert sample["reference"] in data["lookups"]
-        assert {entry["status"] for entry in data["lookups"].values()} == {200, 422, 503}
+            assert sample["id"] in data["lookups"] and "reference" not in sample
+        assert {entry["status"] for entry in data["lookups"].values()} == {200, 503}
 
     def test_the_recorded_lookups_show_every_situation_the_brief_lists(self, recorded):
         lookups = json.loads(recorded.read_text(encoding="utf-8"))["lookups"]
@@ -61,8 +61,8 @@ class TestWhatWasRecorded:
                 if not body["request"]["status_is_from_today"]:
                     seen.add("older status")
             seen.add("screen:" + body["answer"]["contract"]["screen"])
-        for situation in ("found", "status:open", "status:closed", "status:reopened", "status:reassigned", "no_longer_listed", "legacy_reference", "not_listed_yet", "check_number",
-                          "example", "not_found", "invalid_reference", "older status", "lookup_unavailable", "samples_only", "screen:weekly_estimate", "screen:primary_only", "screen:reopened",
+        for situation in ("found", "status:open", "status:closed", "status:reopened", "status:reassigned", "no_longer_listed", "not_listed_yet",
+                          "not_found", "older status", "lookup_unavailable", "screen:just_filed", "screen:unknown_status", "screen:weekly_estimate", "screen:primary_only", "screen:reopened",
                           "screen:unusual_wait", "screen:closed", "screen:data_out_of_date", "screen:issue_type", "screen:not_found"):
             assert situation in seen, situation
 
@@ -79,11 +79,10 @@ class TestWhatWasRecorded:
             assert len(answer["sentences"]) == 1 and answer["sentences"][0].endswith("were closed within the next week.")
 
     def test_no_recorded_answer_repeats_a_request_number(self, recorded):
-        lookups = json.loads(recorded.read_text(encoding="utf-8"))["lookups"]
-        for reference, entry in lookups.items():
-            digits = "".join(ch for ch in reference if ch.isdigit())
-            if len(digits) >= 6:
-                assert digits not in json.dumps(entry["body"]), reference
+        from b311.serving.lookup import SAMPLES
+        text = recorded.read_text(encoding="utf-8")
+        assert all(str(s.number) not in text for s in SAMPLES)
+        assert '"reference"' not in text
 
 
 class TestTheBuiltPreview:
@@ -100,17 +99,15 @@ class TestTheBuiltPreview:
             assert 'href="/' not in text and 'src="/' not in text
             assert 'src="static/core.js"' in text and 'src="static/preview.js"' in text
             assert text.index("static/config.js") < text.index("static/core.js") < text.index("static/preview.js") < text.index(f"static/{'app' if name == 'index.html' else 'methodology'}.js")
-            assert '<meta name="claude:search"' in text
 
     def test_it_says_what_it_is_at_the_top_of_the_page(self, preview):
         config = (preview / "static" / "config.js").read_text(encoding="utf-8")
         assert "Preview on an invented city, recorded 2026-12-10. No request here is real, and no figure says anything about Boston." in config and 'apiBase: ""' in config
 
-    def test_a_number_that_was_not_recorded_gets_the_answer_of_its_kind(self, preview):
+    def test_a_scenario_that_was_not_recorded_is_refused(self, preview):
         stand_in = (preview / "static" / "preview.js").read_text(encoding="utf-8")
-        for reference in ("BCS-50000000", "BCS-95000000", "BCS-90001234", "BCS-90000777", "999900001234"):
-            assert f'recorded.lookups["{reference}"]' in stand_in, reference
-        assert "withDays" not in stand_in and "BCS-00123456" not in stand_in
+        assert "invalid_sample" in stand_in and "sent.reference" not in stand_in
+        assert "Object.prototype.hasOwnProperty.call(recorded.lookups, sent.sample)" in stand_in
 
     def test_answers_that_were_not_recorded_on_the_invented_city_are_refused(self, recorded, tmp_path):
         data = json.loads(recorded.read_text(encoding="utf-8"))

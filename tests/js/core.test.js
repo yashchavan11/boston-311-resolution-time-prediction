@@ -11,42 +11,32 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 
 const core = require(path.join(__dirname, "..", "..", "b311", "serving", "static", "core.js"));
-const cases = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "reference_numbers.json"), "utf8"));
-
-// ---- request numbers ---------------------------------------------------------------------------
-
-test("every accepted form is read to the same number the service reads", () => {
-  for (const entry of cases.accepted) {
-    const read = core.readReference(entry.typed);
-    assert.equal(read.ok, true, JSON.stringify(entry.typed));
-    assert.equal(read.kind, entry.kind, JSON.stringify(entry.typed));
-    assert.equal(read.canonical, entry.canonical, JSON.stringify(entry.typed));
-  }
-});
-
-test("every refused form is refused for the same reason the service gives", () => {
-  for (const entry of cases.refused) {
-    const read = core.readReference(entry.typed);
-    assert.equal(read.ok, false, JSON.stringify(entry.typed));
-    assert.equal(read.reason, entry.reason, JSON.stringify(entry.typed));
-    assert.ok(core.referenceHelp(read.reason).includes("BCS-91234567"), "the help shows what a number looks like");
-  }
-  // The help is chosen by the reason alone. It takes no part of what was typed, so it cannot repeat it.
-  assert.equal(core.referenceHelp.length, 1);
-  assert.equal(core.referenceHelp("a reason added later"), core.referenceHelp("not_a_reference"));
-  assert.equal(core.readReference(undefined).ok, false);
-  assert.equal(core.readReference(90000103).ok, false, "only text is read");
-});
-
-test("a reference number is sent in the body of a POST and never in an address", () => {
-  const request = core.requestFor({ kind: "lookup", reference: "BCS-90000103" }, "id-12345678");
+test("the browser only sends a named example and a question id", () => {
+  const request = core.requestFor({ kind: "lookup", sample: "pothole", reference: "private" }, "id-test-a");
   assert.equal(request.method, "POST");
   assert.equal(request.path, "/lookups");
-  assert.deepEqual(request.body, { reference: "BCS-90000103", request_id: "id-12345678" });
+  assert.deepEqual(request.body, { sample: "pothole", request_id: "id-test-a" });
+});
+
+test("an unlisted input never becomes a reference lookup", () => {
+  for (const value of ["", "123", "pending?x=1", "a.b", "new service", "x".repeat(33), "A", null, false, {}]) {
+    assert.equal(core.validExample(value), false);
+    assert.throws(() => core.requestFor({kind: "lookup", sample: value}, "id-test-b"));
+  }
+  assert.equal(core.validExample("just-filed"), true);
+});
+
+test("an example cannot be answered with a non-preview response", () => {
+  const request = {kind: "lookup", sample: "just-filed"};
+  const body = {request_id: "right-id", answer: {}};
+  assert.equal(core.answerBelongs(request, "right-id", {status: 200, body}), false);
+  assert.equal(core.answerBelongs(request, "right-id", {status: 200, body: {...body, synthetic: true}}), true);
+});
+
+test("service and date fields are encoded separately", () => {
   const described = core.requestFor({ kind: "described", service: "Litter & Debris", reportedOn: "2026-12-14" }, "id-12345678");
   assert.equal(described.path, "/open-requests?service=Litter%20%26%20Debris&reported_on=2026-12-14&request_id=id-12345678");
   const timed = { kind: "described", service: "Pothole", reportedOn: "2026-12-14", reportedAt: "08:30" };
@@ -102,8 +92,8 @@ const pothole = { kind: "new", service: "Pothole", neighborhood: "" };
 const streetLight = { kind: "new", service: "Street Light Outage", neighborhood: "" };
 const okFor = (question, id) => {
   if (question.kind === "new") { return { status: 200, body: { request: { service: question.service, neighborhood: question.neighborhood || null }, answer: { headline: "About 5 days" } } }; }
-  if (question.kind === "described") { return { status: 200, body: { request_id: id, request: { issue: question.service, reported_on: question.reportedOn }, answer: {} } }; }
-  return { status: 200, body: { request_id: id, result: "found", answer: {} } };
+  if (question.kind === "described") { return { status: 200, body: { synthetic: true, request_id: id, request: { issue: question.service, reported_on: question.reportedOn }, answer: {} } }; }
+  return { status: 200, body: { synthetic: true, request_id: id, result: "found", answer: {} } };
 };
 
 // ---- the promise -------------------------------------------------------------------------------
@@ -146,7 +136,7 @@ test("changing the form without asking again drops the answer that is on its way
 
 test("moving to the other half of the product drops the answer too, including one for a request number", async () => {
   const { state, asker, shown, handlers } = world();
-  const lookup = { kind: "lookup", reference: "BCS-90000103" };
+  const lookup = { kind: "lookup", sample: "pothole" };
   asker.ask(lookup, handlers("lookup"));
   asker.cancel();                                   // the resident tapped "I'm about to report it"
   asker.ask(pothole, handlers("pothole"));
@@ -158,7 +148,7 @@ test("moving to the other half of the product drops the answer too, including on
 
 test("a second request number replaces the first, whichever answer comes back first", async () => {
   const { state, asker, shown, handlers } = world();
-  const one = { kind: "lookup", reference: "BCS-90000103" }, two = { kind: "lookup", reference: "BCS-90000107" };
+  const one = { kind: "lookup", sample: "pothole" }, two = { kind: "lookup", sample: "delayed" };
   asker.ask(one, handlers("one"));
   asker.ask(two, handlers("two"));
   state.calls[1].resolve(okFor(two, "request-id-2"));
@@ -200,7 +190,7 @@ test("an answer for something else than what was asked is refused, not drawn", a
   assert.deepEqual(shown.filter((entry) => entry[0] !== "waiting"), [["failed", "pothole", "mismatch"]]);
 
   const second = world();
-  second.asker.ask({ kind: "lookup", reference: "BCS-90000103" }, second.handlers("lookup"));
+  second.asker.ask({ kind: "lookup", sample: "pothole" }, second.handlers("lookup"));
   second.state.calls[0].resolve({ status: 200, body: { request_id: "somebody-elses-id", result: "found", answer: {} } });
   await settle();
   assert.deepEqual(second.shown.filter((entry) => entry[0] !== "waiting"), [["failed", "lookup", "mismatch"]]);
@@ -215,7 +205,7 @@ test("an answer for something else than what was asked is refused, not drawn", a
 
 test("a refusal by the service is handed on as it is", async () => {
   const { state, asker, shown, handlers } = world();
-  asker.ask({ kind: "lookup", reference: "BCS-90000103" }, handlers("lookup"));
+  asker.ask({ kind: "lookup", sample: "pothole" }, handlers("lookup"));
   state.calls[0].resolve({ status: 429, body: { error: { code: "rate_limited" } }, retryAfter: "20" });
   await settle();
   assert.deepEqual(shown.filter((entry) => entry[0] === "answer").map((entry) => entry[2]), [429]);
@@ -294,7 +284,7 @@ test("without a connection the page says so at once", async () => {
 
 test("a lookup that cannot be read right now is an answer, not a service that is still starting", async () => {
   const { state, asker, shown, handlers, advance } = world();
-  asker.ask({ kind: "lookup", reference: "BCS-90000121" }, handlers("lookup"));
+  asker.ask({ kind: "lookup", sample: "reopened" }, handlers("lookup"));
   state.calls[0].resolve({ status: 503, body: { error: { code: "lookup_unavailable" } }, retryAfter: "60" });
   await advance(10000);
   assert.equal(state.calls.length, 1, "it is not asked again by itself");

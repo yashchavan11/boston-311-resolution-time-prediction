@@ -103,7 +103,8 @@ class TestTheStaticFrontEnd:
             assert "connect-src 'self' https://boston-311-api.onrender.com;" in text and "script-src 'self'" in text
             assert text.index("Content-Security-Policy") < text.index("<script"), "the policy comes before any script"
             said = " ".join(text.split())
-            assert "An independent project, not the City of Boston" in said and "is an independent project.</strong> It is not run by or affiliated with the City of Boston." in said
+            assert '<strong class="brand-note">An independent project, not the City of Boston.</strong>' in said
+            assert 'rel="noopener noreferrer"' in said and "boston.gov/departments/boston-311" in said
         assert not (site / "ops.html").exists() and not (site / "static" / "ops.js").exists(), "the operator page stays on the API's own address"
 
     def test_the_same_scripts_are_served_by_the_api_and_by_the_static_site(self, tmp_path):
@@ -144,22 +145,19 @@ class TestThePageWaitsForASleepingService:
     def test_a_host_s_own_waiting_page_is_not_mistaken_for_an_answer(self):
         assert '"not-json"' in self.CORE and "502" in self.CORE and "503" in self.CORE and "504" in self.CORE
 
-    def test_only_the_public_lists_are_remembered_in_the_browser(self):
-        start = self.PAGE.index("function remember(data)")
-        body = self.PAGE[start:self.PAGE.index("function loadOptions()")]
-        assert "name: s.name, status: s.status" in body and "neighborhoods" in body and "reference" not in body
+    def test_fields_and_answers_are_cleared_on_page_restore(self):
         both = self.PAGE + self.CORE
-        assert both.count("localStorage.setItem") == 1 and "sessionStorage" not in both and "document.cookie" not in both, "nothing a visitor types or chooses is stored"
+        assert all(key not in both for key in ("localStorage", "sessionStorage", "document.cookie"))
+        assert 'addEventListener("pagehide", clearVisit)' in self.PAGE
+        assert 'addEventListener("pageshow"' in self.PAGE and "event.persisted" in self.PAGE
+        assert "lists.cancel(); extras.cancel();" in self.PAGE
 
-    def test_a_request_number_never_goes_into_an_address(self):
-        # The lookup is a POST with the number in its body. Nothing in the page builds an address from it, and the page's own address never changes with it.
-        assert 'return { method: "POST", path: "/lookups", body: { reference: question.reference, request_id: id } };' in self.CORE
+    def test_the_page_has_only_named_examples_and_no_reference_input(self):
+        assert 'return { method: "POST", path: "/lookups", body: { sample: question.sample, request_id: id } };' in self.CORE
         assert "pushState" not in self.PAGE + self.CORE and "replaceState" not in self.PAGE + self.CORE
-        import re
-        written = re.findall(r"location\.hash\s*=(?!=)\s*([^;]+);", self.PAGE + self.CORE)
-        assert written == ['"#planning"'], "the only thing ever written to the page's address is the name of the other half of the product"
         index = (self.STATIC / "index.html").read_text(encoding="utf-8")
-        assert 'id="reference-input" name="reference" type="text" autocomplete="off"' in index, "the browser is asked not to remember typed numbers"
+        assert 'id="reference-input"' not in index and 'id="sample-list"' in index
+        assert "question.reference" not in self.PAGE + self.CORE
 
     def test_text_from_the_service_is_never_inserted_as_html(self):
         for source in (self.PAGE, self.CORE):

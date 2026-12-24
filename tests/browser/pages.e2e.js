@@ -100,49 +100,52 @@ const HELPERS = `
   const text = (selector) => { const node = document.querySelector(selector); return node ? node.textContent.trim() : null; };
   const until = async (test, ms) => { for (let i = 0; i < (ms || 5000) / 50; i++) { if (test()) { return true; } await wait(50); } return false; };
   const chip = (name) => Array.from(document.querySelectorAll("#common-list button")).find((b) => b.textContent === name);
-  const drawn = (box) => { const seen = []; const watch = new MutationObserver(() => { const h = box.querySelector(".headline"), e = box.querySelector(".eyebrow"); if (h && e) { const line = e.textContent + " => " + h.textContent; if (seen[seen.length - 1] !== line) { seen.push(line); } } }); watch.observe(box, { childList: true, subtree: true }); return seen; };
+  const drawn = (box) => { const seen = []; const watch = new MutationObserver(() => { const h = box.querySelector(".headline"), card = box.querySelector(".answer"); if (h && card) { const line = card.dataset.issue + " => " + h.textContent; if (seen[seen.length - 1] !== line) { seen.push(line); } } }); watch.observe(box, { childList: true, subtree: true }); return seen; };
   const overflow = () => document.documentElement.scrollWidth > document.documentElement.clientWidth;
 `;
 
 const CHECKS = [
-  ["the first screen is one question, ready to use, and nothing is wider than a phone", async (tab) => {
-    const seen = await tab.evaluate(`${HELPERS} return { state: $("main").dataset.state, heading: text("#reported-title"), lookup: !$("lookup-form").hidden, describe: $("describe-form").hidden,
-      planning: $("planning").hidden, overflow: overflow(), independent: document.querySelector(".brand-note").textContent.includes("An independent project") && document.body.textContent.includes("not run by or affiliated with the City of Boston"),
-      fields: document.querySelectorAll("#reported input:not([type=hidden])").length, visibleFields: Array.from(document.querySelectorAll("input, select")).filter((e) => e.offsetParent !== null).length };`);
-    expect(seen.state === "ready" && seen.heading === "Is my 311 request taking longer than usual?", "the main half is not the first screen: " + JSON.stringify(seen));
-    expect(seen.lookup && seen.describe && seen.planning, "more than the request number is asked for on the first screen");
-    expect(seen.visibleFields === 1, `the first screen shows ${seen.visibleFields} fields, and it should show one`);
-    expect(!seen.overflow && seen.independent, "the page is wider than the screen or does not say it is independent");
+  ["the phone offers three example buttons and never asks for a case number", async (tab) => {
+    const seen = await tab.evaluate(`${HELPERS} await until(() => document.querySelector("#sample-list button"));
+      return { visible: $("main").dataset.state === "ready" && !$("reported").hidden && $("planning").hidden,
+        first: text("#page-question"), examples: document.querySelectorAll("#sample-list button").length, reference: !!$("reference-input"),
+        manual: !$("no-number-button").hidden, preview: text("#site-notice"), overflow: overflow() };`);
+    expect(seen.visible && seen.first === "Is this wait normal?" && seen.examples === 3 && !seen.reference && seen.manual,
+           "the examples and the manual path must be visible");
+    expect(!seen.overflow && seen.preview.includes("made-up"), "preview needs a visible notice and a phone layout");
   }],
-  ["a request number gives one answer, and the number stays out of the address and the browser's storage", async (tab) => {
-    const seen = await tab.evaluate(`${HELPERS} const before = location.href; $("reference-input").value = "bcs 9000 0103"; $("lookup-button").click();
+  ["an invented example gives one answer without storing anything in the browser", async (tab) => {
+    const seen = await tab.evaluate(`${HELPERS} const before = location.href;
+      await until(() => document.querySelector('[data-sample="pothole"]'));
+      document.querySelector('[data-sample="pothole"]').click();
       await until(() => document.querySelector("#reported-result .headline"));
-      const stored = []; for (let i = 0; i < localStorage.length; i++) { stored.push(localStorage.key(i) + "=" + localStorage.getItem(localStorage.key(i))); }
-      return { headline: text("#reported-result .headline"), eyebrow: text("#reported-result .eyebrow"), address: location.href, sameAddress: location.href === before,
-        stored: stored.join(" "), session: sessionStorage.length, cookies: document.cookie, formHidden: $("reported-ask").hidden, answers: document.querySelectorAll(".answer").length,
-        focus: document.activeElement.className, overflow: overflow(), history: history.length, status: text("#reported-result .status-line"),
-        folded: !document.querySelector("#reported-result details.more").open, question: getComputedStyle($("reported-title")).position,
-        visible: Array.from(document.querySelectorAll("#reported-result p, #reported-result h2, #reported-result li")).filter((n) => !n.closest("details") && n.offsetParent !== null).map((n) => n.textContent),
-        buttons: Array.from(document.querySelectorAll("#reported-result .button")).length,
-        official: Array.from(document.querySelectorAll(".next a")).map((a) => a.textContent + "|" + a.href + "|" + a.rel) };`);
-    expect(seen.headline && seen.answers === 1 && seen.eyebrow.endsWith("BCS-90000103"), "no single answer was drawn: " + JSON.stringify(seen));
-    expect(seen.sameAddress && !seen.address.includes("9000"), "the address changed or holds the number: " + seen.address);
-    expect(!seen.stored.includes("9000") && seen.session === 0 && seen.cookies === "", "the number or something else was stored in the browser: " + seen.stored.slice(0, 200));
-    expect(seen.formHidden && seen.focus.includes("answer"), "the answer did not replace the form and take the focus");
-    expect(!seen.overflow && /^Open for \d+ days( as of [A-Z][a-z]+ \d+)?$/.test(seen.status) && seen.question === "absolute", "the answer is wider than the screen or does not say how long the request has been open: " + seen.status);
-    expect(seen.folded && !seen.visible.some((line) => /month|%|closed by now|more days/.test(line)) && seen.visible.filter((line) => /in 10|Very few|More than half/.test(line)).length === 1,
-           "the default screen holds more than one estimate: " + seen.visible.join(" | "));
-    expect(seen.buttons === 1 && seen.official.length === 1 && seen.official[0] === "Track your request with Boston 311|https://311.boston.gov/|noopener noreferrer", "there is not one next action, the City's own: " + seen.official.join(" "));
-    const again = await tab.evaluate(`${HELPERS} Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Check another request").click(); await wait(100);
-      return { form: !$("reported-ask").hidden, field: $("reference-input").value, answers: document.querySelectorAll(".answer").length, focus: document.activeElement.id };`);
-    expect(again.form && again.field === "" && again.answers === 0 && again.focus === "reference-input", "checking another request did not start from an empty field: " + JSON.stringify(again));
+      const card = document.querySelector("#reported-result .answer");
+      return { answer: card.dataset.screen, headline: text(".headline"), status: text(".status-line"), stamp: text(".stamp"),
+        action: document.querySelector(".next a").href, folded: !card.querySelector("details").open, onCard: document.activeElement === card,
+        stored: localStorage.length + sessionStorage.length, same: location.href === before, overflow: overflow() };`);
+    expect(seen.answer === "weekly_estimate" && seen.headline && seen.onCard && seen.folded, "the result must be focused with the details folded");
+    expect(seen.action === "https://311.boston.gov/" && seen.stamp.endsWith("Boston time"), "the official link and as-of time must be visible");
+    expect(seen.stored === 0 && seen.same && !seen.overflow, "nothing selected should persist");
+    const reset = await tab.evaluate(`${HELPERS} document.querySelector(".again button").click();
+      return !$("reported-ask").hidden && !document.querySelector(".answer") && document.activeElement.dataset.sample === "pothole";`);
+    expect(reset, "start over must return focus and clear the previous answer");
   }],
-  ["something that is not a request number is caught at the field, and nothing is sent", async (tab) => {
-    const seen = await tab.evaluate(`${HELPERS} const sent = () => performance.getEntriesByType("resource").filter((e) => e.name.includes("/lookups") && !e.name.includes("samples")).length; const before = sent();
-      $("reference-input").value = "BCS-12"; $("lookup-button").click(); await wait(400);
-      return { error: text("#reference-error"), invalid: $("reference-input").getAttribute("aria-invalid"), focus: document.activeElement.id, sent: sent() - before, answers: document.querySelectorAll(".answer, .problem").length };`);
-    expect(seen.error && seen.error.includes("8 digits") && seen.invalid === "true" && seen.focus === "reference-input", "the field did not say what is wrong: " + JSON.stringify(seen));
-    expect(seen.sent === 0 && seen.answers === 0, "something was sent or drawn for a number that is not one");
+  ["history restoration discards pending requests and old answers", async (tab) => {
+    const clean = await tab.evaluate(`${HELPERS} await until(() => document.querySelector('[data-sample="reopened"]'));
+      document.querySelector('[data-sample="reopened"]').click();
+      await until(() => document.querySelector("#reported-result .headline"));
+      const before = document.querySelector(".answer").dataset.screen;
+      window.dispatchEvent(new PageTransitionEvent("pagehide", {persisted:true}));
+      window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted:true}));
+      await until(() => document.querySelector("#sample-list button"));
+      return before === "reopened" && !document.querySelector(".answer") && !$("reported-ask").hidden;`);
+    expect(clean, "a previous request was left visible");
+  }],
+  ["a desktop can reach all examples without horizontal scrolling", async (tab) => {
+    await tab.send("Emulation.setDeviceMetricsOverride", {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false});
+    const ok = await tab.evaluate(`${HELPERS} await until(() => document.querySelector("#other-samples button")); $("samples").open = true;
+      return !overflow() && document.querySelectorAll("#other-samples button").length > 10 && getComputedStyle(document.querySelector(".harbor")).display !== "none";`);
+    expect(ok, "the desktop examples or illustration are missing");
   }],
   ["a late answer is never drawn against a newer question", async (tab) => {
     const seen = await tab.evaluate(`${HELPERS} location.hash = "#planning"; await wait(200); const seenAnswers = drawn($("planning-result"));
@@ -151,9 +154,9 @@ const CHECKS = [
       const input = $("service-input"); input.focus(); input.value = "Litter"; input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       await until(() => document.querySelector("#planning-result .headline"));
-      const second = text("#planning-result .eyebrow");
+      const second = document.querySelector("#planning-result .answer").dataset.issue;
       await wait(${SLOW_SECONDS * 1000 + 1200});
-      return { waiting, second, afterTheLateAnswer: text("#planning-result .eyebrow"), field: input.value, everDrawn: seenAnswers, answers: document.querySelectorAll(".answer").length };`);
+      return { waiting, second, afterTheLateAnswer: document.querySelector("#planning-result .answer").dataset.issue, field: input.value, everDrawn: seenAnswers, answers: document.querySelectorAll(".answer").length };`);
     expect(seen.waiting.status && seen.waiting.answers === 0, "nothing said that the page was waiting: " + JSON.stringify(seen.waiting));
     expect(seen.second === "Litter & Debris" && seen.afterTheLateAnswer === seen.second && seen.field === "Litter & Debris", "the answer on the screen is not the newer question's: " + JSON.stringify(seen));
     expect(seen.everDrawn.length === 1 && seen.everDrawn[0].startsWith("Litter & Debris") && seen.answers === 1, "an answer for the older question was drawn at some point: " + seen.everDrawn.join(" / "));
@@ -172,7 +175,7 @@ const CHECKS = [
     expect(seen.mode === "page" && seen.planningHidden && seen.field === "", "the other half was not left clean: " + JSON.stringify(seen));
   }],
   ["an unusually long wait gets the City's own next steps with numbers a phone can call, and no figure", async (tab) => {
-    const seen = await tab.evaluate(`${HELPERS} $("reference-input").value = "BCS-90000115"; $("lookup-button").click(); await until(() => document.querySelector("#reported-result .steps"));
+    const seen = await tab.evaluate(`${HELPERS} await until(() => document.querySelector('[data-sample="delayed"]')); document.querySelector('[data-sample="delayed"]').click(); await until(() => document.querySelector("#reported-result .steps"));
       return { headline: text("#reported-result .headline"), body: text("#reported-result .sentences"), calls: Array.from(document.querySelectorAll(".steps a[href^='tel:']")).map((a) => a.textContent + "|" + a.getAttribute("href")),
         quotes: Array.from(document.querySelectorAll(".steps blockquote")).map((q) => q.textContent), source: document.querySelector(".steps .source a").href, overflow: overflow() };`);
     expect(seen.headline === "This has been open much longer than usual." && !/in 10|week|month|%/.test(seen.body) && !seen.overflow, "an unusually long wait was given a figure: " + JSON.stringify(seen));
@@ -180,15 +183,17 @@ const CHECKS = [
            seen.source === "https://www.boston.gov/departments/boston-311", "the City's words were changed or cannot be called: " + JSON.stringify(seen));
   }],
   ["everything about the estimate that is not the answer waits under More details", async (tab) => {
-    const seen = await tab.evaluate(`${HELPERS} $("reference-input").value = "BCS-90000103"; $("lookup-button").click(); await until(() => document.querySelector("#reported-result .headline"));
+    const seen = await tab.evaluate(`${HELPERS} await until(() => document.querySelector('[data-sample="pothole"]')); document.querySelector('[data-sample="pothole"]').click(); await until(() => document.querySelector("#reported-result .headline"));
       const details = document.querySelector("#reported-result details.more"); details.querySelector("summary").click(); await wait(50);
       return { open: details.open, lines: Array.from(details.querySelectorAll(".block p")).map((p) => p.textContent), method: details.querySelector("a").getAttribute("href"), overflow: overflow() };`);
     expect(seen.open && !seen.overflow && seen.lines[0].endsWith("requests of this kind are closed by now.") && seen.lines[1] === "This is counted from past requests of the same kind. It is not a promise by the City." &&
            !seen.lines.some((line) => /month/.test(line)), "the details are not the contract's: " + JSON.stringify(seen));
     expect(seen.method === "/methodology", "the way to the method is missing: " + seen.method);
   }],
-  ["without the number, the issue type and the day are enough, and the page says the status was not checked", async (tab) => {
-    const seen = await tab.evaluate(`${HELPERS} $("no-number-button").click(); const input = $("described-service-input"); input.focus(); input.value = "Sidewalk"; input.dispatchEvent(new Event("input", { bubbles: true }));
+  ["on the manual path, the issue type and the day are enough, and the page says the status was not checked", async (tab) => {
+    const seen = await tab.evaluate(`${HELPERS} $("no-number-button").click(); const input = $("described-service-input");
+      if (input.getAttribute("aria-expanded") !== "false") { throw new Error("Focusing the field must not hide the back button."); }
+      input.focus(); input.value = "Sidewalk"; input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       const day = new Date(Date.now() - 12 * 86400000).toISOString().slice(0, 10); $("reported-on").value = day; $("reported-on").dispatchEvent(new Event("input", { bubbles: true }));
       $("describe-button").click(); await until(() => document.querySelector("#reported-result .headline"));
@@ -197,22 +202,21 @@ const CHECKS = [
     expect(seen.folded.includes("We did not check the City's records for this request.") && !seen.overflow, "the page does not say that the status was not checked: " + seen.folded);
     expect(seen.folded.includes("It is not a promise by the City."), "an estimate for an open request must say it is no promise: " + seen.folded);
   }],
-  ["the time of day is asked for only when the hours matter, and an answer that needs it leads back to it", async (tab) => {
-    const seen = await tab.evaluate(`${HELPERS} $("no-number-button").click(); const input = $("described-service-input"); input.focus(); input.value = "Missed"; input.dispatchEvent(new Event("input", { bubbles: true }));
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      const boston = (back) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() - back * 86400000));
-      const choose = (back) => { $("reported-on").value = boston(back); $("reported-on").dispatchEvent(new Event("input", { bubbles: true })); return !$("reported-at-field").hidden; };
-      const offered = { threeDays: choose(3), yesterday: choose(1) };
-      $("describe-button").click(); await until(() => document.querySelector("#reported-result .headline"));
-      const first = { headline: text("#reported-result .headline"), way: Array.from(document.querySelectorAll(".next button")).map((b) => b.textContent).join() };
-      const again = document.querySelector(".next button"); if (again) { again.click(); await wait(50); }
-      const back = { focus: document.activeElement.id, service: $("described-service-input").value, day: $("reported-on").value === boston(1) };
-      $("reported-at").value = "03:00"; $("describe-button").click(); await until(() => document.querySelector("#reported-result .headline"));
-      return { offered, first, back, timed: text("#reported-result .status-line") + " / " + text("#reported-result .headline"), overflow: overflow() };`);
-    expect(!seen.offered.threeDays && seen.offered.yesterday, "the time of day is asked for at the wrong moment: " + JSON.stringify(seen.offered));
-    expect(seen.first.headline === "It is too early to compare this request with others." && seen.first.way === "Add about what time it was", "without a time: " + JSON.stringify(seen.first));
-    expect(seen.back.focus === "reported-at" && seen.back.service === "Missed Waste Pick-up" && seen.back.day, "the way back lost what was entered: " + JSON.stringify(seen.back));
-    expect(/^Open for (1 day|less than a day) \/ This /.test(seen.timed) && !seen.overflow, "with a time there is an answer: " + seen.timed);
+  ["a day spanning the 30-day limit offers a way to add the filing time", async (tab) => {
+    const seen = await tab.evaluate(`${HELPERS} $("no-number-button").click(); const input = $("described-service-input");
+      input.value = "Sidewalk Repair"; input.dispatchEvent(new Event("input", { bubbles: true }));
+      const day = new Date($("reported-on").max + "T12:00:00Z");
+      day.setUTCDate(day.getUTCDate() - 30);
+      $("reported-on").value = day.toISOString().slice(0, 10);
+      $("reported-on").dispatchEvent(new Event("input", { bubbles: true })); $("describe-button").click();
+      await until(() => document.querySelector("#reported-result .headline"));
+      const button = document.querySelector(".next button");
+      if (!button) { return false; }
+      button.click(); await wait(50);
+      const correct = document.activeElement === $("reported-at") && input.value === "Sidewalk Repair";
+      $("reported-at").value = "03:00"; $("describe-button").click();
+      await until(() => document.querySelector("#reported-result .headline")); return correct && !overflow();`);
+    expect(seen, "a date-only comparison did not preserve the form when adding the time");
   }],
   ["the keyboard alone reaches the field, chooses an issue type and gets an answer", async (tab) => {
     await tab.key("Tab", "Tab", 9);

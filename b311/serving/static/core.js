@@ -2,8 +2,7 @@
 
    Two things live here, both testable without a browser (tests/js/core.test.js):
 
-   1. readReference: what a typed request number is. The service applies the same rule
-      (b311/serving/lookup.py) and both are held to tests/data/reference_numbers.json.
+   1. Named examples are the only lookups. There is no case-number input.
 
    2. createAsker: the one place that talks to the service. Its job is a single promise to
       the resident: THE ANSWER ON THE SCREEN ALWAYS BELONGS TO THE QUESTION ON THE SCREEN.
@@ -28,47 +27,14 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  // ---- request numbers ---------------------------------------------------------------------
-  // Dropped before reading: the kinds of space a keyboard or a pasted message may hold, "#",
-  // every kind of hyphen or dash, and characters that take no room on the screen but come along
-  // when a number is copied from a mail (soft hyphen, zero-width space and joiners, direction
-  // marks, byte-order mark). Listed one by one, with digits 0 to 9 only, exactly as in the
-  // service, so the two cannot disagree about what a space or a digit is.
-  var IGNORED = /[ \t\n\r\u00a0\u2000-\u200a\u202f\u3000#\-\u2010-\u2015\u2212\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]+/g;
-  var NEW_NUMBER = /^(?:BCS)?([0-9]{6,8})$/;
-  var NEW_ANY_LENGTH = /^BCS[0-9]*$/;
-  var OLDER_NUMBER = /^[0-9]{12}$/;
-  var MAX_TYPED = 40;
-
-  function readReference(text) {
-    if (typeof text !== "string") { return { ok: false, reason: "empty" }; }
-    if (Array.from(text).length > MAX_TYPED) { return { ok: false, reason: "too_long" }; }
-    var compact = text.replace(IGNORED, "").toUpperCase();
-    if (!compact) { return { ok: false, reason: "empty" }; }
-    if (OLDER_NUMBER.test(compact)) { return { ok: true, kind: "legacy", number: Number(compact), canonical: compact }; }
-    var match = NEW_NUMBER.exec(compact);
-    if (match) {
-      var number = parseInt(match[1], 10);
-      if (number === 0) { return { ok: false, reason: "not_a_reference" }; }
-      return { ok: true, kind: "new_system", number: number, canonical: "BCS-" + ("00000000" + number).slice(-8) };
-    }
-    if (NEW_ANY_LENGTH.test(compact)) { return { ok: false, reason: "wrong_length" }; }
-    return { ok: false, reason: "not_a_reference" };
+  function validExample(value) {
+    return typeof value === "string" && /^[a-z]+(?:-[a-z]+)*$/.test(value) && value.length <= 32;
   }
-
-  // The example is an invented number, far above any the City has given out, so that it is nobody's request.
-  var REFERENCE_HELP = {
-    empty: "Enter your request number. It looks like BCS-91234567.",
-    too_long: "That is too long for a request number. It looks like BCS-91234567.",
-    wrong_length: "A request number has 8 digits after BCS, like BCS-91234567. Check for a missing or extra digit.",
-    not_a_reference: "That does not look like a Boston 311 request number. It looks like BCS-91234567."
-  };
-  function referenceHelp(reason) { return REFERENCE_HELP[reason] || REFERENCE_HELP.not_a_reference; }
 
   // ---- questions ---------------------------------------------------------------------------
   // A question is a plain object: {kind: "new", service, neighborhood}
   //                               {kind: "described", service, reportedOn, reportedAt}
-  //                               {kind: "lookup", reference}      (reference: the canonical form)
+  //                               {kind: "lookup", sample}        (a named invented scenario)
   // Two more kinds fetch what the page itself needs, through the same patient asking:
   //                               {kind: "options"}   the lists of issue types and neighborhoods
   //                               {kind: "samples"}   invented request numbers to try, where the service offers them
@@ -76,12 +42,11 @@
     if (!a || !b || a.kind !== b.kind) { return false; }
     if (a.kind === "new") { return a.service === b.service && (a.neighborhood || "") === (b.neighborhood || ""); }
     if (a.kind === "described") { return a.service === b.service && a.reportedOn === b.reportedOn && (a.reportedAt || "") === (b.reportedAt || ""); }
-    if (a.kind === "lookup") { return a.reference === b.reference; }
+    if (a.kind === "lookup") { return a.sample === b.sample; }
     return a.kind === "options" || a.kind === "samples";
   }
 
-  // What to send for a question. The reference number goes in the body of a POST and nowhere else:
-  // never in an address, where a host's log, a proxy or the browser's history would keep it.
+  // Only a scenario key is sent for examples. Extra input fields are ignored.
   function requestFor(question, id) {
     if (question.kind === "options") { return { method: "GET", path: "/options" }; }
     if (question.kind === "samples") { return { method: "GET", path: "/lookups/samples" }; }
@@ -95,7 +60,8 @@
                "&request_id=" + encodeURIComponent(id) };
     }
     if (question.kind === "lookup") {
-      return { method: "POST", path: "/lookups", body: { reference: question.reference, request_id: id } };
+      if (!validExample(question.sample)) { throw new Error("Choose an invented example."); }
+      return { method: "POST", path: "/lookups", body: { sample: question.sample, request_id: id } };
     }
     throw new Error("unknown kind of question");
   }
@@ -110,7 +76,7 @@
       var asked = body.request || {};
       return asked.service === question.service && (asked.neighborhood || "") === (question.neighborhood || "");
     }
-    if (body.request_id !== id) { return false; }
+    if (body.request_id !== id || body.synthetic !== true) { return false; }
     if (question.kind === "described") {
       var described = body.request || {};
       return described.issue === question.service && described.reported_on === question.reportedOn;
@@ -257,7 +223,7 @@
   }
 
   return {
-    readReference: readReference, referenceHelp: referenceHelp, sameQuestion: sameQuestion, requestFor: requestFor,
+    validExample: validExample, sameQuestion: sameQuestion, requestFor: requestFor,
     answerBelongs: answerBelongs, stillStarting: stillStarting, createAsker: createAsker, fetchTransport: fetchTransport,
     randomId: randomId, bostonToday: bostonToday
   };

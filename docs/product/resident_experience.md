@@ -1,5 +1,7 @@
 # The resident pages: one answer, two ways in
 
+> Historical design notes. See [the current resident preview](resident_preview.md) for the active controls, known-status clock, response restrictions and local test commands. Section 5 below is an unapproved proposal. The current preview accepts named examples only.
+
 Record of the redesign on the branch `product/already-open` (24 December 2026). It covers the pages a resident uses, looking a request up by its number, and the fault where an old answer could appear against a newer selection.
 
 **Status.** Nothing here is deployed. The staging site still runs the pages of `product/boston-311` at 04cf983. A preview on invented requests exists for review. The two new parts of the service, answers for requests that are already open and lookup by number, are off unless a deployment asks for them. Lookup knows invented requests only, and no code looks up a real one.

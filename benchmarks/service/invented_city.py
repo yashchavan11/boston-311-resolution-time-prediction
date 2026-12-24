@@ -104,12 +104,9 @@ def record(args) -> int:
         for place in [""] + (options["neighborhoods"] if args.neighborhoods else []):
             params = {"service": entry["name"], **({"neighborhood": place} if place else {})}
             recorded["predictions"][f"{entry['name']}|{place}"] = client.get("/api/v1/predictions", params=params).json()
-    # One number outside the invented range, which gets "real numbers are not looked up", and one inside it that is in no file.
-    # The first is far above anything the City has issued, so it is nobody's request either.
-    extra = ["BCS-50000000", "BCS-90000777"]
-    for reference in [sample["reference"] for sample in samples["samples"]] + extra:
-        reply = client.post("/api/v1/lookups", json={"reference": reference})
-        recorded["lookups"][reference] = {"status": reply.status_code, "body": reply.json(), "retry_after": reply.headers.get("retry-after")}
+    for sample in samples["samples"]:
+        reply = client.post("/api/v1/lookups", json={"sample": sample["id"]})
+        recorded["lookups"][sample["id"]] = {"status": reply.status_code, "body": reply.json(), "retry_after": reply.headers.get("retry-after")}
     days = [(now.normalize() - pd.Timedelta(days=back)).strftime("%Y-%m-%d") for back in DESCRIBED_DAYS_BACK]
     for entry in options["services"]:
         for back, day in enumerate(days):

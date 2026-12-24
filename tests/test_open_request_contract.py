@@ -508,3 +508,24 @@ class TestARequestDescribedByHand:
         # The test bundle was built on December 10 at 08:30, so use the next midnight.
         body = describe("Pothole", "2026-12-11", now=T("2026-12-11 00:20"), new_answer_for=lambda name: new)
         assert screen(body["answer"]) == (4, "just_filed") and body["answer"]["headline"] == new["headline"]
+
+
+@pytest.mark.parametrize("service", ["Pothole", "Sidewalk Repair", "Needle Pickup", "Street Light Outage"])
+@pytest.mark.parametrize("day,after", [
+    ("2026-03-08", 1), ("2026-11-01", 3), ("2026-11-01", 7), ("2026-11-03", 30),
+    ("2026-11-14", 2), ("2026-11-19", 4), ("2026-12-02", 1), ("2026-12-03", 5)
+])
+def test_fast_date_only_wording_is_identical_to_checking_every_possible_minute(method, service, day, after):
+    from b311.serving.lookup import _same_week
+
+    class Exhaustive:
+        read = method.read
+
+    start = T(day)
+    minutes = pd.date_range(start, start + pd.Timedelta(days=1), inclusive="left", freq="min", tz="America/New_York")
+    known = (start + pd.Timedelta(days=after, hours=12, minutes=35)).to_pydatetime()
+    youngest = method.read(service, minutes[-1].to_pydatetime(), known).age
+    first = method.read(service, start.to_pydatetime(), known)
+    wording = open_screens.weekly_sentence(first.week, first.age)
+    assert _same_week(method, service, minutes, known, youngest, wording) == _same_week(Exhaustive(), service, minutes, known, youngest, wording)
+    assert not _same_week(method, service, minutes, known, youngest, "A sentence nobody was given.")
