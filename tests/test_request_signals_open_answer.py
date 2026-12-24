@@ -176,6 +176,23 @@ def test_bands_and_interpolation():
     assert weights.sum(axis=1) == pytest.approx(np.ones(7))
 
 
+def test_rows_that_differ_only_in_their_rules_are_checked_for_what_subtraction_would_give():
+    inside = np.zeros(1000, dtype=bool); inside[:500] = True
+    outside = np.zeros(1000, dtype=bool); outside[:505] = True          # five more moments than the cell inside it
+    wide = np.zeros(1000, dtype=bool); wide[:900] = True
+    answer = np.zeros(1000); answer[::2] = 1.0
+    assert oa.small_differences([("a", inside, answer), ("a", outside, answer)]) == ["a"]      # five moments could be subtracted out
+    assert oa.small_differences([("a", inside, answer), ("b", outside, answer)]) == []         # rows that are never compared
+    assert oa.small_differences([("a", inside, answer), ("a", wide, answer)]) == []            # 400 more, 200 of them closings
+    few = np.zeros(1000); few[500:503] = 1.0                                                   # 400 more moments, three closings among them
+    assert oa.small_differences([("a", inside, few), ("a", wide, few)]) == ["a"]
+    most = np.ones(1000); most[500:504] = 0.0                                                  # four of the 400 are not closings
+    assert oa.small_differences([("a", inside, most), ("a", wide, most)]) == ["a"]
+    apart = np.zeros(1000, dtype=bool); apart[600:] = True
+    assert oa.small_differences([("a", inside, answer), ("a", apart, answer)]) == []           # neither lies inside the other
+    assert oa.small_differences([("a", inside, answer), ("a", inside.copy(), answer)]) == []   # the same moments: nothing to subtract
+
+
 # ---- the study's own promises ----------------------------------------------------------------------------------------------------
 
 def test_every_table_of_the_study_is_classified_and_the_run_is_in_the_ledger_list():

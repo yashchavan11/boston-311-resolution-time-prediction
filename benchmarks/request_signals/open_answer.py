@@ -49,6 +49,16 @@ one wording, and only services with all three periods fit to show. A fifth rule 
 (the delay rule with a floor of 100 earlier requests), after the tables showed the history rule of 300 adding
 refusals and no accuracy.
 
+Rule sets are groups of moments that lie inside one another, so two rows that differ only in their rules can be
+subtracted from each other. The delay rule alone and the fifth rule set differ by a few hundred moments, and by
+far fewer once they are split by what the page would show. The delay rule alone is therefore computed and not
+published, and the worded days and the worded chances are published for the proposed rules only. The four
+measures of a worded number of days are taken on one set of moments, those watched for three times the stated
+time, so that their counts do not differ by a handful of moments watched a little less. Before anything is written
+``small_differences`` looks at every pair of published rows that differ only in their rules or in how long the
+moments had to be watched. The run stops if the moments, the closings or the non-closings by which one exceeds
+the other number 1 to 10.
+
 Why the counting forecast says too much (the hypothesis the tables test)
 -------------------------------------------------------------------------
 A closing curve is counted point by point: the share closed by day 7 comes from requests at least 7 days old, the
@@ -71,7 +81,7 @@ rehearsal_cohorts.csv the protocol's five still-open cohorts on the rehearsal's 
 shown.csv             what the page would show under each set of rules: a number of days, no number of days, or
                       no estimate, with how many moments get each and how the 7-day chance held up
 days_shown.csv        the rounded number of days as worded: closed by then, by half, by twice and by three times
-                      the stated time, each on the moments watched long enough to know
+                      the stated time, on the moments watched for three times the stated time
 chance_words.csv      "about N in 10 are closed within a week" and "within a month": the words against what happened
 wait_statement.csv    "N in 10 are closed by now": the stated share against what happened, for every request
 stability.csv         the same request at two successive ages: does the stated time slip
@@ -126,6 +136,8 @@ FORECAST_BANDS = ((0.0, 0.02), (0.02, 0.05), (0.05, 0.10), (0.10, 0.20), (0.20, 
 STATED_BANDS = ((0.95, 1.0001, "at least 19 in 20 closed by now"), (0.80, 0.95, "4 in 5 to 19 in 20"), (0.50, 0.80, "half to 4 in 5"), (-0.01, 0.50, "under half"))
 RULES = ("every moment gets an estimate", "contract 0.1: history and delay rules", "history rule alone", "delay rule alone",
          "contract 0.2: delay rule and a floor of 100 earlier requests")
+PUBLISHED_RULES = (RULES[0], RULES[1], RULES[2], RULES[4])          # the delay rule alone differs from the last by too few moments to be shown beside it
+WORDED_RULES = (RULES[4],)
 CROSS_DELAY = ((0.2, 1.01, "more than a fifth of its service is still open this long"), (0.05, 0.2, "one in twenty to a fifth"), (-0.01, 0.05, "fewer than one in twenty"))
 CROSS_HISTORY = ((0.0, 100.0, "under 100"), (100.0, 300.0, "100 to 299"), (300.0, float("inf"), "300 or more"))
 LINE_A, LINE_B, LINE_C = "a number of days", "no number of days: most are still open a month on", "no estimate"
@@ -257,6 +269,34 @@ def tenths_shown(chance: np.ndarray) -> np.ndarray:
     tenth (at least 1), and 10 for nineteen in twenty or more ("nearly all")."""
     chance = np.asarray(chance, dtype="float64")
     return np.where(chance < 0.05, 0, np.where(chance >= 0.95, 10, np.clip(np.floor(chance * 10 + 0.5), 1, 9))).astype("int64")
+
+
+def small_differences(cells: Sequence[Tuple[object, np.ndarray, np.ndarray]], small: int = common.SMALL_GROUP) -> list:
+    """The pairs of published cells that could be subtracted from each other to give something small, each named by what the two share.
+
+    A cell is (what it shares with the cells it may be compared with, the moments in it, their answers as 1, 0 or
+    missing). Two cells with the same first part, one inside the other, give away their difference: the moments
+    by which the larger exceeds the smaller, and the closings and non-closings among them. A pair counts if any of
+    the three is from 1 to ``small`` - 1.
+    """
+    groups: Dict[object, list] = {}
+    for shared, mask, answer in cells:
+        groups.setdefault(shared, []).append((np.asarray(mask, dtype=bool), np.asarray(answer, dtype="float64")))
+    found = []
+    for shared, members in groups.items():
+        for i, (inner, _) in enumerate(members):
+            for j, (outer, answer) in enumerate(members):
+                if i == j or not inner.any() or (inner & ~outer).any():
+                    continue
+                extra = outer & ~inner
+                moments = int(extra.sum())
+                if moments == 0:
+                    continue
+                closings = float(np.nansum(answer[extra]))
+                known = float((~np.isnan(answer[extra])).sum())
+                if moments < small or 0 < closings < small or 0 < known - closings < small:
+                    found.append(shared)
+    return found
 
 
 def band_of(value: np.ndarray, bands) -> np.ndarray:
@@ -453,12 +493,13 @@ def main(argv=None) -> int:
     groups += [("earlier requests still open this long", label, history == code) for code, (_, _, label) in enumerate(so.SUPPORT_BANDS)]
     groups += [("still open after", f"{int(a)} days", age == a) for a in AGES]
     questions = [("the next 1, 3 and 7 days", HORIZONS, 7.0), ("the next 14 days", (14.0,), 14.0), ("the next 30 days", (30.0,), 30.0)]
-    score_rows = []
+    score_rows, scored_cells = [], []
     for question, horizons, shown_h in questions:
         known = np.all([~np.isnan(y[h]) for h in horizons], axis=0)
         base = could_be_scored & known
         for kind, label, in_group in groups:
             mask = base & in_group
+            scored_cells.append((("scores", kind, label), mask, np.full(len(table), np.nan)))
             for name in (WEEKDAY,) + methods:
                 entry = {"question": question, "grouped_by": kind, "group": label, "forecast": name, "rows": int(mask.sum())}
                 if mask.sum() >= common.SMALL_GROUP:
@@ -595,14 +636,18 @@ def main(argv=None) -> int:
                RULES[4]: (seen_this_old >= HISTORY_FLOOR) & (still_share > DELAY_RULE)}
     shown_rows, days_rows = [], []
     line = {}
+    published = []                                           # every published cell that differs from another only in its rules
     for name in methods:
         number = days_shown(middle[name])
         for rules in RULES:
             ok = allowed[rules]
             which = np.where(~ok, LINE_C, np.where(~np.isnan(number), LINE_A, LINE_B))
             line[(name, rules)] = (which, np.where(which == LINE_A, number, np.nan))
+            if rules not in PUBLISHED_RULES:
+                continue
             for label in (LINE_A, LINE_B, LINE_C):
                 mask = evaluate & (which == label)
+                published.append((("shown", name, label), mask, y[7.0]))
                 entry = {"forecast": name, "rules": rules, "line": label, "moments": int(evaluate.sum()), "rows": int(mask.sum()),
                          "share_of_moments": float(mask.sum() / evaluate.sum())}
                 if mask.sum() >= common.SMALL_GROUP:
@@ -619,7 +664,7 @@ def main(argv=None) -> int:
     multiples = (("closed within half the stated time", 0.5), ("closed within the stated time", 1.0), ("closed within twice the stated time", 2.0),
                  ("closed within three times the stated time", 3.0))
     for name in methods:
-        for rules in (RULES[0], RULES[1], RULES[4]):
+        for rules in WORDED_RULES:
             which, number = line[(name, rules)]
             base = could_be_scored & (which == LINE_A)
             subsets = [("every wait", np.ones(len(table), dtype=bool))] + [(f"open {label}", np.isin(age, ages)) for label, ages in
@@ -629,9 +674,11 @@ def main(argv=None) -> int:
                     if subset != "every wait" and values is not None:
                         continue
                     mine = base & in_subset & (np.isin(number, values) if values is not None else True)
+                    longest = closed_within(remaining, watched, number * multiples[-1][1])
                     for measure, multiple in multiples:
                         answer = closed_within(remaining, watched, number * multiple)
-                        known = mine & ~np.isnan(answer)
+                        known = mine & ~np.isnan(longest)        # one set of moments for the four measures: watched for three times the stated time
+                        published.append((("days", name, subset, label, measure), known, answer))
                         entry = {"forecast": name, "rules": rules, "wait": subset, "stated": label, "measure": measure, "rows": int(known.sum())}
                         if known.sum() >= common.SMALL_GROUP:
                             entry["share"] = float(answer[known].mean())
@@ -640,17 +687,25 @@ def main(argv=None) -> int:
 
     # ---- "about N in 10 are closed within a week": the words against what happened ----------------------------------------------------------
     word_rows = []
-    for rules in (RULES[0], RULES[4]):
+    for rules in WORDED_RULES:
         for h in (7.0, 30.0):
             said = tenths_shown(forecasts[COMPARATOR][ALL_H.index(h)])
             base = could_be_scored & allowed[rules] & ~np.isnan(y[h])
             for tenths in range(11):
                 mask = base & (said == tenths)
+                published.append((("words", h, tenths), mask, y[h]))
                 entry = {"rules": rules, "next_days": int(h), "worded_as_in_ten": tenths, "rows": int(mask.sum())}
                 if mask.sum() >= common.SMALL_GROUP:
                     entry.update({"share_closed": float(y[h][mask].mean()), "average_forecast": float(forecasts[COMPARATOR][ALL_H.index(h)][mask].mean())})
                 word_rows.append(entry)
     words = pd.DataFrame(word_rows)
+
+    given_away = small_differences(published + scored_cells)
+    print(f"  pairs of published rows whose difference would be small: {len(given_away)}", flush=True)      # safe: a count of pairs of table rows, not of requests
+    for shared in sorted(set(map(str, given_away))):
+        print(f"    {shared}", flush=True)                           # safe: the names of a table, a forecast and a wording
+    if given_away:
+        raise SystemExit("two published rows that differ only in their rules could be subtracted to give something under 11: regroup before anything is written")
 
     # ---- "N in 10 are closed by now": the stated share against what happened, for every scored request ----------------------------------
     statement_rows = []
