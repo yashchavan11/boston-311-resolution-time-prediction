@@ -159,6 +159,28 @@ def safe_together(answers: Dict[str, np.ndarray], order: Optional[Sequence[str]]
     return out
 
 
+def safe_split(counts: Dict[str, int], n: int) -> Dict[str, float]:
+    """The shares of a group that is split into parts, with their numerators in helper columns, so that no small part can be worked out.
+
+    The parts add up to the whole. If the small ones alone were left out, one minus the others would give them back. So further
+    parts are left out with them, the smallest first, until those left out are at least two and hold at least 11 requests.
+    """
+    if sum(counts.values()) != n:
+        raise ValueError("the parts of a split have to add up to the whole")
+    hidden = {name for name, k in counts.items() if 1 <= k < SMALL}
+    while hidden and (len(hidden) < 2 or sum(counts[name] for name in hidden) < SMALL):
+        others = [name for name, k in counts.items() if name not in hidden and k > 0]
+        if not others:
+            break
+        hidden.add(min(others, key=lambda name: counts[name]))
+    out: Dict[str, float] = {}
+    for name, k in counts.items():
+        shown = name not in hidden and n >= SMALL
+        out[name] = k / n if shown else np.nan
+        out[f"_{name}"] = k if shown else np.nan
+    return out
+
+
 def with_shares(row: Dict, part: pd.DataFrame, names: Dict[str, str], order: Sequence[str]) -> Dict:
     """A table row with the shares of ``part`` that may stand side by side. ``names`` maps a column of ``part`` to its published name."""
     shares = safe_together({column: part[column].to_numpy() for column in names}, order)

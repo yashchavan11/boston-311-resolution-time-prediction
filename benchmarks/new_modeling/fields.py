@@ -168,9 +168,28 @@ REGISTRY.update({
         **_CHANGE("_requests", "against_the_released_start", "against_the_scaled_start")}),
 })
 
+_WAYS = ("closed within an hour", "closed in an hour to a day", "closed in 1 to 7 days", "closed in 7 to 30 days", "closed after more than 30 days", "handed to another queue", "still open")
+_KINDS = ("resolved", "noted", "not_stated")
+_CONTEST = {"question": KEY, "_requests": COUNT, "squared_error": stat("_requests"), "difference_pct": stat("_requests"), "low_pct": stat("_requests"), "high_pct": stat("_requests")}
+
+REGISTRY.update({
+    # ---- quick and long requests (fast_and_slow.py). The parts of a split are settled in the script (recoverable.safe_split) ------------
+    "fast_and_slow/what_becomes.csv": _table({"_requests": COUNT, **_shares_of("_requests", *_WAYS)}),
+    "fast_and_slow/how_closed.csv": _table({"closed": KEY, "requests": COUNT, **_shares_of("requests", *_KINDS)}),
+    "fast_and_slow/what_explains.csv": _table({"question": KEY, "when": KEY, "_requests": COUNT, "explained_pct": stat("_requests")}),
+    "fast_and_slow/predictable.csv": _table({"question": KEY, "_requests": COUNT, "explained_pct": stat("_requests"), "explained_inside_a_service_pct": stat("_requests")}),
+    "fast_and_slow/clean_up_days.csv": _table({
+        "closed": KEY, "requests": COUNT, "_all": COUNT, "share_of_old_closings": share("_all", k="requests"), "service_days": OTHER, **_shares_of("requests", *_KINDS)},
+        rows_split=(("requests", ()),)),
+    "fast_and_slow/apart.csv": _table(_CONTEST),
+    "fast_and_slow/split_or_not.csv": _table(_CONTEST),
+})
+
 RUN = {"experiment": KEY, "recorded_at_utc": KEY, "code": KEY, "code.*": KEY, "code_files_not_in_the_commit.*": KEY, "data.*": KEY, "features_hash": KEY, "seconds": OTHER,
        "settings.*": SETTING}
 LEDGER: Dict[str, Table] = {
+    "fast_and_slow": Table({**RUN, "results.services": OTHER, "results.candidates_over_the_bar.*": KEY,
+                            "results.all_requests_pct.*": stat(certified="a difference of average scores over tens of thousands of requests")}),
     "target_forecasts": Table({**RUN, "results.target_met_requests": COUNT, "results.released_against_the_record_pct": stat("results.target_met_requests"),
                                "results.sentence_still_held": OTHER, "results.sentence_later_checks": OTHER,
                                "results.all_requests_pct.*": stat(certified="a difference of average scores over tens of thousands of requests"),
