@@ -46,6 +46,14 @@ def _later(more: int) -> Dict[str, Field]:
     return {f"_n_{more}_more": COUNT, f"_k_{more}_more": count(part_of=f"_n_{more}_more"), f"of_those_closed_within_{more}_more_days": share(f"_n_{more}_more", k=f"_k_{more}_more")}
 
 
+def _shares_of(group: str, *names: str) -> Dict[str, Field]:
+    """Shares of one group, each with its numerator in a helper column. Which of them may stand side by side is decided in the script (displayed_duration.safe_together)."""
+    return {column: field for name in names for column, field in ((f"_{name}", count(part_of=group)), (name, share(group, k=f"_{name}")))}
+
+
+_JUDGED = ("closed_by_the_stated_time", "closed_about_then", "badly_late")
+_DECIDED = "a word for whether shares of at least 200 requests lie inside the declared limits, or that there are fewer than 200"
+
 REGISTRY: Dict[str, Table] = {
     # ---- the City's target closure date: what it is (target_dates.py) ------------------------------------------------------------------
     "target_dates/coverage.csv": _table({"requests": COUNT, "_with": count(part_of="requests"), "with_a_target": share("requests", k="_with")}),
@@ -97,11 +105,44 @@ REGISTRY: Dict[str, Table] = {
     "target_dates/legacy_versions.csv": _table({
         "legacy_file": KEY, "cases_in_both_versions": COUNT, "_have_k": count(part_of="cases_in_both_versions"), "with_a_target_in_both": share("cases_in_both_versions", k="_have_k"),
         "_have": COUNT, "_same": count(part_of="_have"), "target_is_the_same_moment": share("_have", k="_same"), "target_differs": COUNT, "target_in_one_version_only": COUNT}),
+
+    # ---- the displayed duration of a new request (displayed_duration.py) ---------------------------------------------------------------
+    # The bands split the checked requests of a model, and the parts of the day split those of the released model again.
+    "displayed_duration/by_statement.csv": _table({
+        "stated": KEY, "checked": COUNT, **_shares_of("checked", "closed_by_half_the_time", "closed_by_the_stated_time", "closed_by_twice_the_time", "closed_by_three_times",
+                                                     "closed_about_then", "badly_late")}, rows_split=(("checked", ("model",)),)),
+    "displayed_duration/by_part_of_day.csv": _table({"filed": KEY, "checked": COUNT, **_shares_of("checked", *_JUDGED)}, rows_split=(("checked", ()),)),
+    "displayed_duration/by_service.csv": _table({
+        "show": stat(certified=_DECIDED), "checked": COUNT, "usual_wording": stat("checked"), **_shares_of("checked", *_JUDGED), "verdict": stat(certified=_DECIDED),
+        "_lately": COUNT, "_given": count(part_of="_lately"), "given_a_duration": share("_lately", k="_given"),
+        "_week": COUNT, "said_closed_in_a_week": stat("_week"), "_in_a_week": count(part_of="_week"), "closed_in_a_week": share("_week", k="_in_a_week"),
+        "weekly_sentence": stat(certified=_DECIDED), "_closures": COUNT, "_resolved": count(part_of="_closures"), "closures_marked_resolved": share("_closures", k="_resolved"),
+        "_noted": count(part_of="_closures"), "closures_marked_noted": share("_closures", k="_noted")}),
+    "displayed_duration/verdict_over_time.csv": _table({"chosen_on": KEY, "verdict": stat(certified=_DECIDED)}),
+    # The last row of each group is the sum of the six above it.
+    "displayed_duration/later_requests.csv": _table({
+        "chosen_on": KEY, "services": OTHER, "checked": COUNT, **_shares_of("checked", *_JUDGED), **{f"{name}_{end}": stat("checked") for name in _JUDGED for end in ("low", "high")}},
+        rows_split=(("checked", ("group",)),)),
+    "displayed_duration/coverage.csv": _table({"chosen_on": KEY, "shown": KEY, "requests": COUNT, "_all": COUNT, "share_of_answered_requests": share("_all", k="requests")},
+                                              rows_split=(("requests", ("chosen_on",)), ("requests", ("shown",)))),
+    # The variants choose overlapping sets of services. No count is given, and shares have two decimal places, so that two rows cannot be subtracted.
+    "displayed_duration/variants.csv": _table({
+        "variant": KEY, "_checked": COUNT, "services_on_23_november": OTHER, "share_of_answered_requests": stat("_checked"), **{name: stat("_checked") for name in _JUDGED}}),
+    "displayed_duration/comparators.csv": _table({
+        "measure": KEY, "requests": COUNT, "released": stat("requests"), "other": stat("requests"), "difference": stat("requests"), "ci_low": stat("requests"), "ci_high": stat("requests")}),
+    "displayed_duration/weekly_words.csv": _table({"shown": KEY, "worded": KEY, "requests": COUNT, **_shares_of("requests", "closed_in_a_week")}, rows_split=(("requests", ("shown",)),)),
+    "displayed_duration/more_than.csv": _table({"worded": KEY, "requests": COUNT, **_shares_of("requests", "closed_before_that", "closed_in_a_week")}),
+    "displayed_duration/range_words.csv": _table({"sentence": KEY, "stands_for": SETTING, "requests": COUNT, **_shares_of("requests", "inside_the_range", "after_the_range")}),
 }
 
 RUN = {"experiment": KEY, "recorded_at_utc": KEY, "code": KEY, "code.*": KEY, "code_files_not_in_the_commit.*": KEY, "data.*": KEY, "features_hash": KEY, "seconds": OTHER,
        "settings.*": SETTING}
 LEDGER: Dict[str, Table] = {
+    "displayed_duration": Table({**RUN, "results.answered": COUNT, "results.with_a_duration": share("results.answered"), "results.typical_duration.*": KEY,
+                                 "results.weekly_sentence.*": KEY, "results.no_number.*": KEY, "results.later_requests.*.checked": COUNT,
+                                 "results.later_requests.*": stat(certified="taken from the table later_requests.csv, where it was held to the rule beside its count"),
+                                 "results.qualified_service_windows_with_100_requests": OTHER, "results.of_which_still_met_the_rule": OTHER,
+                                 "results.weekly_service_windows_with_100_requests": OTHER, "results.of_which_the_sentence_still_held": OTHER}),
     "target_dates": Table({**RUN, "results.requests": COUNT, "results.with_a_target": share("results.requests"), "results.requests_due": COUNT,
                            "results.met": share("results.requests_due"), "results.services_listed": OTHER, "results.services_on_a_working_day_rule.*": KEY,
                            "results.services_whose_target_changed.*": KEY,
