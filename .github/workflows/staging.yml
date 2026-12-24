@@ -1,209 +1,37 @@
-# A rehearsal of the whole hosted flow, on GitHub's machines, with the City's real files.
-#
-# It publishes nothing. Its keys are made up for the run and thrown away. It runs the same commands as
-# the scheduled jobs (python -m b311.ops.hosted ...), and keeps its files on two releases of this
-# repository that are never published: GitHub shows an unpublished release only to people who can push
-# here. One stands in for the private state repository, the other for the public release. Both are
-# deleted at the end, whatever happened. It shows that:
-#   1. this run can create, fill, read and delete an unpublished release, and with nothing stored only
-#      a first start may run;
-#   2. an empty machine can fetch every City file, train the released recipe and build the first bundle;
-#   3. the state is stored encrypted, the job cannot create the public release itself, and only the
-#      bundle and its pointer go to the public stand-in;
-#   4. a second, empty machine loads that state and runs the daily job from it;
-#   5. the service container, given only the published folder and the signing key, verifies the bundle,
-#      answers correctly, meets the serving budget with the real bundle, and shows the operator the
-#      monitoring summary it read from private storage;
-#   6. the front end, built as plain files and hosted apart from the API, works in a real browser, and
-#      still appears with a clear message while the API is stopped;
-#   7. holding an issue type back and rolling back both reach the running service, and a bundle signed
-#      with another key is refused.
-#
-# Every check is a script that raises when it does not hold, and says why in an annotation on the run's
-# summary page. The log of this rehearsal is public. It shows facts about a throwaway instance built that
-# minute from public City data.
-#
-# It runs when this file changes on the working branch, or by hand.
-name: Staging rehearsal
+# This public checkout can exercise the candidate with invented fixtures only.
+# Live staging and its encrypted storage have a separate private owner.
+name: Publication and restore rehearsal on invented data
 
 on:
-  push:
-    branches: [product/boston-311]
-    paths: [".github/workflows/staging.yml"]
   workflow_dispatch:
 
 permissions:
-  contents: write   # to make and delete the two unpublished releases. No commit is made.
+  contents: read
 
-# "bash" here means bash with -e and pipefail, so a failing command in a pipe fails its step.
 defaults:
   run:
     shell: bash
 
-concurrency:
-  group: staging
-  cancel-in-progress: true
-
-env:
-  B311_PUBLISH_DIR: published
-  B311_TRIGGER: manual
-  B311_STATE_REPO: ${{ github.repository }}
-  B311_STATE_RELEASE: rehearsal-state-${{ github.run_id }}-${{ github.run_attempt }}
-  B311_STATE_DRAFT: "1"
-  B311_PUBLIC_RELEASE: rehearsal-public-${{ github.run_id }}-${{ github.run_attempt }}
-  B311_PUBLIC_DRAFT: "1"
-
 jobs:
-  rehearse:
-    name: Whole flow on real City files (nothing published)
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: requirements/*.txt
       - name: Install the pinned packages
-        run: python -m pip install -r requirements/jobs.txt
-
-      - name: Make throwaway keys for this rehearsal
         run: |
-          for name in B311_STORE_KEY B311_BUNDLE_KEY B311_MATCH_SALT B311_ADMIN_TOKEN; do
-            value=$(python -c "import secrets; print(secrets.token_hex(32))")
-            echo "::add-mask::$value"
-            echo "$name=$value" >> "$GITHUB_ENV"
-          done
-
-      - name: "Storage self-test: create, fill, read back and delete an unpublished release"
-        # Before the long steps, so a storage problem shows in the first minute. First it removes what an earlier,
-        # failed rehearsal may have left behind. This step is what found, on 23 December 2026, that GitHub's list
-        # of releases can be a couple of seconds behind a release that was just created.
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          python benchmarks/service/rehearsal_storage.py sweep
-          python benchmarks/service/rehearsal_storage.py self-test
-
-      - name: "Machine 1: the storage is writable, and with nothing stored only a first start may run"
-        env:
-          B311_STATE_TOKEN: ${{ github.token }}
-        run: |
-          python -m b311.ops.hosted check-setup
-          INPUT_COMMAND=daily python benchmarks/service/expect_refusal.py "The first command to run is start" -- python -m b311.ops.hosted load
-          INPUT_COMMAND=start python -m b311.ops.hosted load
-
-      - name: "Machine 1: fetch every City file, train, register, build and sign the first bundle"
-        env:
-          INPUT_COMMAND: start
-          INPUT_RECIPE: blend_slot_curve_joint_gbm
-          INPUT_MODEL_VERSION: staging-1
-        run: |
-          set +e
-          python -m b311.ops.hosted run
-          code=$?
-          set -e
-          echo "start ended with exit status $code"
-          if [ "$code" != "0" ] && [ "$code" != "2" ]; then exit 1; fi
-          ls -la published
-
-      - name: "Machine 1: store the output and the state, then publish"
-        env:
-          B311_STATE_TOKEN: ${{ github.token }}
-          GITHUB_TOKEN: ${{ github.token }}
-          INPUT_COMMAND: start
-        run: |
-          python -m b311.ops.hosted save-output
-          python -m b311.ops.hosted save
-          # Putting the model in public is the owner's decision. The job must refuse while the release is not there.
-          python benchmarks/service/expect_refusal.py "owner's decision" -- python -m b311.ops.hosted publish
-          python benchmarks/service/rehearsal_storage.py stand-in
-          python -m b311.ops.hosted publish
-
-      - name: Wipe the machine
-        run: rm -rf data published incoming outgoing job-output.txt
-
-      - name: "Machine 2: load the stored state and run the daily job"
-        env:
-          B311_STATE_TOKEN: ${{ github.token }}
-          INPUT_COMMAND: daily
-        run: |
-          python -m b311.ops.hosted load
-          set +e
-          python -m b311.ops.hosted run
-          code=$?
-          set -e
-          echo "the daily job ended with exit status $code"
-          if [ "$code" != "0" ] && [ "$code" != "2" ]; then exit 1; fi
-
-      - name: "Machine 2: store the output and the state, publish, call the watchdog"
-        env:
-          B311_STATE_TOKEN: ${{ github.token }}
-          GITHUB_TOKEN: ${{ github.token }}
-          INPUT_COMMAND: daily
-        run: |
-          python -m b311.ops.hosted save-output
-          python -m b311.ops.hosted save
-          python -m b311.ops.hosted publish
-          python -m b311.ops.hosted publish     # again: nothing changed, so nothing is uploaded
-          python -m b311.ops.hosted heartbeat   # no watchdog is configured here: it says so and does not fail
-
-      - name: What is on the two releases, and what a visitor without a token gets
-        env:
-          B311_STATE_TOKEN: ${{ github.token }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python benchmarks/service/rehearsal_storage.py inspect --states 2 --outputs 2
-
-      - name: Build the image and start the service on what was published
-        env:
-          B311_STATE_READ_TOKEN: ${{ github.token }}
-        run: |
-          docker build -q -t b311-service .
-          docker run -d --name service --cpus 1 --memory 512m -p 7860:7860 -v "$PWD/published:/published:ro" \
-            -e B311_BUNDLE_FOLDER=/published -e B311_BUNDLE_KEY -e B311_ADMIN_TOKEN -e B311_REFRESH_SECONDS=5 -e B311_RATE_LIMIT=1000000 \
-            -e B311_STATE_REPO -e B311_STATE_RELEASE -e B311_STATE_READ_TOKEN b311-service
-
-      - name: Check the service from outside, with the real bundle, on one CPU and 512 MB
-        run: |
-          python benchmarks/service/check_service.py --base http://127.0.0.1:7860 --wait-ready-seconds 180 --max-ready-seconds 15 --max-data-age-hours 48 \
-            --requests 2000 --concurrency 20 --p95-ms 250 | tee check.json
-          docker stats --no-stream --format '{{.MemUsage}}' service | tee memory.txt
-
-      - name: What a resident and the operator would see
-        run: >
-          python benchmarks/service/rehearsal_facts.py --base http://127.0.0.1:7860 --check check.json --memory memory.txt
-          --private-summary --accuracy-section --title "Real bundle on one CPU and 512 MB (limits: ready in 15 s, 250 ms, 400 MB)"
-
-      - name: The front end, hosted apart from the API, in a real browser
-        run: |
-          B311_LOCAL_TEST=1 B311_API_BASE=http://127.0.0.1:7860 sh deploy/build_static_site.sh site
-          python -m http.server 8080 --bind 127.0.0.1 --directory site > front-end.log 2>&1 &
-          sleep 2
-          python benchmarks/service/check_front_end.py --page http://127.0.0.1:8080/ --api http://127.0.0.1:7860
-
-      - name: The same page while the API is stopped
-        run: |
-          docker stop service
-          python benchmarks/service/check_front_end.py --page http://127.0.0.1:8080/ --api http://127.0.0.1:7860 --api-is-down
-          docker start service
-          python benchmarks/service/check_service.py --base http://127.0.0.1:7860 --wait-ready-seconds 120 --max-data-age-hours 48 --requests 50 --concurrency 5 --p95-ms 1000 > restart.json
-          python benchmarks/service/check_front_end.py --page http://127.0.0.1:8080/ --api http://127.0.0.1:7860
-
-      - name: Hold an issue type back, roll back, and offer the running service a forged bundle
-        run: python benchmarks/service/check_operations.py --base http://127.0.0.1:7860 --publish-dir published
-
-      - name: Delete the rehearsal's two releases
-        if: always()
-        env:
-          B311_STATE_TOKEN: ${{ github.token }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python benchmarks/service/rehearsal_storage.py cleanup
-
-      - name: Output and logs when something failed
-        if: failure()
-        run: |
-          tail -80 job-output.txt || true
-          docker logs service 2>&1 | tail -60 || true
+          python -m pip install -r requirements/dev.txt
+          python -m pip check
+      - name: Check the hosted command contract
+        run: python -m pytest -q tests/test_hosted.py
+      - name: Check private storage and a clean restore
+        run: python -m pytest -q tests/test_private_state.py
+      - name: Check interruption, fallback and retry
+        run: python -m pytest -q tests/test_rotation_recovery.py tests/test_failed_publication.py tests/test_publishing_again.py
+      - name: Check the operator output boundary
+        run: python -m pytest -q tests/test_publication_cli.py

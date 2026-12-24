@@ -1,161 +1,35 @@
-# A real staging copy, on real hosts, that publishes nothing.
-#
-# This run trains on the City's current files with the real keys, runs the daily job once, and stores
-# the state and the signed bundle on the PRIVATE repository under names of their own (staging-state,
-# staging-data). The staging services on Render (deploy/render.staging.yaml) read the bundle from there
-# with a read-only token. Nothing reaches the public release, and the scheduled jobs' own state
-# (service-state) is never touched.
-#
-# Each run starts staging over: it deletes the two staging releases and runs a first start. Staging
-# keeps no history worth keeping.
-#
-# If the addresses of the staging services are set (variables B311_STAGING_API_URL and
-# B311_STAGING_SITE_URL), the run then waits for the service to load the new bundle and checks both from
-# outside, the page in a real browser.
-#
-# It runs when this file changes on the working branch, or by hand once the file is on the default
-# branch. It needs the same secrets as the scheduled jobs. Until the owner has set them it says so and
-# does nothing.
-name: Staging site
+# This public checkout can exercise the candidate with invented fixtures only.
+# Live staging and its encrypted storage have a separate private owner.
+name: Staging page checks on invented data
 
 on:
-  push:
-    branches: [product/boston-311]
-    paths: [".github/workflows/staging-site.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# "bash" here means bash with -e and pipefail, so a failing command in a pipe fails its step.
 defaults:
   run:
     shell: bash
 
-concurrency:
-  group: staging-site
-  cancel-in-progress: false
-
-env:
-  B311_PUBLISH_DIR: published
-  B311_TRIGGER: manual
-  B311_STATE_REPO: ${{ vars.B311_STATE_REPO }}
-  B311_STATE_RELEASE: staging-state
-  B311_PUBLIC_REPO: ${{ vars.B311_STATE_REPO }}
-  B311_PUBLIC_RELEASE: staging-data
-  STAGING_API: ${{ vars.B311_STAGING_API_URL }}
-  STAGING_SITE: ${{ vars.B311_STAGING_SITE_URL }}
-
 jobs:
-  stage:
-    name: Build staging on the private repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: requirements/*.txt
       - name: Install the pinned packages
-        run: python -m pip install -r requirements/jobs.txt
-
-      - name: Has the owner set the keys and the private storage?
-        id: setup
-        env:
-          B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
-          B311_BUNDLE_KEY: ${{ secrets.B311_BUNDLE_KEY }}
-          B311_MATCH_SALT: ${{ secrets.B311_MATCH_SALT }}
-          B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
-        run: python -m b311.ops.hosted configured
-
-      - name: The private storage is writable
-        if: steps.setup.outputs.configured == 'true'
-        env:
-          B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
-          B311_BUNDLE_KEY: ${{ secrets.B311_BUNDLE_KEY }}
-          B311_MATCH_SALT: ${{ secrets.B311_MATCH_SALT }}
-          B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
-        run: python -m b311.ops.hosted check-setup
-
-      - name: Start staging over
-        if: steps.setup.outputs.configured == 'true'
-        env:
-          B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
-          B311_PUBLIC_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
         run: |
-          python benchmarks/service/rehearsal_storage.py cleanup
-          python benchmarks/service/rehearsal_storage.py stand-in
-          INPUT_COMMAND=start python -m b311.ops.hosted load
-
-      - name: Fetch every City file, train, register, build and sign the first bundle
-        if: steps.setup.outputs.configured == 'true'
-        env:
-          B311_BUNDLE_KEY: ${{ secrets.B311_BUNDLE_KEY }}
-          B311_MATCH_SALT: ${{ secrets.B311_MATCH_SALT }}
-          INPUT_COMMAND: start
-          INPUT_RECIPE: blend_slot_curve_joint_gbm
-          INPUT_MODEL_VERSION: staging
-        run: |
-          set +e
-          python -m b311.ops.hosted run
-          code=$?
-          set -e
-          echo "start ended with exit status $code"
-          if [ "$code" != "0" ] && [ "$code" != "2" ]; then exit 1; fi
-
-      - name: Store the output and the state, on the private repository
-        if: steps.setup.outputs.configured == 'true'
-        env:
-          B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
-          B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
-          INPUT_COMMAND: start
-        run: |
-          python -m b311.ops.hosted save-output
-          python -m b311.ops.hosted save
-
-      - name: Run the daily job once
-        if: steps.setup.outputs.configured == 'true'
-        env:
-          B311_BUNDLE_KEY: ${{ secrets.B311_BUNDLE_KEY }}
-          B311_MATCH_SALT: ${{ secrets.B311_MATCH_SALT }}
-          INPUT_COMMAND: daily
-        run: |
-          set +e
-          python -m b311.ops.hosted run
-          code=$?
-          set -e
-          echo "the daily job ended with exit status $code"
-          if [ "$code" != "0" ] && [ "$code" != "2" ]; then exit 1; fi
-
-      - name: Store the output and the state again, and publish the bundle to the private stand-in
-        if: steps.setup.outputs.configured == 'true'
-        env:
-          B311_STORE_KEY: ${{ secrets.B311_STORE_KEY }}
-          B311_STATE_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
-          B311_PUBLIC_TOKEN: ${{ secrets.B311_STATE_TOKEN }}
-          INPUT_COMMAND: daily
-        run: |
-          python -m b311.ops.hosted save-output
-          python -m b311.ops.hosted save
-          python -m b311.ops.hosted publish
-
-      - name: Wait for the staging service to load this bundle, and check it from outside
-        if: steps.setup.outputs.configured == 'true' && vars.B311_STAGING_API_URL != ''
-        env:
-          B311_ADMIN_TOKEN: ${{ secrets.B311_ADMIN_TOKEN }}
-        run: |
-          python benchmarks/service/check_service.py --base "$STAGING_API" --expect-bundle-from published/ACTIVE.json --wait-ready-seconds 900 \
-            --max-data-age-hours 48 --requests 300 --concurrency 5 --p95-ms 2000 | tee check.json
-          python benchmarks/service/rehearsal_facts.py --base "$STAGING_API" --check check.json --private-summary --accuracy-section --title "Staging on the free plan"
-
-      - name: The staging page, in a real browser
-        if: steps.setup.outputs.configured == 'true' && vars.B311_STAGING_API_URL != '' && vars.B311_STAGING_SITE_URL != ''
-        run: python benchmarks/service/check_front_end.py --page "$STAGING_SITE" --api "$STAGING_API" --seconds 60
-
-      - name: Where things stand
-        if: steps.setup.outputs.configured == 'true' && vars.B311_STAGING_API_URL == ''
-        run: echo "::notice title=Staging bundle is ready::The state and the signed bundle are on the private repository. The staging services do not exist yet, or their addresses are not set as the variables B311_STAGING_API_URL and B311_STAGING_SITE_URL."
+          python -m pip install -r requirements/dev.txt
+          python -m pip check
+      - name: Check the static page and the private reader
+        run: python -m pytest -q tests/test_private_reader_and_static_site.py
+      - name: Check public response fields and the release floor
+        run: python -m pytest -q tests/test_public.py tests/test_release_policy.py
+      - name: Check the service and active publication signals
+        run: python -m pytest -q tests/test_serving.py tests/test_service_probe.py

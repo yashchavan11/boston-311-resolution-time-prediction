@@ -155,20 +155,30 @@ class TestTheScheduledJobs:
         assert "always()" not in watchdog, "a run whose state could not be saved or published is not reported as completed"
 
 
-class TestTheRehearsal:
-    TEXT = (ROOT / ".github" / "workflows" / "staging.yml").read_text(encoding="utf-8")
+@pytest.mark.parametrize("file", ["staging.yml", "staging-site.yml"])
+class TestPublicRehearsals:
+    def test_manual_invented_data_only(self, file):
+        text = (ROOT / ".github" / "workflows" / file).read_text(encoding="utf-8")
+        assert text.split("on:\n", 1)[1].split("\npermissions:", 1)[0].strip() == "workflow_dispatch:"
+        assert "permissions:\n  contents: read" in text and "write" not in text
+        assert "github.token" not in text and "secrets." not in text and "vars." not in text
+        assert len(list(scripts(text))) >= 4
+        for block in scripts(text):
+            for line in block.splitlines():
+                command = line.strip()
+                if not command or command in ("python -m pip install -r requirements/dev.txt", "python -m pip check"):
+                    continue
+                assert command.startswith("python -m pytest -q tests/")
+                for name in command.split()[4:]:
+                    assert re.fullmatch(r"tests/test_[a-z_]+\.py", name)
+                    assert (ROOT / name).is_file()
+        assert "workflows_and_keys" not in text
 
-    def test_it_uses_the_same_commands_as_the_jobs(self):
-        for action in ("check-setup", "load", "run", "save-output", "save", "publish", "heartbeat"):
-            assert f"python -m b311.ops.hosted {action}" in self.TEXT
-
-    def test_its_releases_are_never_published_and_always_deleted(self):
-        assert 'B311_STATE_DRAFT: "1"' in self.TEXT and 'B311_PUBLIC_DRAFT: "1"' in self.TEXT
-        cleanup = step(self.TEXT, "Delete the rehearsal's two releases")
-        assert "if: always()" in cleanup and "rehearsal_storage.py cleanup" in cleanup
-
-    def test_it_needs_no_stored_secret(self):
-        assert "${{ secrets." not in self.TEXT and "secrets.B311" not in self.TEXT
+    def test_retired_staging_mutations_are_unreachable(self, file):
+        text = (ROOT / ".github" / "workflows" / file).read_text(encoding="utf-8")
+        for unsafe in ("rehearsal_storage", "cleanup", "stand-in", "staging-data", "staging-state",
+                       "b311.ops.hosted", "rm -", "deploy/", "INPUT_COMMAND", "B311_", "workflow_call", "schedule:"):
+            assert unsafe not in text
 
 
 class TestNoKeyInGitOrInTheImage:
@@ -240,16 +250,12 @@ class TestTheStagingSite:
     TEXT = (ROOT / ".github" / "workflows" / "staging-site.yml").read_text(encoding="utf-8")
     BLUEPRINT = (ROOT / "deploy" / "render.staging.yaml").read_text(encoding="utf-8")
 
-    def test_it_writes_only_to_staging_names_on_the_private_repository(self):
-        assert "B311_STATE_RELEASE: staging-state" in self.TEXT and "B311_PUBLIC_RELEASE: staging-data" in self.TEXT
-        assert "B311_PUBLIC_REPO: ${{ vars.B311_STATE_REPO }}" in self.TEXT, "the bundle goes to the private repository, not to this one"
-        assert "github.token" not in self.TEXT and "contents: read" in self.TEXT, "the run holds no permission to write to the public repository"
-        assert "service-state" not in self.TEXT.split("jobs:", 1)[1] and "service-data" not in self.TEXT.split("jobs:", 1)[1]
+    def test_the_public_repo_only_checks_invented_examples(self):
+        assert "test_public.py" in self.TEXT and "test_service_probe.py" in self.TEXT
+        assert "test_private_reader_and_static_site.py" in self.TEXT
+        assert "B311_STATE_REPO" not in self.TEXT and "B311_PUBLIC_REPO" not in self.TEXT
+        assert "github.token" not in self.TEXT and "contents: read" in self.TEXT
 
-    def test_it_does_nothing_until_the_owner_has_set_the_keys(self):
-        steps = self.TEXT.split("      - name: ")[1:]
-        guarded = [step for step in steps if not step.startswith(("Install the pinned packages", "Has the owner set the keys"))]
-        assert len(guarded) >= 8 and all("if: steps.setup.outputs.configured == 'true'" in step for step in guarded)
 
     def test_the_staging_services_read_the_private_bundle_and_stay_out_of_search_engines(self):
         assert "B311_BUNDLE_RELEASE\n        value: staging-data" in self.BLUEPRINT and "B311_STATE_RELEASE\n        value: staging-state" in self.BLUEPRINT

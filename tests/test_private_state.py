@@ -917,25 +917,24 @@ class TestTheRehearsalsOwnChecks:
             rehearsal.self_test({"GITHUB_REPOSITORY": "someone/public", "GITHUB_TOKEN": TOKEN}, store=store, later_step=later)
         assert github.releases == {}, "nothing is left behind even when it cannot be listed"
 
-    def test_leftovers_of_earlier_rehearsals_are_swept_and_nothing_else_is(self):
+    @pytest.mark.parametrize("action", ["cleanup", "sweep", "self-test", "stand-in", "inspect"])
+    @pytest.mark.parametrize("prefix", ["staging", "rehearsal", "service"])
+    def test_old_rehearsal_commands_never_reach_an_existing_store(self, action, prefix, monkeypatch):
         rehearsal = self.load("rehearsal_storage")
-        github = FakeGitHub("someone/public")
-        github.new_release("rehearsal-state-111-1", draft=True); github.new_release("rehearsal-state-111-1", draft=True); github.new_release("rehearsal-public-111-1", draft=True)
-        github.new_release("rehearsal-published-by-hand"); github.new_release("service-data"); github.new_release("v1.0", draft=True)
-        store = ReleaseStore("someone/public", "service-data", TOKEN, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
-        assert sorted(rehearsal.sweep(store)) == ["rehearsal-public-111-1", "rehearsal-state-111-1", "rehearsal-state-111-1"]
-        assert sorted(r["tag_name"] for r in github.releases.values()) == ["rehearsal-published-by-hand", "service-data", "v1.0"]
+        monkeypatch.setenv("B311_STATE_RELEASE", prefix + "-state")
+        monkeypatch.setenv("B311_PUBLIC_RELEASE", prefix + "-data")
 
-    def test_only_rehearsal_and_staging_releases_are_ever_created_or_deleted_by_the_script(self, monkeypatch):
-        rehearsal = self.load("rehearsal_storage")
-        for name in ("B311_STATE_REPO", "B311_STATE_TOKEN", "GITHUB_REPOSITORY", "GITHUB_TOKEN"):
-            monkeypatch.setenv(name, "someone/public" if name.endswith("REPO") or name.endswith("REPOSITORY") else TOKEN)
-        for release in ("B311_STATE_RELEASE", "B311_PUBLIC_RELEASE", "B311_PUBLIC_REPO", "B311_PUBLIC_TOKEN"):
-            monkeypatch.delenv(release, raising=False)
-        with pytest.raises(SystemExit, match="Refusing to delete the release 'service-state'"):
-            rehearsal.main(["cleanup"])
-        with pytest.raises(SystemExit, match="Refusing to create the release 'service-data'"):
-            rehearsal.main(["stand-in"])
+        def forbidden(*args, **kwargs):
+            pytest.fail("The retired remote rehearsal attempted a storage operation")
+
+        for method in ("state_store", "public_store"):
+            monkeypatch.setattr(rehearsal.hosted, method, forbidden)
+        for method in ("self_test", "inspect"):
+            monkeypatch.setattr(rehearsal, method, forbidden)
+        with pytest.raises(SystemExit, match="remote rehearsal is retired"):
+            rehearsal.main([action])
+        assert not hasattr(rehearsal, "sweep")
+
 
     def test_a_title_with_a_comma_or_a_colon_is_not_cut_short(self, capsys, monkeypatch):
         """Seen on GitHub: a notice titled "... (limits: ready in 15 s, 250 ms, 400 MB)" was cut at its first comma."""
