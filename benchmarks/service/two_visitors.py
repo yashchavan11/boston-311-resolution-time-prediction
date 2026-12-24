@@ -18,9 +18,13 @@ and a third step reads both reports:
                 burst must have been held to the limit
 
 Each machine asks the host itself which address it sees for it (the
-host's own /cdn-cgi/trace page) and reports a hash of that, so the verdict
-can tell that the two really were different visitors. No address is
-printed or stored.
+host's own /cdn-cgi/trace page) and reports two characters of a hash of
+that, so the verdict can tell that the two were different visitors. No
+address is printed or stored, and none can be worked out: a whole hash of
+an IPv4 address can be turned back by trying all of them, while sixteen
+million addresses share any two characters. The price is that two
+different visitors look like one in 1 case out of 256. The verdict is
+then "inconclusive", and the check is run again.
 
 This is a check of one's own service. A burst is capped in the code at 10
 requests a second and 600 in all, which is far too little to trouble a
@@ -73,11 +77,14 @@ def fetch(url: str, timeout: float = 20.0) -> "tuple[int, bytes]":
 
 
 def address_key(base: str) -> Optional[str]:
-    """A hash of the address the host sees for this machine, or None where the host has no such page. Never the address."""
+    """Two characters of a hash of the address the host sees for this machine, or None where the host has no such page.
+
+    Enough to tell two machines apart, and too little to find the address by trying every one.
+    """
     status, body = fetch(base.rstrip("/") + "/cdn-cgi/trace")
     for line in body.decode("utf-8", "replace").splitlines() if status == 200 else []:
         if line.startswith("ip=") and len(line) > 3:
-            return hashlib.sha256(line[3:].strip().encode("utf-8")).hexdigest()[:16]
+            return hashlib.sha256(line[3:].strip().encode("utf-8")).hexdigest()[:2]
     return None
 
 
@@ -170,7 +177,8 @@ def verdict(bystander: Dict[str, Any], burst: Dict[str, Any], limit: int = 60, s
     inconclusive: List[str] = []
     if bystander.get("address_key") and burst.get("address_key"):
         if bystander["address_key"] == burst["address_key"]:
-            inconclusive.append("both machines reached the service from the same address, so they were one visitor")
+            inconclusive.append("both machines seem to have reached the service from the same address, so they may have been one visitor. "
+                                "Two different addresses look the same in 1 case out of 256: run the check again")
     else:
         notes.append("the host did not say which address it saw, so that the two machines were different visitors is assumed, not checked")
     if not (bystander["started_at"] <= overlap_from and bystander["ended_at"] >= overlap_to):

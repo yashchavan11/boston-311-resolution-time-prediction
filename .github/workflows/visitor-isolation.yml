@@ -8,15 +8,16 @@
 # The burst is 300 requests in one minute, against a service of our own. The script caps itself at
 # 10 requests a second and 600 in all.
 #
-# When it runs: when this file or the script changes on a product branch, and by hand. Started by a
-# change, it reports what it found and ends well either way, because the finding is the point. Started
-# by hand it fails unless each visitor had their own limit, unless told to report only.
+# When it runs: by hand only. It sends 385 requests to a running service, so a person decides when. It
+# used to start on every push that changed it, and merging the branch that holds it would then have
+# tested the service before the new code was deployed to it. It fails unless each visitor had their own
+# limit, unless told to report only.
+#
+# GitHub offers a run by hand only for a workflow that is on the default branch. Until this file is
+# there, the same check is started from the private staging repository, which holds a copy.
 name: Two visitors, one limit each
 
 on:
-  push:
-    branches: ["product/**"]
-    paths: [".github/workflows/visitor-isolation.yml", "benchmarks/service/two_visitors.py"]
   workflow_dispatch:
     inputs:
       report_only:
@@ -104,7 +105,7 @@ jobs:
         env:
           BYSTANDER: ${{ needs.bystander.outputs.report }}
           BURST: ${{ needs.burst.outputs.report }}
-          REPORT_ONLY: ${{ github.event_name == 'push' || inputs.report_only }}
+          REPORT_ONLY: ${{ inputs.report_only }}
         run: |
           if [ "$REPORT_ONLY" = "true" ]; then
             python3 benchmarks/service/two_visitors.py verdict --report-only

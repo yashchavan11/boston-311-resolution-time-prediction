@@ -109,6 +109,15 @@ class TestEveryWorkflow:
             assert "persist-credentials: false" in found.group(1)
         assert text.count("actions/checkout@") == text.count("persist-credentials: false")
 
+    def test_a_check_that_sends_a_burst_to_a_running_service_starts_by_hand_only(self, path):
+        # Found by the independent review of 24 December 2026: merging the branch that held such a check would by itself have
+        # sent 385 requests to live staging, before the code under test was deployed to it.
+        text = path.read_text(encoding="utf-8")
+        if "two_visitors.py" not in text:
+            return
+        triggers = re.search(r"^on:\n((?:[ #].*\n|\n)+)", text, flags=re.M).group(1)
+        assert re.findall(r"^  (\w+):", triggers, flags=re.M) == ["workflow_dispatch"], f"{path.name} must not start by itself"
+
     def test_nothing_is_committed_or_pushed(self, path):
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"git (commit|push|tag)|gh release (create|upload)|gh pr ", text)

@@ -87,10 +87,16 @@ class TestTheCheckItself:
         with pytest.raises(SystemExit, match="at most 600 requests, and at most 10 a second"):
             check.run("burst", "http://127.0.0.1:9", 0.0, count, every, 6)
 
-    def test_no_address_leaves_the_machine_only_a_hash(self, monkeypatch):
-        monkeypatch.setattr(check, "fetch", lambda url, timeout=20.0: (200, b"fl=1\nh=example.org\nip=203.0.113.7\nts=1\n"))
-        key = check.address_key("https://example.org")
-        assert key and len(key) == 16 and "203" not in key
+    def test_no_address_leaves_the_machine_and_none_can_be_worked_out(self, monkeypatch):
+        def seen(address):
+            monkeypatch.setattr(check, "fetch", lambda url, timeout=20.0: (200, f"fl=1\nh=example.org\nip={address}\nts=1\n".encode()))
+            return check.address_key("https://example.org")
+        key = seen("203.0.113.7")
+        assert key and len(key) == 2 and seen("203.0.113.7") == key, "the same machine always reports the same"
+        # The review turned the longer hash back into the address by trying all of them. With two characters, trying them all
+        # leaves hundreds of candidates in this one small range, and sixteen million over all addresses.
+        candidates = sum(seen(f"203.0.{a}.{b}") == key for a in range(256) for b in range(0, 256, 4))
+        assert candidates > 40, f"only {candidates} addresses of a quarter of one /16 fit"
         monkeypatch.setattr(check, "fetch", lambda url, timeout=20.0: (404, b""))
         assert check.address_key("https://example.org") is None
 
