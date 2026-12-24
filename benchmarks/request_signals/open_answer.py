@@ -38,7 +38,16 @@ recent pace     no curve at all for the level: for the request's service, the cl
 
 Fixed before the first run that wrote a table: the eight weeks (the still-open study's own window), PRIOR_EVENTS
 = 20, PRIOR_REQUESTS = 50, ratios kept within 0.1 to 3, the five bands of further days, the rounding of the
-displayed number, the rule sets of the coverage table, the bands of every table. None was tuned.
+displayed number, four rule sets of the coverage table. None was tuned.
+
+Changed after the first recorded run (commit c3af8bd), and why. Three tables of that run were regrouped before
+anything was published, because a count under 11 could be worked out from them by subtraction: the crossed table
+had a cell under 11 whose row and column totals are in the still-open study's tables, the worded numbers of days
+had a wording under 11 beside the total of all wordings, and a service's three periods had a share held back
+beside that service's published share for the whole period. They are now three bands by three, "1 to 3 days" as
+one wording, and only services with all three periods fit to show. A fifth rule set was added at the same time
+(the delay rule with a floor of 100 earlier requests), after the tables showed the history rule of 300 adding
+refusals and no accuracy.
 
 Why the counting forecast says too much (the hypothesis the tables test)
 -------------------------------------------------------------------------
@@ -105,6 +114,7 @@ PRIOR_REQUESTS = 50.0
 RATIO_LIMITS = (0.1, 3.0)
 LONGEST_NUMBER = 30.0                                   # no number of days beyond this many more days
 HISTORY_RULE = 300.0                                    # the contract's rule 6
+HISTORY_FLOOR = 100.0                                   # the floor proposed for contract 0.2
 DELAY_RULE = 0.2                                        # the contract's rule 7: at most this share of the service still open
 REHEARSAL_WINDOW = (pd.Timestamp("2026-09-28"), pd.Timestamp("2026-11-09"))      # six whole weeks, as rehearse.py says
 COHORTS = ((1.0, 3.0), (3.0, 7.0), (5.0, 7.0), (7.0, 14.0), (14.0, 30.0))        # the protocol's pairs: still open after, closed by day
@@ -114,7 +124,10 @@ COMPARATOR, BY_CELL, BY_LEVEL, PACE = "comparator", "by service and age", "by fo
 PLAIN, WEEKDAY, SHARED = "service curve, recent weeks counted more", "service and weekday curve", "the protocol's shared forecast"
 FORECAST_BANDS = ((0.0, 0.02), (0.02, 0.05), (0.05, 0.10), (0.10, 0.20), (0.20, 0.35), (0.35, 0.50), (0.50, 0.70), (0.70, 1.0001))
 STATED_BANDS = ((0.95, 1.0001, "at least 19 in 20 closed by now"), (0.80, 0.95, "4 in 5 to 19 in 20"), (0.50, 0.80, "half to 4 in 5"), (-0.01, 0.50, "under half"))
-RULES = ("every moment gets an estimate", "contract 0.1: history and delay rules", "history rule alone", "delay rule alone")
+RULES = ("every moment gets an estimate", "contract 0.1: history and delay rules", "history rule alone", "delay rule alone",
+         "contract 0.2: delay rule and a floor of 100 earlier requests")
+CROSS_DELAY = ((0.2, 1.01, "more than a fifth of its service is still open this long"), (0.05, 0.2, "one in twenty to a fifth"), (-0.01, 0.05, "fewer than one in twenty"))
+CROSS_HISTORY = ((0.0, 100.0, "under 100"), (100.0, 300.0, "100 to 299"), (300.0, float("inf"), "300 or more"))
 LINE_A, LINE_B, LINE_C = "a number of days", "no number of days: most are still open a month on", "no estimate"
 
 
@@ -473,9 +486,12 @@ def main(argv=None) -> int:
     reliability = pd.DataFrame(reliability_rows)
 
     crossed_rows = []
-    for d_code, (_, _, d_label) in enumerate(so.DELAY_BANDS):
-        for h_code, (_, _, h_label) in enumerate(so.SUPPORT_BANDS):
-            mask = evaluate & (delay == d_code) & (history == h_code)
+    for d_low, d_high, d_label in CROSS_DELAY:
+        for h_low, h_high, h_label in CROSS_HISTORY:
+            mask = evaluate & (still_share > d_low) & (still_share <= d_high) & (seen_this_old >= h_low) & (seen_this_old < h_high)
+            if 0 < mask.sum() < common.SMALL_GROUP:
+                # Both margins of this table are published by the still-open study, so one small cell could be worked out from them.
+                raise SystemExit("a cell of the crossed table holds fewer than 11 moments: its bands have to be made coarser before anything is written")
             entry = {"how_unusual_the_wait_is": d_label, "earlier_requests_still_open_this_long": h_label, "rows": int(mask.sum())}
             if mask.sum() >= common.SMALL_GROUP:
                 entry["closed_within_next_7_days"] = float(y[7.0][mask].mean())
@@ -507,12 +523,17 @@ def main(argv=None) -> int:
         for label, begins, ends in periods:
             mask = evaluate & ((asked >= begins) & (asked < ends)).to_numpy() & ((svc == name) if name != "every service" else True)
             entry = {"service": name, "asked": label, "rows": int(mask.sum())}
+            fit_to_show = mask.sum() == 0 or report_fields.share_is_safe(float(y[7.0][mask].sum()), float(mask.sum()))
             if mask.sum() >= common.SMALL_GROUP:
                 said = float(raw[WEEKDAY][2][mask].mean())
                 entry.update({"closed_within_next_7_days": float(y[7.0][mask].mean()), "counting_forecast_before_any_ratio": said,
                               "what_happened_over_the_forecast": float(y[7.0][mask].mean() / said) if said > 0 else np.nan})
-            period_rows.append(entry)
+            period_rows.append({**entry, "_fit": bool(fit_to_show)})
     by_period = pd.DataFrame(period_rows)
+    # A service's share for the whole scored period is published by the still-open study. If one of its three periods had to be
+    # held back here, it could be worked out from the other two. Such a service is left out whole.
+    whole_service = by_period.groupby("service")["_fit"].transform("all")
+    by_period = by_period[whole_service].drop(columns="_fit").reset_index(drop=True)
 
     # ---- the rehearsal's window: the steps of the curve at filing, and the protocol's five cohorts --------------------------------
     in_window = ((opened >= REHEARSAL_WINDOW[0]) & (opened < REHEARSAL_WINDOW[1])).to_numpy()
@@ -570,7 +591,8 @@ def main(argv=None) -> int:
     remaining = np.where(state[row] == CLOSED, time_days[row] - age, np.inf)
     watched = follow[row] - age
     allowed = {RULES[0]: np.ones(len(table), dtype=bool), RULES[1]: (seen_this_old >= HISTORY_RULE) & (still_share > DELAY_RULE),
-               RULES[2]: seen_this_old >= HISTORY_RULE, RULES[3]: still_share > DELAY_RULE}
+               RULES[2]: seen_this_old >= HISTORY_RULE, RULES[3]: still_share > DELAY_RULE,
+               RULES[4]: (seen_this_old >= HISTORY_FLOOR) & (still_share > DELAY_RULE)}
     shown_rows, days_rows = [], []
     line = {}
     for name in methods:
@@ -592,12 +614,12 @@ def main(argv=None) -> int:
                     entry["closed_within_next_30_days"] = float(y[30.0][month].mean()) if month.sum() >= common.SMALL_GROUP else np.nan
                 shown_rows.append(entry)
 
-    wording = [("1 day", (1.0,)), ("2 or 3 days", (2.0, 3.0)), ("4 to 7 days", (4.0, 5.0, 6.0, 7.0)), ("8 to 10 days", (8.0, 9.0, 10.0)), ("2 weeks", (14.0,)),
+    wording = [("1 to 3 days", (1.0, 2.0, 3.0)), ("4 to 7 days", (4.0, 5.0, 6.0, 7.0)), ("8 to 10 days", (8.0, 9.0, 10.0)), ("2 weeks", (14.0,)),
                ("3 weeks", (21.0,)), ("a month", (30.0,)), ("every number shown", None)]
     multiples = (("closed within half the stated time", 0.5), ("closed within the stated time", 1.0), ("closed within twice the stated time", 2.0),
                  ("closed within three times the stated time", 3.0))
     for name in methods:
-        for rules in (RULES[0], RULES[1]):
+        for rules in (RULES[0], RULES[1], RULES[4]):
             which, number = line[(name, rules)]
             base = could_be_scored & (which == LINE_A)
             subsets = [("every wait", np.ones(len(table), dtype=bool))] + [(f"open {label}", np.isin(age, ages)) for label, ages in
@@ -618,7 +640,7 @@ def main(argv=None) -> int:
 
     # ---- "about N in 10 are closed within a week": the words against what happened ----------------------------------------------------------
     word_rows = []
-    for rules in (RULES[0], RULES[3]):
+    for rules in (RULES[0], RULES[4]):
         for h in (7.0, 30.0):
             said = tenths_shown(forecasts[COMPARATOR][ALL_H.index(h)])
             base = could_be_scored & allowed[rules] & ~np.isnan(y[h])
@@ -718,6 +740,7 @@ def main(argv=None) -> int:
     common.record_run("open_answer", prep.snapshot,
                       {"ages": list(AGES), "horizons": list(ALL_H), "bands_of_further_days": [list(b) for b in BANDS], "window_days": WINDOW_DAYS,
                        "prior_events": PRIOR_EVENTS, "prior_requests": PRIOR_REQUESTS, "ratio_limits": list(RATIO_LIMITS), "history_rule": HISTORY_RULE,
+                       "history_floor": HISTORY_FLOOR,
                        "delay_rule": DELAY_RULE, "longest_number_days": LONGEST_NUMBER},
                       {"scored_rows": int(evaluate.sum()), "comparator_score": round(comparator_score, 6),
                        "headline_scores": {k: round(float(v), 6) for k, v in top["score"].items()},

@@ -612,7 +612,9 @@ REGISTRY: Dict[str, Table] = {
     "open_answer/by_period.csv": _table({"service": KEY, "asked": KEY, "rows": COUNT, "closed_within_next_7_days": share("rows"), "*": stat("rows")}),
     "open_answer/chance_words.csv": _table({"rules": KEY, "next_days": SETTING, "worded_as_in_ten": SETTING, "rows": COUNT, "share_closed": share("rows"),
                                             "average_forecast": stat("rows")}),
-    "open_answer/days_shown.csv": _table({"forecast": KEY, "rules": KEY, "wait": KEY, "stated": KEY, "measure": KEY, "rows": COUNT, "share": share("rows")}),
+    # The wordings of one forecast, rule set, wait and measure add up to "every number shown", which is a row of the same table.
+    "open_answer/days_shown.csv": _table({"forecast": KEY, "rules": KEY, "wait": KEY, "stated": KEY, "measure": KEY, "rows": COUNT, "share": share("rows")},
+                                         rows_split=(("rows", ("forecast", "rules", "wait", "measure")),)),
     "open_answer/wait_statement.csv": _table({"days_after_filing": SETTING, "stated": KEY, "requests": COUNT, "share_closed_by_then": share("requests"),
                                               "average_stated_share": stat("requests")}),
     "open_answer/stability.csv": _table({"forecast": KEY, "pairs": COUNT, "_number_first": count(part_of="pairs"),

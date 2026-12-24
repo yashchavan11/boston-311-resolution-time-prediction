@@ -190,5 +190,15 @@ def test_the_settings_are_the_ones_the_docstring_says_were_fixed():
     assert (oa.PRIOR_EVENTS, oa.PRIOR_REQUESTS, oa.RATIO_LIMITS, oa.WINDOW_DAYS) == (20.0, 50.0, (0.1, 3.0), 56.0)
     assert oa.BANDS == ((0.0, 1.0), (1.0, 3.0), (3.0, 7.0), (7.0, 14.0), (14.0, 30.0))
     assert [high for _, high in oa.BANDS] == list(oa.ALL_H)        # a band ends at every horizon that is forecast
-    assert (oa.HISTORY_RULE, oa.DELAY_RULE, oa.LONGEST_NUMBER) == (300.0, 0.2, 30.0)
+    assert (oa.HISTORY_RULE, oa.DELAY_RULE, oa.LONGEST_NUMBER, oa.HISTORY_FLOOR) == (300.0, 0.2, 30.0, 100.0)
+
+
+def test_tables_whose_totals_are_published_elsewhere_are_grouped_so_that_nothing_small_can_be_subtracted_out():
+    # The crossed table: three bands by three, coarser than the two tables of the still-open study that publish its margins.
+    assert [label for _, _, label in oa.CROSS_HISTORY] == ["under 100", "100 to 299", "300 or more"]
+    assert [low for low, _, _ in oa.CROSS_DELAY] == [0.2, 0.05, -0.01]
+    assert len(oa.CROSS_DELAY) < len(oa.so.DELAY_BANDS) and len(oa.CROSS_HISTORY) < len(oa.so.SUPPORT_BANDS)
+    # The worded numbers of days: the wordings and their total are rows of one table, and the registry says so.
+    spec = report_fields.REGISTRY["open_answer/days_shown.csv"]
+    assert spec.rows_split == (("rows", ("forecast", "rules", "wait", "measure")),)
     assert oa.COHORTS == ((1.0, 3.0), (3.0, 7.0), (5.0, 7.0), (7.0, 14.0), (14.0, 30.0))
