@@ -1,0 +1,2 @@
+# Keep the frozen verification record in place. A source archive must omit individual forecasts.
+reports/**/stored_forecasts.parquet export-ignore
