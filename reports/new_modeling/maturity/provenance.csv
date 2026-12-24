@@ -1,0 +1,2 @@
+study,plan_commit,code_sha256,snapshot,build,table_sha256,python,numpy,pandas,pyarrow,resamples,seed,started_at_utc,elapsed_seconds,primary_screen
+M1,cfa1c6c1ede0948072523be9cd7bf75931fde1eb,5dabd8c2927142f86ec077a5ce7e517b231919706098f8c02ff966bfc9efe468,20261222T165551Z,43de3fae260fbbf4-s1.0.0-mbf66bcef-all,1717e1188ffe9cf0494f158b37d7283d837c46427d753e60067f9123106e1ff2,3.11.9,1.26.4,3.0.2,23.0.1,4000,20261224,2026-12-24T21:08:27Z,5.69,stop
