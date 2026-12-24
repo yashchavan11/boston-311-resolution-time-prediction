@@ -148,8 +148,8 @@ def main(argv=None) -> int:
         raise SystemExit("the answers were not recorded on the invented city. A preview must never replay answers about real requests.")
 
     out = args.out
-    if out.exists():
-        shutil.rmtree(out)
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        raise SystemExit("Choose a new or empty folder for the preview. Existing files are preserved.")
     (out / "static").mkdir(parents=True)
     for name in COPIED:
         shutil.copyfile(STATIC / name, out / "static" / name)

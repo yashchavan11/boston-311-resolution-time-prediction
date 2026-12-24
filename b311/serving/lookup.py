@@ -56,6 +56,8 @@ from typing import Any, Dict, List, Optional, Protocol, Sequence, Tuple
 
 import pandas as pd
 
+from b311 import open_screens
+from b311.clock import BOSTON_TZ
 from b311.serving import display, open_contract
 from b311.serving.remaining import OpenRequestMethod, elapsed_days, open_request
 
@@ -356,7 +358,9 @@ def answer_open(service: str, opened_at: pd.Timestamp, known_open_at: pd.Timesta
     The rest is ``remaining.open_request``.
     """
     record = [display.text(sentence) for sentence in record_lines]
-    if source.get("is_expired"):
+    counts_at = getattr(method, "counted_to", None)
+    too_old = counts_at and source_block(pd.Timestamp(counts_at), asked_at if asked_at is not None else known_open_at)["is_expired"]
+    if source.get("is_expired") or too_old:
         return open_contract.tag(display.no_estimate_answer("data_too_old", status_line=status_line, details=[*record, display.METHOD_LINK]), 2, open_contract.OUT_OF_DATE)
     reason = unsupported_reason(services.get(service))
     if reason is not None:
@@ -415,7 +419,12 @@ def answer_lookup(text: Any, *, index: Optional[LookupIndex], services: Dict[str
     closed = record.closed_at is not None
     current = source["is_from_today"]
     known_at = min(pd.Timestamp(record.as_of), now)               # the request is known to be open at the time of the City's file, and not later
-    anchor = now if current else known_at                         # the days are counted to today, or to the day of an older file
+    anchor = known_at
+    if (source["is_future"] or record.opened_at > record.as_of
+            or closed and not record.opened_at <= record.closed_at <= record.as_of):
+        return {"result": "unknown_status", "request": None, "source": None, "next": track_action(),
+                "alternative": describe_action(), "answer": open_contract.tag(
+                    display.no_estimate_answer("inconsistent_status"), None, open_contract.TOO_EARLY)}
     request = {"issue": record.service, "reported_on": record.opened_at.strftime("%Y-%m-%d"), "city_status": record.city_status,
                "status": "closed" if closed else "open", "status_as_of": anchor.strftime("%Y-%m-%d"), "status_is_from_today": bool(current),
                "closed_on": record.closed_at.strftime("%Y-%m-%d") if closed else None}
@@ -457,18 +466,12 @@ def answer_described(service: str, opened_on: pd.Timestamp, now: pd.Timestamp, *
     resident's word that the request is still open, and "More details" says
     so.
 
-    ``at_time`` is the hour and minute, if the resident gave one. The page
-    asks for it only when the day is today or yesterday, because then the
-    hours matter. Without it, such a request gets what is true at every
-    hour it could have been reported: the primary answer if that is the
-    same at all of them, the weekly estimate if that is too, and otherwise
-    a sentence saying it is too early to compare. For an earlier day it is
-    taken as reported at noon, at most half a day off. A request described
-    without a time is never given the estimate for a new request.
+    A known time means elapsed time in Boston. With a date alone the possible
+    times are every local minute in that day, including a repeated hour. We give
+    only the same answer at every possible time. A day spanning an important
+    threshold can still yield a comparison without a weekly estimate.
     """
-    now = pd.Timestamp(now)
-    day = pd.Timestamp(opened_on).normalize()
-    days = (now.normalize() - day).days
+    now, day = pd.Timestamp(now), pd.Timestamp(opened_on).normalize()
     source = source_block(data_cutoff, now)
     lines = [reported_line(day, now, told=True),
              f"The numbers were counted from the City's public file, which is current to {source['updated_text']}."
@@ -477,28 +480,61 @@ def answer_described(service: str, opened_on: pd.Timestamp, now: pd.Timestamp, *
                "status_is_from_today": None, "closed_on": None}
     given = dict(services=services, method=method, source=source, record_lines=lines)
 
-    def answer_at(opened_at: pd.Timestamp, line: str, new=None) -> Dict[str, Any]:
-        return answer_open(service, opened_at, now, status_line=line, new_answer_for=new, **given)
+    def at(opened, line, new=None):
+        return answer_open(service, opened, now, status_line=line, new_answer_for=new, **given)
 
     if at_time is not None:
-        opened_at = min(day + pd.Timedelta(hours=at_time[0], minutes=at_time[1]), now)
-        answer = answer_at(opened_at, open_contract.status_line(opened_at, now, elapsed_days(opened_at, now)), new_answer_for)
-    elif days >= 2:
-        opened_at = day + pd.Timedelta(hours=12)
-        answer = answer_at(opened_at, open_contract.status_line(opened_at, now, elapsed_days(opened_at, now)))
+        opened = day + pd.Timedelta(hours=at_time[0], minutes=at_time[1])
+        if opened > now or pd.isna(opened.tz_localize(BOSTON_TZ, ambiguous="NaT", nonexistent="NaT")):
+            raise ValueError("Not a unique, past Boston time")
+        answer = at(opened, open_contract.status_line(opened, now, elapsed_days(opened, now)), new_answer_for)
     else:
-        # Today or yesterday, at an hour nobody told: asked for every third hour it could have been, and only what holds at all of them is said.
-        line = open_contract.OPEN_FOR.format(duration=open_contract.LESS_THAN_A_DAY) if days <= 0 else "Open since yesterday"
-        if elapsed_days(day, now) < open_contract.JUST_FILED_DAYS:
-            answer = answer_at(day, line, new_answer_for)                 # not yet one o'clock in the morning: whatever the minute, it is a new request
+        days = (now.normalize() - day).days
+        line = ("Reported today" if days == 0 else "Open since yesterday" if days == 1
+                else f"Open since {display.calendar_day(day, now)}")
+        earliest = at(day, line, new_answer_for if elapsed_days(day, now) < open_contract.JUST_FILED_DAYS else None)
+        if earliest["kind"] != "open_request" or method is None:
+            answer = open_contract.without_hour(earliest)
         else:
-            latest = min(now - pd.Timedelta(hours=1), day + pd.Timedelta(hours=23, minutes=59))
-            answers = [answer_at(moment, line) for moment in pd.date_range(day, latest, freq="3h").append(pd.DatetimeIndex([latest]))]
-            answer = answers[len(answers) // 2]
-            differs = len({(one["headline"], tuple(one["sentences"])) for one in answers}) > 1
-            if answer["kind"] == "open_request" and differs:
-                same_primary = len({one["headline"] for one in answers}) == 1 and not any(one["steps"] for one in answers)
-                answer = open_contract.day_only(answer) if same_primary else open_contract.too_early(status_line=line, method=answer["method"], record_lines=lines)
+            answer = _consistent_day(service, day, now, line, earliest, method, lines)
     hour_matters = at_time is None and any(block.get("text") == open_contract.WHY["hour_unknown"] for block in answer["details"])
     return {"result": "described", "request": request, "source": source, "next": track_action(), "answer": answer,
-            "alternative": {"label": "Add about what time it was", "action": "time"} if hour_matters else None}
+            "alternative": {"label": "Add the time you filed", "action": "time"} if hour_matters else None}
+
+
+def _consistent_day(service, day, now, line, earliest, method, lines):
+    """Check the complete range of possible filing minutes, starting with the extremes.
+
+    The open share and the support count can only decrease with elapsed time.
+    If their decisions disagree, stop early. A weekly conditional probability
+    can change direction, so check its wording across the interior too.
+    """
+    def uncertain():
+        return open_contract.too_early(status_line=line, method=earliest["method"], record_lines=lines)
+
+    if day == now.normalize():
+        # It may be a new request or an already-open request.
+        return uncertain()
+    end = day + pd.Timedelta(days=1)
+    minutes = pd.date_range(day, end, inclusive="left", freq="min", tz=BOSTON_TZ)
+    known = now.to_pydatetime()
+    read = method.read
+    first_rule = earliest["contract"]["rule"]
+    checked = open_contract.without_hour(earliest)
+    # There is no number to lose on a service withheld for the season.
+    if first_rule == 0:
+        return checked
+    last = read(service, minutes[-1].to_pydatetime(), known)
+    if last.age < open_contract.JUST_FILED_DAYS or open_screens.primary_answer(last.still_open) != earliest["headline"]:
+        return uncertain()
+    final_rule = open_screens.choose(last.age, last.still_open, last.stayed_open, last.days_on_record).rule
+    if final_rule != first_rule:
+        return open_contract.day_only(checked)
+    if first_rule != 9 or not earliest["sentences"]:
+        return checked
+    sentence = earliest["sentences"][0]
+    for moment in reversed(minutes[1:].to_pydatetime()):
+        reading = read(service, moment, known)
+        if reading.week is None or open_screens.weekly_sentence(reading.week, reading.age) != sentence:
+            return open_contract.day_only(checked)
+    return checked

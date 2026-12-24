@@ -69,12 +69,6 @@ until a check on requests that did not exist when it was chosen has passed.
 
 Where the product differs from the contract's text, and why
 -----------------------------------------------------------
-* "Open for 8 days as of December 23" where the contract writes "Open as of
-  22 December". The product says the count and the date together, with the
-  month first as Boston writes it.
-* Days in the status line are days of the calendar, as a resident counts
-  them, and "less than a day" until 24 hours have passed. The contract's
-  code counts whole elapsed days. The numbers always use elapsed time.
 * The one button leads to the City's tracking page, never to the City's page
   for one case. A link to one case would put the request number into an
   address, which the owner's rules forbid until he decides otherwise.
@@ -108,14 +102,12 @@ RULES = {0: "left out by section 10: an issue type whose wait depends on the tim
          8: "the issue type is new on record", 9: "the weekly estimate", 10: "closed and opened again"}
 
 # ---- sentences the contract leaves to the product ------------------------------------------------------------------
-OPEN_FOR = "Open for {duration}"
-OPEN_AS_OF = "Open for {duration} as of {date}"
-LESS_THAN_A_DAY = "less than a day"
 OPEN_AGAIN, OPEN_AGAIN_AS_OF = "Open again", "Open as of {date}"
 TRACK = open_screens.NEXT_ACTION
 
 JUST_FILED_SENTENCE = "This request was reported within the last hour, so this is the estimate for a new request of its type."
 TOO_EARLY_PRIMARY = "It is too early to compare this request with others."
+UNKNOWN_TIME_PRIMARY = "We need the time you filed to compare this wait."
 SEASONAL_PRIMARY = "We do not have an estimate for this type of request at this time of year."
 UNCHECKED = "Preview: checked on past requests only, not yet on new ones."
 
@@ -148,19 +140,8 @@ NO_ESTIMATE, NO_COMPARISON = "no_estimate", "no_comparison"     # what is left o
 
 
 def status_line(opened_at: Any, anchor: Any, age_days: float, *, as_of: bool = False, now: Any = None) -> str:
-    """How long the request has been open: "Open for 9 days", or "Open for 8 days as of December 23" for an older status.
-
-    ``anchor`` is the moment the days are counted to: the moment of asking
-    when the City's file is from today or the resident gave the day, and the
-    date of the file when it is older. Days are days of the calendar, so
-    that a request reported on the 15th reads "9 days" on the 24th at any
-    hour. Until one whole day has passed it is "less than a day".
-    """
-    days = (anchor.date() - opened_at.date()).days
-    duration = LESS_THAN_A_DAY if age_days < 1.0 else "1 day" if days <= 1 else f"{days:,} days"
-    if as_of:
-        return OPEN_AS_OF.format(duration=duration, date=display.calendar_day(anchor, now))
-    return OPEN_FOR.format(duration=duration)
+    """Use the same instant for the wording and the conditional forecast."""
+    return open_screens.status_line(age_days, display.calendar_day(anchor, now) if as_of else None)
 
 
 def reopened_status_line(anchor: Any, *, as_of: bool = False, now: Any = None) -> str:
@@ -228,18 +209,23 @@ def _finish(built: Dict[str, Any], method: Dict[str, Any], rule: Optional[int], 
 
 def too_early(*, status_line: str, method: Dict[str, Any], record_lines: Sequence[str] = ()) -> Dict[str, Any]:
     """For a request described by its day alone, where the primary answer depends on the hour: say it is too early."""
-    built = display._answer("open_request", TOO_EARLY_PRIMARY, NONE, (), (), _details(record_lines, why=WHY["hour_unknown"]), status_line=status_line)
+    built = display._answer("open_request", UNKNOWN_TIME_PRIMARY, NONE, (), (), _details(record_lines, why=WHY["hour_unknown"]), status_line=status_line)
     return _finish(built, method, None, TOO_EARLY)
+
+
+def without_hour(built: Dict[str, Any]) -> Dict[str, Any]:
+    """A filing date has no exact age or exact share closed by that age."""
+    out = {key: value for key, value in built.items() if key != "numbers"}
+    out["details"] = [block for block in out["details"]
+                      if not str(block.get("text", "")).endswith("requests of this kind are closed by now.")]
+    return out
 
 
 def day_only(built: Dict[str, Any]) -> Dict[str, Any]:
     """The same answer without the weekly estimate, for a request described by its day where the estimate depends on the hour."""
     details = [block for block in built["details"] if block.get("text") not in {open_screens.NOT_A_PROMISE, *WHY.values()}]
     details.insert(0, display.text(WHY["hour_unknown"]))
-    # The share closed by now depends on the hour as well, so it goes too.
-    details = [block for block in details if not str(block.get("text", "")).endswith("requests of this kind are closed by now.")]
-    kept = dict(built, sentences=[], caveats=[], stated=None, details=details)
-    kept.pop("numbers", None)
+    kept = without_hour(dict(built, sentences=[], caveats=[], stated=None, details=details))
     return tag(kept, None, PRIMARY_ONLY)
 
 
@@ -277,7 +263,9 @@ def answer(one: Reading, *, status_line: str, method: Dict[str, Any], record_lin
         if not new_request_answer or new_request_answer.get("kind") != "new_request":
             return _finish(built(TOO_EARLY_PRIMARY, tone=NONE, compared=False, why=WHY["no_new_estimate"]), method, 4, TOO_EARLY)
         new = dict(new_request_answer)
-        new.update(status_line=status_line, sentences=[JUST_FILED_SENTENCE, open_screens.CLOSED_MEANS])
+        provenance = [display.text(line) for line in record_lines]
+        new.update(status_line=status_line, sentences=[JUST_FILED_SENTENCE, open_screens.CLOSED_MEANS],
+                   details=[*[block for block in new["details"] if block != display.METHOD_LINK], *provenance, display.METHOD_LINK])
         return _finish(new, method, 4, JUST_FILED)
     if leave_out == NO_COMPARISON:                                                           # section 10
         return _finish(built(SEASONAL_PRIMARY, tone=NONE, compared=False, why=WHY["seasonal"]), method, 0, ISSUE_TYPE)

@@ -24,13 +24,50 @@ which a small group could be told.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any, Dict, Optional, Protocol, Sequence
 
 import pandas as pd
 
 from b311.clock import BOSTON_TZ
-from b311.open_method import Reading
+from b311.open_method import EDGES, OpenMethod, Reading
 from b311.serving import display, open_contract
+
+
+def checked_method(bundle) -> Optional[OpenMethod]:
+    """Check bundle-specific invariants without changing the scored implementation."""
+    data = bundle.open_requests
+    if data is None:
+        return None
+    if data["counted_to"] != bundle.data_cutoff.strftime("%Y-%m-%d %H:%M") or data["edges_days"] != EDGES:
+        raise ValueError("Mismatched open-request time or grid")
+    expected = {"less_than_a_day", "a_day_or_more"}
+    if set(data["ratio"]) != expected or set(data["ratio_seen"]) != expected:
+        raise ValueError("Both age bands are required")
+    if any(type(n) is not int or n < 0 for n in data["ratio_seen"].values()):
+        raise ValueError("Invalid ratio history")
+    if any(type(r) not in (int, float) for r in data["ratio"].values()):
+        raise ValueError("Invalid ratio")
+    allowed = {entry["name"] for entry in bundle.options["services"]
+               if entry["status"] == "supported" and entry["name"] != "Illegal Graffiti"}
+    if not data["types"] or not set(data["types"]).issubset(allowed):
+        raise ValueError("Unavailable issue type")
+    curves = [data["all_types"]]
+    for entry in data["types"].values():
+        if not isinstance(entry["weekday"], list) or len(entry["weekday"]) != 7:
+            raise ValueError("Missing weekday curve")
+        curves.extend([entry["curve"], *entry["weekday"]])
+        counts = entry["filed_at_least_days_ago"]
+        if (not isinstance(counts, list) or len(counts) != 32 or any(type(n) is not int or n < 0 for n in counts)
+                or counts != sorted(counts, reverse=True)):
+            raise ValueError("Invalid filing history")
+        if date.fromisoformat(entry["on_record_since"]) > bundle.data_cutoff.date():
+            raise ValueError("Invalid issue type history")
+    for curve in curves:
+        for field in ("closed", "handed_off"):
+            if not isinstance(curve[field], list) or any(type(n) not in (int, float) for n in curve[field]):
+                raise ValueError("Invalid probability value")
+    return OpenMethod(data)
 
 
 def elapsed_days(start: pd.Timestamp, end: pd.Timestamp) -> float:
@@ -76,9 +113,8 @@ def open_request(method: Optional[OpenRequestMethod], service: str, opened_at: p
     details". ``new_answer_for`` is a function from an issue type to the
     product's answer for a new request of that type. Only a request reported
     within the hour before the question gets that answer, so it is called
-    only then: building it may compute a whole table of forecasts. A request
-    that was minutes old when the file was written, and is older now, is
-    read at one hour, the youngest age that was checked.
+    only then. An old snapshot that observed less than an hour of waiting
+    cannot establish that the request was still open at the first checked age.
     """
     if method is None:
         return display.no_estimate_answer("not_switched_on", status_line=status_line)        # this part of the product is off: no rule was reached
@@ -87,10 +123,15 @@ def open_request(method: Optional[OpenRequestMethod], service: str, opened_at: p
     about = {"id": method.id, "validated": method.validated, "label": method.label}
     if reopened:
         return open_contract.reopened(status_line=status_line, method=about, record_lines=record_lines)
-    opened, known = pd.Timestamp(opened_at), max(pd.Timestamp(known_open_at), pd.Timestamp(opened_at))
-    just_filed = elapsed_days(opened, asked_at if asked_at is not None else known) < open_contract.JUST_FILED_DAYS
+    opened, known = pd.Timestamp(opened_at), pd.Timestamp(known_open_at)
+    asked = pd.Timestamp(asked_at) if asked_at is not None else known
+    if elapsed_days(opened, known) < 0 or elapsed_days(known, asked) < 0:
+        return open_contract.tag(display.no_estimate_answer("inconsistent_status"), None, open_contract.TOO_EARLY)
+    just_filed = elapsed_days(opened, asked) < open_contract.JUST_FILED_DAYS
     if not just_filed and elapsed_days(opened, known) < open_contract.JUST_FILED_DAYS:
-        known = opened + pd.Timedelta(hours=1)
+        return open_contract.tag(display.no_estimate_answer("status_too_early", status_line=status_line,
+                                                            details=[display.text(line) for line in record_lines]),
+                                 None, open_contract.TOO_EARLY)
     one = method.read(service, opened.to_pydatetime(), known.to_pydatetime())
     answer = open_contract.answer(
         one, status_line=status_line, record_lines=record_lines, leave_out=open_contract.left_out(service, opened.date(), known.date()),

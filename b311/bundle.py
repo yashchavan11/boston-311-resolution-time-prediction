@@ -242,11 +242,17 @@ def load_bundle(folder: Path, expected_manifest_sha256: Optional[str] = None) ->
         raise
     except Exception as exc:  # noqa: BLE001 - any malformed state is a bad bundle
         raise BundleError(f"state.json could not be read: {exc}") from exc
+    # Every listed file has already passed the hash check. A syntactically
+    # invalid optional JSON payload must not disable the independent filing path.
+    try:
+        open_numbers = read("open_requests.json") if "open_requests.json" in listed else None
+    except BundleError:
+        open_numbers = None
     return Bundle(
         folder=folder, manifest=manifest, manifest_sha256=manifest_hash, state=state, options=read("options.json"),
         evidence=read("evidence.json"), evaluation=read("evaluation.json"),
         curves=read("curves.json") if "curves.json" in listed else None,
         trees_text=(folder / "model.txt").read_text(encoding="utf-8") if "model.txt" in listed else None,
         legacy=read("legacy.json") if "legacy.json" in listed else None,
-        open_requests=read("open_requests.json") if "open_requests.json" in listed else None,
+        open_requests=open_numbers,
     )

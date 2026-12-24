@@ -27,7 +27,7 @@ if [ -z "$base" ] && [ -n "${B311_API_HOST:-}" ]; then base="https://${B311_API_
 if echo "$base" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?$'; then :
 elif [ "${B311_LOCAL_TEST:-}" = "1" ] && echo "$base" | grep -Eq '^http://(127\.0\.0\.1|localhost):[0-9]+$'; then :
 else
-  echo "Set B311_API_HOST (a host name) or B311_API_BASE (https://host). Got: '$base'" >&2
+  echo "Set B311_API_HOST (a host name) or B311_API_BASE (https://host)." >&2
   exit 1
 fi
 
@@ -38,7 +38,11 @@ if [ -n "$notice" ] && ! echo "$notice" | grep -Eq "^[A-Za-z0-9 .,:()-]{1,200}$"
   exit 1
 fi
 
-rm -rf "$out"
+# Never erase an existing checkout, recording, or other user-selected directory.
+if [ -e "$out" ] && { [ ! -d "$out" ] || [ -n "$(ls -A "$out")" ]; }; then
+  echo "Choose a new or empty directory for the static build." >&2
+  exit 1
+fi
 mkdir -p "$out/static" "$out/methodology"
 cp "$src/core.js" "$src/app.js" "$src/methodology.js" "$src/styles.css" "$out/static/"
 printf '/* Written by deploy/build_static_site.sh: where the estimate API lives. */\nwindow.B311_CONFIG = { apiBase: "%s", notice: "%s" };\n' "$base" "$notice" > "$out/static/config.js"

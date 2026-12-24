@@ -66,6 +66,7 @@ from starlette.concurrency import run_in_threadpool
 
 from b311 import __version__
 from b311.bundle import BundleError, load_bundle
+from b311.clock import BOSTON_TZ
 from b311.open_method import OpenMethod
 from b311.serving import display, open_contract, public
 from b311.serving.fetch import Refresher, folder_reader, http_reader, private_release_reader
@@ -73,7 +74,7 @@ from b311.serving.lookup import (
     EXAMPLE_REFERENCE, OFFICIAL_TRACKING_URL, InvalidReference, LookupUnavailable, SyntheticIndex, answer_described, answer_lookup, parse_reference,
     source_block,
 )
-from b311.serving.remaining import elapsed_days
+from b311.serving.remaining import checked_method, elapsed_days
 from b311.serving.predictor import (
     EXPIRED_AFTER_HOURS, OFFICIAL_311_URL, STALE_AFTER_HOURS, TIME_STEP_MINUTES, Predictor, UnknownOption, boston_now, load_floor, release_check,
 )
@@ -120,7 +121,7 @@ ERRORS = {
     "not_json": (415, "Send the lookup as JSON, with the header Content-Type: application/json."),
     "origin_not_allowed": (403, "Lookups are answered for this project's own pages only."),
     "invalid_request_id": (422, "'request_id' must be random text of 8 to 40 letters, digits, - or _. It must not be a request number."),
-    "invalid_clock_time": (422, "'reported_at' must be a time of day such as 14:30, and not in the future."),
+    "invalid_clock_time": (422, "Choose a past Boston time. If the clocks changed at that hour, leave the time blank."),
     "invalid_date": (422, "'reported_on' must be a day such as 2026-12-14, not in the future and at most two years back."),
     "lookup_unavailable": (503, "The lookup is not available right now. Nothing is known about the request either way."),
 }
@@ -289,15 +290,22 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
                pinned_manifest_sha256: Optional[str] = None, now=boston_now, trusted_proxy_hops: Optional[int] = None,
                bundle_source=None, bundle_key: Optional[bytes] = None, start_refresher: bool = True, monitoring_file: Optional[Path] = None,
                open_requests: Optional[str] = None, lookup: Optional[str] = None, lookup_rate_limit_per_minute: int = 10,
-               display_checks: Optional[Dict[str, Any]] = None) -> FastAPI:
-    bundle_dir = bundle_dir or (Path(os.environ["B311_BUNDLE_DIR"]) if os.environ.get("B311_BUNDLE_DIR") else None)
-    admin_token = admin_token if admin_token is not None else os.environ.get("B311_ADMIN_TOKEN")
-    pinned = pinned_manifest_sha256 or os.environ.get("B311_BUNDLE_SHA256") or None
-    hops = trusted_proxy_hops if trusted_proxy_hops is not None else int(os.environ.get("B311_TRUSTED_PROXY_HOPS", "0") or 0)
+               display_checks: Optional[Dict[str, Any]] = None, isolated_preview: bool = False) -> FastAPI:
+    # Isolated previews ignore deployment credentials, bundle readers and proxy
+    # settings, including the initial fetch normally performed before startup.
+    if isolated_preview:
+        if bundle_dir is None or bundle_source is not None or monitoring_file is not None:
+            raise ValueError("An isolated preview needs only a local invented bundle")
+        admin_token, trusted_proxy_hops, start_refresher = "", 0, False
+    config = {} if isolated_preview else os.environ
+    bundle_dir = bundle_dir or (Path(config["B311_BUNDLE_DIR"]) if config.get("B311_BUNDLE_DIR") else None)
+    admin_token = admin_token if admin_token is not None else config.get("B311_ADMIN_TOKEN")
+    pinned = pinned_manifest_sha256 or config.get("B311_BUNDLE_SHA256") or None
+    hops = trusted_proxy_hops if trusted_proxy_hops is not None else int(config.get("B311_TRUSTED_PROXY_HOPS", "0") or 0)
     # Two parts of the product that are off unless a deployment asks for them. Each has exactly one other value, and
     # anything else is refused at start: a mistyped setting must not quietly switch something on or off.
-    open_requests = (open_requests if open_requests is not None else os.environ.get("B311_OPEN_REQUESTS", "off")).strip().lower() or "off"
-    lookup = (lookup if lookup is not None else os.environ.get("B311_LOOKUP", "off")).strip().lower() or "off"
+    open_requests = (open_requests if open_requests is not None else config.get("B311_OPEN_REQUESTS", "off")).strip().lower() or "off"
+    lookup = (lookup if lookup is not None else config.get("B311_LOOKUP", "off")).strip().lower() or "off"
     if open_requests not in ("off", "counted"):
         raise RuntimeError("B311_OPEN_REQUESTS must be 'off' or 'counted'")
     if lookup not in ("off", "synthetic"):
@@ -313,40 +321,46 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
     )
     service = Service(bundle_dir, pinned)
     metrics = Metrics()
-    limiter = RateLimiter(int(os.environ.get("B311_RATE_LIMIT", rate_limit_per_minute)))
+    limiter = RateLimiter(int(config.get("B311_RATE_LIMIT", rate_limit_per_minute)))
     # Lookups get limits of their own, far tighter than estimates: a person checks one or two requests, and a script
     # walking through reference numbers should be slowed long before it gets anywhere.
-    lookups_per_minute = int(os.environ.get("B311_LOOKUP_RATE_LIMIT", lookup_rate_limit_per_minute))
+    lookups_per_minute = int(config.get("B311_LOOKUP_RATE_LIMIT", lookup_rate_limit_per_minute))
     lookup_limiters = (RateLimiter(lookups_per_minute, 60.0), RateLimiter(lookups_per_minute * 6, 3600.0))
     app.state.service, app.state.metrics, app.state.limiter, app.state.lookup_limiters = service, metrics, limiter, lookup_limiters
+    def invented(predictor: Predictor) -> bool:
+        bundle = predictor.bundle
+        return bundle.model_version == "invented-city" and (bundle.manifest.get("provenance") or {}).get("snapshot_id") == "invented"
+
     if bundle_dir is not None:
         service.try_load()
+    if isolated_preview and (service.predictor is None or not invented(service.predictor)):
+        raise RuntimeError("The invented preview bundle could not be verified")
 
     # Optional: follow the bundles the scheduled job publishes.
     refresher = None
     source = bundle_source
-    if source is None and os.environ.get("B311_BUNDLE_RELEASE"):
+    if source is None and config.get("B311_BUNDLE_RELEASE"):
         # A staging copy: the bundle is on a release of the private repository, so nothing is public before the owner says so.
-        if not (os.environ.get("B311_STATE_REPO") and os.environ.get("B311_STATE_READ_TOKEN")):
+        if not (config.get("B311_STATE_REPO") and config.get("B311_STATE_READ_TOKEN")):
             raise RuntimeError("B311_BUNDLE_RELEASE needs B311_STATE_REPO and B311_STATE_READ_TOKEN")
-        source = private_release_reader(os.environ["B311_STATE_REPO"], os.environ["B311_BUNDLE_RELEASE"], os.environ["B311_STATE_READ_TOKEN"])
-    elif source is None and os.environ.get("B311_BUNDLE_URL"):
-        source = http_reader(os.environ["B311_BUNDLE_URL"])
-    elif source is None and os.environ.get("B311_BUNDLE_FOLDER"):
-        source = folder_reader(Path(os.environ["B311_BUNDLE_FOLDER"]))
-    key = bundle_key if bundle_key is not None else os.environ.get("B311_BUNDLE_KEY", "").encode("utf-8")
+        source = private_release_reader(config["B311_STATE_REPO"], config["B311_BUNDLE_RELEASE"], config["B311_STATE_READ_TOKEN"])
+    elif source is None and config.get("B311_BUNDLE_URL"):
+        source = http_reader(config["B311_BUNDLE_URL"])
+    elif source is None and config.get("B311_BUNDLE_FOLDER"):
+        source = folder_reader(Path(config["B311_BUNDLE_FOLDER"]))
+    key = bundle_key if bundle_key is not None else config.get("B311_BUNDLE_KEY", "").encode("utf-8")
     monitoring_cache: Dict[str, Any] = {"summary": None, "read_at": 0.0, "error": None}
     # The monitoring summary is kept out of public storage. The operator page reads it from a private release, if a
     # read-only token is configured. Without one the page still shows what the service knows about itself.
     private_monitoring = None
-    if os.environ.get("B311_STATE_REPO") and os.environ.get("B311_STATE_READ_TOKEN"):
-        private_monitoring = private_release_reader(os.environ["B311_STATE_REPO"], os.environ.get("B311_STATE_RELEASE", "service-state"),
-                                                    os.environ["B311_STATE_READ_TOKEN"])
-    allowed_origins = {o.strip().rstrip("/") for o in os.environ.get("B311_ALLOWED_ORIGINS", "*").split(",") if o.strip()}
-    fresh_within_hours = float(os.environ.get("B311_FRESHNESS_HOURS", "36"))
-    noindex = os.environ.get("B311_NOINDEX", "") == "1"
+    if config.get("B311_STATE_REPO") and config.get("B311_STATE_READ_TOKEN"):
+        private_monitoring = private_release_reader(config["B311_STATE_REPO"], config.get("B311_STATE_RELEASE", "service-state"),
+                                                    config["B311_STATE_READ_TOKEN"])
+    allowed_origins = {o.strip().rstrip("/") for o in config.get("B311_ALLOWED_ORIGINS", "*").split(",") if o.strip()}
+    fresh_within_hours = float(config.get("B311_FRESHNESS_HOURS", "36"))
+    noindex = isolated_preview or config.get("B311_NOINDEX", "") == "1"
     if source is not None and key:
-        cache = Path(os.environ.get("B311_BUNDLE_CACHE") or tempfile.mkdtemp(prefix="b311-bundles-"))
+        cache = Path(config.get("B311_BUNDLE_CACHE") or tempfile.mkdtemp(prefix="b311-bundles-"))
 
         def after_load(folder: Path) -> Dict[str, Any]:
             loaded = service.load_from(folder)
@@ -363,7 +377,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             log.error("bundle refresh failed")
 
         refresher = Refresher(source, key, cache, after_load, lambda: service.predictor.bundle.bundle_id if service.predictor else None,
-                              interval_seconds=float(os.environ.get("B311_REFRESH_SECONDS", "600")), on_error=note_error)
+                              interval_seconds=float(config.get("B311_REFRESH_SECONDS", "600")), on_error=note_error)
         refresher.check()
         if start_refresher:
             refresher.start()
@@ -528,6 +542,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         return bytes(kept)
 
     methods: Dict[str, Optional[OpenMethod]] = {}
+    method_lock = threading.Lock()
 
     def method_in_use(predictor: Predictor) -> Optional[OpenMethod]:
         """What answers for requests already open, or ``None``: this part is off, or the bundle in service has no numbers this code can use.
@@ -536,19 +551,20 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         the contract, still answers for new requests. Only this part of the
         page is then not offered, until the next daily bundle.
         """
-        if open_requests == "off":
+        if open_requests == "off" or not invented(predictor):
             return None
         bundle = predictor.bundle
-        if bundle.bundle_id not in methods:
-            methods.clear()
-            try:
-                methods[bundle.bundle_id] = OpenMethod(bundle.open_requests) if bundle.open_requests is not None else None
-            except (ValueError, KeyError, TypeError) as exc:
-                log.error("the bundle's numbers for open requests cannot be used: %s", type(exc).__name__)
-                methods[bundle.bundle_id] = None
-            if methods[bundle.bundle_id] is None:
-                metrics.count("open_requests_unavailable")
-        return methods[bundle.bundle_id]
+        with method_lock:
+            if bundle.bundle_id not in methods:
+                methods.clear()
+                try:
+                    methods[bundle.bundle_id] = checked_method(bundle)
+                except (ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError):
+                    log.error("the optional open-request data failed validation")
+                    methods[bundle.bundle_id] = None
+                if methods[bundle.bundle_id] is None:
+                    metrics.count("open_requests_unavailable")
+            return methods[bundle.bundle_id]
 
     def new_request_answer(predictor: Predictor, result: Dict[str, Any]) -> Dict[str, Any]:
         """The one line a resident reads for a request not yet made, from the predictor's own answer for it."""
@@ -615,11 +631,12 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         for entry in catalog["services"]:
             if entry["status"] == "supported" and new_request_form(display_checks, entry["name"]) == display.NO_NUMBER:
                 entry.update(status="unsupported", horizons=[])
-        return {"model_version": predictor.bundle.model_version,
+        return {"model_version": predictor.bundle.model_version, "synthetic": invented(predictor),
+                "today_boston": now().strftime("%Y-%m-%d"),
                 "data_cutoff_boston_time": predictor.bundle.data_cutoff.strftime("%Y-%m-%dT%H:%M:%S"), **catalog,
                 "common_services": common_services(predictor),
                 # What this deployment offers beyond the estimate for a new request, so the page can show only what works.
-                "features": {"open_requests": open_requests if method is not None else "off", "lookup": lookup, "reference_example": EXAMPLE_REFERENCE,
+                "features": {"open_requests": open_requests if method is not None else "off", "lookup": lookup if invented(predictor) else "off",
                              "open_requests_validated": method.validated if method is not None else None}}
 
     @app.get(f"{API}/predictions", tags=["estimates"], summary="Estimate when a new case is likely to be closed",
@@ -668,6 +685,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         if source["is_expired"] or predictor.bundle.data_cutoff > moment:
             raw.update(status="unavailable", estimate=None)
         result = public.prediction(raw)
+        result["synthetic"] = invented(predictor)
         result["source"] = source
         result["answer"] = new_request_answer(predictor, result)
         # Withhold a number everywhere when the wording was not supported.
@@ -705,7 +723,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         request: Request,
         service_name: Optional[str] = Query(None, alias="service", description="Issue type, exactly as listed by /options"),
         reported_on: Optional[str] = Query(None, description="The day the request was reported, such as 2026-12-14 (Boston date)"),
-        reported_at: Optional[str] = Query(None, description="About what time of that day, such as 14:30. Only needed for today and yesterday, when the hours matter."),
+        reported_at: Optional[str] = Query(None, description="About what time of that day, such as 14:30. Optional. Leave blank if the time is uncertain."),
         request_id: Optional[str] = Query(None, description="Any short random text. It is returned unchanged, so a page can match answers to questions."),
     ) -> Dict[str, Any]:
         """The fallback for a resident who does not have the reference number at hand: issue type and day of reporting.
@@ -745,7 +763,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         if reported_at:
             told = CLOCK_TIME.fullmatch(reported_at)
             at_time = (int(told.group(1)), int(told.group(2))) if told else None
-            if at_time is None or day + pd.Timedelta(hours=at_time[0], minutes=at_time[1]) > current:
+            entered = day + pd.Timedelta(hours=at_time[0], minutes=at_time[1]) if at_time else None
+            if entered is None or entered > current or pd.isna(entered.tz_localize(BOSTON_TZ, ambiguous="NaT", nonexistent="NaT")):
                 metrics.count("invalid_clock_time")
                 raise error("invalid_clock_time", "reported_at")
         body = await run_in_threadpool(answer_described, service_name, day, current, services=predictor.services, method=method_in_use(predictor),
@@ -753,7 +772,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         metrics.count(f"open_request_{body['answer']['kind']}")
         for name in open_contract.counter_names(body["answer"]):          # which rule decided and which screen was shown: counts only
             metrics.count(name)
-        return stamped({"kind": "open_request", "synthetic": False, **body}, predictor, current, request_id)
+        return stamped({"kind": "open_request", "synthetic": invented(predictor), **body}, predictor, current, request_id)
 
     @app.post(f"{API}/lookups", tags=["estimates"], summary="Look a request up by its reference number (invented requests only)",
               responses={404: {"description": "Not offered by this deployment"}, 422: {"description": "Not a reference number"},
@@ -780,6 +799,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             metrics.count("lookup_not_json")
             raise error("not_json")
         predictor = require_ready()                 # before anything is counted: a page waiting for the service to start must not use up its tries
+        if not invented(predictor):
+            raise error("not_enabled")
         limited(request, lookup_limiters)
         declared = request.headers.get("content-length", "")
         if declared.isdigit() and int(declared) > MAX_LOOKUP_BODY_BYTES:
@@ -827,6 +848,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         if lookup != "synthetic":
             raise error("not_enabled")
         predictor = require_ready()
+        if not invented(predictor):
+            raise error("not_enabled")
         current = now()
         index = SyntheticIndex(predictor.bundle.options["services"], lambda: current, lambda: predictor.bundle.data_cutoff)
         return {"synthetic": True, "samples": index.samples()}
@@ -842,7 +865,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             "provenance": manifest.get("provenance", {}), "evaluation": predictor.bundle.evaluation,
             "horizons_days": manifest["horizons_days"], "support_rule": predictor.bundle.options.get("support_rule"),
             # What the final evaluation allows to be shown: as the bundle carries it, and as this service enforces it on every bundle.
-            "release_policy": predictor.bundle.options.get("release_policy"), "enforced_floor": load_floor(),
+            "release_policy": predictor.bundle.options.get("release_policy"), "enforced_floor": None if isolated_preview else load_floor(),
             "official_311_url": OFFICIAL_311_URL,
         })
 
@@ -893,7 +916,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
                 monitoring_cache["error"] = f"{type(exc).__name__}: the private monitoring summary could not be read"
                 monitoring_cache["read_at"] = time.time() + 30      # after a failure, try again sooner
         summary = monitoring_cache["summary"]
-        path = monitoring_file or (Path(os.environ["B311_MONITORING_FILE"]) if os.environ.get("B311_MONITORING_FILE") else None)
+        path = monitoring_file or (Path(config["B311_MONITORING_FILE"]) if config.get("B311_MONITORING_FILE") else None)
         if summary is None and path is not None and Path(path).exists():
             summary = json.loads(Path(path).read_text(encoding="utf-8"))
         predictor = service.predictor

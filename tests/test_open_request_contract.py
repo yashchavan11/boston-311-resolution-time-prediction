@@ -173,7 +173,9 @@ class TestTheRulesInOrder:
         ask(now - pd.Timedelta(days=3), now)
         # Minutes old when the City's file was written, and hours old when somebody asks: it is not a new request any more.
         later = ask(now - pd.Timedelta(hours=6), now - pd.Timedelta(hours=5, minutes=30), now)
-        assert later["contract"]["rule"] == 9 and later["numbers"]["age_days"] == round(1 / 24, 3), "read at one hour, the youngest age that was checked"
+        assert later["reason"] == "status_too_early" and "numbers" not in later
+        contradictory = ask(now - pd.Timedelta(hours=2), now - pd.Timedelta(hours=3), now)
+        assert contradictory["reason"] == "inconsistent_status" and "numbers" not in contradictory
         with pytest.raises(AssertionError):
             ask(now - pd.Timedelta(minutes=20), now)
 
@@ -257,17 +259,17 @@ class TestTheWordsThatWereScored:
 class TestTheStatusLine:
     @pytest.mark.parametrize("opened,now,line", [
         ("2026-12-10 11:00", "2026-12-10 13:00", "Open for less than a day"), ("2026-12-09 14:00", "2026-12-10 13:00", "Open for less than a day"),
-        ("2026-12-09 10:00", "2026-12-10 13:00", "Open for 1 day"), ("2026-12-08 23:30", "2026-12-10 13:00", "Open for 2 days"),
-        ("2026-12-01 23:30", "2026-12-10 00:10", "Open for 9 days"),
+        ("2026-12-09 10:00", "2026-12-10 13:00", "Open for 1 day"), ("2026-12-08 23:30", "2026-12-10 13:00", "Open for 1 day"),
+        ("2026-12-01 23:30", "2026-12-10 00:10", "Open for 8 days"),
     ])
-    def test_days_are_counted_on_the_calendar_once_a_day_has_passed(self, opened, now, line):
+    def test_days_use_elapsed_time_just_like_the_estimate(self, opened, now, line):
         opened, now = T(opened), T(now)
         assert contract.status_line(opened, now, elapsed_days(opened, now)) == line
 
     def test_an_older_status_says_which_day_it_is_for_and_counts_to_that_day(self):
         opened, file_day, now = T("2026-12-01 10:00"), T("2026-12-07 08:30"), T("2026-12-10 13:00")
-        assert contract.status_line(opened, file_day, elapsed_days(opened, file_day), as_of=True, now=now) == "Open for 6 days as of December 7"
-        assert contract.status_line(T("2025-12-30 10:00"), T("2025-12-31 08:30"), 0.9, as_of=True, now=T("2026-01-02")) == "Open for less than a day as of December 31, 2025"
+        assert contract.status_line(opened, file_day, elapsed_days(opened, file_day), as_of=True, now=now) == "Open as of December 7"
+        assert contract.status_line(T("2025-12-30 10:00"), T("2025-12-31 08:30"), 0.9, as_of=True, now=T("2026-01-02")) == "Open as of December 31, 2025"
 
 
 class TestAnIssueTypeThatDependsOnTheTimeOfYear:
@@ -460,7 +462,7 @@ class TestARequestDescribedByHand:
 
     def test_it_says_that_its_status_was_not_checked(self, describe):
         body = describe("Pothole", "2026-12-04")
-        assert body["result"] == "described" and body["answer"]["status_line"] == "Open for 6 days" and body["alternative"] is None
+        assert body["result"] == "described" and body["answer"]["status_line"] == "Open since December 4" and "numbers" not in body["answer"]
         assert "You told us it was reported on Friday, December 4. We did not check the City's records for this request." in folded(body["answer"])
         assert body["next"] == {"label": "Track your request with Boston 311", "url": "https://311.boston.gov/"}
 
@@ -475,13 +477,17 @@ class TestARequestDescribedByHand:
     def test_without_a_time_today_and_yesterday_get_only_what_holds_at_every_hour(self, describe):
         def never(name):
             raise AssertionError("the answer for a new request was built for a request that may be hours old")
-        for day, line in (("2026-12-10", "Open for less than a day"), ("2026-12-09", "Open since yesterday")):
-            slow = describe("Sidewalk Repair", day, new_answer_for=never)
-            assert slow["answer"]["headline"] == "This is a usual wait for this kind of request." and slow["answer"]["status_line"] == line
-            assert slow["answer"]["sentences"] == ["Very few similar requests that were still open this long were closed within the next week."] and slow["alternative"] is None
+        today = describe("Sidewalk Repair", "2026-12-10", new_answer_for=never)
+        assert today["answer"]["headline"] == contract.UNKNOWN_TIME_PRIMARY
+        assert today["alternative"]["action"] == "time", "it may be less than an hour old"
+        slow = describe("Sidewalk Repair", "2026-12-09", new_answer_for=never)
+        assert slow["answer"]["headline"] == "This is a usual wait for this kind of request."
+        assert slow["answer"]["status_line"] == "Open since yesterday"
+        assert slow["answer"]["sentences"] == ["Very few similar requests that were still open this long were closed within the next week."]
+        assert slow["alternative"] is None
         differs = describe("Missed Waste Pick-up", "2026-12-09", new_answer_for=never)
-        assert differs["answer"]["contract"]["screen"] == "too_early" and differs["answer"]["headline"] == "It is too early to compare this request with others."
-        assert differs["alternative"] == {"label": "Add about what time it was", "action": "time"} and contract.WHY["hour_unknown"] in folded(differs["answer"])
+        assert differs["answer"]["contract"]["screen"] == "too_early" and differs["answer"]["headline"] == contract.UNKNOWN_TIME_PRIMARY
+        assert differs["alternative"] == {"label": "Add the time you filed", "action": "time"} and contract.WHY["hour_unknown"] in folded(differs["answer"])
 
     def test_where_only_the_estimate_depends_on_the_hour_the_primary_answer_stands_alone(self, predictor):
         class Changing:
@@ -489,8 +495,8 @@ class TestARequestDescribedByHand:
             def has(self, service): return True
             def read(self, service, filed_at, known_open_at):
                 age = elapsed_days(filed_at, known_open_at)
-                return Reading(age, 0.9, 0.05, 4000.0, 400.0, 0.9 if age < 0.25 else 0.4)
-        body = answer_described("Pothole", T("2026-12-10"), NOW, services=predictor.services, method=Changing(), data_cutoff=predictor.bundle.data_cutoff)
+                return Reading(age, 0.9, 0.05, 4000.0, 400.0, 0.9 if 0.848 < age < 0.850 else 0.4)
+        body = answer_described("Pothole", T("2026-12-09"), NOW, services=predictor.services, method=Changing(), data_cutoff=predictor.bundle.data_cutoff)
         answer = body["answer"]
         assert answer["headline"] == "This is a usual wait for this kind of request." and answer["contract"] == {"version": "0.4.2", "rule": None, "screen": "primary_only"}
         assert answer["sentences"] == [] and answer["caveats"] == [] and answer["stated"] is None and "numbers" not in answer

@@ -51,13 +51,24 @@ def build(work: Path, now: pd.Timestamp) -> Path:
     return bundle
 
 
+def local_app(bundle: Path, **settings):
+    """A synthetic service never follows a remote bundle or changes deployment settings."""
+    original = predictor_module.FLOOR_FILE
+    try:
+        predictor_module.FLOOR_FILE = None
+        return create_app(bundle, isolated_preview=True, open_requests="counted", lookup="synthetic", **settings)
+    finally:
+        predictor_module.FLOOR_FILE = original
+
+
 def serve(args) -> int:
     import uvicorn
 
-    predictor_module.FLOOR_FILE = None
+    if args.host not in ("127.0.0.1", "::1", "localhost"):
+        raise SystemExit("The invented preview is available on loopback only.")
     work = Path(tempfile.mkdtemp(prefix="b311-invented-city-"))
     bundle = build(work, boston_now())
-    app = create_app(bundle, admin_token="", open_requests="counted", lookup="synthetic", rate_limit_per_minute=600, lookup_rate_limit_per_minute=args.lookups_per_minute)
+    app = local_app(bundle, rate_limit_per_minute=600, lookup_rate_limit_per_minute=args.lookups_per_minute)
     if args.slow:
         # For trying the pages on a slow connection: answers about one issue type arrive late. A page that draws a late
         # answer against a newer question shows it here. The delay is in this tool only, never in the service.
@@ -79,13 +90,11 @@ def serve(args) -> int:
 def record(args) -> int:
     from fastapi.testclient import TestClient
 
-    predictor_module.FLOOR_FILE = None
     now = pd.Timestamp(args.now) if args.now else boston_now().floor("min")
     work = Path(tempfile.mkdtemp(prefix="b311-invented-city-"))
     bundle = build(work, now)
 
-    client = TestClient(create_app(bundle, admin_token="", open_requests="counted", lookup="synthetic", now=lambda: now, rate_limit_per_minute=10**9,
-                                   lookup_rate_limit_per_minute=10**9))
+    client = TestClient(local_app(bundle, now=lambda: now, rate_limit_per_minute=10**9, lookup_rate_limit_per_minute=10**9))
     options = client.get("/api/v1/options").json()
     samples = client.get("/api/v1/lookups/samples").json()
     recorded = {"recorded_at_boston_time": now.strftime("%Y-%m-%dT%H:%M:%S"), "today": now.strftime("%Y-%m-%d"),

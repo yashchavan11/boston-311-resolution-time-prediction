@@ -364,6 +364,8 @@ NO_ESTIMATE = {
     # The contract's own sentence for a request that is already open, and the same thing said of a request not yet made.
     "data_too_old": open_screens.STALE_DATA,
     "data_too_old_new": "Our copy of the City's records is out of date, so we cannot give an estimate right now.",
+    "inconsistent_status": "We cannot confirm the status of this request.",
+    "status_too_early": "The latest status covers too little of the wait to make an estimate.",
     "not_switched_on": "Estimates for requests that are already open are not switched on here yet.",
 }
 

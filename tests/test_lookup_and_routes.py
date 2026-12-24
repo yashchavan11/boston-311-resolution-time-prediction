@@ -180,11 +180,11 @@ class TestEverySituation:
         body = look(client, "BCS-90000120").json()
         assert body["source"]["is_stale"] is True and body["source"]["is_expired"] is False and body["source"]["is_from_today"] is False
         assert body["request"]["status_as_of"] == "2026-12-07" and body["request"]["status_is_from_today"] is False
-        assert body["answer"]["status_line"] == "Open for 6 days as of December 7"
+        assert body["answer"]["status_line"] == "Open as of December 7"
         folded = [block["text"] for block in body["answer"]["details"] if block["type"] == "text"]
         assert "The City's public file was last updated on December 7, so the status and the days are counted to that date." in folded
         outdated = look(client, "BCS-90000122").json()["answer"]
-        assert outdated["status_line"] == "Open for 4 days as of December 5" and outdated["sentences"] == []
+        assert outdated["status_line"] == "Open as of December 5" and outdated["sentences"] == []
 
     def test_an_index_that_cannot_be_read_is_a_503_that_says_nothing_about_the_request(self, client):
         reply = look(client, "BCS-90000121")
@@ -255,12 +255,12 @@ class TestOlderRecords:
         later = lk.answer_lookup("BCS-00900103", index=index(pd.Timedelta(hours=5)), services=predictor.services, method=method, now=NOW, new_answer_for=lambda name: asked.append(name) or new)
         assert later["answer"]["contract"]["rule"] == 9 and asked == ["Pothole"], "from one hour on the answer for a new request is not even built"
 
-    def test_the_age_is_counted_to_the_time_of_the_file_and_the_days_to_today_only_for_today_s_file(self, predictor):
+    def test_today_s_status_and_age_are_both_measured_at_the_file_time(self, predictor):
         opened = NOW - pd.Timedelta(days=9, hours=2)
         today = self.answer(predictor, lk.CaseRecord("Pothole", opened, NOW - pd.Timedelta(hours=7)))
-        assert today["answer"]["status_line"] == "Open for 9 days" and today["answer"]["numbers"]["age_days"] == round(9 + 2 / 24 - 7 / 24, 3)
+        assert today["answer"]["status_line"] == "Open for 8 days" and today["answer"]["numbers"]["age_days"] == round(9 + 2 / 24 - 7 / 24, 3)
         older = self.answer(predictor, lk.CaseRecord("Pothole", opened, NOW - pd.Timedelta(hours=30)))
-        assert older["answer"]["status_line"] == "Open for 8 days as of December 9" and older["answer"]["numbers"]["age_days"] == round(9 + 2 / 24 - 30 / 24, 3)
+        assert older["answer"]["status_line"] == "Open as of December 9" and older["answer"]["numbers"]["age_days"] == round(9 + 2 / 24 - 30 / 24, 3)
 
 
 # ---------------------------------------------------------------------------
@@ -332,7 +332,7 @@ class TestOffUnlessADeploymentAsks:
     def test_by_default_neither_part_is_offered_and_the_page_is_told_so(self, bundle_dir, monkeypatch):
         monkeypatch.delenv("B311_LOOKUP", raising=False); monkeypatch.delenv("B311_OPEN_REQUESTS", raising=False)
         plain = TestClient(create_app(bundle_dir, admin_token="admin", now=lambda: NOW))
-        assert plain.get("/api/v1/options").json()["features"] == {"open_requests": "off", "lookup": "off", "reference_example": "BCS-91234567", "open_requests_validated": None}
+        assert plain.get("/api/v1/options").json()["features"] == {"open_requests": "off", "lookup": "off", "open_requests_validated": None}
         for reply in (look(plain, "BCS-90000103"), plain.get("/api/v1/lookups/samples"), plain.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-04"})):
             assert reply.status_code == 404 and reply.json()["error"]["code"] == "not_enabled"
         assert plain.get("/api/v1/predictions", params={"service": "Pothole"}).json()["answer"]["headline"] == "About 6 in 10 requests like this are closed within a week."
@@ -374,7 +374,7 @@ class TestOffUnlessADeploymentAsks:
         only_lookup = app_for(bundle_dir, open_requests="off")
         body = look(only_lookup, "BCS-90000103").json()
         assert body["result"] == "found" and body["answer"]["reason"] == "not_switched_on" and body["request"]["status"] == "open"
-        assert body["answer"]["status_line"] == "Open for 9 days", "how long it has been open is a fact, and is still said"
+        assert body["answer"]["status_line"] == "Open for 8 days", "how long it has been open is a fact, and is still said"
 
 
 # ---------------------------------------------------------------------------
@@ -487,11 +487,11 @@ class TestLimitsAndBadInput:
         for day, time in (("2026-12-10", "13:01"), ("2026-12-10", "25:00"), ("2026-12-10", "8:00"), ("2026-12-10", "noon"), ("2026-12-09", "12:60")):
             reply = ask(day, time)
             assert reply.status_code == 422 and reply.json()["error"] == {"code": "invalid_clock_time", "field": "reported_at",
-                                                                         "message": "'reported_at' must be a time of day such as 14:30, and not in the future."}, (day, time)
+                                                                         "message": "Choose a past Boston time. If the clocks changed at that hour, leave the time blank."}, (day, time)
 
     def test_a_described_request_echoes_what_it_answered_for(self, client):
         body = client.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": "2026-12-04"}).json()
-        assert body["kind"] == "open_request" and body["synthetic"] is False and body["result"] == "described"
+        assert body["kind"] == "open_request" and body["synthetic"] is True and body["result"] == "described"
         assert (body["request"]["issue"], body["request"]["reported_on"]) == ("Pothole", "2026-12-04")
 
 
@@ -674,3 +674,79 @@ class TestResidentDisclosure:
         client = app_for(bundle_dir)
         assert client.get("/readyz").status_code == 503
         assert client.get("/api/v1/predictions", params={"service": "Pothole"}).status_code == 503
+
+
+class TestPreviewIsolation:
+    def test_an_unmarked_bundle_cannot_enable_either_experiment(self, client):
+        predictor = client.app.state.service.predictor
+        predictor.bundle.manifest["provenance"]["snapshot_id"] = "other"
+        features = client.get("/api/v1/options").json()["features"]
+        assert features["lookup"] == features["open_requests"] == "off"
+        assert client.get("/api/v1/lookups/samples").status_code == 404
+        assert client.post("/api/v1/lookups", json={}).status_code == 404
+        assert client.get("/api/v1/open-requests").status_code == 404
+        assert client.get("/api/v1/predictions", params={"service": "Pothole"}).status_code == 200
+
+    def test_the_local_preview_does_not_follow_an_environment_reader(self, bundle_dir, monkeypatch):
+        from b311.serving import app as service
+        def unexpected(*args, **kwargs):
+            raise AssertionError("The preview must never use a deployed bundle reader")
+        for name in ("http_reader", "private_release_reader", "folder_reader"):
+            monkeypatch.setattr(service, name, unexpected)
+        monkeypatch.setenv("B311_BUNDLE_FOLDER", "not-the-preview")
+        monkeypatch.setenv("B311_BUNDLE_RELEASE", "not-the-preview")
+        monkeypatch.setenv("B311_BUNDLE_URL", "invalid")
+        monkeypatch.setenv("B311_OPEN_REQUESTS", "not-a-mode")
+        client = TestClient(create_app(bundle_dir, isolated_preview=True, now=lambda: NOW))
+        assert client.app.state.refresher is None
+        assert client.get("/api/v1/options").json()["synthetic"] is True
+        assert client.get("/").headers["x-robots-tag"] == "noindex, nofollow"
+
+    @pytest.mark.parametrize("day,time", [("2026-03-08", "02:30"), ("2026-11-01", "01:30")])
+    def test_ambiguous_or_missing_boston_hour_without_an_offset_is_not_a_precise_moment(self, client, day, time):
+        response = client.get("/api/v1/open-requests", params={"service": "Pothole", "reported_on": day, "reported_at": time})
+        assert response.status_code == 422 and response.json()["error"]["code"] == "invalid_clock_time"
+
+    @pytest.mark.parametrize("damage", ["empty", "clock", "edge", "missing", "text", "counts", "weekday", "since", "wrong-service"])
+    def test_corrupt_optional_data_disables_only_the_open_forecast(self, client, damage):
+        predictor = client.app.state.service.predictor
+        data = predictor.bundle.open_requests
+        service = data["types"]["Pothole"]
+        if damage == "empty":
+            data.clear()
+        if damage == "clock":
+            data["counted_to"] = "2000-03-01 00:00"
+        if damage == "edge":
+            data["edges_days"][0] = -1
+        if damage == "missing":
+            data["ratio"].clear()
+        if damage == "text":
+            data["ratio"]["less_than_a_day"] = "1"
+        if damage == "counts":
+            service["filed_at_least_days_ago"][-1] = 10**9
+        if damage == "weekday":
+            service["weekday"].pop()
+        if damage == "since":
+            service["on_record_since"] = "not a date"
+        if damage == "wrong-service":
+            data["types"]["Illegal Graffiti"] = service
+        assert client.get("/api/v1/options").json()["features"]["open_requests"] == "off"
+        assert client.get("/api/v1/open-requests").status_code == 404
+        assert client.get("/api/v1/predictions", params={"service": "Pothole"}).json()["answer"]["kind"] == "new_request"
+
+
+    @pytest.mark.parametrize("days", [3, 30])
+    def test_a_date_crossing_an_age_cap_never_gets_an_imputed_exact_age(self, client, days):
+        date = (NOW - pd.Timedelta(days=days)).date().isoformat()
+        body = client.get("/api/v1/open-requests", params={"service": "Sidewalk Repair", "reported_on": date}).json()
+        assert "numbers" not in body["answer"]
+        if days == 30:
+            assert body["answer"]["stated"] is None and body["alternative"]["action"] == "time"
+
+    def test_a_fresh_case_status_cannot_rescue_expired_method_data(self, client):
+        predictor = client.app.state.service.predictor
+        method = OpenMethod(predictor.bundle.open_requests)
+        method.counted_to = (NOW - pd.Timedelta(days=5)).isoformat()
+        answer = lk.answer_open("Pothole", NOW - pd.Timedelta(days=3), NOW, status_line="Open", services=predictor.services,
+                                method=method, source=lk.source_block(NOW, NOW))
+        assert answer["contract"]["rule"] == 2 and not answer["sentences"]

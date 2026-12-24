@@ -41,7 +41,7 @@ class TestWhatWasRecorded:
         data = json.loads(recorded.read_text(encoding="utf-8"))
         names = [service["name"] for service in data["options"]["services"]]
         assert data["options"]["model_version"] == "invented-city" and data["options"]["features"] == {
-            "open_requests": "counted", "lookup": "synthetic", "reference_example": "BCS-91234567", "open_requests_validated": False}
+            "open_requests": "counted", "lookup": "synthetic", "open_requests_validated": False}
         assert sorted(data["predictions"]) == sorted(f"{name}|" for name in names)
         assert len(data["open_requests"]) == len(names) * (61 + 11 + 24) and data["today"] == "2026-12-10" and data["earliest_day"] == "2026-10-11", "61 days, and today and yesterday by the hour"
         for sample in data["samples"]["samples"]:
@@ -120,3 +120,18 @@ class TestTheBuiltPreview:
         with pytest.raises(SystemExit) as refused:
             build_preview.main([str(real), str(tmp_path / "out")])
         assert "never replay answers about real requests" in str(refused.value) and not (tmp_path / "out").exists()
+
+
+def test_preview_build_preserves_an_existing_workspace(recorded, tmp_path):
+    out = tmp_path / "workspace"
+    out.mkdir()
+    keep = out / "keep.txt"
+    keep.write_text("preserve", encoding="utf-8")
+    with pytest.raises(SystemExit, match="empty folder"):
+        build_preview.main([str(recorded), str(out)])
+    assert keep.read_text(encoding="utf-8") == "preserve"
+
+
+def test_invented_service_is_loopback_only():
+    with pytest.raises(SystemExit, match="loopback"):
+        invented_city.main(["serve", "--host", "0.0.0.0"])
