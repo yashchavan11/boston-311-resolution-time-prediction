@@ -390,7 +390,7 @@ class TestApi:
                 state["reads"] += 1
                 if state["fail"]:
                     raise UntrustedBundle("listing the releases: GitHub answered 401 (Bad credentials).")
-                return json.dumps({"alerts": {"open": []}, "source": "private storage"}).encode()
+                return json.dumps({"alerts": {"open": []}, "source": {"snapshot_id": "20261223T132005Z", "private": "never expose"}}).encode()
             return read
         monkeypatch.setenv("B311_STATE_REPO", "someone/state"); monkeypatch.setenv("B311_STATE_READ_TOKEN", "a-read-only-token")
         monkeypatch.setattr(app_module, "private_release_reader", stand_in)
@@ -400,12 +400,13 @@ class TestApi:
         assert made == [("someone/state", "service-state", "a-read-only-token")]
         assert page.get("/admin/dashboard").status_code in (401, 403) and state["reads"] == 0, "nothing is read for a visitor without the operator's token"
         board = page.get("/admin/dashboard", headers={"X-Admin-Token": TOKEN}).json()
-        assert board["monitoring"]["source"] == "private storage" and board["monitoring_error"] is None
+        assert board["monitoring"]["source"]["snapshot_id"] == "20261223T132005Z" and board["monitoring_error"] is None
+        assert "never expose" not in json.dumps(board)
         page.get("/admin/dashboard", headers={"X-Admin-Token": TOKEN})
         assert state["reads"] == 1, "the summary is read at most once in five minutes"
         clock["t"] += 301; state["fail"] = True
         board = page.get("/admin/dashboard", headers={"X-Admin-Token": TOKEN}).json()
-        assert board["monitoring"]["source"] == "private storage", "the last summary stays on the page"
+        assert board["monitoring"]["source"]["snapshot_id"] == "20261223T132005Z", "the last summary stays on the page"
         assert "could not be read" in board["monitoring_error"] and "a-read-only-token" not in json.dumps(board)
         reads = state["reads"]
         page.get("/admin/dashboard", headers={"X-Admin-Token": TOKEN})

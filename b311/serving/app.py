@@ -692,6 +692,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
     async def dashboard(x_admin_token: Optional[str] = Header(None)) -> Dict[str, Any]:
         require_admin(x_admin_token)
         from b311.ops.quality import RULES
+        from b311.ops.disclosure import safe_monitoring
         if private_monitoring is not None and time.time() >= monitoring_cache["read_at"]:
             try:
                 monitoring_cache["summary"] = json.loads(private_monitoring("monitoring.json", 5 * 1024 * 1024).decode("utf-8"))
@@ -716,7 +717,8 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             "bundle": None if predictor is None else {"bundle_id": predictor.bundle.bundle_id, "model_version": predictor.bundle.model_version,
                                                       "recipe": predictor.bundle.recipe, "data_cutoff_boston_time": str(predictor.bundle.data_cutoff),
                                                       "data_age_hours": age, "loaded_at_unix": service.loaded_at},
-            "monitoring": summary, "monitoring_error": monitoring_cache["error"], "alert_rules": RULES,
+            "monitoring": safe_monitoring(summary) if summary is not None else None,
+            "monitoring_error": monitoring_cache["error"], "alert_rules": RULES,
         }
 
     # -- pages --------------------------------------------------------------------

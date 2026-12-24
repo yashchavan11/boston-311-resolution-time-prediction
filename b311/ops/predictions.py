@@ -115,7 +115,7 @@ def read_all(store: OpsStore, verify: bool = False) -> pd.DataFrame:
 
 def append(store: OpsStore, forecasts: pd.DataFrame, run_id: str) -> Dict[str, Any]:
     """Store a run's forecasts. A case that already has a forecast from the same model is skipped, never replaced."""
-    existing = read_all(store)
+    existing = read_all(store, verify=True)
     skipped = 0
     if len(existing) and len(forecasts):
         seen = set(zip(existing["match_key"], existing["model_version"]))
@@ -133,7 +133,8 @@ def append(store: OpsStore, forecasts: pd.DataFrame, run_id: str) -> Dict[str, A
     data = buffer.getvalue()
     relative = f"predictions/{run_id}.parquet"
     store.write_once(relative, data)
-    store.append_line(INDEX, {"file": relative, "sha256": sha256_bytes(data), "rows": int(len(forecasts)), "run_id": run_id,
-                              "written_at_utc": iso(store.clock()), **{k: summary[k] for k in ("by_kind", "by_status")}})
+    # A storage index needs file integrity, not small status or intake partitions.
+    store.append_line(INDEX, {"file": relative, "sha256": sha256_bytes(data), "run_id": run_id,
+                              "written_at_utc": iso(store.clock())})
     summary["file"] = relative
     return summary

@@ -155,3 +155,31 @@ class TestTheConditionalCheck:
         for day in (1, 2, 3):
             summary = daily(started, snapshot_on(world, day), salt=SALT, now_utc=noon_utc(day), trigger="simulation")
         assert "conditional_check" in summary["quality_recent_window"]
+
+
+    def test_absent_and_time_inconsistent_registry_evidence_does_not_enter_the_check(self):
+        frame = simulated(n=400)
+        frame["label_status"] = "missing"
+        assert scoring.conditional_check(frame)["cases"] == 0
+        frame["label_status"] = "observed"
+        frame["first_seen_data_end"] = frame["opened_at"] - pd.Timedelta(minutes=1)
+        assert scoring.conditional_check(frame)["cases"] == 0
+
+    def test_a_zero_denominator_is_not_a_forecast_of_zero(self):
+        frame = simulated(n=400)
+        frame["closing_curve"] = [np.ones_like(EDGES)] * len(frame)
+        result = scoring.conditional_check(frame)
+        assert result["cases"] > 0
+        assert all(item["asked"] == 0 and item["scored"] == 0 for item in result["by_horizon"])
+
+    def test_a_broken_curve_does_not_produce_a_score_or_reveal_its_contents(self):
+        frame = simulated(n=400)
+        frame["closing_curve"] = [["invented-invalid-value"]] * len(frame)
+        with pytest.raises(ValueError, match="Invalid stored curve shape") as error:
+            scoring.conditional_check(frame)
+        assert "invented-invalid-value" not in str(error.value)
+
+    def test_a_later_backdate_cannot_define_the_first_sight_comparison(self):
+        frame = simulated(n=400)
+        frame["event_days"] = 0.0
+        assert scoring.conditional_check(frame)["cases"] == 0

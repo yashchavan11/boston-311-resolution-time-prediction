@@ -1,5 +1,7 @@
 # Operations runbook
 
+> **Review branch update, 24 December 2026.** The [candidate and rollback procedure](candidate_review.md), [monitoring disclosure rules](monitoring_safety.md), [intake policy](intake_safety.md) and [January check](followup_checks.md) supersede conflicting instructions below. Current bundles require verified private storage. The old public upload, raw output retention and backfill procedures are retired. No owner approval for deployment or activation is implied.
+
 How to run, check, change and undo things once the service is set up. Setting it up is in `deployment.md`.
 
 **Status on 24 December 2026:** a staging copy is deployed and refreshes itself on a schedule. It is operated from the private repository `boston-311-state`, and the section "Staging" below says how. Production is not deployed and not authorized. Where this runbook names the workflow "Scheduled jobs" of this repository, that is the plan for production: on staging the same commands are run by "Refresh staging data" and "Operate staging" in the private repository.
@@ -12,7 +14,7 @@ How to run, check, change and undo things once the service is set up. Setting it
 | API | `b311/serving`, one container | a web host | nothing. It loads a signed bundle and answers from memory |
 | Daily job | `python -m b311.ops daily`: fetch the City's file, check it, register new cases, store their forecasts, score old ones, raise alerts, build and publish a bundle | GitHub Actions | the state |
 | State | case registry, forecast log, bundles in service, alerts, run records | a release of the private repository, encrypted | everything the loop remembers |
-| Bundle | all the API needs, as hashed text files with a signed pointer | a release of the public repository | a model and counts, no case rows |
+| Bundle | hashed model files with signed active and fallback pointers | a verified private model release | internal state and small groups must stay private |
 
 The API never talks to the City and never runs a job. The jobs never serve a request.
 
@@ -23,7 +25,7 @@ The API never talks to the City and never runs a job. The jobs never serve a req
 | Whether the site answers, and how old its data is | `<API address>/readyz` and `<API address>/api/v1/freshness` |
 | Alerts, accuracy by week, recent job runs, what is in service | the operator page, `<API address>/ops`, with the administrator token |
 | Whether the last run passed | this repository, Actions, "Scheduled jobs" |
-| What a command printed (the weekly report, `status`, a crash) | the private repository, Releases, `service-state`, files named `output-<time>-<command>.txt`. The twenty newest are kept |
+| Job receipts | the private state release keeps the command, exit code and failure class. Detailed output and traceback text are discarded. |
 | Whether the daily job has been calling in | the check on Healthchecks.io |
 
 A run's page in the Actions tab says only how a command ended. What it printed is kept on the private repository, because the run pages of a public repository are public.
@@ -88,7 +90,7 @@ Drift is a reason to look. It never replaces a model. A model changes only throu
 | Something must change on the running service this minute | `POST /admin/rollback` with the administrator token returns to the bundle in memory. It holds until the job publishes another bundle or the service restarts, so follow it with `rollback` above |
 | `/readyz` says `answering_from_fallback` | nothing is wrong with the answers: the service could not use the newest publication when it started and uses the one before it. The operator page says why. Start the refresh by hand, which publishes again |
 | An issue type should stop showing forecasts now | `limit`, then `daily` |
-| The newest stored state is damaged | on the private repository, in the release `service-state`, delete the newest `state-...` file. The next run starts from the one before it. Six are kept, three days of runs |
+| The newest stored state is damaged | Preserve it. Verify the most recent intact copy in an isolated recovery location. Reconcile the missing interval before seeking owner approval for recovery. |
 | The site must go offline now | suspend the two services on Render. The jobs can keep running |
 | The jobs must stop | `pause` with a reason, or disable the workflow in the Actions tab. Healthchecks.io will remind you a day later that nothing is running |
 

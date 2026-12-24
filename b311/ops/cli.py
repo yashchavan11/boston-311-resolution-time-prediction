@@ -4,11 +4,10 @@
     python -m b311.ops daily --publish <folder>               refresh, reconcile, forecast, rebuild, check, alert
     python -m b311.ops weekly-report                          quality report on matured forecasts
     python -m b311.ops train-candidate --name v2 --recipe R   train a challenger and compare (promotes nothing)
-    python -m b311.ops approve --name v2 --by "Your Name"     put an approved challenger in service
+    python -m b311.ops approve --name v2 --by "Your Name" --budget <receipt>
     python -m b311.ops decline --name v2 --by "Your Name" --reason "..."
     python -m b311.ops rollback --reason "..."                return to the previous bundle
     python -m b311.ops activate --bundle-id ID --reason "..." put a named earlier bundle back in service
-    python -m b311.ops backfill --from 2026-11-23             replay forecasts for cases opened before monitoring began
     python -m b311.ops pause --reason "..." / resume          stop and restart the scheduled jobs
     python -m b311.ops test-alert                             send a clearly labelled test alert
     python -m b311.ops status                                 what is in service, open alerts, recent runs
@@ -33,7 +32,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import sys
 import time
 import urllib.request
@@ -43,13 +41,15 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 
 from b311 import holdout
-from b311.dataset import build_cases
+from b311.config import FINAL_HOLDOUT_START
+from b311.dataset import build_cases, mappings_hash, records_hash
+from b311.ops.disclosure import safe_monitoring, safe_weekly_report
 from b311.ops import pipeline, predictions as prediction_log, quality, scoring
 from b311.ops.publish import FALLBACK, publish
 from b311.ops.store import OpsStore, Paused
 from b311.recipes import RECIPES
 from b311.release import data_cutoff
-from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT, SnapshotError, SnapshotStore, take_snapshot
+from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT, SnapshotError, SnapshotStore, take_snapshot, verify_snapshot
 from b311.training import fit_recipe
 
 DEFAULT_OPS = PROJECT_ROOT / "data" / "ops"
@@ -97,12 +97,25 @@ def now_utc() -> pd.Timestamp:
 
 
 def load_snapshot(snapshots: SnapshotStore, snapshot_id: Optional[str], sources: Optional[List[str]]) -> pipeline.Snapshot:
+    from b311.adapters.projected_snapshot import PROJECTION_VERSION
+    from b311.raw_schema import NEW_SYSTEM_ARCHIVE_COLUMNS
     manifest = snapshots.load_manifest(snapshot_id)
-    cases, _ = build_cases(snapshots, manifest["snapshot_id"], sources=sources, log=lambda _m: None)
+    current = [r for r in manifest["resources"] if r["family"] == "new_system"]
+    if (len(current) != 1 or current[0].get("projection_version") != PROJECTION_VERSION
+            or current[0].get("schema", {}).get("needs_review") is not False
+            or tuple(current[0].get("columns", ())) != tuple(NEW_SYSTEM_ARCHIVE_COLUMNS)):
+        raise SnapshotError("Use a verified 22-column publication for operational builds")
+    cases, report = build_cases(snapshots, manifest["snapshot_id"], sources=sources, log=lambda _m: None)
     # Every command that fits, forecasts or scores gets its data here, so this is where the reserved period is protected.
     holdout.require_unlocked(data_cutoff(cases), "python -m b311.ops", holdout.UNLOCK_LOG)
     retrieved = max(pd.Timestamp(r["retrieved_at_utc"]) for r in manifest["resources"] if r["family"] == "new_system").tz_localize(None)
-    return pipeline.Snapshot(manifest["snapshot_id"], manifest["content_hash"], retrieved, cases)
+    verified = (report.get("snapshot_content_hash") == manifest["content_hash"]
+                and report.get("clock_checks_enforced") is True and report.get("mappings_hash") == mappings_hash()
+                and report.get("records_hash") == records_hash(cases)
+                and all(not item.get("schema", {}).get("needs_review") for item in manifest["resources"]))
+    if not verified:
+        raise SnapshotError("The normalized build, clock or schema evidence is incomplete")
+    return pipeline.Snapshot(manifest["snapshot_id"], manifest["content_hash"], retrieved, cases, checks_verified=True)
 
 
 def probe(url: str, token: Optional[str], patience_seconds: float = 240.0, fetch=None, sleep=time.sleep, clock=time.monotonic) -> Dict[str, Any]:
@@ -118,14 +131,14 @@ def probe(url: str, token: Optional[str], patience_seconds: float = 240.0, fetch
         with urllib.request.urlopen(request, timeout=45) as response:  # noqa: S310
             return json.loads(response.read().decode("utf-8"))
     fetch = fetch or get
-    out: Dict[str, Any] = {"url": url, "reachable": False}
+    out: Dict[str, Any] = {"reachable": False}
     started = clock()
     while True:
         try:
             ready = fetch("/readyz")
             problem = None if ready.get("status") == "ready" else f"the service answered but is not ready ({ready.get('status')})"
         except Exception as exc:  # noqa: BLE001 - asleep, starting, or down: all look the same from outside
-            problem = f"{type(exc).__name__}: {exc}"
+            problem = type(exc).__name__
         if problem is None:
             break
         if clock() - started >= patience_seconds:
@@ -133,6 +146,9 @@ def probe(url: str, token: Optional[str], patience_seconds: float = 240.0, fetch
             return out
         sleep(10)
     out.update(reachable=True, bundle_id=ready.get("bundle_id"), data_age_hours=ready.get("data_age_hours"), seconds_until_ready=round(clock() - started, 1))
+    flags = ("answering_from_fallback", "refresh_failed", "rolled_back")
+    out["active_publication"] = all(ready.get(field) is False for field in flags)
+    out["degraded"] = any(ready.get(field) is True for field in flags)
     try:
         if token:
             counters = fetch("/admin/metrics", {"X-Admin-Token": token})
@@ -144,7 +160,7 @@ def probe(url: str, token: Optional[str], patience_seconds: float = 240.0, fetch
                        p50_ms=counters.get("prediction_latency_ms_upper_bound", {}).get("p50"), p95_ms=counters.get("prediction_latency_ms_upper_bound", {}).get("p95"),
                        counters=counters.get("counters", {}))
     except Exception as exc:  # noqa: BLE001 - an unreachable service is a finding, not a crash
-        out["error"] = f"{type(exc).__name__}: {exc}"
+        out["error"] = type(exc).__name__
     return out
 
 
@@ -161,7 +177,8 @@ def do_publish(store: OpsStore, folder: Path) -> Dict[str, Any]:
     current = pipeline.active_pointer(store)["current"]
     fallback = pipeline.fallback_for_publication(store)
     publish(store.path("bundles", fallback["folder"]), folder, key, pointer_name=FALLBACK)
-    pointer = publish(store.path("bundles", current["folder"]), folder, key, monitoring=store.read_json(pipeline.MONITORING))
+    summary = store.read_json(pipeline.MONITORING)
+    pointer = publish(store.path("bundles", current["folder"]), folder, key, monitoring=safe_monitoring(summary) if summary else None)
     print(f"fallback for a service that cannot use it: {fallback['bundle_id']} ({fallback['why']})")
     return pointer
 
@@ -187,7 +204,7 @@ def cmd_start(args) -> int:
     evaluation = json.loads(Path(args.evaluation).read_text(encoding="utf-8")) if args.evaluation else evaluation_for_the_page(policy)
     out = pipeline.bootstrap(store, snapshot, salt=salt(store), now_utc=now_utc(), model_version=args.model_version or f"{args.recipe}-1", recipe=args.recipe,
                              trained=trained, evaluation=evaluation, trigger=trigger(), policy=policy)
-    print(json.dumps({**out, "training": provenance}, indent=1, default=str))
+    print("Initial bundle verified")
     if args.publish:
         print(json.dumps(do_publish(store, Path(args.publish)), indent=1))
     return 0
@@ -197,7 +214,7 @@ def cmd_daily(args) -> int:
     store, snapshots = ops_store(), snapshot_store()
     webhook = os.environ.get("B311_ALERT_WEBHOOK") or None
     if store.paused():
-        print("paused: " + str(store.read_json("PAUSE", {}).get("reason", "")))
+        print("Paused by the operator")
         try:
             with store.run("daily_refresh", trigger()):
                 pass
@@ -207,58 +224,75 @@ def cmd_daily(args) -> int:
     snapshot_id = args.snapshot
     if not args.skip_refresh and snapshot_id is None:
         try:
-            manifest = take_snapshot(snapshots, only=["new_system"], log=lambda message: print(message, flush=True))
+            manifest = take_snapshot(snapshots, only=["new_system"], log=lambda _message: None)
             snapshot_id = manifest["snapshot_id"]
         except SnapshotError as exc:
             out = pipeline.record_rejected_refresh(store, str(exc)[:500], now_utc(), trigger=trigger(), webhook_url=webhook)
-            print(json.dumps({"refresh_rejected": str(exc)[:500], **out}, indent=1))
+            reason = "catalog could not be read" if "catalog could not be read" in str(exc) else "source checks failed"
+            print(json.dumps({"refresh_rejected": reason, "alerts_raised": out["alerts_raised"]}, indent=1))
             # The City's file was refused, not the bundle in service. Publishing that bundle again changes nothing on a release
             # that is whole and repairs one that is not, so a service without a bundle does not have to wait for the City.
             if args.publish and pipeline.active_pointer(store).get("current"):
                 print(f"published {do_publish(store, Path(args.publish))['bundle_id']}, which stays in service")
             return 2
-    snapshot = load_snapshot(snapshots, snapshot_id, ["new_system"])
+    try:
+        snapshot = load_snapshot(snapshots, snapshot_id, ["new_system"])
+    except (SnapshotError, ValueError, OSError):
+        pipeline.record_rejected_refresh(store, "Publication checks failed", now_utc(), trigger=trigger(), webhook_url=webhook)
+        if args.publish and pipeline.active_pointer(store).get("current"):
+            do_publish(store, Path(args.publish))
+        print("The input was refused. The previous bundle stays in service.")
+        return 2
     url = os.environ.get("B311_SERVICE_URL")
     summary = pipeline.daily(store, snapshot, salt=salt(store), now_utc=now_utc(), trigger=trigger(), webhook_url=webhook,
                              service_probe=(lambda: probe(url, os.environ.get("B311_ADMIN_TOKEN"))) if url else None, policy=shown_policy(store))
     if args.publish:
         pointer = do_publish(store, Path(args.publish))
         print(f"published {pointer['bundle_id']}")
+    summary = safe_monitoring(summary)
     critical = [a["id"] for a in summary["alerts"]["open"] if a["severity"] == quality.CRITICAL]
-    print(json.dumps({"snapshot": summary["source"]["snapshot_id"], "source_age_hours": summary["source"]["age_hours"], "in_service": summary["in_service"]["bundle_id"],
+    print(json.dumps({"snapshot": summary["source"]["snapshot_id"], "source_age_hours": summary["source"]["age_hours"], "in_service": (summary["in_service"] or {}).get("bundle_id"),
                       "forecasts_stored": summary["forecasts_stored"], "recent_window": summary["quality_recent_window"].get("primary"),
                       "open_alerts": [a["id"] for a in summary["alerts"]["open"]], "critical": critical}, indent=1, default=str))
     return 2 if critical else 0
 
 
 def weekly_report(store: OpsStore, data_end: Optional[pd.Timestamp] = None) -> Dict[str, Any]:
-    """Accuracy by opening week and horizon, on matured forecasts only, with pending counts."""
+    """The dashboard and both weekly formats must agree, including on withholding."""
     registry = pipeline.read_registry(store)
     forecasts = prediction_log.read_all(store, verify=True)
-    summary = store.read_json(pipeline.MONITORING, {})
-    data_end = data_end or pd.Timestamp(summary.get("source", {}).get("newest_event_boston_time") or registry["opened_at_first"].max())
-    labelled = scoring.with_labels(forecasts, registry, data_end)
-    week = pd.to_datetime(labelled["opened_at"]).dt.to_period("W-SUN").dt.start_time.dt.strftime("%Y-%m-%d")
-    by_week = scoring.scorecard(labelled.assign(opened_week=week), by=["opened_week"])
-    by_week_kind = scoring.scorecard(labelled.assign(opened_week=week), by=["opened_week", "kind"], horizons=(1, 7))
-    by_service = scoring.scorecard(scoring.recent_window(labelled, data_end), by=["service"], horizons=(7,))
-    by_service = by_service[by_service["scored"] > 0].sort_values("scored", ascending=False)
-    report = {"generated_at_utc": str(now_utc()), "data_end_boston_time": str(data_end), "forecasts": int(len(forecasts)),
-              "by_kind": {str(k): int(v) for k, v in forecasts["kind"].value_counts().items()} if len(forecasts) else {},
-              "recent_window": scoring.quality_summary(labelled, data_end) if len(forecasts) else {},
-              "observation": scoring.observation_summary(registry, since=data_end - pd.Timedelta(days=28)),
-              "by_opening_week": by_week.round(4).to_dict("records"), "by_opening_week_and_kind": by_week_kind.round(4).to_dict("records"),
-              "by_service_recent_window": by_service.round(4).to_dict("records"), "open_alerts": store.read_json("alerts/open.json", [])}
+    source = safe_monitoring(store.read_json(pipeline.MONITORING, {}))["source"]
+    if data_end is None:
+        if not source.get("newest_event_boston_time"):
+            raise ValueError("No verified observation cutoff is available")
+        data_end = pd.Timestamp(source["newest_event_boston_time"])
+    retrieved = source.get("retrieved_at_utc")
+    observed = pd.Timestamp(retrieved) if retrieved and str(data_end) == source.get("newest_event_boston_time") else None
+    labelled = scoring.with_labels(forecasts, registry, data_end, observed_at_utc=observed)
+    first = store.read_json(pipeline.APPLIED, {}).get("snapshots") or [{}]
+    report = safe_weekly_report({
+        "generated_at_utc": str(now_utc()), "data_end_boston_time": str(data_end), "forecasts": len(forecasts),
+        "recent_window": scoring.quality_summary(labelled, data_end),
+        "observation": scoring.observation_summary(registry, since=scoring.shift_boston(data_end, days=-28),
+                                                   exclude_snapshot=first[0].get("snapshot_id"), observed_at_utc=observed),
+        "open_alerts": store.read_json("alerts/open.json", []),
+    })
     name = f"reports/quality/{pd.Timestamp(data_end):%Y-%m-%d}"
     store.write_json(f"{name}.json", report)
-    lines = [f"# Weekly quality report, data to {pd.Timestamp(data_end):%d %B %Y}", "",
-             "Forecasts for real cases, scored only where the case is old enough for the horizon. Pending means not old enough yet.", "",
-             "| Week of | Days | Scored | Pending | Share closed | Average forecast | Gap | Brier |", "|---|---|---|---|---|---|---|---|"]
-    for row in by_week.itertuples(index=False):
-        if row.horizon_days in (1, 7):
-            scored = getattr(row, "observed_share", None) is not None and row.scored > 0
-            lines.append(f"| {row.opened_week} | {row.horizon_days} | {row.scored:,} | {row.pending:,} | " +
-                         (f"{row.observed_share:.1%} | {row.mean_forecast:.1%} | {row.gap:+.3f} | {row.brier:.4f} |" if scored else "insufficient follow-up | | | |"))
+    recent = report["recent_window"]
+    lines = [f"# Weekly quality report through {pd.Timestamp(data_end):%d %B %Y}", "",
+             "The comparison uses requests aged 7 to 35 days with all three outcomes known. "
+             "The estimates describe recorded closures. Weekly, service and request-type breakdowns are withheld.", ""]
+    if recent["state"] == "qualified":
+        lines += [f"Mean Brier score in the range {recent['primary']['primary_brier']}. Lower is better.", "",
+                  "| Horizon | Forecast minus observed | Ten-band calibration error | Brier score |",
+                  "| --- | --- | --- | --- |"]
+        for row in recent["by_horizon"]:
+            lines.append(f"| {row['horizon_days']} days | {row['gap_band']} | {row['ece_band']} | {row['brier']} |")
+    else:
+        lines.append("Quality estimates withheld. Check label maturity, missing records and disclosure requirements.")
+    for alert in report["open_alerts"]:
+        lines.append(f"\n- **{alert['id']}** — {alert['action']}")
     store.write_bytes_atomic(f"{name}.md", ("\n".join(lines) + "\n").encode("utf-8"))
     return report
 
@@ -275,10 +309,20 @@ def cmd_weekly(args) -> int:
 
 def cmd_train(args) -> int:
     store, snapshots = ops_store(), snapshot_store()
-    snapshot = load_snapshot(snapshots, args.snapshot, None if RECIPES[args.recipe].needs_legacy else ["new_system"])
+    manifest = snapshots.load_manifest(args.snapshot)
+    # Do not load a current or winter file and attempt to remove the protected cases afterwards.
+    from b311.asof import cutoff_to_utc
+    dates = [pd.to_datetime(row["retrieved_at_utc"], utc=True) for row in manifest["resources"]]
+    if not dates or any(pd.isna(t) or t >= cutoff_to_utc(FINAL_HOLDOUT_START) for t in dates):
+        raise SystemExit("Training requires a separately reviewed development-only input")
+    if not verify_snapshot(snapshots, manifest["snapshot_id"])["ok"]:
+        raise SnapshotError("Candidate source files do not match the approved snapshot")
+    snapshot = load_snapshot(snapshots, manifest["snapshot_id"], None if RECIPES[args.recipe].needs_legacy else ["new_system"])
+    if snapshot.data_end >= FINAL_HOLDOUT_START:
+        raise SystemExit("Experimental retraining is locked outside the approved development window")
     report = pipeline.train_candidate(store, snapshot, name=args.name, recipe=args.recipe, now_utc=now_utc(), trigger=trigger(), policy=shown_policy(store))
-    print(json.dumps({k: report.get(k) for k in ("name", "recipe", "status", "recommendation", "reason", "requests_in_window", "gates", "metrics")}, indent=1, default=str))
-    print("Nothing was promoted. To promote: python -m b311.ops approve --name", args.name, '--by "<your name>"')
+    print(json.dumps({k: report.get(k) for k in ("recipe", "status", "recommendation", "gates")}, indent=1, default=str))
+    print("Nothing was promoted. A passing comparison still requires budget evidence and owner approval.")
     return 0
 
 
@@ -290,14 +334,22 @@ def publish_if_asked(store: OpsStore, args) -> None:
 
 def cmd_approve(args) -> int:
     store = ops_store()
-    out = pipeline.approve_promotion(store, args.name, approved_by=args.by, now_utc=now_utc(), override_reason=args.override_reason)
-    print(json.dumps(out, indent=1, default=str))
+    from b311.ops.publish import strict_json
+    from b311.ops.promotion import candidate_name
+    folder = store.path("candidates", candidate_name(args.name))
+    receipt = Path(args.budget) if getattr(args, "budget", None) else folder / "budget.json"
+    if not receipt.is_file() or receipt.is_symlink() or receipt.stat().st_size > 8192:
+        raise SystemExit("Provide the measured serving budget for the exact reviewed bundle")
+    out = pipeline.approve_promotion(store, args.name, approved_by=args.by, now_utc=now_utc(),
+                                     override_reason=args.override_reason, budget=strict_json(receipt.read_bytes()))
+    print(json.dumps({"rolled_back": out["rolled_back"]}))
     publish_if_asked(store, args)
-    return 0
+    return 2 if out["rolled_back"] else 0
 
 
 def cmd_decline(args) -> int:
-    print(json.dumps(pipeline.decline_promotion(ops_store(), args.name, declined_by=args.by, reason=args.reason, now_utc=now_utc()), indent=1))
+    pipeline.decline_promotion(ops_store(), args.name, declined_by=args.by, reason=args.reason, now_utc=now_utc())
+    print("Candidate declined")
     return 0
 
 
@@ -305,7 +357,7 @@ def cmd_rollback(args) -> int:
     store = ops_store()
     with store.run("rollback", "manual", respect_pause=False) as run:
         run["result"] = pipeline.rollback(store, now_utc(), args.reason)
-    print(json.dumps(run["result"], indent=1))
+    print("Rollback verified")
     publish_if_asked(store, args)
     return 0
 
@@ -314,46 +366,22 @@ def cmd_activate(args) -> int:
     store = ops_store()
     with store.run("activate", "manual", respect_pause=False) as run:
         run["result"] = pipeline.activate_by_id(store, args.bundle_id, now_utc(), args.reason)
-    print(json.dumps(run["result"], indent=1))
+    print("Activation verified")
     publish_if_asked(store, args)
     return 0
 
 
 def cmd_backfill(args) -> int:
-    """Forecast cases opened before monitoring began, by replay. They are stored as replays and reported apart."""
-    store, snapshots = ops_store(), snapshot_store()
-    champion = pipeline.load_active(store)
-    snapshot = load_snapshot(snapshots, args.snapshot, None if RECIPES[champion.recipe].needs_legacy else ["new_system"])
-    with store.run("backfill", trigger(), respect_pause=False) as run:
-        from b311.ops.registry import match_keys
-        from b311.recipes import FittedModel, load_model
-        new = snapshot.new_system
-        rows = new[new["opened_at"] >= pd.Timestamp(args.since)]
-        keys = match_keys(rows["case_key"], salt(store))
-        done = set(prediction_log.read_all(store)["match_key"])
-        rows = rows[~keys.isin(done).to_numpy()]; keys = keys[~keys.isin(done).to_numpy()]
-        requests = pd.DataFrame({"match_key": keys.to_numpy(), "service": rows["service_raw"].astype("object").where(rows["service_raw"].notna(), "unknown").to_numpy(),
-                                 "neighborhood": rows["neighborhood"].astype("object").where(rows["neighborhood"].notna(), None).to_numpy(), "opened_at": rows["opened_at"].to_numpy()})
-        trained = load_model(champion.recipe, champion.curves, champion.trees_text, champion.manifest.get("trees")) if champion.trees_text else None
-        scratch = store.path("candidates", ".backfill"); shutil.rmtree(scratch, ignore_errors=True); scratch.mkdir(parents=True)
-        table = pipeline.replay_forecasts(snapshot, requests, trained=trained, recipe=None if trained is not None else champion.recipe, scratch=scratch)
-        shutil.rmtree(scratch, ignore_errors=True)
-        table = requests.merge(table, on="match_key", validate="one_to_one")
-        out = pd.DataFrame({"match_key": table["match_key"], "kind": prediction_log.REPLAY, "service": table["service"], "neighborhood": table["neighborhood"],
-                            "opened_at": table["opened_at"], "first_seen_at_utc": snapshot.retrieved_at_utc, "predicted_at_utc": now_utc(), "status": table["status"]})
-        for column in prediction_log.PROBABILITY_COLUMNS + ["typical_days", "range_low_days", "range_high_days", "data_age_hours"]:
-            out[column] = table[column].to_numpy(dtype="float64")
-        out["model_version"] = champion.model_version; out["recipe"] = champion.recipe; out["bundle_id"] = "replay"; out["bundle_manifest_sha256"] = ""
-        out["bundle_data_cutoff"] = table["data_cutoff"].to_numpy(); out["inputs_version"] = prediction_log.inputs_version(); out["first_seen_snapshot"] = snapshot.snapshot_id
-        run["result"] = prediction_log.append(store, out[prediction_log.COLUMNS], run["run_id"])
-    print(json.dumps(run["result"], indent=1))
-    return 0
+    """The prior shortcut used the current trees at earlier forecast dates.
 
+    Keep historical comparisons separate from the operational registry.
+    The development experiments replay a model trained before each window.
+    """
+    raise SystemExit("The live registry cannot be backfilled with hindsight forecasts. Use a development-only replay.")
 
 def cmd_limit(args) -> int:
     record = pipeline.limit_service(ops_store(), args.service, reason=args.reason, by=args.by, now_utc=now_utc())
-    print(json.dumps(record, indent=1))
-    print("From the next daily run this issue type shows counts and no forecast. To apply it now: python -m b311.ops daily --skip-refresh")
+    print("The next successful daily run will withhold this forecast.")
     return 0
 
 
@@ -366,7 +394,6 @@ def cmd_restore(args) -> int:
         raise SystemExit(f"{args.service} was held back by the final evaluation, not by an operator. It gets its forecast back only through a new evaluation, "
                          "recorded in the repository.")
     record = pipeline.restore_service(ops_store(), args.service, reason=args.reason, by=args.by, now_utc=now_utc())
-    print(json.dumps(record, indent=1))
     print("From the next daily run this issue type gets a forecast again, if it has enough history.")
     return 0
 
@@ -397,9 +424,9 @@ def cmd_test_alert(_args) -> int:
 def cmd_status(_args) -> int:
     store = ops_store()
     pointer = pipeline.active_pointer(store)
-    print(json.dumps({"paused": store.paused(), "in_service": pointer.get("current"), "previous": (pointer.get("previous") or {}).get("bundle_id"),
-                      "open_alerts": [(a["severity"], a["id"]) for a in store.read_json("alerts/open.json", [])],
-                      "recent_runs": [(r["started_at_utc"], r["job"], r["trigger"], r["status"]) for r in store.runs(limit=10)]}, indent=1, default=str))
+    summary = safe_monitoring({"in_service": pointer.get("current"), "previous_bundle": pointer.get("previous"),
+                               "paused": store.paused(), "alerts": {"open": store.read_json("alerts/open.json", [])}})
+    print(json.dumps({k: summary[k] for k in ("paused", "in_service", "previous_bundle", "alerts")}, indent=1))
     return 0
 
 
@@ -412,7 +439,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("weekly-report"); p.set_defaults(run=cmd_weekly)
     p = sub.add_parser("train-candidate"); p.add_argument("--name", required=True); p.add_argument("--recipe", required=True, choices=sorted(RECIPES)); p.add_argument("--snapshot")
     p.set_defaults(run=cmd_train)
-    p = sub.add_parser("approve"); p.add_argument("--name", required=True); p.add_argument("--by", required=True); p.add_argument("--override-reason"); p.add_argument("--publish"); p.set_defaults(run=cmd_approve)
+    p = sub.add_parser("approve"); p.add_argument("--name", required=True); p.add_argument("--by", required=True); p.add_argument("--override-reason"); p.add_argument("--publish")
+    p.add_argument("--budget", help="Reviewed measurements for this exact bundle, defaults to budget.json in the candidate folder")
+    p.set_defaults(run=cmd_approve)
     p = sub.add_parser("decline"); p.add_argument("--name", required=True); p.add_argument("--by", required=True); p.add_argument("--reason", required=True); p.set_defaults(run=cmd_decline)
     p = sub.add_parser("rollback"); p.add_argument("--reason", required=True); p.add_argument("--publish"); p.set_defaults(run=cmd_rollback)
     p = sub.add_parser("activate"); p.add_argument("--bundle-id", required=True); p.add_argument("--reason", required=True); p.add_argument("--publish"); p.set_defaults(run=cmd_activate)

@@ -38,7 +38,7 @@ from b311.serving.app import create_app
 from b311.serving.fetch import folder_reader
 from b311.serving.predictor import Predictor, check_floor, release_check
 from tests.test_adapters import new_row
-from tests.test_ops_pipeline import SALT, START, noon_utc, snapshot_on
+from tests.test_ops_pipeline import SALT, START, invented_budget, noon_utc, snapshot_on
 from tests.test_target_and_features import cases_from, history_rows, stamp
 
 T = pd.Timestamp
@@ -188,7 +188,7 @@ class TestRetrainingAndPromotion:
         assert status_of(load_bundle(candidate))["status"] == "limited", "the retrained candidate holds it back too"
 
         pipeline.approve_promotion(store, "counting-v2", approved_by="Yash", now_utc=noon_utc(45) + pd.Timedelta(hours=1), post_check=lambda: True,
-                                   override_reason=None if report["recommendation"] == "promote" else "test: promotion path")
+                                   budget=invented_budget(report))
         promoted = load_active(store)
         assert promoted.model_version == "counting-v2" and status_of(promoted)["status"] == "limited", "the promoted model holds it back"
 

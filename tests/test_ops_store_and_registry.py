@@ -65,7 +65,7 @@ class TestStore:
         runs = store.runs("daily")
         assert sorted(r["status"] for r in runs) == ["failed", "succeeded"]
         failed = next(r for r in runs if r["status"] == "failed")
-        assert failed["error"] == "ValueError: source unreachable" and failed["trigger"] == "manual" and "finished_at_utc" in failed
+        assert failed["error"] == "ValueError" and failed["trigger"] == "manual" and "finished_at_utc" in failed
         assert next(r for r in runs if r["status"] == "succeeded")["trigger"] == "simulation"
         assert not store.path("locks", "daily.lock").exists(), "a failed run releases its lock"
 
@@ -75,7 +75,7 @@ class TestStore:
         with pytest.raises(Paused):
             with store.run("daily"):
                 raise AssertionError("must not run while paused")
-        assert store.runs("daily")[0]["status"] == "paused" and "feed problem" in store.runs("daily")[0]["note"]
+        assert store.runs("daily")[0]["status"] == "paused" and store.runs("daily")[0]["note"] == "operator pause"
         with store.run("send_test_alert", respect_pause=False):              # an operator command still works
             pass
         store.resume()

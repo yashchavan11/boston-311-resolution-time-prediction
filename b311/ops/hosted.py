@@ -56,6 +56,7 @@ import pandas as pd
 
 from b311.bundle import load_bundle, sha256_file
 from b311.github_releases import ReleaseStore, StorageError
+from b311.ops.disclosure import safe_monitoring
 from b311.ops.publish import FALLBACK, MAX_ARCHIVE_BYTES, strict_json, unpack
 from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT
 
@@ -117,13 +118,13 @@ def pack_state(target: Path, ops_dir: Path = DEFAULT_OPS, snapshots_dir: Path = 
     with tarfile.open(target, "w:gz") as archive:
         for path in sorted(ops_dir.rglob("*")):
             relative = path.relative_to(ops_dir)
-            if not path.is_file() or relative.parts[0] in SKIPPED_IN_OPS or any(part.startswith(".staging-") or part.endswith(".tmp") for part in relative.parts):
+            if path.is_symlink() or not path.is_file() or relative.parts[0] in SKIPPED_IN_OPS or any(part.startswith(".staging-") or part.endswith(".tmp") for part in relative.parts):
                 continue
             if path.name in KEY_FILES or path.name.startswith(".env") or path.suffix.lower() in KEY_SUFFIXES:
                 continue                                   # no key ever travels in the state, encrypted or not
             archive.add(path, arcname=("ops" / relative).as_posix(), recursive=False); files += 1
         for path in sorted((snapshots_dir / "runs").rglob("*")) if (snapshots_dir / "runs").exists() else []:
-            if path.is_file():
+            if path.is_file() and not path.is_symlink() and path.name == "manifest.json" and path.parent.parent == snapshots_dir / "runs":
                 archive.add(path, arcname=("snapshots" / path.relative_to(snapshots_dir)).as_posix(), recursive=False); files += 1
         if (snapshots_dir / "LATEST").is_file():
             archive.add(snapshots_dir / "LATEST", arcname="snapshots/LATEST", recursive=False); files += 1
@@ -222,7 +223,9 @@ def run_from_environment(env: Mapping[str, str]) -> int:
     argv = argv_from_environment(env)
     if argv[0] in NEEDS_EVERY_FILE:
         # Training reads the legacy files too. A fresh machine has none, so every file is fetched first.
-        manifest = take_snapshot(SnapshotStore(Path(env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE)), log=lambda message: print(message, flush=True))
+        if argv[0] == "train-candidate":
+            raise SystemExit("Use the verified development cache for challenger training. A fresh file contains protected openings.")
+        manifest = take_snapshot(SnapshotStore(Path(env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE)), log=lambda _message: None)
         print(f"full snapshot {manifest['snapshot_id']}: {len(manifest['resources'])} files")
     return run_quietly(argv, Path(env.get("B311_JOB_OUTPUT") or JOB_OUTPUT), cli.main)
 
@@ -230,14 +233,13 @@ def run_from_environment(env: Mapping[str, str]) -> int:
 def run_quietly(argv: List[str], output_file: Path, main) -> int:
     """Run one command and keep what it prints out of the public log.
 
-    A hosted runner's log is public when the repository is. What the jobs
-    print is monitoring data: scores, alerts, counts. It is written to a
-    file, which ``save-output`` stores privately, and the log gets one
-    line: the command and how it ended. A crash also gets the kind of
-    error, without its text.
+    Neither the hosted log nor the private job receipt is a safe channel
+    for arbitrary stdout, exception text, case counts or tracebacks.
+    Store just the known command, outcome and exception class. Monitoring
+    evidence is projected separately in the application.
     """
     import contextlib
-    import traceback
+    command = argv[0] if argv and argv[0] in COMMANDS else "unknown"
     buffer = io.StringIO()
     code, crashed = 1, None
     try:
@@ -246,21 +248,17 @@ def run_quietly(argv: List[str], output_file: Path, main) -> int:
                 code = int(main(argv) or 0)
             except SystemExit as stop:
                 code = stop.code if isinstance(stop.code, int) else (0 if stop.code is None else 1)
-                if not isinstance(stop.code, int) and stop.code is not None:
-                    print(str(stop.code))
             except BaseException as error:  # noqa: BLE001 - the crash is recorded, then reported by exit status
                 crashed = type(error).__name__
-                traceback.print_exc()
     finally:
         try:
             target = Path(output_file)
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(f"$ python -m b311.ops {argv[0]}\n{buffer.getvalue()}\nexit status {code}\n", encoding="utf-8")
+            target.write_text(f"command {command}\nexit status {code}\nexception {crashed or 'none'}\n", encoding="utf-8")
         except OSError:
             pass
     meaning = {0: "finished", 2: "finished, and a critical alert is open", 3: "did not run: the jobs are paused"}.get(code, "failed")
-    print(f"python -m b311.ops {argv[0]}: {meaning} (exit status {code})" + (f", {crashed}" if crashed else "")
-          + f". Its {len(buffer.getvalue().splitlines())} lines of output are kept out of this log and stored privately.", flush=True)
+    print(f"python -m b311.ops {command}: {meaning} (exit status {code})" + (f", {crashed}" if crashed else ""), flush=True)
     return code
 
 
@@ -408,7 +406,8 @@ def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Opt
     record.write_text(name, encoding="utf-8")            # a later save in the same run builds on this one
     summary = ops_dir / MONITORING_FILE
     if summary.is_file():
-        store.upload("monitoring.json", summary.read_bytes(), replace=True)
+        projected = safe_monitoring(strict_json(summary.read_bytes()))
+        store.upload("monitoring.json", json.dumps(projected, allow_nan=False).encode("utf-8"), replace=True)
     return {"state": name, "bytes": stored["size"], "files": packed["files"], "older_states_removed": len(removed), "states_on_the_release": len(after) - len(removed),
             "bundles_pruned": len(pruned["bundles_removed"]), "monitoring_summary_stored": summary.is_file()}
 

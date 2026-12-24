@@ -25,7 +25,9 @@ code runs in the scheduler, by hand and in the historical simulation.
 
 from __future__ import annotations
 
+import io
 import shutil
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -36,7 +38,8 @@ import pandas as pd
 from b311.bundle import Bundle, BundleError, load_bundle
 from b311.clock import local_to_utc
 from b311.ops import predictions as prediction_log
-from b311.ops import quality, scoring
+from b311.ops import promotion, quality, scoring
+from b311.ops.disclosure import safe_monitoring
 from b311.ops.registry import reconcile
 from b311.ops.store import OpsStore, iso
 from b311.recipes import FittedModel
@@ -59,6 +62,7 @@ class Snapshot:
     content_hash: str
     retrieved_at_utc: pd.Timestamp
     cases: pd.DataFrame                    # normalised cases (new-system rows are used)
+    checks_verified: bool = False
 
     @property
     def new_system(self) -> pd.DataFrame:
@@ -67,7 +71,7 @@ class Snapshot:
     @property
     def retrieved_local(self) -> pd.Timestamp:
         """Retrieval time on the Boston wall clock."""
-        return pd.Timestamp(self.retrieved_at_utc).tz_localize("UTC").tz_convert("America/New_York").tz_localize(None)
+        return _naive_utc(self.retrieved_at_utc).tz_localize("UTC").tz_convert("America/New_York").tz_localize(None)
 
     @property
     def data_end(self) -> pd.Timestamp:
@@ -195,8 +199,11 @@ def _build_and_check(store: OpsStore, snapshot: Snapshot, *, model_version: str,
     staging = store.path(area, f".staging-{pd.Timestamp(now_utc):%Y%m%dT%H%M%S}")
     if staging.exists():
         shutil.rmtree(staging)
+    provenance = {"snapshot_id": snapshot.snapshot_id, "snapshot_content_hash": snapshot.content_hash}
+    if trained is not None and trained.trees is not None and carry_from is None:
+        provenance["trained_as_of"] = str(release_cutoff(snapshot))
     build_bundle(snapshot.cases, staging, model_version=model_version, recipe=recipe, trained=trained, carry_from=carry_from, evaluation=evaluation,
-                 retrieved_at=snapshot.retrieved_local, provenance={"snapshot_id": snapshot.snapshot_id, "snapshot_content_hash": snapshot.content_hash},
+                 retrieved_at=snapshot.retrieved_local, provenance=provenance,
                  created_at_utc=iso(pd.Timestamp(now_utc).tz_localize("UTC")), policy=policy)
     bundle = load_bundle(staging)
     release_check(Predictor(bundle))
@@ -206,7 +213,7 @@ def _build_and_check(store: OpsStore, snapshot: Snapshot, *, model_version: str,
         shutil.rmtree(staging)                       # the same data and model were built before: keep the first copy
     else:
         staging.rename(final)
-    return folder, load_bundle(final)
+    return folder, load_bundle(final, bundle.manifest_sha256)
 
 
 # ---------------------------------------------------------------------------
@@ -293,13 +300,15 @@ def bootstrap(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.T
             raise RuntimeError("monitoring has already been started in this store")
         registry, events, _ = reconcile(None, snapshot.new_system, snapshot.snapshot_id, snapshot.retrieved_at_utc, salt)
         registry.to_parquet(store.path(REGISTRY), index=False)
-        store.write_json(APPLIED, {"snapshots": [{"snapshot_id": snapshot.snapshot_id, "content_hash": snapshot.content_hash, "applied_at_utc": iso(pd.Timestamp(now_utc).tz_localize("UTC"))}]})
+        store.write_json(APPLIED, {"snapshots": [{"snapshot_id": snapshot.snapshot_id, "content_hash": snapshot.content_hash,
+                                                 "retrieved_at_utc": str(_naive_utc(snapshot.retrieved_at_utc)),
+                                                 "applied_at_utc": iso(pd.Timestamp(now_utc).tz_localize("UTC"))}]})
         folder, bundle = _build_and_check(store, snapshot, model_version=model_version, trained=trained, carry_from=None, recipe=recipe, now_utc=now_utc,
                                           evaluation=evaluation, policy=policy)
         entry = activate(store, folder, bundle, now_utc, "first bundle")
-        run["steps"] += [{"step": "registry", **events}, {"step": "activate", **entry}]
-        run["result"] = {"cases_registered_without_forecast": events["new_cases"], "bundle_id": bundle.bundle_id}
-        return run["result"]
+        run["steps"] += [{"step": "registry"}, {"step": "activate", "bundle_id": entry["bundle_id"]}]
+        run["result"] = {"bundle_id": bundle.bundle_id}
+        return {**run["result"], "cases_registered_without_forecast": events["new_cases"]}
 
 
 def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Timestamp, trigger: str = "manual",
@@ -316,7 +325,13 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
         if champion is None:
             raise RuntimeError("monitoring has not been started: run bootstrap first")
         applied = store.read_json(APPLIED, {"snapshots": []})
-        already = any(s["content_hash"] == snapshot.content_hash for s in applied["snapshots"])
+        last = applied["snapshots"][-1] if applied["snapshots"] else {}
+        already = last.get("content_hash") == snapshot.content_hash
+        if not already and any(s["content_hash"] == snapshot.content_hash for s in applied["snapshots"]):
+            raise ValueError("An older snapshot cannot replace a newer one")
+        if not already and last.get("retrieved_at_utc") and _naive_utc(snapshot.retrieved_at_utc) <= _naive_utc(last["retrieved_at_utc"]):
+            raise ValueError("A snapshot cannot move the observation clock backwards")
+        retry_build = already and last.get("activation_pending") is True
         registry = read_registry(store)
         facts: Dict[str, Dict[str, Any]] = {}
         result: Dict[str, Any] = {"snapshot_id": snapshot.snapshot_id, "new_data": not already}
@@ -332,7 +347,7 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
         else:
             # 1. registry
             registry, events, new_rows = reconcile(registry, snapshot.new_system, snapshot.snapshot_id, snapshot.retrieved_at_utc, salt)
-            run["steps"].append({"step": "registry", **events})
+            run["steps"].append({"step": "registry"})
             result["registry"] = events
 
             # 2. forecasts for the newly seen cases, each from the bundle in service when it was opened
@@ -353,33 +368,39 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
             stored = prediction_log.append(store, pd.concat(pieces, ignore_index=True) if pieces else pd.DataFrame(columns=prediction_log.COLUMNS), run["run_id"])
             stored["opened_before_any_bundle_was_in_service"] = skipped
             stored["opened_under_a_bundle_no_longer_kept"] = no_longer_kept
-            run["steps"].append({"step": "forecasts", **stored})
+            run["steps"].append({"step": "forecasts", "skipped_before_start": skipped > 0,
+                                 "missing_old_bundle": no_longer_kept > 0})
             result["forecasts"] = stored
 
             # Registry and the list of applied snapshots are saved only after the forecasts are safely stored.
-            registry.to_parquet(store.path(REGISTRY), index=False)
+            buffer = io.BytesIO()
+            registry.to_parquet(buffer, index=False)
+            store.write_bytes_atomic(REGISTRY, buffer.getvalue())
             applied["snapshots"].append({"snapshot_id": snapshot.snapshot_id, "content_hash": snapshot.content_hash,
-                                         "applied_at_utc": iso(pd.Timestamp(now_utc).tz_localize("UTC"))})
+                                         "applied_at_utc": iso(pd.Timestamp(now_utc).tz_localize("UTC")),
+                                         "retrieved_at_utc": str(_naive_utc(snapshot.retrieved_at_utc)), "activation_pending": True})
             store.write_json(APPLIED, applied)
 
         # 3. new daily state, same model: for a new file, or when what may be shown has changed
-        if not already or policy_changed:
+        if not already or policy_changed or retry_build:
             try:
                 folder, bundle = _build_and_check(store, snapshot, model_version=champion.model_version, trained=None, carry_from=champion, recipe=None, now_utc=now_utc,
                                                   policy=policy)
                 if bundle.manifest_sha256 != champion.manifest_sha256:
-                    entry = activate(store, folder, bundle, now_utc, "daily state refresh" if not already else "what may be shown changed")
+                    entry = activate(store, folder, bundle, now_utc, "daily state refresh" if not already or retry_build else "what may be shown changed")
                     run["steps"].append({"step": "activate", **entry})
                 result["bundle_id"] = bundle.bundle_id
+                applied["snapshots"][-1]["activation_pending"] = False
+                store.write_json(APPLIED, applied)
             except Exception as exc:  # noqa: BLE001 - a bundle that fails its check is never put in service
-                facts["release_check_failed"] = {"value": 1, "count": 1, "detail": f"{type(exc).__name__}: {exc}"}
-                run["steps"].append({"step": "activate", "failed": f"{type(exc).__name__}: {exc}", "still_serving": champion.bundle_id})
+                facts["release_check_failed"] = {"value": 1, "count": 1, "detail": type(exc).__name__}
+                run["steps"].append({"step": "activate", "failed": type(exc).__name__, "still_serving": champion.bundle_id})
                 result["bundle_id"] = champion.bundle_id
 
         # 4. scores, checks, alerts, summary
         data_end = snapshot.data_end
-        forecasts = prediction_log.read_all(store)
-        labelled = scoring.with_labels(forecasts, registry, data_end) if len(forecasts) else forecasts
+        forecasts = prediction_log.read_all(store, verify=True)
+        labelled = scoring.with_labels(forecasts, registry, data_end, observed_at_utc=snapshot.retrieved_at_utc)
         quality_now = scoring.quality_summary(labelled, data_end) if len(forecasts) else {"requests": 0, "answered": 0, "primary": {"cases": 0, "pending": 0, "primary_brier": None}}
         cohorts = scoring.scorecard(labelled.assign(opened_week=pd.to_datetime(labelled["opened_at"]).dt.to_period("W-SUN").dt.start_time.dt.strftime("%Y-%m-%d")),
                                     by=["opened_week", "kind"]) if len(forecasts) else pd.DataFrame()
@@ -387,32 +408,39 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
         checks = quality.data_checks(snapshot.new_system, data_end, known_services)
         drift = quality.drift_checks(forecasts, data_end)
         first_snapshot = store.read_json(APPLIED, {"snapshots": [{}]})["snapshots"][0].get("snapshot_id")
-        observed = scoring.observation_summary(registry, since=data_end - pd.Timedelta(days=28), exclude_snapshot=first_snapshot)
+        observed = scoring.observation_summary(registry, since=scoring.shift_boston(data_end, days=-28), exclude_snapshot=first_snapshot,
+                                               observed_at_utc=snapshot.retrieved_at_utc)
 
-        now_local = pd.Timestamp(now_utc).tz_localize("UTC").tz_convert("America/New_York").tz_localize(None)
-        source_age = (now_local - data_end).total_seconds() / 3600.0
-        facts["source_stale"] = {"value": round(source_age, 1), "count": 0, "detail": f"newest event {data_end}"}
+        from b311.asof import cutoff_to_utc
+        source_age = (now_utc.tz_localize("UTC") - cutoff_to_utc(data_end)).total_seconds() / 3600.0
+        facts["source_stale"] = {"value": source_age, "count": 0, "detail": f"newest event {data_end}"}
         scored = quality_now["primary"]["cases"]
         if quality_now.get("largest_gap") is not None:
-            for rule in ("calibration_off", "calibration_drifting"):
-                facts[rule] = {"value": round(quality_now["largest_gap"], 4), "count": scored}
+            facts["calibration_drifting"] = {"value": quality_now["largest_gap"], "count": scored}
+        latest = (quality_now.get("weekly_calibration") or {}).get("latest") or {}
+        if latest.get("gap") is not None:
+            facts["calibration_off"] = {"value": abs(latest["gap"]), "count": latest["scored"]}
         if quality_now.get("services_over_limit"):
             worst = max(quality_now["services_over_limit"], key=lambda s: abs(s["gap"]))
             facts["service_off"] = {"value": abs(worst["gap"]), "count": worst["scored"], "detail": f"{len(quality_now['services_over_limit'])} service(s); largest gap: {worst['service']}"}
         if "forecast_stability_index" in drift and drift["days_in_reference_period"] >= 14:
-            facts["forecast_drift"] = {"value": round(drift["forecast_stability_index"], 4), "count": min(drift["forecasts_compared"].values())}
+            facts["forecast_drift"] = {"value": drift["forecast_stability_index"], "count": min(drift["forecasts_compared"].values())}
         if "share_answered_last_7_days" in drift:
-            facts["coverage_drop"] = {"value": round(drift["share_answered_last_7_days"], 4), "count": drift["requests_last_7_days"]}
+            facts["coverage_drop"] = {"value": drift["share_answered_last_7_days"], "count": drift["requests_last_7_days"]}
         new_services = checks.get("new_services") or {}
         if new_services:
             facts["new_categories"] = {"value": max(new_services.values()), "count": max(new_services.values()), "detail": ", ".join(sorted(new_services)[:5])}
         missing = max(checks.get("missing_service_share") or 0.0, checks.get("missing_neighborhood_share") or 0.0)
-        facts["missing_fields"] = {"value": round(missing, 4), "count": checks["cases_last_7_days"]}
+        facts["missing_fields"] = {"value": missing, "count": checks["cases_last_7_days"]}
         if observed.get("cases"):
-            closed_recently = registry[registry["first_closure_at"] >= data_end - pd.Timedelta(days=28)]
+            closed_at = local_to_utc(registry["first_closure_at"])
+            end = cutoff_to_utc(data_end)
+            observed_by = pd.to_datetime(registry["first_closure_seen_at_utc"], utc=True)
+            closed_recently = registry[closed_at.between(end - pd.Timedelta(days=28), end)
+                                       & observed_by.ge(closed_at) & observed_by.le(_naive_utc(snapshot.retrieved_at_utc).tz_localize("UTC"))]
             if len(closed_recently):
                 rewritten = float(((closed_recently["times_closure_changed"] > 0) | (closed_recently["times_reopened"] > 0)).mean())
-                facts["outcomes_rewritten"] = {"value": round(rewritten, 4), "count": int(len(closed_recently))}
+                facts["outcomes_rewritten"] = {"value": rewritten, "count": int(len(closed_recently))}
         failed_before = [r for r in store.runs("daily_refresh", limit=3) if r["run_id"] != run["run_id"]][:1]
         if failed_before and failed_before[0]["status"] == "failed":
             facts["job_failed"] = {"value": 1, "count": 1, "detail": failed_before[0].get("error", "")}
@@ -429,14 +457,26 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
             if probe.get("error_share") is not None:
                 facts["service_errors"] = {"value": probe["error_share"], "count": int(probe.get("api_requests", 0))}
 
-        alerts = quality.update_alerts(store, quality.evaluate_rules(facts), run["run_id"])
+        if probe and probe.get("degraded"):
+            facts["release_check_failed"] = {"value": 1, "count": 1}
+        assessed = quality.assessable_rules(facts)
+        if quality_now.get("services_checked", 0) > 0:
+            assessed.add("service_off")
+        alerts = quality.update_alerts(store, quality.evaluate_rules(facts), run["run_id"], assessed=assessed)
         delivery = quality.deliver(store, alerts["raised"], webhook_url=webhook_url)
         pointer = active_pointer(store)
+        serving = dict(pointer["current"])
+        active = load_active(store)
+        fitted = active.manifest.get("provenance", {}).get("trained_as_of") if active.trees_text else None
+        if fitted:
+            fit_hours = (now_utc.tz_localize("UTC") - cutoff_to_utc(fitted)).total_seconds() / 3600
+            if fit_hours >= 0:
+                serving.update(trained_as_of=str(fitted), model_age_days=fit_hours / 24)
         summary = {
             "generated_at_utc": iso(pd.Timestamp(now_utc).tz_localize("UTC")), "trigger": trigger, "run_id": run["run_id"],
             "source": {"snapshot_id": snapshot.snapshot_id, "retrieved_at_utc": str(snapshot.retrieved_at_utc), "newest_event_boston_time": str(data_end),
                        "age_hours": round(source_age, 1), **checks},
-            "in_service": pointer.get("current"), "previous_bundle": pointer.get("previous"),
+            "in_service": serving, "previous_bundle": pointer.get("previous"),
             "observation": observed, "quality_recent_window": quality_now, "cohorts": cohorts.to_dict("records") if len(cohorts) else [],
             "drift": drift, "service_probe": probe,
             "forecasts_stored": {"total": int(len(forecasts)), "by_kind": {str(k): int(v) for k, v in forecasts["kind"].value_counts().items()} if len(forecasts) else {}},
@@ -447,20 +487,22 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
                           **({"status": "this run (wrote this summary)"} if r["run_id"] == run["run_id"] else {})) for r in store.runs(limit=15)],
             "paused": store.paused(),
         }
-        store.write_json(MONITORING, summary)
-        store.append_line("monitoring/history.jsonl", {"generated_at_utc": summary["generated_at_utc"], "snapshot_id": snapshot.snapshot_id, "trigger": trigger,
-                                                       "source_age_hours": summary["source"]["age_hours"], "primary": quality_now["primary"],
-                                                       "largest_gap": quality_now.get("largest_gap"), "open_alerts": [a["id"] for a in alerts["open"]]})
+        safe = safe_monitoring(summary)
+        store.write_json(MONITORING, safe)
+        store.append_line("monitoring/history.jsonl", {"generated_at_utc": safe["generated_at_utc"], "snapshot_id": safe["source"]["snapshot_id"],
+                                                       "trigger": safe["trigger"], "source_age_hours": safe["source"]["age_hours"],
+                                                       "primary": safe["quality_recent_window"]["primary"],
+                                                       "open_alerts": [a["id"] for a in safe["alerts"]["open"]]})
         result["alerts_open"] = [a["id"] for a in alerts["open"]]
         result["critical_alerts"] = [a["id"] for a in alerts["open"] if a["severity"] == quality.CRITICAL]
-        run["result"] = result
+        run["result"] = {key: result[key] for key in ("new_data", "what_may_be_shown_changed", "alerts_open", "critical_alerts")}
         return summary
 
 
 def record_rejected_refresh(store: OpsStore, error: str, now_utc: pd.Timestamp, trigger: str = "manual", webhook_url: Optional[str] = None) -> Dict[str, Any]:
     """A download failed validation. Nothing is changed; the failure is recorded and an alert goes out."""
     with store.run("daily_refresh", trigger) as run:
-        run["status"] = "failed"; run["error"] = f"refresh rejected: {error}"
+        run["status"] = "failed"; run["error"] = "refresh rejected"
         alerts = quality.update_alerts(store, quality.evaluate_rules({"refresh_rejected": {"value": 1, "count": 1, "detail": error}})
                                        + [a for a in store.read_json("alerts/open.json", []) if a["id"] != "refresh_rejected"], run["run_id"])
         delivery = quality.deliver(store, alerts["raised"], webhook_url=webhook_url)
@@ -503,10 +545,7 @@ def replay_forecasts(snapshot: Snapshot, window_cases: pd.DataFrame, *, trained:
 
 def _window_metrics(frame: pd.DataFrame, labels: pd.DataFrame) -> Dict[str, Any]:
     """Primary metric, calibration and per-service gaps of one model's forecasts on the comparison cases."""
-    merged = frame.merge(labels, on="match_key", how="inner")
-    merged["status"] = scoring.SUPPORTED                        # the comparison set is fixed by the champion; every model is scored on all of it
-    usable = merged[[f"closed_within_{h}d" for h in (1, 3, 7)]].notna().all(axis=1)
-    merged = merged[usable]
+    merged = promotion.paired(frame, labels)
     primary = scoring.primary_metric(merged)
     card = scoring.scorecard(merged, by=[], horizons=(1, 3, 7))
     per_service = scoring.scorecard(merged, by=["service"], horizons=(7,))
@@ -515,7 +554,7 @@ def _window_metrics(frame: pd.DataFrame, labels: pd.DataFrame) -> Dict[str, Any]
             "gaps": {int(r["horizon_days"]): float(r["gap"]) for _, r in card.iterrows() if "gap" in r and not pd.isna(r.get("gap"))},
             "largest_gap": float(card["gap"].abs().max()) if "gap" in card and card["gap"].notna().any() else None,
             "services_over_limit": sorted(str(r["service"]) for _, r in per_service.iterrows() if abs(r["gap"]) > SERVICE_LIMIT),
-            "could_not_forecast": int((~usable).sum())}
+            "could_not_forecast": 0}
 
 
 def train_candidate(store: OpsStore, snapshot: Snapshot, *, name: str, recipe: str, now_utc: pd.Timestamp, trigger: str = "manual",
@@ -529,53 +568,71 @@ def train_candidate(store: OpsStore, snapshot: Snapshot, *, name: str, recipe: s
     If training fails the service is untouched.
     """
     from b311.training import fit_recipe
+    from b311.features import information_cutoff
+    promotion.candidate_name(name)
     now_utc = _naive_utc(now_utc)
     fit = fit or (lambda recipe_name, cases, cutoff: fit_recipe(recipe_name, cases, cutoff))
     with store.run("candidate_training", trigger) as run:
+        if store.path("candidates", name).exists():
+            raise RuntimeError("Candidate name already exists. Keep the original review and select a new name.")
         champion = load_active(store)
         if champion is None:
             raise RuntimeError("monitoring has not been started")
         registry = read_registry(store)
         data_end = snapshot.data_end
-        labelled = scoring.with_labels(prediction_log.read_all(store), registry, data_end)
+        labelled = scoring.with_labels(prediction_log.read_all(store, verify=True), registry, data_end,
+                                       observed_at_utc=snapshot.retrieved_at_utc)
         window = scoring.recent_window(labelled, data_end)
-        window = window[(window["status"] == scoring.SUPPORTED) & window[["label_1d", "label_3d", "label_7d"]].notna().all(axis=1)]
-        report: Dict[str, Any] = {"name": name, "recipe": recipe, "champion": {"bundle_id": champion.bundle_id, "model_version": champion.model_version, "recipe": champion.recipe},
+        window = window[(window["status"] == scoring.SUPPORTED) & window["kind"].isin(scoring.MONITORED)]
+        complete = window[promotion.LABEL].notna().all(axis=1)
+        if not complete.all():
+            raise promotion.IncompleteComparison("The comparison window contains unverified outcomes")
+        if window["match_key"].duplicated().any():
+            raise promotion.IncompleteComparison("A filing occurs more than once in the logged comparison window")
+        window_start = scoring.shift_boston(data_end, days=-scoring.WINDOW_OLDEST_DAYS)
+        train_cutoff = information_cutoff(pd.Series([window_start])).iloc[0]
+        report: Dict[str, Any] = {"name": name, "recipe": recipe, "champion": {"bundle_id": champion.bundle_id, "model_version": champion.model_version,
+                                  "recipe": champion.recipe, "manifest_sha256": champion.manifest_sha256},
                                   "created_at_utc": iso(pd.Timestamp(now_utc).tz_localize("UTC")), "trigger": trigger, "snapshot_id": snapshot.snapshot_id,
-                                  "window": {"from": str(data_end - pd.Timedelta(days=scoring.WINDOW_OLDEST_DAYS)), "to": str(data_end - pd.Timedelta(days=scoring.WINDOW_NEWEST_DAYS))},
+                                  "snapshot_content_hash": snapshot.content_hash, "inputs_version": prediction_log.inputs_version(),
+                                  "window": {"from": str(window_start), "to": str(scoring.shift_boston(data_end, days=-scoring.WINDOW_NEWEST_DAYS)),
+                                             "training_cutoff": str(train_cutoff)},
                                   "requests_in_window": int(len(window))}
         folder = f"candidates/{name}"
         if len(window) < MIN_WINDOW_REQUESTS:
             report.update(status="not_trained", recommendation="wait",
-                          reason=f"only {len(window):,} answered requests with known 7-day answers in the window; {MIN_WINDOW_REQUESTS:,} are needed")
-            store.write_json(f"{folder}/report.json", report)
-            run["result"] = report
+                          reason=f"At least {MIN_WINDOW_REQUESTS:,} verified, answered requests are needed")
+            store.write_json(f"{folder}/report.json", promotion.review_record(report))
+            run["result"] = {"recommendation": "wait"}
             return report
 
-        window_start = data_end - pd.Timedelta(days=scoring.WINDOW_OLDEST_DAYS)
-        scratch = store.path(folder, ".scratch"); scratch.mkdir(parents=True, exist_ok=True)
-        challenger_then, info_then = fit(recipe, snapshot.cases, window_start)
+        if data_checks_passed is not True or snapshot.checks_verified is not True:
+            raise promotion.IncompleteComparison("Snapshot integrity evidence required before candidate training")
+        # Keep the comparison separate from future training data, even for injected estimators.
+        from b311.asof import as_of
+        challenger_then, info_then = fit(recipe, as_of(snapshot.cases, train_cutoff), train_cutoff)
         cases_in_window = window[["match_key", "service", "neighborhood", "opened_at"]]
-        labels = window[["match_key", "label_1d", "label_3d", "label_7d"]]
-        shadow = replay_forecasts(snapshot, cases_in_window, trained=challenger_then, recipe=None, scratch=scratch)
-        baseline = replay_forecasts(snapshot, cases_in_window, trained=None, recipe="service_curve_daily", scratch=scratch)
+        labels = window[["match_key", "service", *promotion.LABEL]]
+        with tempfile.TemporaryDirectory(dir=store.path("candidates")) as work:
+            shadow = replay_forecasts(snapshot, cases_in_window, trained=challenger_then, recipe=None, scratch=Path(work))
+            baseline = replay_forecasts(snapshot, cases_in_window, trained=None, recipe="service_curve_daily", scratch=Path(work))
         logged = window[["match_key", "service", "closed_within_1d", "closed_within_3d", "closed_within_7d"]]
         metrics = {"champion_as_logged": _window_metrics(logged, labels),
-                   "challenger_replayed": _window_metrics(shadow.assign(service=cases_in_window["service"].to_numpy()), labels),
-                   "simple_baseline_replayed": _window_metrics(baseline.assign(service=cases_in_window["service"].to_numpy()), labels)}
+                   "challenger_replayed": _window_metrics(shadow, labels),
+                   "simple_baseline_replayed": _window_metrics(baseline, labels)}
         champ, chall, base = (metrics[k] for k in ("champion_as_logged", "challenger_replayed", "simple_baseline_replayed"))
 
         # The bundle that would go into service: the same recipe fitted on everything known now.
         challenger_now, info_now = fit(recipe, snapshot.cases, release_cutoff(snapshot))
-        bundle_checks_ok, bundle_error, candidate_id = True, None, None
+        bundle_checks_ok, bundle_error, candidate_id, candidate_manifest = True, None, None, None
         try:
             _, bundle = _build_and_check(store, snapshot, model_version=name, trained=challenger_now, carry_from=None, recipe=None, now_utc=now_utc,
                                          evaluation=champion.evaluation, area=folder,
                                          policy=policy if policy is not None else champion.options.get("release_policy"))
             candidate_id = bundle.bundle_id
+            candidate_manifest = bundle.manifest_sha256
         except Exception as exc:  # noqa: BLE001
-            bundle_checks_ok, bundle_error = False, f"{type(exc).__name__}: {exc}"
-        shutil.rmtree(scratch, ignore_errors=True)
+            bundle_checks_ok, bundle_error = False, f"Bundle or release policy check failed ({type(exc).__name__})"
 
         new_service_problems = [s for s in chall["services_over_limit"] if s not in champ["services_over_limit"]]
         gates = {
@@ -589,14 +646,15 @@ def train_candidate(store: OpsStore, snapshot: Snapshot, *, name: str, recipe: s
         }
         same_recipe = recipe == champion.recipe
         report.update(
-            status="awaiting_approval", metrics=metrics, gates=gates, candidate_bundle_id=candidate_id, bundle_error=bundle_error,
+            status="awaiting_approval", metrics=metrics, gates=gates, candidate_bundle_id=candidate_id,
+            candidate_manifest_sha256=candidate_manifest, bundle_error=bundle_error,
             training={"for_comparison": info_then, "for_release": info_now}, same_recipe_as_champion=same_recipe,
-            recommendation="promote" if all(gates.values()) and same_recipe else ("shadow_first" if all(gates.values()) else "reject"),
+            recommendation="verify_budget" if all(gates.values()) and same_recipe else ("shadow_first" if all(gates.values()) else "reject"),
             notes=["The champion is scored on forecasts it logged in service. The challenger and the baseline are replays of the same requests.",
                    "A change of recipe also needs eight weeks in shadow and a 2% gain before promotion (evaluation plan, section 7)."] if not same_recipe else
                   ["The champion is scored on forecasts it logged in service. The challenger and the baseline are replays of the same requests."],
         )
-        store.write_json(f"{folder}/report.json", report)
+        store.write_json(f"{folder}/report.json", promotion.review_record(report))
         run["result"] = {"recommendation": report["recommendation"], "gates": gates}
         return report
 
@@ -607,41 +665,73 @@ def release_cutoff(snapshot: Snapshot) -> pd.Timestamp:
 
 
 def approve_promotion(store: OpsStore, name: str, *, approved_by: str, now_utc: pd.Timestamp, override_reason: Optional[str] = None,
-                      post_check: Optional[Callable[[], bool]] = None) -> Dict[str, Any]:
-    """Put an approved candidate in service. If the check after the switch fails, the previous bundle comes back by itself."""
+                      post_check: Optional[Callable[[], bool]] = None, budget: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Promote only the candidate whose checks and serving measurements were reviewed."""
+    name = promotion.candidate_name(name)
     now_utc = _naive_utc(now_utc)
     with store.run("promotion", "manual", respect_pause=False) as run:
         report = store.read_json(f"candidates/{name}/report.json")
-        if not report or report.get("status") != "awaiting_approval":
-            raise RuntimeError(f"candidate {name!r} is not waiting for approval")
-        if report["recommendation"] != "promote" and not override_reason:
-            raise RuntimeError(f"the report recommends '{report['recommendation']}'. Promotion against the report needs a written reason.")
-        if not approved_by.strip():
-            raise RuntimeError("an approval needs a name")
-        source = next((p for p in store.path("candidates", name).iterdir() if p.is_dir() and (p / "manifest.json").exists()), None)
-        if source is None:
-            raise RuntimeError(f"candidate {name!r} has no bundle to put in service: {report.get('bundle_error') or 'it was never built'}")
-        bundle = load_bundle(source)
+        champion = load_active(store)
+        if champion is None or not approved_by.strip():
+            raise RuntimeError("An approval needs an active champion and a name")
+        promotion.verify_report(report, champion, name)
+        if report.get("inputs_version") != prediction_log.inputs_version():
+            raise RuntimeError("The forecasting inputs changed after review")
+        # Resolve the exact artifact by the full recorded identity. Do not
+        # choose the first directory found, including a failed staging build.
+        folder = report["candidate_bundle_id"].replace("+", "_")
+        if not folder or not folder.startswith(name + "_") or Path(folder).name != folder or "/" in folder or "\\" in folder:
+            raise RuntimeError("Invalid candidate location")
+        source = store.path("candidates", name, folder)
+        if source.is_symlink() or not source.is_dir() or source.resolve().parent != store.path("candidates", name).resolve():
+            raise RuntimeError("The reviewed candidate has no bundle at its expected location")
+        manifest = report["candidate_manifest_sha256"]
+        bundle = load_bundle(source, manifest)
+        now_policy = merged_policy(store, champion.options.get("release_policy"))
+        if (bundle.bundle_id != report["candidate_bundle_id"] or bundle.model_version != name or bundle.recipe != report["recipe"]
+                or bundle.manifest["provenance"].get("snapshot_content_hash") != report["snapshot_content_hash"]
+                or bundle.manifest["provenance"].get("snapshot_id") != report["snapshot_id"]
+                or _what_is_shown(bundle.options.get("release_policy")) != _what_is_shown(now_policy)):
+            raise RuntimeError("The bundle, snapshot or release policy changed after review")
+        if bundle.data_cutoff < champion.data_cutoff:
+            raise RuntimeError("The candidate is older than the active publication")
+        from b311.asof import cutoff_to_utc
+        from b311.serving.predictor import STALE_AFTER_HOURS
+        age = now_utc.tz_localize("UTC") - cutoff_to_utc(bundle.data_cutoff)
+        if age < pd.Timedelta(0) or age > pd.Timedelta(hours=STALE_AFTER_HOURS):
+            raise RuntimeError("Refresh and review the stale or future-dated candidate before activation")
+        promotion.require_budget(budget, bundle)
         release_check(Predictor(bundle))
-        target = store.path("bundles", source.name)
+        target = store.path("bundles", folder)
         if not target.exists():
             shutil.copytree(source, target)
-        bundle = load_bundle(target)
-        entry = activate(store, source.name, bundle, now_utc, f"promotion of {name}, approved by {approved_by}")
+        installed = load_bundle(target, manifest)
+        if load_active(store).manifest_sha256 != champion.manifest_sha256:
+            raise RuntimeError("The active model changed before activation")
+        entry = activate(store, folder, installed, now_utc, f"promotion of {name}, approved by {approved_by}")
         outcome = {"activated": entry["bundle_id"], "approved_by": approved_by, "override_reason": override_reason, "rolled_back": False}
-        if post_check is not None and not post_check():
+        try:
+            live = load_active(store)
+            if live is None or live.manifest_sha256 != manifest:
+                raise BundleError("Unexpected artifact after activation")
+            release_check(Predictor(live))
+            if post_check is not None and post_check() is not True:
+                raise BundleError("Smoke check failed")
+        except Exception:
             back = rollback(store, now_utc, "the check after promotion failed")
             outcome.update(rolled_back=True, serving=back["bundle_id"])
-        report.update(status="rolled_back" if outcome["rolled_back"] else "promoted", decision={**outcome, "at_utc": iso(pd.Timestamp(now_utc).tz_localize("UTC"))})
+        report.update(status="rolled_back" if outcome["rolled_back"] else "promoted", needs_budget_check=False,
+                      decision={**outcome, "at_utc": iso(pd.Timestamp(now_utc).tz_localize("UTC"))})
         store.write_json(f"candidates/{name}/report.json", report)
-        run["result"] = outcome
+        run["result"] = {"activated": entry["bundle_id"], "rolled_back": outcome["rolled_back"]}
         return outcome
 
 
 def decline_promotion(store: OpsStore, name: str, *, declined_by: str, reason: str, now_utc: pd.Timestamp) -> Dict[str, Any]:
+    promotion.candidate_name(name)
     report = store.read_json(f"candidates/{name}/report.json")
-    if not report:
-        raise RuntimeError(f"no candidate named {name!r}")
+    if not report or report.get("status") != "awaiting_approval" or not declined_by.strip() or not reason.strip():
+        raise RuntimeError("Declining requires an undecided candidate, reviewer and reason")
     report.update(status="declined", decision={"declined_by": declined_by, "reason": reason, "at_utc": iso(pd.Timestamp(_naive_utc(now_utc)).tz_localize("UTC"))})
     store.write_json(f"candidates/{name}/report.json", report)
     return report["decision"]

@@ -483,10 +483,12 @@ class TestSavingAndLoadingTheState:
         github = FakeGitHub()
         one = machine(tmp_path, "one"); fill(one, "first")
         self.save(github, one, tmp_path, "2027-01-05 14:40:12")
-        assert json.loads(github.data("service-state", "monitoring.json"))["marker"] == "first"
+        assert "marker" not in json.loads(github.data("service-state", "monitoring.json"))
         fill(one, "second")
+        write(Path(one["B311_OPS_STORE"]) / hosted.MONITORING_FILE, json.dumps({"trigger": "schedule", "marker": "second"}))
         self.save(github, one, tmp_path, "2027-01-06 14:40:12")
-        assert json.loads(github.data("service-state", "monitoring.json"))["marker"] == "second"
+        summary = json.loads(github.data("service-state", "monitoring.json"))
+        assert summary["trigger"] == "schedule" and "marker" not in summary
 
     def test_nothing_is_saved_when_no_bundle_is_in_service(self, tmp_path):
         github = FakeGitHub()
@@ -554,8 +556,9 @@ class TestWhatACommandPrints:
             return 2
         assert hosted.run_quietly(["daily"], tmp_path / "job-output.txt", command) == 2
         shown = capsys.readouterr()
-        assert shown.out.strip() == "python -m b311.ops daily: finished, and a critical alert is open (exit status 2). Its 2 lines of output are kept out of this log and stored privately."
-        assert shown.err == "" and "0.1105" in (tmp_path / "job-output.txt").read_text(encoding="utf-8")
+        assert shown.out.strip() == "python -m b311.ops daily: finished, and a critical alert is open (exit status 2)"
+        receipt = (tmp_path / "job-output.txt").read_text(encoding="utf-8")
+        assert shown.err == "" and "0.1105" not in receipt and "exit status 2" in receipt
 
     def test_a_crash_shows_its_kind_and_keeps_its_details_private(self, tmp_path, capsys):
         def command(argv):
@@ -563,7 +566,8 @@ class TestWhatACommandPrints:
         assert hosted.run_quietly(["daily"], tmp_path / "job-output.txt", command) == 1
         shown = capsys.readouterr().out
         assert "failed (exit status 1), RuntimeError" in shown and "101004912345" not in shown and "registry" not in shown
-        assert "101004912345" in (tmp_path / "job-output.txt").read_text(encoding="utf-8"), "the owner can still read why"
+        report = (tmp_path / "job-output.txt").read_text(encoding="utf-8")
+        assert "101004912345" not in report and "RuntimeError" in report
 
     @pytest.mark.parametrize("ending, code, words", [(0, 0, "finished (exit status 0)"), (3, 3, "did not run: the jobs are paused"), ("B311_BUNDLE_KEY is not set", 1, "failed (exit status 1)")])
     def test_every_ending_is_reported(self, tmp_path, capsys, ending, code, words):

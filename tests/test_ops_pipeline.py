@@ -37,7 +37,15 @@ def world(tmp_path_factory):
 
 def snapshot_on(world, day: int) -> Snapshot:
     view = as_of(world, START + pd.Timedelta(days=day))
-    return Snapshot(f"snap-{day:02d}", f"hash-{day:02d}", noon_utc(day) - pd.Timedelta(minutes=30), view)
+    return Snapshot(f"snap-{day:02d}", f"hash-{day:02d}", noon_utc(day) - pd.Timedelta(minutes=30), view, checks_verified=True)
+
+
+def invented_budget(report):
+    """An invented boundary fixture. No real job may use this function as a measurement."""
+    return {"manifest_sha256": report["candidate_manifest_sha256"], "bundle_id": report["candidate_bundle_id"],
+            "recipe": report["recipe"], "serving_cpus": 1, "memory_limit_mb": 512, "ready_seconds": 15,
+            "requests": 2000, "concurrency": 20, "p95_ms": 250, "memory_mb": 400, "failed_requests": 0,
+            "training_seconds": 1800, "training_cores": 4, "refresh_seconds": 600}
 
 
 @pytest.fixture
@@ -73,8 +81,9 @@ class TestDaily:
         assert forecasts[prediction_log.PROBABILITY_COLUMNS].notna().all().all()
         assert set(forecasts["kind"]) <= {prediction_log.BEFORE_OUTCOME, prediction_log.AFTER_OUTCOME}
         assert summary["forecasts_stored"]["total"] == len(forecasts) and summary["trigger"] == "simulation"
-        skipped = [s for s in started.runs("daily_refresh")[0]["steps"] if s["step"] == "forecasts"][0]["opened_before_any_bundle_was_in_service"]
-        assert skipped == int(((world["opened_at"] >= START) & (world["opened_at"] < START.normalize() + pd.Timedelta(hours=12))).sum())
+        log = [s for s in started.runs("daily_refresh")[0]["steps"] if s["step"] == "forecasts"][0]
+        assert log["skipped_before_start"] is bool(((world["opened_at"] >= START) & (world["opened_at"] < START.normalize() + pd.Timedelta(hours=12))).any())
+        assert "opened_before_any_bundle_was_in_service" not in log and "by_kind" not in log
         assert not forecasts.astype(str).apply(lambda c: c.str.contains("BCS-")).any().any(), "no case number in the forecast log"
 
     def test_forecast_comes_from_the_bundle_in_service_when_the_case_was_opened(self, world, started):
@@ -121,7 +130,8 @@ class TestDaily:
         for day in range(1, 13):
             summary = daily(started, snapshot_on(world, day), salt=SALT, now_utc=noon_utc(day))
         data_end = snapshot_on(world, 12).data_end
-        labelled = scoring.with_labels(prediction_log.read_all(started), read_registry(started), data_end)
+        labelled = scoring.with_labels(prediction_log.read_all(started), read_registry(started), data_end,
+                                       observed_at_utc=snapshot_on(world, 12).retrieved_at_utc)
         age = (data_end - pd.to_datetime(labelled["opened_at"])).dt.total_seconds() / 86400
         for h in (1, 3, 7, 14):
             known = labelled[f"label_{h}d"].notna()
@@ -142,14 +152,16 @@ class TestDaily:
         for day in range(1, 6):
             daily(started, snapshot_on(world, day), salt=SALT, now_utc=noon_utc(day))
         data_end = snapshot_on(world, 5).data_end
-        before = scoring.with_labels(prediction_log.read_all(started), read_registry(started), data_end)
+        before = scoring.with_labels(prediction_log.read_all(started), read_registry(started), data_end,
+                                    observed_at_utc=snapshot_on(world, 5).retrieved_at_utc)
         # The City now reopens every case it had closed in the last days.
         view = snapshot_on(world, 6).cases.copy()
         recent = view["is_closed"].astype(bool) & (view["opened_at"] >= START)
         view.loc[recent, "is_closed"] = False; view.loc[recent, "closed_at"] = pd.NaT; view.loc[recent, "closed_at_utc"] = pd.NaT
         view["closure_class"] = view["closure_class"].astype(object); view.loc[recent, "closure_class"] = "not_closed"
         summary = daily(started, Snapshot("snap-06", "hash-06", noon_utc(6), view), salt=SALT, now_utc=noon_utc(6))
-        after = scoring.with_labels(prediction_log.read_all(started), read_registry(started), data_end)
+        after = scoring.with_labels(prediction_log.read_all(started), read_registry(started), data_end,
+                                    observed_at_utc=snapshot_on(world, 5).retrieved_at_utc)
         common = before.merge(after, on="match_key", suffixes=("_before", "_after"))
         assert len(common) == len(before)
         for h in (1, 3):
@@ -202,7 +214,7 @@ class TestReleaseAndRollback:
         assert active_pointer(started) == pointer
         pd.testing.assert_frame_equal(registry, read_registry(started))
         run = started.runs("daily_refresh")[0]
-        assert run["status"] == "failed" and "lost 40%" in run["error"]
+        assert run["status"] == "failed" and run["error"] == "refresh rejected"
         summary = daily(started, snapshot_on(world, 1), salt=SALT, now_utc=noon_utc(1))
         assert "refresh_rejected" in summary["alerts"]["cleared_this_run"]
         assert "job_failed" in [a["id"] for a in summary["alerts"]["open"]], "the run after a failure says so once"
@@ -335,11 +347,27 @@ class TestCandidates:
         world, store = long_run
         before = active_pointer(store)["current"]
         report = pipeline.train_candidate(store, snapshot_on(world, 45), name="counting-v2", recipe="service_curve_daily", now_utc=noon_utc(45), trigger="simulation")
-        assert report["recommendation"] == "promote" and all(report["gates"].values()) and report["same_recipe_as_champion"]
+        assert report["recommendation"] == "verify_budget" and all(report["gates"].values()) and report["same_recipe_as_champion"]
         assert active_pointer(store)["current"] == before, "a recommendation does not promote anything"
         with pytest.raises(RuntimeError):
             pipeline.approve_promotion(store, "counting-v2", approved_by="  ", now_utc=noon_utc(45))
-        outcome = pipeline.approve_promotion(store, "counting-v2", approved_by="Yash", now_utc=noon_utc(45) + pd.Timedelta(hours=1), post_check=lambda: True)
+        receipt = invented_budget(report)
+        with pytest.raises(RuntimeError, match="stale"):
+            pipeline.approve_promotion(store, "counting-v2", approved_by="Yash", now_utc=noon_utc(48), budget=receipt)
+        assert active_pointer(store)["current"] == before
+        for bad in (None, dict(receipt, manifest_sha256="wrong"), dict(receipt, memory_mb=401),
+                    dict(receipt, p95_ms=251), dict(receipt, failed_requests=1), dict(receipt, training_seconds=1801)):
+            with pytest.raises(RuntimeError, match="budgets"):
+                pipeline.approve_promotion(store, "counting-v2", approved_by="Yash", now_utc=noon_utc(45),
+                                           override_reason="cannot bypass gates", budget=bad)
+            assert active_pointer(store)["current"] == before
+        # A second directory must never become the chosen bundle.
+        stray = store.path("candidates", "counting-v2", "000_wrong")
+        stray.mkdir()
+        (stray / "manifest.json").write_text("{}", encoding="utf-8")
+        outcome = pipeline.approve_promotion(store, "counting-v2", approved_by="Yash", now_utc=noon_utc(45) + pd.Timedelta(hours=1),
+                                             post_check=lambda: True, budget=receipt)
+        assert outcome["activated"] == report["candidate_bundle_id"]
         now = active_pointer(store)
         assert not outcome["rolled_back"] and now["current"]["model_version"] == "counting-v2" and now["previous"]["bundle_id"] == before["bundle_id"]
         assert "approved by Yash" in now["current"]["reason"]
@@ -353,8 +381,11 @@ class TestCandidates:
     def test_failed_check_after_promotion_brings_the_old_bundle_back(self, long_run):
         world, store = long_run
         before = active_pointer(store)["current"]
-        pipeline.train_candidate(store, snapshot_on(world, 46), name="counting-v3", recipe="service_curve_daily", now_utc=noon_utc(46), trigger="simulation")
-        outcome = pipeline.approve_promotion(store, "counting-v3", approved_by="Yash", now_utc=noon_utc(46) + pd.Timedelta(hours=2), post_check=lambda: False)
+        report = pipeline.train_candidate(store, snapshot_on(world, 46), name="counting-v3", recipe="service_curve_daily", now_utc=noon_utc(46), trigger="simulation")
+        def broken_probe():
+            raise TimeoutError("the smoke test raised")
+        outcome = pipeline.approve_promotion(store, "counting-v3", approved_by="Yash", now_utc=noon_utc(46) + pd.Timedelta(hours=2),
+                                             post_check=broken_probe, budget=invented_budget(report))
         assert outcome["rolled_back"] and outcome["serving"] == before["bundle_id"]
         assert active_pointer(store)["current"]["bundle_id"] == before["bundle_id"]
         assert store.read_json("candidates/counting-v3/report.json")["status"] == "rolled_back"

@@ -46,6 +46,8 @@ class TestTheStateArchive:
         write(ops / "monitoring" / ".latest.json.abc.tmp", "half written")
         write(snapshots / "runs" / "20270101T140000Z" / "manifest.json", '{"rows": 1}'); write(snapshots / "LATEST", "20270101T140000Z")
         write(snapshots / "blobs" / "ab" / "abcdef", "forty megabytes of raw City data")
+        write(snapshots / "runs" / "20270101T140000Z" / "catalog.json", "unreviewed catalog fields")
+        write(snapshots / "runs" / "20270101T140000Z" / "leftover.csv", "unreviewed columns")
         result = hosted.pack_state(tmp_path / "state.tar.gz", ops, snapshots)
         assert result["files"] == 6
         ops2, snapshots2 = tmp_path / "fresh" / "ops", tmp_path / "fresh" / "snapshots"

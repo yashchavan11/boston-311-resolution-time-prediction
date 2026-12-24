@@ -176,7 +176,7 @@ class OpsStore:
         relative = f"runs/{job}/{run_id}.json"
         if respect_pause and self.paused():
             record["status"] = "paused"; record["finished_at_utc"] = iso(self.clock())
-            record["note"] = self.read_json("PAUSE", {}).get("reason", "")
+            record["note"] = "operator pause"
             self.write_json(relative, record)
             raise Paused(f"job '{job}' did not run: the pause switch is on")
         try:
@@ -186,7 +186,7 @@ class OpsStore:
                 try:
                     yield record
                 except Exception as exc:
-                    record["status"] = "failed"; record["error"] = f"{type(exc).__name__}: {exc}"
+                    record["status"] = "failed"; record["error"] = type(exc).__name__
                     raise
                 else:
                     if record["status"] == "running":

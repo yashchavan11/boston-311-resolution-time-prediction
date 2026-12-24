@@ -200,14 +200,26 @@ class FakeSnapshots:
         pass
 
     def load_manifest(self, snapshot_id=None):
+        from b311.adapters.projected_snapshot import PROJECTION_VERSION
+        from b311.raw_schema import NEW_SYSTEM_ARCHIVE_COLUMNS
         return {"snapshot_id": "20261222T000000Z-test", "content_hash": "0" * 64,
-                "resources": [{"family": "new_system", "retrieved_at_utc": "2026-12-22T17:00:00+00:00"}]}
+                "resources": [{"family": "new_system", "retrieved_at_utc": "2026-12-22T17:00:00+00:00",
+                               "projection_version": PROJECTION_VERSION, "columns": list(NEW_SYSTEM_ARCHIVE_COLUMNS),
+                               "schema": {"needs_review": False}}]}
+
+
+def verified_build(until):
+    from b311.dataset import mappings_hash, records_hash
+    cases = cases_ending(until).assign(case_key=["example-a", "example-b"], service_raw="invented",
+                                      neighborhood_raw="example", closure_class=["resolved", "not_closed"])
+    return cases, {"snapshot_content_hash": "0" * 64, "clock_checks_enforced": True,
+                   "mappings_hash": mappings_hash(), "records_hash": records_hash(cases)}
 
 
 class TestTheCommandsRespectIt:
     def test_the_operator_commands_refuse_reserved_data_until_the_evaluation_has_finished(self, monkeypatch, root):
         from b311.ops import cli
-        monkeypatch.setattr(cli, "build_cases", lambda *a, **k: (cases_ending(LATER), {}))
+        monkeypatch.setattr(cli, "build_cases", lambda *a, **k: verified_build(LATER))
         with pytest.raises(HoldoutLocked):
             cli.load_snapshot(FakeSnapshots(), None, ["new_system"])
         record_started({"candidate": "some model"})
@@ -219,8 +231,17 @@ class TestTheCommandsRespectIt:
 
     def test_the_operator_commands_accept_a_file_that_ends_before_the_reserved_period(self, monkeypatch, root):
         from b311.ops import cli
-        monkeypatch.setattr(cli, "build_cases", lambda *a, **k: (cases_ending(FINAL_HOLDOUT_START - 5 * DAY), {}))
+        monkeypatch.setattr(cli, "build_cases", lambda *a, **k: verified_build(FINAL_HOLDOUT_START - 5 * DAY))
         assert len(cli.load_snapshot(FakeSnapshots(), None, ["new_system"]).cases) == 2
+
+    def test_completing_the_evaluation_cannot_replace_source_integrity_checks(self, monkeypatch, root):
+        from b311.ops import cli
+        finish_an_evaluation(root)
+        cases, metadata = verified_build(LATER)
+        for bad in ({}, dict(metadata, records_hash="changed"), dict(metadata, clock_checks_enforced=False)):
+            monkeypatch.setattr(cli, "build_cases", lambda *a, **k: (cases, bad))
+            with pytest.raises(cli.SnapshotError):
+                cli.load_snapshot(FakeSnapshots(), None, ["new_system"])
 
     def test_the_bundle_builder_refuses_before_it_writes_anything(self, monkeypatch, root, tmp_path):
         from b311 import release
