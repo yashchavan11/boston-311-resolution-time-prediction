@@ -19,7 +19,7 @@ from tests.test_failed_publication import (
     a_release_after, a_service_starts, a_store_run_for, named_by, send, signing_key, three_days, whole,
 )
 from tests.test_ops_pipeline import SALT, noon_utc, snapshot_on
-from tests.test_private_state import client, fill, machine, write
+from tests.test_private_state import client, fill, first_start, machine, restored_machine, write
 
 
 def _bad_signature(github, name):
@@ -224,32 +224,200 @@ def test_a_different_signer_does_not_inherit_previous_choices(three_days, tmp_pa
 
 
 def _old_states(tmp_path, monkeypatch):
-    env = machine(tmp_path, "one")
-    fill(env)
-    github = FakeGitHub()
-    github.new_release("service-state")
-    for index in range(hosted.KEEP_STATES):
-        github.put("service-state", f"state-20270101T12000{index}Z-r7001-1.tar.gz.gpg", b"earlier")
     # Isolate restore semantics from the real GPG round-trip suite in test_private_state.
     def pass_through(source, dest, _):
         shutil.copyfile(source, dest)
     monkeypatch.setattr(hosted, "encrypt", pass_through)
     monkeypatch.setattr(hosted, "decrypt", pass_through)
-    return env, github, client(github)
+    return restored_machine(tmp_path)
 
 
 def test_missing_predecessor_blocks_an_unrelated_new_start(tmp_path, monkeypatch):
     env, github, store = _old_states(tmp_path, monkeypatch)
-    write(Path(env["B311_LOADED_STATE"]), hosted.stored_states(store)[-1])
-    monkeypatch.setattr(hosted, "stored_states", lambda _: [])
+    for asset in next(iter(github.releases.values()))["assets"].values():
+        asset["hidden_for"] = 50
     with pytest.raises(StorageError, match="no longer listed"):
         hosted.save_state(env, work=tmp_path / "work", store=store)
     assert not _mutations(github)
 
 
+@pytest.mark.parametrize("damage", ["missing", "truncated", "legacy", "directory", "malformed", "wrong-id",
+                                     "run", "attempt", "other-runner", "other-repository", "other-release"])
+def test_save_requires_this_restore_on_this_runner(tmp_path, monkeypatch, damage):
+    env, github, store = _old_states(tmp_path, monkeypatch)
+    marker = Path(env["B311_LOADED_STATE"])
+    before = set(github.names("service-state"))
+    if damage == "missing":
+        marker.unlink()
+    elif damage == "truncated":
+        marker.write_bytes(b"")
+    elif damage == "legacy":
+        write(marker, hosted.stored_states(store)[-1])
+    elif damage == "directory":
+        marker.unlink()
+        marker.mkdir()
+    elif damage == "malformed":
+        marker.write_bytes(b"\xff")
+    elif damage == "wrong-id":
+        altered = json.loads(marker.read_bytes())
+        altered["head"][1] += 1
+        write(marker, json.dumps(altered, sort_keys=True))
+    elif damage == "run":
+        env["GITHUB_RUN_ID"] = "7002"
+    elif damage == "attempt":
+        env["GITHUB_RUN_ATTEMPT"] = "2"
+    elif damage == "other-runner":
+        env["B311_SNAPSHOT_STORE"] = str(tmp_path / "elsewhere")
+    elif damage == "other-repository":
+        env["B311_STATE_REPO"] = "someone/private"
+    else:
+        env["B311_STATE_RELEASE"] = "other-state"
+    monkeypatch.setattr(hosted, "pack_state", lambda *a, **kw: pytest.fail("must refuse before packaging"))
+    with pytest.raises(StorageError):
+        hosted.save_state(env, work=tmp_path / "save", store=store)
+    assert not _mutations(github) and set(github.names("service-state")) == before
+
+
+@pytest.mark.parametrize("damage", ["same-name", "new-release", "duplicate-tag", "incomplete", "inconsistent"])
+def test_predecessor_identity_requires_agreeing_release_and_asset_views(tmp_path, monkeypatch, damage):
+    env, github, store = _old_states(tmp_path, monkeypatch)
+    release = next(iter(github.releases.values()))
+    newest = max(release["assets"])
+    asset = release["assets"][newest]
+    if damage == "same-name":
+        del release["assets"][newest]
+        github.put("service-state", asset["name"], github.content[newest])
+    elif damage == "new-release":
+        github.releases.clear()
+        new = github.new_release("service-state")
+        github.releases[new]["assets"] = release["assets"]
+        store = client(github)
+    elif damage == "duplicate-tag":
+        github.new_release("service-state", draft=True)
+    elif damage == "incomplete":
+        github.put("service-state", "state-20270102T133000Z-r8000-1.tar.gz.gpg", b"", state="starter")
+    else:
+        files = store.files()
+        monkeypatch.setattr(store, "files", lambda: files[:-1])
+    with pytest.raises(StorageError):
+        hosted.save_state(env, work=tmp_path / "save", store=store)
+    assert not _mutations(github)
+
+
+@pytest.mark.parametrize("when", ["prepare", "readback"])
+def test_receipt_change_during_save_blocks_upload_or_cleanup(tmp_path, monkeypatch, when):
+    env, github, store = _old_states(tmp_path, monkeypatch)
+    before = set(github.names("service-state"))
+    original = hosted.encrypt if when == "prepare" else hosted.decrypt
+    def changed(*args):
+        original(*args)
+        write(Path(env["B311_LOADED_STATE"]), "synthetic invalid receipt")
+    monkeypatch.setattr(hosted, "encrypt" if when == "prepare" else "decrypt", changed)
+    with pytest.raises(StorageError, match="restore receipt"):
+        hosted.save_state(env, work=tmp_path / "save", store=store)
+    assert _mutations(github) == ([] if when == "prepare" else ["POST"])
+    assert before <= set(github.names("service-state")) and "monitoring.json" not in github.names("service-state")
+
+
+def test_failed_reload_cannot_reuse_earlier_evidence(tmp_path, monkeypatch):
+    env, github, store = _old_states(tmp_path, monkeypatch)
+    def fail(*args):
+        raise StorageError("simulated interrupted restore")
+    monkeypatch.setattr(hosted, "decrypt", fail)
+    with pytest.raises(StorageError, match="interrupted restore"):
+        hosted.load_state(env, work=tmp_path / "restart", store=store)
+    with pytest.raises(StorageError, match="could not be verified"):
+        hosted.save_state(env, work=tmp_path / "save", store=store)
+    assert not _mutations(github)
+
+
+@pytest.mark.parametrize("existing", ["empty", "state", "invisible-state", "lagging-tag"])
+def test_first_start_refuses_an_existing_release_even_when_it_looks_empty(tmp_path, existing):
+    env = machine(tmp_path, "first", INPUT_COMMAND="start")
+    github = FakeGitHub()
+    release_id = github.new_release("service-state", hidden_for=3 if existing == "lagging-tag" else 0)
+    if existing != "empty":
+        asset = github.put("service-state", "state-20270102T133000Z-r8000-1.tar.gz.gpg", b"earlier")
+        if existing == "invisible-state":
+            github.releases[release_id]["assets"][asset]["hidden_for"] = 1000
+    before = set(github.names("service-state"))
+    hosted.probe_storage(env, store=client(github))
+    assert not Path(env["B311_LOADED_STATE"]).exists()
+    github.calls.clear()
+    with pytest.raises(StorageError, match="created by this run"):
+        hosted.load_state(env, work=tmp_path / "load", store=client(github))
+    assert not _mutations(github) and set(github.names("service-state")) == before
+
+
+def test_setup_alone_and_an_unclean_runner_cannot_start_training(tmp_path, monkeypatch):
+    env = machine(tmp_path, "first", INPUT_COMMAND="start", INPUT_RECIPE="service_curve_daily")
+    github = FakeGitHub()
+    monkeypatch.setattr("b311.snapshot.take_snapshot", lambda *a, **kw: pytest.fail("must refuse before fetching"))
+    with pytest.raises(StorageError, match="restore receipt"):
+        hosted.run_from_environment(env)
+    hosted.probe_storage(env, store=client(github))
+    with pytest.raises(StorageError, match="explicit start load"):
+        hosted.run_from_environment(env)
+    github.calls.clear()
+    fill(env)
+    with pytest.raises(StorageError, match="empty state directories"):
+        hosted.load_state(env, work=tmp_path / "load", store=client(github))
+    with pytest.raises(StorageError, match="could not be verified"):
+        hosted.save_state(env, work=tmp_path / "save", store=client(github))
+    assert not _mutations(github)
+
+
+def test_staging_must_load_after_setup_and_cannot_bootstrap_a_recreated_release(tmp_path):
+    env = machine(tmp_path, "first", INPUT_COMMAND="start")
+    github = FakeGitHub()
+    hosted.probe_storage(env, store=client(github))
+    github.releases.clear()
+    github.new_release("service-state")
+    github.calls.clear()
+    with pytest.raises(StorageError, match="created by this run"):
+        hosted.load_state(env, work=tmp_path / "load", store=client(github))
+    assert not _mutations(github)
+
+
+def test_clean_start_and_daily_save_share_only_the_verified_predecessor(tmp_path, monkeypatch):
+    github = FakeGitHub()
+    env = first_start(github, tmp_path)
+    env["INPUT_RECIPE"] = "service_curve_daily"
+    class BeforeFetch(Exception):
+        pass
+    def interrupted(*args, **kwargs):
+        raise BeforeFetch
+    monkeypatch.setattr("b311.snapshot.take_snapshot", interrupted)
+    with pytest.raises(BeforeFetch):
+        hosted.run_from_environment(env)
+    fill(env)
+    marker = Path(env["B311_LOADED_STATE"])
+    receipt = marker.read_bytes()
+    for name in ("B311_STATE_TOKEN", "B311_STORE_KEY", "B311_STATE_REPO", "B311_OPS_STORE"):
+        assert env[name].encode() not in receipt
+    env["B311_JOB_OUTPUT"] = str(write(tmp_path / "diagnostic", "start finished"))
+    assert hosted.save_output(env, store=client(github))["output"].endswith("-start.txt")
+    def mirror(source, destination, _):
+        shutil.copyfile(source, destination)
+    monkeypatch.setattr(hosted, "encrypt", mirror)
+    monkeypatch.setattr(hosted, "decrypt", mirror)
+    # jobs.yml selects start at load and omits the command on its save step.
+    env.pop("INPUT_COMMAND")
+    first = hosted.save_state(env, work=tmp_path / "first", store=client(github))
+    assert marker.read_bytes() != receipt
+    first_saved = marker.read_bytes()
+    env["INPUT_COMMAND"] = "daily"
+    second = hosted.save_state(env, work=tmp_path / "second", store=client(github))
+    assert hosted.stored_states(client(github)) == [first["state"], second["state"]]
+    assert marker.read_bytes() != first_saved
+    with pytest.raises(StorageError, match="explicit start load"):
+        hosted.run_from_environment({**env, "INPUT_COMMAND": "start"})
+
+
 @pytest.mark.parametrize("damage", ["readback", "decrypt", "plaintext", "unpack", "restored_file", "extra_record", "missing_current", "invalid_manifest"])
 def test_failed_restore_keeps_all_previous_versions_and_never_prunes_the_runner(tmp_path, monkeypatch, damage):
     env, github, store = _old_states(tmp_path, monkeypatch)
+    original_receipt = Path(env["B311_LOADED_STATE"]).read_bytes()
     ops = Path(env["B311_OPS_STORE"])
     snapshots = Path(env["B311_SNAPSHOT_STORE"])
     for index in range(hosted.KEEP_MANIFESTS + 2):
@@ -284,7 +452,7 @@ def test_failed_restore_keeps_all_previous_versions_and_never_prunes_the_runner(
     assert "diagnostic must not leave" not in str(refusal.value)
     assert earlier <= set(github.names("service-state")) and "monitoring.json" not in github.names("service-state")
     assert "DELETE" not in _mutations(github)
-    assert not Path(env["B311_LOADED_STATE"]).exists()
+    assert Path(env["B311_LOADED_STATE"]).read_bytes() == original_receipt
     assert {path for path in snapshots.rglob("*") if path.is_file()} == files
     assert not list((tmp_path / "work").rglob("*.tar.gz"))
 

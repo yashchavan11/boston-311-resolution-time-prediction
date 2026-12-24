@@ -321,6 +321,15 @@ def machine(tmp_path: Path, name: str, **more) -> dict:
             "B311_LOADED_STATE": str(tmp_path / name / "loaded-state.txt"), **more}
 
 
+def first_start(github, tmp_path, name="one", **more):
+    """The setup, load and save steps use separate clients on one runner."""
+    env = machine(tmp_path, name, INPUT_COMMAND="start", **more)
+    hosted.probe_storage(env, store=client(github))
+    result = hosted.load_state(env, work=tmp_path / "bootstrap", store=client(github), sleep=lambda _: None)
+    assert result["state"] is None
+    return env
+
+
 def fill(env: dict, marker: str = "first") -> None:
     from b311.bundle import load_bundle
     from b311.release import build_bundle
@@ -339,17 +348,27 @@ def fill(env: dict, marker: str = "first") -> None:
     write(snapshots / "runs" / "20270101T140000Z" / "manifest.json", '{"rows": 1}'); write(snapshots / "LATEST", "20270101T140000Z")
 
 
+def restored_machine(tmp_path):
+    """A real restore receipt for tests that start with a full retention window."""
+    seed = machine(tmp_path, "seed")
+    fill(seed)
+    plain, encrypted = tmp_path / "seed.tar.gz", tmp_path / "seed.gpg"
+    hosted.pack_state(plain, Path(seed["B311_OPS_STORE"]), Path(seed["B311_SNAPSHOT_STORE"]))
+    hosted.encrypt(plain, encrypted, STORE_KEY)
+    github = FakeGitHub()
+    github.new_release("service-state")
+    for i in range(hosted.KEEP_STATES):
+        github.put("service-state", f"state-20270101T12000{i}Z-r7001-1.tar.gz.gpg", encrypted.read_bytes())
+    env = machine(tmp_path, "one")
+    hosted.load_state(env, work=tmp_path / "restore", store=client(github), sleep=lambda _: None)
+    return env, github, client(github)
+
+
 @needs_gpg
 class TestSavingAndLoadingTheState:
     def test_readback_before_pruning_preserves_every_previous_state(self, tmp_path, monkeypatch):
-        github = FakeGitHub()
-        github.new_release("service-state")
-        for i in range(hosted.KEEP_STATES):
-            github.put("service-state", f"state-20270101T12000{i}Z-r7001-1.tar.gz.gpg", b"previous")
+        env, github, store = restored_machine(tmp_path)
         old = set(github.names("service-state"))
-        env = machine(tmp_path, "one")
-        fill(env)
-        store = client(github)
         monkeypatch.setattr(store, "download", lambda name, path, limit: path.write_bytes(b"damaged"))
         with pytest.raises(StorageError, match="readback"):
             hosted.save_state(env, work=tmp_path / "out", store=store)
@@ -364,7 +383,7 @@ class TestSavingAndLoadingTheState:
 
     def test_the_state_survives_the_trip_to_a_second_machine_and_is_unreadable_on_the_way(self, tmp_path):
         github = FakeGitHub()
-        one, two = machine(tmp_path, "one"), machine(tmp_path, "two")
+        one, two = first_start(github, tmp_path), machine(tmp_path, "two")
         fill(one)
         saved = self.save(github, one, tmp_path, "2027-01-05 14:40:12")
         expected_files = 6 + len(tree(Path(one["B311_OPS_STORE"]) / "bundles/fixture"))
@@ -381,7 +400,7 @@ class TestSavingAndLoadingTheState:
 
     def test_another_key_cannot_open_it(self, tmp_path):
         github = FakeGitHub()
-        one = machine(tmp_path, "one"); fill(one)
+        one = first_start(github, tmp_path); fill(one)
         self.save(github, one, tmp_path, "2027-01-05 14:40:12")
         thief = machine(tmp_path, "thief", B311_STORE_KEY="z" * 40)
         with pytest.raises(StorageError, match="the key may be wrong"):
@@ -390,22 +409,28 @@ class TestSavingAndLoadingTheState:
 
     def test_a_short_key_is_refused_before_anything_is_stored(self, tmp_path):
         github = FakeGitHub()
-        one = machine(tmp_path, "one", B311_STORE_KEY="short"); fill(one)
+        one = first_start(github, tmp_path, B311_STORE_KEY="short"); fill(one)
         with pytest.raises(SystemExit, match="shorter than 32"):
             self.save(github, one, tmp_path, "2027-01-05 14:40:12")
         assert github.names("service-state") == []
 
     def test_every_run_writes_a_new_name_and_the_six_newest_are_kept(self, tmp_path):
         github = FakeGitHub()
-        one = machine(tmp_path, "one"); fill(one)
-        names = [self.save(github, {**one, "GITHUB_RUN_ID": str(8000 + day)}, tmp_path, f"2027-01-{day:02d} 14:40:00")["state"] for day in range(1, 10)]
+        names = []
+        runner = first_start(github, tmp_path, GITHUB_RUN_ID="8001")
+        fill(runner)
+        for day in range(1, 10):
+            if day > 1:
+                runner = machine(tmp_path, f"day-{day}", GITHUB_RUN_ID=str(8000 + day))
+                assert self.load(github, runner, tmp_path, f"in-{day}")["state"] == names[-1]
+            names.append(self.save(github, runner, tmp_path, f"2027-01-{day:02d} 14:40:00")["state"])
         kept = [n for n in github.names("service-state") if n.startswith("state-")]
         assert kept == names[-6:] and len(set(names)) == 9
         assert github.names("service-state").count("monitoring.json") == 1
 
     def test_a_failed_upload_leaves_the_earlier_state_as_the_one_the_next_run_loads(self, tmp_path):
         github = FakeGitHub()
-        one = machine(tmp_path, "one"); fill(one, "first")
+        one = first_start(github, tmp_path); fill(one, "first")
         first = self.save(github, one, tmp_path, "2027-01-05 14:40:12")["state"]
         write(Path(one["B311_OPS_STORE"]) / "registry" / "cases.parquet", "registry second")
         github.failing_uploads = 99
@@ -419,33 +444,38 @@ class TestSavingAndLoadingTheState:
 
     def test_a_clock_that_runs_backwards_cannot_hide_the_new_state(self, tmp_path):
         github = FakeGitHub()
-        one = machine(tmp_path, "one"); fill(one)
+        one = first_start(github, tmp_path); fill(one)
         first = self.save(github, one, tmp_path, "2027-01-05 14:40:12")["state"]
-        second = self.save(github, {**one, "GITHUB_RUN_ID": "7002"}, tmp_path, "2027-01-04 09:00:00")["state"]
+        two = machine(tmp_path, "two", GITHUB_RUN_ID="7002")
+        assert self.load(github, two, tmp_path)["state"] == first
+        second = self.save(github, two, tmp_path, "2027-01-04 09:00:00")["state"]
         assert second == "state-20270105T144013Z-r7002-1.tar.gz.gpg" and sorted([first, second])[-1] == second
 
     def test_a_run_that_started_from_an_older_state_cannot_save_over_a_newer_one(self, tmp_path):
         """Two runs overlap, or the listing was behind when the second one loaded. The second must not discard the first one's work."""
         github = FakeGitHub()
-        one = machine(tmp_path, "one"); fill(one, "first")
+        one = first_start(github, tmp_path); fill(one, "first")
         first = self.save(github, one, tmp_path, "2027-01-05 14:40:12")["state"]
-        late = machine(tmp_path, "late")
+        late = machine(tmp_path, "late", GITHUB_RUN_ID="7003")
         assert self.load(github, late, tmp_path, "late-in")["state"] == first
-        fill(one, "second")
-        second = self.save(github, {**one, "GITHUB_RUN_ID": "7002"}, tmp_path, "2027-01-05 18:40:12")["state"]
+        two = machine(tmp_path, "two", GITHUB_RUN_ID="7002")
+        assert self.load(github, two, tmp_path, "two-in")["state"] == first
+        fill(two, "second")
+        second = self.save(github, two, tmp_path, "2027-01-05 18:40:12")["state"]
         with pytest.raises(StorageError, match="a newer state was stored after this run loaded its own"):
-            self.save(github, {**late, "GITHUB_RUN_ID": "7003"}, tmp_path, "2027-01-05 18:41:00")
+            self.save(github, late, tmp_path, "2027-01-05 18:41:00")
         assert [n for n in github.names("service-state") if n.startswith("state-")] == [first, second]
-        again = machine(tmp_path, "again")
+        again = machine(tmp_path, "again", GITHUB_RUN_ID="7004")
         assert self.load(github, again, tmp_path, "again-in")["state"] == second
-        assert self.save(github, {**again, "GITHUB_RUN_ID": "7004"}, tmp_path, "2027-01-05 18:45:00")["state"].startswith("state-20270105T184500Z-r7004")
+        assert self.save(github, again, tmp_path, "2027-01-05 18:45:00")["state"].startswith("state-20270105T184500Z-r7004")
 
     def test_a_first_start_cannot_save_over_a_state_that_appeared_meanwhile(self, tmp_path):
         github = FakeGitHub()
-        starting = machine(tmp_path, "starting", INPUT_COMMAND="start")
-        assert self.load(github, starting, tmp_path, "starting-in")["state"] is None
-        one = machine(tmp_path, "one"); fill(one, "first")
-        first = self.save(github, one, tmp_path, "2027-01-05 14:40:12")["state"]
+        starting = first_start(github, tmp_path, "starting")
+        other = FakeGitHub()
+        one = first_start(other, tmp_path); fill(one, "first")
+        first = self.save(other, one, tmp_path, "2027-01-05 14:40:12")["state"]
+        github.put("service-state", first, other.data("service-state", first))
         fill(starting, "a second first start")
         with pytest.raises(StorageError, match="a newer state was stored"):
             self.save(github, starting, tmp_path, "2027-01-05 14:50:00")
@@ -453,17 +483,16 @@ class TestSavingAndLoadingTheState:
 
     def test_two_saves_in_one_run_build_on_each_other(self, tmp_path):
         github = FakeGitHub()
-        one = machine(tmp_path, "one", INPUT_COMMAND="start"); fill(one, "first")
-        assert self.load(github, one, tmp_path)["state"] is None
+        one = first_start(github, tmp_path); fill(one, "first")
         first = self.save(github, one, tmp_path, "2027-01-05 14:40:12")["state"]
         fill(one, "after the daily job")
-        second = self.save(github, one, tmp_path, "2027-01-05 14:55:00")["state"]
+        second = self.save(github, {**one, "INPUT_COMMAND": "daily"}, tmp_path, "2027-01-05 14:55:00")["state"]
         assert [n for n in github.names("service-state") if n.startswith("state-")] == [first, second]
 
     def test_a_state_the_listing_does_not_show_yet_is_waited_for(self, tmp_path):
         """A run that starts seconds after another one saved must not be told that nothing is stored."""
         github = FakeGitHub()
-        one = machine(tmp_path, "one"); fill(one)
+        one = first_start(github, tmp_path); fill(one)
         saved = self.save(github, one, tmp_path, "2027-01-05 14:40:12")["state"]
         for asset in next(iter(github.releases.values()))["assets"].values():
             asset["hidden_for"] = 3                                  # the listing is three calls behind
@@ -471,13 +500,14 @@ class TestSavingAndLoadingTheState:
 
     def test_with_nothing_stored_only_the_first_start_may_run(self, tmp_path):
         github = FakeGitHub()
+        hosted.probe_storage(machine(tmp_path, "two"), store=client(github))
         with pytest.raises(SystemExit, match="The first command to run is start"):
             self.load(github, machine(tmp_path, "two"), tmp_path)
         assert self.load(github, machine(tmp_path, "two", INPUT_COMMAND="start"), tmp_path)["state"] is None
 
     def test_storage_that_cannot_be_read_is_never_mistaken_for_a_first_start(self, tmp_path):
         github = FakeGitHub()
-        one = machine(tmp_path, "one"); fill(one)
+        one = first_start(github, tmp_path); fill(one)
         self.save(github, one, tmp_path, "2027-01-05 14:40:12")
         expired = machine(tmp_path, "two", INPUT_COMMAND="start", B311_STATE_TOKEN="an-expired-token")
         with pytest.raises(NotReachable):
@@ -486,7 +516,7 @@ class TestSavingAndLoadingTheState:
 
     def test_a_stray_file_on_the_release_is_never_taken_for_a_state(self, tmp_path):
         github = FakeGitHub()
-        one = machine(tmp_path, "one"); fill(one)
+        one = first_start(github, tmp_path); fill(one)
         saved = self.save(github, one, tmp_path, "2027-01-05 14:40:12")["state"]
         for stray in ("state-99999999T999999Z.tar.gz.gpg", "state-zzz.tar.gz.gpg", "statement.txt", "zz-last.bin"):
             github.put("service-state", stray, b"not a state")
@@ -494,7 +524,7 @@ class TestSavingAndLoadingTheState:
 
     def test_the_monitoring_summary_is_stored_privately_and_replaced_each_run(self, tmp_path):
         github = FakeGitHub()
-        one = machine(tmp_path, "one"); fill(one, "first")
+        one = first_start(github, tmp_path); fill(one, "first")
         self.save(github, one, tmp_path, "2027-01-05 14:40:12")
         assert "marker" not in json.loads(github.data("service-state", "monitoring.json"))
         fill(one, "second")

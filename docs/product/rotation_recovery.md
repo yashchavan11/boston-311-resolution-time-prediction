@@ -29,6 +29,24 @@ These checks assume a serialized writer and a trusted local handoff. Keep all wr
 
 ## Restoring encrypted state
 
+### A first start needs a new private release
+
+After owner approval, use a clean, isolated runner with one serialized writer. The setup step must create the private state release and successfully read back its temporary probe. It records the new release ID locally. Finding an existing release during a retry cannot establish that the release is new. An empty listing can hide files during a storage delay.
+
+On that same runner, `load` with `INPUT_COMMAND=start` must find the same unambiguous, empty release and empty operations and snapshot directories. Only then can `run` with `INPUT_COMMAND=start` fetch training inputs. This safeguard grants no permission to collect data, train a model or deploy a service. The runner must still meet every project approval and data restriction.
+
+Keep the operations and snapshot paths, private destination, run ID and attempt unchanged across setup, load, command and save. Keep storage credentials out of the command step. A first save accepts the single optional start diagnostic from `save-output`. The save step may omit `INPUT_COMMAND` because the explicit first start was checked at load. A subsequent daily save in that run uses the preceding verified save as its predecessor.
+
+For an existing release, storage setup cannot authorize a fresh bootstrap. A refresh or approved operator command uses the ordinary `load` path. If that release looks empty or its history is uncertain, stop. Preserve it for owner review of the destination, previous verified archives and recovery options. A separately approved, new destination is needed for a genuine first start if the original destination cannot be used. Never delete or recreate an existing release to get past this check, construct a receipt by hand, or use bootstrap to replace a lost registry.
+
+### Every save needs its own verified predecessor
+
+The run-local `loaded-state.txt` receipt is outside both archived directories. It records the phase, release ID and the newest restored state's name, asset ID and size. Its checksum binds these fields to the destination, run, attempt and local directories. It detects accidental changes. Trust still depends on the isolated runner and the protected workflow. A receipt carries no credential, repository name or case data. A legacy plain filename or blank file cannot authorize a save. Existing encrypted archives need no receipt migration.
+
+The loader compares the release metadata with the asset listing before and after restore. The saver checks the receipt and storage again before packaging, before uploading and before cleanup. A missing or corrupt receipt, duplicate tag, replaced predecessor, interrupted reload, inconsistent listings or another run advancing the state blocks progression. If the upload already completed, retain the recovery options and investigate the newly listed asset before retrying. The checks cannot turn storage with delayed listings into an atomic transaction. Keep every writer in the same queue.
+
+### Verification before cleanup
+
 Before pruning, the job computes a retention plan and omits expired files from the new archive. It keeps all previous local and remote recovery options while it verifies the upload. The job then downloads the encrypted state into a fresh temporary directory, checks its digest, decrypts that returned copy and checks the compressed archive's original digest. It extracts into empty directories, compares the expected files byte for byte by hash, and loads the current and any previous bundle against the recorded manifest hash and bundle ID. It also verifies the release sequence and checks that the local retention plan has not changed.
 
 Only a successful restore allows cleanup. The saved-state result includes `restore_verified`. This operation never activates a model or advances its serving time.

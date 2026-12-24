@@ -79,7 +79,7 @@ KEEP_STATES = 6                                     # three days of twice-daily 
 KEEP_OUTPUTS = 20
 KEEP_PUBLIC_BUNDLES = 14
 JOB_OUTPUT = "job-output.txt"
-LOADED_STATE = "loaded-state.txt"                   # which stored state this run started from, written by load and read by save
+LOADED_STATE = "loaded-state.txt"                   # ephemeral restore receipt, never part of the state
 MAX_OUTPUT_BYTES = 2_000_000
 
 # command -> the form fields it takes, as (field, flag, required)
@@ -244,6 +244,11 @@ def run_from_environment(env: Mapping[str, str]) -> int:
         # Training reads the legacy files too. A fresh machine has none, so every file is fetched first.
         if argv[0] == "train-candidate":
             raise SystemExit("Use the verified development cache for challenger training. A fresh file contains protected openings.")
+        # Training is expensive and reads the source. The credential-free
+        # command step must see the explicit bootstrap decision first.
+        if _receipt(env)["phase"] != "start":
+            raise StorageError("A first start needs a verified empty release and an explicit start load.")
+        _empty_runner(env)
         manifest = take_snapshot(SnapshotStore(Path(env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE)), log=lambda _message: None)
         print(f"full snapshot {manifest['snapshot_id']}: {len(manifest['resources'])} files")
     return run_quietly(argv, Path(env.get("B311_JOB_OUTPUT") or JOB_OUTPUT), cli.main)
@@ -330,7 +335,130 @@ def decrypt(source: Path, target: Path, key: str) -> None:
 
 def stored_states(store: ReleaseStore) -> List[str]:
     """Names of the complete states on the release, oldest first. The name carries the time, so the order is by time."""
-    return sorted(name for name in store.names() if STATE_NAME.match(name))
+    return sorted(name for name in store.names() if STATE_NAME.fullmatch(name))
+
+
+def _state_destination(env, store):
+    _require_private(store)
+    if (store.repository.casefold() != (env.get("B311_STATE_REPO") or "").strip().casefold()
+            or store.release != (env.get("B311_STATE_RELEASE") or STATE_RELEASE).strip()):
+        raise StorageError("The configured private state destination does not match this store.")
+
+
+def _receipt_path(env) -> Path:
+    path = Path(env.get("B311_LOADED_STATE") or LOADED_STATE)
+    if path.is_symlink():
+        raise StorageError("Invalid restore receipt path.")
+    for root in (env.get("B311_OPS_STORE") or DEFAULT_OPS, env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE):
+        if path.resolve().is_relative_to(Path(root).resolve()):
+            raise StorageError("The restore receipt must be outside the state directories.")
+    return path
+
+
+def _empty_runner(env) -> None:
+    for root in (env.get("B311_OPS_STORE") or DEFAULT_OPS, env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE):
+        path = Path(root)
+        if path.is_symlink() or (path.exists() and (not path.is_dir() or any(path.iterdir()))):
+            raise StorageError("A first start requires empty state directories.")
+
+
+def _receipt_bytes(env, phase, release_id, head) -> bytes:
+    """Bind the handoff to this runner, attempt, destination and exact predecessor.
+
+    This checksum detects accidental changes. The job's separate steps trust
+    the same isolated runner. No credential or private repository name travels.
+    """
+    scope = [(env.get("B311_STATE_REPO") or "").strip().casefold(),
+             (env.get("B311_STATE_RELEASE") or STATE_RELEASE).strip(),
+             env.get("GITHUB_RUN_ID"), env.get("GITHUB_RUN_ATTEMPT"),
+             str(Path(env.get("B311_OPS_STORE") or DEFAULT_OPS).resolve()),
+             str(Path(env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE).resolve())]
+    body = {"version": 1, "phase": phase, "release_id": release_id, "head": head}
+    body["checksum"] = hashlib.sha256(json.dumps([scope, body], sort_keys=True).encode()).hexdigest()
+    return json.dumps(body, sort_keys=True).encode()
+
+
+def _receipt(env) -> dict:
+    try:
+        path = _receipt_path(env)
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 2048:
+            raise ValueError
+        raw = path.read_bytes()
+        record = strict_json(raw)
+        phase, release_id, head = record["phase"], record["release_id"], record["head"]
+        if (phase not in ("created", "start", "loaded", "loading") or type(release_id) is not int or release_id <= 0
+                or (phase == "loaded") != (head is not None)
+                or (head is not None and (not isinstance(head, list) or len(head) != 3 or not STATE_NAME.fullmatch(head[0])
+                    or any(type(number) is not int or number <= 0 for number in head[1:])))
+                or raw != _receipt_bytes(env, phase, release_id, head)):
+            raise ValueError
+        return record
+    except (KeyError, ValueError, TypeError, OSError, RecursionError, RuntimeError):
+        raise StorageError("Missing or invalid restore receipt. Load the state on a clean runner.") from None
+
+
+def _write_receipt(env, phase, release_id, head=None) -> None:
+    path = _receipt_path(env)
+    if os.path.lexists(path):
+        _receipt(env)  # never replace an unrelated file or a symbolic link
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(_receipt_bytes(env, phase, release_id, head))
+    try:
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+def _inventory(store: ReleaseStore) -> tuple[Optional[int], list, list[str]]:
+    """Read the tag again, independently of cached release and upload IDs."""
+    matches = [r for r in store.releases() if r.get("tag_name") == store.release]
+    if not matches:
+        if store.find() is not None:
+            raise StorageError("The state release listing changed. Retry on a clean runner.")
+        return None, [], []
+    if len(matches) != 1 or (store.find() or {}).get("id") != matches[0].get("id"):
+        raise StorageError("The state release identity is ambiguous or changed.")
+    release = matches[0]
+    if type(release.get("id")) is not int or release["id"] <= 0 or not isinstance(release.get("assets"), list):
+        raise StorageError("The state release listing is incomplete.")
+    files = store.files()
+
+    def states(rows):
+        items = []
+        for a in rows:
+            if STATE_NAME.fullmatch(a["name"]):
+                if a.get("state", "uploaded") != "uploaded" or any(type(a.get(k)) is not int or a[k] <= 0 for k in ("id", "size")):
+                    raise StorageError("An incomplete state requires review.")
+                items.append([a["name"], a["id"], a["size"]])
+        return sorted(items)
+
+    versions = states(files)
+    if versions != states(release["assets"]) or len({v[0] for v in versions}) != len(versions):
+        raise StorageError("The stored state listing is incomplete or inconsistent.")
+    names = {a["name"] for a in [*files, *release["assets"]]}
+    return release["id"], versions, sorted(names)
+
+
+def _check_predecessor(env, store, expected=None):
+    receipt = _receipt(env)
+    if expected is not None and receipt != expected:
+        raise StorageError("The restore receipt changed during the save.")
+    release_id, versions, names = _inventory(store)
+    if receipt["phase"] not in ("start", "loaded") or release_id != receipt["release_id"]:
+        raise StorageError("The restored state release could not be verified. Nothing was saved.")
+    if receipt["head"] and not versions:
+        raise StorageError("The state this run restored is no longer listed. No new state was uploaded.")
+    if versions and versions[-1] != receipt["head"]:
+        raise StorageError("a newer state was stored after this run loaded its own, or the predecessor changed. "
+                           "Start again from the newest verified state.")
+    if receipt["phase"] == "start":
+        # The workflow may store this command's diagnostic output between
+        # loading an empty release and saving the very first state.
+        if ((env.get("INPUT_COMMAND") or "start").strip() != "start" or len(names) > 1
+                or any(not OUTPUT_NAME.fullmatch(name) or not name.endswith("-start.txt") for name in names)):
+            raise StorageError("The first start could not verify an empty state release.")
+    return receipt, versions
 
 
 def _stamp(now_utc: Optional[pd.Timestamp] = None) -> pd.Timestamp:
@@ -342,22 +470,30 @@ def load_state(env: Mapping[str, str], work: Path = Path("incoming"), store: Opt
     """Bring the newest stored state onto this empty machine."""
     command = (env.get("INPUT_COMMAND") or "daily").strip()
     ops_dir, snapshots_dir = Path(env.get("B311_OPS_STORE") or DEFAULT_OPS), Path(env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE)
+    prior = _receipt(env) if os.path.lexists(_receipt_path(env)) else None
+    if prior and prior["phase"] != "created":
+        # A failed second load must not leave a previous load usable for save.
+        _write_receipt(env, "loading", prior["release_id"])
     store = store or state_store(env)
-    _require_private(store)
-    states = stored_states(store)                    # raises if the repository cannot be read: never mistaken for "no state"
+    _state_destination(env, store)
+    release_id, states, names = _inventory(store)
+    if command == "start":
+        # Empty listings can be stale indefinitely. Only the setup step
+        # which actually created this exact private release can authorize
+        # a first start. Existing stores require independent recovery.
+        if (not prior or prior["phase"] != "created" or prior["release_id"] != release_id or names or states):
+            raise StorageError("A first start requires a new private state release created by this run's setup.")
+        _empty_runner(env)
+        _write_receipt(env, "start", release_id)
+        return {"state": None, "note": "new state release verified for a first start"}
     waited = 0
-    while not states and command != "start" and waited < 24:
+    while not states and waited < 24:
         # GitHub's listing can be a few seconds behind an upload. Before telling a command that nothing is stored, look again.
         sleep(4); waited += 4
-        states = stored_states(store)
-    record = Path(env.get("B311_LOADED_STATE") or LOADED_STATE)
+        release_id, states, _ = _inventory(store)
     if not states:
-        if command != "start":
-            raise SystemExit("There is no stored state, so there is nothing for this command to work on. The first command to run is start.")
-        record.parent.mkdir(parents=True, exist_ok=True)
-        record.write_text("", encoding="utf-8")
-        return {"state": None, "note": "no stored state: this is a first start"}
-    newest, work = states[-1], Path(work)
+        raise SystemExit("No stored state could be verified. On a new release only: The first command to run is start.")
+    newest, work = states[-1][0], Path(work)
     encrypted, plain = work / newest, work / "state.tar.gz"
     size = store.download(newest, encrypted, MAX_STATE_BYTES)
     try:
@@ -365,8 +501,9 @@ def load_state(env: Mapping[str, str], work: Path = Path("incoming"), store: Opt
         unpacked = unpack_state(plain, ops_dir, snapshots_dir)
     finally:
         plain.unlink(missing_ok=True)
-    record.parent.mkdir(parents=True, exist_ok=True)
-    record.write_text(newest, encoding="utf-8")
+    if _inventory(store)[:2] != (release_id, states):
+        raise StorageError("The stored state changed during restore. Start again on a clean runner.")
+    _write_receipt(env, "loaded", release_id, states[-1])
     return {"state": newest, "bytes": size, "files": unpacked["files"], "states_on_the_release": len(states)}
 
 
@@ -423,17 +560,10 @@ def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Opt
     if not (ops_dir / "bundles" / POINTER).exists():
         return {"state": None, "note": "there is no state to save"}
     store, work = store or state_store(env), Path(work)
-    _require_private(store)
+    _state_destination(env, store)
     work.mkdir(parents=True, exist_ok=True)
-    before = stored_states(store)
-    record = Path(env.get("B311_LOADED_STATE") or LOADED_STATE)
-    if record.is_file():
-        loaded = record.read_text(encoding="utf-8").strip()
-        if loaded and not before:
-            raise StorageError("The state this run restored is no longer listed. No new state was uploaded.")
-        if before and before[-1] != loaded:
-            raise StorageError("a newer state was stored after this run loaded its own, so this run's state was not saved on top of it. "
-                               "Nothing is lost. Run the command again: it will start from the newer state.")
+    receipt, versions = _check_predecessor(env, store)
+    before = [v[0] for v in versions]
     stamp = _stamp(now_utc)
     if before:                                        # a new state always sorts after every stored one, whatever the clocks say
         stamp = max(stamp, pd.Timestamp(STATE_NAME.match(before[-1]).group(1)) + pd.Timedelta(seconds=1))
@@ -451,15 +581,19 @@ def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Opt
     finally:
         plain.unlink(missing_ok=True)
     encrypted_hash = sha256_file(encrypted)
-    stored = store.upload(name, encrypted, title="Service state", notes="Private files of the scheduled jobs. state-*.tar.gz.gpg is encrypted.")
+    if _check_predecessor(env, store, receipt)[1] != versions:
+        raise StorageError("The state listing changed while preparing the save. No state was uploaded.")
+    stored = store.upload(name, encrypted)
     with tempfile.TemporaryDirectory(dir=work) as check:
         copy = Path(check) / "readback.gpg"
         store.download(name, copy, MAX_STATE_BYTES)
         if sha256_file(copy) != encrypted_hash:
             raise StorageError("state readback mismatch, previous states retained")
         _restore_readback(copy, env.get("B311_STORE_KEY", ""), plain_hash, ops_dir, snapshots_dir, plan)
-    after = stored_states(store)
-    if after != [*before, name]:
+    release_id, updated, _ = _inventory(store)
+    after = [v[0] for v in updated]
+    if (release_id != receipt["release_id"] or updated[:-1] != versions or after != [*before, name]
+            or updated[-1][2] != stored["size"] or _receipt(env) != receipt):
         raise StorageError("the state listing changed during verification, previous states retained")
     if prune(ops_dir, snapshots_dir, now_utc=stamp, preview=True) != plan:
         raise StorageError("the local state changed during verification, previous states retained")
@@ -467,8 +601,7 @@ def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Opt
     removed = []
     for old in after[:-KEEP_STATES]:
         store.delete(old); removed.append(old)
-    record.parent.mkdir(parents=True, exist_ok=True)
-    record.write_text(name, encoding="utf-8")            # a later save in the same run builds on this one
+    _write_receipt(env, "loaded", release_id, updated[-1])    # a later save in the same run builds on this one
     summary = ops_dir / MONITORING_FILE
     if summary.is_file():
         projected = safe_monitoring(strict_json(summary.read_bytes()))
@@ -759,7 +892,8 @@ def probe_storage(env: Mapping[str, str], store: Optional[ReleaseStore] = None) 
     has run. This finds it in the first seconds instead.
     """
     store = store or state_store(env)
-    _require_private(store)
+    _state_destination(env, store)
+    absent = store.find() is None and store.listing_lag_seconds is None
     run_id = re.sub(r"[^A-Za-z0-9]", "", env.get("GITHUB_RUN_ID") or "") or "local"
     name, content = f"probe-{run_id}-{os.getpid()}.txt", os.urandom(16).hex().encode("ascii")
     store.upload(name, content, replace=True, title="Service state", notes="Private files of the scheduled jobs. state-*.tar.gz.gpg is encrypted.")
@@ -769,6 +903,13 @@ def probe_storage(env: Mapping[str, str], store: Optional[ReleaseStore] = None) 
         store.delete(name)
     if back != content:
         raise StorageError("the private storage gave back something other than what was written to it")
+    # ensure() may discover an existing release after a lagging listing or
+    # a duplicate-tag response. Only a confirmed creation sets this field.
+    if absent and store.listing_lag_seconds is not None:
+        release_id, states, names = _inventory(store)
+        if not release_id or states or names:
+            raise StorageError("The newly created release could not be verified as empty.")
+        _write_receipt(env, "created", release_id)
     return {"private_storage": "written, read back and removed"}
 
 
