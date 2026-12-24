@@ -43,7 +43,7 @@ class FakeGitHub:
         self.cdn_calls = []             # (url, authorization header)
         self.read_only = False          # a token that may read but not write
         self.sees_drafts = True
-        self.private = False            # what GitHub says about the repository
+        self.private = repository in {"someone/state", "someone/private"}
         self.failing_uploads = 0        # the next N uploads fail and leave an empty stub
         self.network_down = 0           # the next N calls fail at the network
         self.retired_versions = set()   # API versions answered with 410 Gone

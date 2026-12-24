@@ -38,7 +38,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from b311.bundle import BundleError, load_bundle
-from b311.github_releases import StorageError
+from b311.github_releases import NoSuchFile, StorageError
 from b311.ops import cli, hosted, pipeline
 from b311.ops.pipeline import active_pointer, bootstrap, daily, fallback_for_publication
 from b311.ops.publish import FALLBACK, POINTER, signature
@@ -243,9 +243,8 @@ class TestTheRunStopsAndAServiceStarts:
         assert seen == {(False, False), (False, True), (True, False)}, \
             "the stops cover: nothing changed yet, the gap between removing the old pointer and storing the new one, and all done"
 
-    def test_without_the_fallback_the_same_stops_do_leave_nothing_to_load(self, three_days, tmp_path):
-        # The control: the way of testing above finds the fault when the fault is there. The folders are published as the earlier
-        # code published them, with one pointer.
+    def test_legacy_single_pointer_publishers_are_given_a_fallback_before_replacing_active(self, three_days, tmp_path):
+        # A legacy producer sends only ACTIVE. Protect the only working pointer even in that case.
         folders = []
         for day in (1, 2):
             folder = tmp_path / f"one-pointer-day-{day}"
@@ -266,7 +265,7 @@ class TestTheRunStopsAndAServiceStarts:
                 send(github, folders[1], Until(github, stop_before=stop))
             if a_service_starts(github, tmp_path / f"stopped-{stop}")[0] is None:
                 nothing_to_load.append(stop)
-        assert nothing_to_load, "with one pointer there is a moment at which a starting service finds nothing"
+        assert not nothing_to_load
 
     def test_the_first_run_of_this_code_over_a_release_written_by_the_earlier_code(self, three_days, tmp_path):
         # The earlier code named an archive after the bundle alone and let gzip write the time into it. Publishing the same
@@ -376,6 +375,66 @@ class TestTheRunStopsAndAServiceStarts:
             with pytest.raises(SystemExit, match="not the one its pointer names"):
                 send(github, folder)
             assert {name: github.data(RELEASE, name) for name in github.names(RELEASE)} == stored
+
+    @pytest.mark.parametrize("asset", [POINTER, FALLBACK, "archive"])
+    def test_disappearing_from_a_second_listing_is_not_permission_to_delete(self, asset, three_days, monkeypatch):
+        github = a_release_after(three_days, 0)
+        if asset == "archive":
+            asset = json.loads(github.data(RELEASE, POINTER))["archive"]
+        store = hosted.public_store(ENV, opener=github, plain_opener=github.cdn)
+        original = store.read
+
+        def unavailable(name, limit):
+            if name == asset:
+                raise NoSuchFile("stale second listing")
+            return original(name, limit)
+
+        monkeypatch.setattr(store, "read", unavailable)
+        github.calls.clear()
+        with pytest.raises(StorageError, match="listed file"):
+            hosted.publish_bundle({**ENV, "B311_PUBLISH_DIR": str(three_days.folders[0])}, store=store)
+        assert not any(method in ("POST", "DELETE") for _, method, _, _ in github.calls)
+        assert whole(github, POINTER) and whole(github, FALLBACK)
+
+    @pytest.mark.parametrize("changed", ["archive", FALLBACK, POINTER])
+    def test_upload_same_size_corruption_never_costs_both_pointers(self, three_days, changed, tmp_path, monkeypatch):
+        github = a_release_after(three_days, 1)
+        store = hosted.public_store(ENV, opener=github, plain_opener=github.cdn)
+        upload = store.upload
+        touched = []
+
+        def damaged(name, data, **kwargs):
+            result = upload(name, data, **kwargs)
+            touched.append(name)
+            if changed == name or (changed == "archive" and name.endswith(".tar.gz")):
+                number = next(i for i, a in github.releases[101]["assets"].items() if a["name"] == name)
+                github.content[number] = b"x" * len(github.content[number])
+            return result
+
+        monkeypatch.setattr(store, "upload", damaged)
+        with pytest.raises(StorageError, match="readback"):
+            hosted.publish_bundle({**ENV, "B311_PUBLISH_DIR": str(three_days.folders[2])}, store=store)
+        if changed != POINTER:
+            assert POINTER not in touched
+        assert a_service_starts(github, tmp_path / "before")[0] == three_days.ids[1]
+        send(github, three_days.folders[2])
+        assert a_service_starts(github, tmp_path / "after")[0] == three_days.ids[2]
+
+    def test_a_local_archive_changed_after_inspection_is_not_sent(self, three_days, tmp_path, monkeypatch):
+        github = a_release_after(three_days, 1)
+        folder = tmp_path / "out"
+        shutil.copytree(three_days.folders[2], folder)
+        store = hosted.public_store(ENV, opener=github, plain_opener=github.cdn)
+        listing = store.files
+
+        def changed():
+            for path in folder.glob("*.tar.gz"):
+                path.write_bytes(b"not inspected")
+            return listing()
+
+        monkeypatch.setattr(store, "files", changed)
+        hosted.publish_bundle({**ENV, "B311_PUBLISH_DIR": str(folder)}, store=store)
+        assert a_service_starts(github, tmp_path / "recovered")[0] == three_days.ids[2]
 
 
 # ---------------------------------------------------------------------------

@@ -238,9 +238,28 @@ FLOOR_FILE: Optional[Path] = Path(__file__).resolve().parents[1] / "release_floo
 
 
 def load_floor() -> Optional[Dict[str, Any]]:
-    if FLOOR_FILE is None or not Path(FLOOR_FILE).is_file():
+    if FLOOR_FILE is None:  # explicitly scoped synthetic tests and historical replay
         return None
-    return json.loads(Path(FLOOR_FILE).read_text(encoding="utf-8"))
+    from b311.ops.publish import strict_json
+    try:
+        floor = strict_json(Path(FLOOR_FILE).read_bytes())
+    except (OSError, ValueError, RecursionError):
+        raise BundleError("release floor is missing or unreadable") from None
+    required = {"basis", "forecasts_released", "released_recipe", "limited_services",
+                "longest_horizon_days", "labelled_horizons"}
+    if (not isinstance(floor, dict) or set(floor) != required
+            or type(floor["forecasts_released"]) is not bool
+            or not isinstance(floor["basis"], str) or not floor["basis"].strip()
+            or (floor["forecasts_released"] and
+                (not isinstance(floor["released_recipe"], str) or not floor["released_recipe"].strip()))
+            or not isinstance(floor["limited_services"], list)
+            or any(not isinstance(s, str) or not s.strip() for s in floor["limited_services"])
+            or type(floor["longest_horizon_days"]) is not int or floor["longest_horizon_days"] not in HORIZON_DAYS
+            or not isinstance(floor["labelled_horizons"], list)
+            or any(type(h) is not int or h not in HORIZON_DAYS or h > floor["longest_horizon_days"]
+                   for h in floor["labelled_horizons"])):
+        raise BundleError("release floor is incomplete or malformed")
+    return floor
 
 
 def check_floor(bundle: Bundle, floor: Optional[Dict[str, Any]]) -> None:
@@ -249,8 +268,10 @@ def check_floor(bundle: Bundle, floor: Optional[Dict[str, Any]]) -> None:
     This does not rely on the bundle's own policy or on the support rule.
     It looks at what the bundle would actually show.
     """
-    if not floor:
+    if floor is None:
         return
+    if not floor:
+        raise BundleError("empty release floor")
     services = {s["name"]: s for s in bundle.options["services"]}
     shown = [name for name, s in services.items() if s.get("status") == SUPPORTED]
     if floor.get("released_recipe") and bundle.recipe != floor["released_recipe"]:

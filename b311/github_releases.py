@@ -156,8 +156,12 @@ class ReleaseStore:
     def is_private(self) -> bool:
         """Does GitHub say that this repository is private? Anything but a clear yes counts as no."""
         status, body, _ = self._call("GET", f"{API}/repos/{self.repository}")
+        if status in (401, 403, 404):
+            raise self._fail("checking repository privacy", status, b"")
         try:
-            return status == 200 and json.loads(body.decode("utf-8")).get("private") is True
+            info = json.loads(body.decode("utf-8"))
+            return (status == 200 and info.get("private") is True
+                    and info.get("full_name", "").casefold() == self.repository.casefold())
         except (ValueError, AttributeError):
             return False
 
@@ -263,8 +267,9 @@ class ReleaseStore:
         return [asset for asset_id, asset in listed.items() if asset_id not in self._gone]
 
     def files(self) -> List[Dict[str, Any]]:
-        """Every complete file: name, size, created_at. A file left half-written by a failed upload is not listed."""
-        return [{"name": a["name"], "size": int(a.get("size") or 0), "created_at": a.get("created_at") or ""} for a in self._all() if a.get("state") == "uploaded"]
+        """Complete files only. The id lets a writer replace just the asset it inspected."""
+        return [{"name": a["name"], "id": int(a["id"]), "size": int(a.get("size") or 0),
+                 "created_at": a.get("created_at") or ""} for a in self._all() if a.get("state") == "uploaded"]
 
     def names(self) -> List[str]:
         return sorted(f["name"] for f in self.files())
@@ -326,7 +331,8 @@ class ReleaseStore:
             self.download(name, target, limit)
             return target.read_bytes()
 
-    def upload(self, name: str, source: Union[Path, bytes], *, replace: bool = False, title: Optional[str] = None, notes: str = "") -> Dict[str, Any]:
+    def upload(self, name: str, source: Union[Path, bytes], *, replace: bool = False, title: Optional[str] = None,
+               notes: str = "", replace_id: Optional[int] = None) -> Dict[str, Any]:
         """Attach one file. With ``replace`` an existing file of that name is removed first; without it, it is an error.
 
         The release is created only when a ``title`` for it is given.
@@ -342,8 +348,12 @@ class ReleaseStore:
         size = len(source) if isinstance(source, (bytes, bytearray)) else Path(source).stat().st_size
         existing = [a for a in self._all(release) if a.get("name") == name]
         complete = [a for a in existing if a.get("state") == "uploaded"]
+        if replace_id is not None and (not replace or [int(a["id"]) for a in complete] != [replace_id]):
+            raise StorageError("the asset changed during publication, so it was left in place")
         if complete and not replace:
             raise StorageError(f"{name} is already on the release and was not to be replaced")
+        if any(a.get("state") not in ("uploaded", "starter") for a in existing):
+            raise StorageError("the release has a file with unknown upload status")
         for asset in existing:                              # a complete one being replaced, or a stub left by a failed upload
             self._delete_asset(asset)
         problem = "no attempt was made"
@@ -362,13 +372,17 @@ class ReleaseStore:
                 problem = "GitHub stored a file of a different size"
             elif status in (401, 403, 404):
                 raise self._fail(f"uploading {name}", status, answer)
-            elif status == 422 and not replace:
+            elif status == 422:
                 # GitHub says a file of this name is there, though the listing did not show one.
                 raise StorageError(f"{name} is already on the release and was not to be replaced")
             elif status:
                 problem = str(self._fail(f"uploading {name}", status, answer))
             for leftover in [a for a in self._all(release) if a.get("name") == name]:
-                self._delete_asset(leftover)                # a failed upload can leave an empty stub of the same name
+                # A response can be lost after GitHub accepted the complete upload.
+                # Never delete a complete asset to retry a POST with an unknown outcome.
+                if leftover.get("state") != "starter" or int(leftover.get("size") or 0):
+                    raise StorageError("upload outcome uncertain, leaving stored file for the next verification")
+                self._delete_asset(leftover)
             self._sleep(3.0 * (attempt + 1))
         raise StorageError(f"{name} could not be uploaded: {problem}")
 

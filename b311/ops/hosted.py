@@ -11,15 +11,11 @@ jobs must remember travels in one archive, the *state*:
 
 Where things are kept, and why:
 
-* The state, the monitoring summary and what each command printed go to a
-  release of a PRIVATE repository, written with a token that reaches that
-  one repository. The state is also encrypted (gpg, AES-256) with a key
-  only the owner holds, so a leaked token or a repository made public by
-  mistake still shows nothing.
-* The signed model bundle and its pointer go to a release of the public
-  repository, together with a second pointer that names the bundle to fall
-  back on. They hold a model and counts, no case rows. The web service
-  fetches them from there without any credential.
+* The state goes to a verified private release. It is encrypted with GPG.
+  Monitoring and command output rely on repository access controls.
+* Signed bundles and both pointers also require verified private storage.
+  The state table and support counts make all current bundles unsuitable
+  for public release. The service uses a separate read-only credential.
 * No key is ever part of either. Keys come from the host's secret store.
 
 One run of the workflow is:
@@ -29,7 +25,7 @@ One run of the workflow is:
     python -m b311.ops.hosted run            # the command, from INPUT_* environment variables
     python -m b311.ops.hosted save-output    # what the command printed, to the private release
     python -m b311.ops.hosted save           # prune, pack, encrypt, store under a new name, verify
-    python -m b311.ops.hosted publish        # archives first, then the two pointers, to the public release
+    python -m b311.ops.hosted publish        # archives first, then the pointers, to private model storage
     python -m b311.ops.hosted heartbeat      # tell the outside watchdog that the daily job completed
 
 ``run`` exists so that what a person types into the "Run workflow" form
@@ -50,6 +46,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -57,8 +54,9 @@ from typing import Any, Dict, List, Mapping, Optional
 
 import pandas as pd
 
-from b311.github_releases import NoSuchFile, ReleaseStore, StorageError
-from b311.ops.publish import FALLBACK, MAX_ARCHIVE_BYTES, private_files_in
+from b311.bundle import load_bundle, sha256_file
+from b311.github_releases import ReleaseStore, StorageError
+from b311.ops.publish import FALLBACK, MAX_ARCHIVE_BYTES, strict_json, unpack
 from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT
 
 DEFAULT_OPS = PROJECT_ROOT / "data" / "ops"
@@ -269,6 +267,12 @@ def run_quietly(argv: List[str], output_file: Path, main) -> int:
 # ---------------------------------------------------------------------------
 # Storage: where the state, the summary and the bundle are kept between runs
 # ---------------------------------------------------------------------------
+def _require_private(store: ReleaseStore) -> None:
+    """All current bundles include counts. Draft visibility is insufficient."""
+    if store.repository.casefold().endswith("/boston-311-research") or not store.is_private():
+        raise StorageError("this operation requires verified private model storage")
+
+
 def state_store(env: Mapping[str, str], **overrides) -> ReleaseStore:
     """The release of the private repository that holds the jobs' state."""
     repository, token = (env.get("B311_STATE_REPO") or "").strip(), (env.get("B311_STATE_TOKEN") or "").strip()
@@ -279,11 +283,7 @@ def state_store(env: Mapping[str, str], **overrides) -> ReleaseStore:
 
 
 def public_store(env: Mapping[str, str], **overrides) -> ReleaseStore:
-    """The release of the public repository that the web service reads the bundle from.
-
-    A staging copy publishes somewhere that is not public instead: it names
-    another repository and token with B311_PUBLIC_REPO and B311_PUBLIC_TOKEN.
-    """
+    """Model store. Keep the existing configuration names for workflow compatibility."""
     repository = (env.get("B311_PUBLIC_REPO") or env.get("GITHUB_REPOSITORY") or "").strip()
     token = (env.get("B311_PUBLIC_TOKEN") or env.get("GITHUB_TOKEN") or "").strip()
     if not repository or not token:
@@ -326,6 +326,7 @@ def load_state(env: Mapping[str, str], work: Path = Path("incoming"), store: Opt
     command = (env.get("INPUT_COMMAND") or "daily").strip()
     ops_dir, snapshots_dir = Path(env.get("B311_OPS_STORE") or DEFAULT_OPS), Path(env.get("B311_SNAPSHOT_STORE") or DEFAULT_STORE)
     store = store or state_store(env)
+    _require_private(store)
     states = stored_states(store)                    # raises if the repository cannot be read: never mistaken for "no state"
     waited = 0
     while not states and command != "start" and waited < 24:
@@ -369,6 +370,7 @@ def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Opt
     if not (ops_dir / "bundles" / POINTER).exists():
         return {"state": None, "note": "there is no state to save"}
     store, work = store or state_store(env), Path(work)
+    _require_private(store)
     work.mkdir(parents=True, exist_ok=True)
     before = stored_states(store)
     record = Path(env.get("B311_LOADED_STATE") or LOADED_STATE)
@@ -391,6 +393,11 @@ def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Opt
     finally:
         plain.unlink(missing_ok=True)
     stored = store.upload(name, encrypted, title="Service state", notes="Private files of the scheduled jobs. state-*.tar.gz.gpg is encrypted.")
+    with tempfile.TemporaryDirectory(dir=work) as check:
+        copy = Path(check) / "readback.gpg"
+        store.download(name, copy, MAX_STATE_BYTES)
+        if sha256_file(copy) != sha256_file(encrypted):
+            raise StorageError("state readback mismatch, previous states retained")
     after = stored_states(store)
     if not after or after[-1] != name:
         raise StorageError("the state was uploaded but is not listed as the newest complete one")
@@ -415,6 +422,7 @@ def save_output(env: Mapping[str, str], store: Optional[ReleaseStore] = None, no
     name = f"output-{_stamp(now_utc):%Y%m%dT%H%M%S}Z-{command}.txt"
     try:
         store = store or state_store(env)
+        _require_private(store)
         store.upload(name, path.read_bytes()[-MAX_OUTPUT_BYTES:], replace=True, title="Service state", notes="Private files of the scheduled jobs.")
         outputs = sorted(n for n in store.names() if OUTPUT_NAME.match(n))
         for old in outputs[:-KEEP_OUTPUTS]:
@@ -424,138 +432,154 @@ def save_output(env: Mapping[str, str], store: Optional[ReleaseStore] = None, no
     return {"output": name}
 
 
+_POINTER_FIELDS = {"bundle_id", "model_version", "recipe", "data_cutoff", "archive",
+                   "archive_sha256", "archive_bytes", "manifest_sha256", "signature"}
+
+
+def _publication(folder: Path, name: str) -> tuple[dict, bytes, bytes]:
+    """Validate the actual content to be sent. Never re-open an input after checking it.
+
+    The uploader deliberately has no signing key. The service must independently
+    verify the signature and start from the exact new bundle after publication.
+    """
+    from b311.serving.predictor import check_floor, load_floor
+    try:
+        path = folder / name
+        if path.is_symlink() or path.stat().st_size > 65536:
+            raise ValueError
+        raw = path.read_bytes()
+        pointer = strict_json(raw)
+        if not isinstance(pointer, dict) or set(pointer) != _POINTER_FIELDS:
+            raise ValueError
+        archive = pointer["archive"]
+        if (not isinstance(archive, str) or not PUBLIC_ARCHIVE.fullmatch(archive)
+                or (folder / archive).is_symlink() or not (folder / archive).is_file()):
+            raise SystemExit("the pointer names an archive that is not in the publish folder")
+        if any(not re.fullmatch("[0-9a-f]{64}", pointer[k]) for k in ("archive_sha256", "manifest_sha256", "signature")):
+            raise ValueError
+        if type(pointer["archive_bytes"]) is not int or not 0 < pointer["archive_bytes"] <= MAX_ARCHIVE_BYTES:
+            raise ValueError
+        with (folder / archive).open("rb") as stream:
+            data = stream.read(MAX_ARCHIVE_BYTES + 1)
+        digest = hashlib.sha256(data).hexdigest()
+        if digest != pointer["archive_sha256"] or len(data) != pointer["archive_bytes"]:
+            raise SystemExit("the archive in the publish folder is not the one its pointer names. Nothing was published.")
+        with tempfile.TemporaryDirectory() as scratch:
+            bundle_path = unpack(data, pointer, Path(scratch))
+            bundle = load_bundle(bundle_path, pointer["manifest_sha256"])
+            if (archive != f"bundle-{bundle.bundle_id.replace('+', '_')}-{digest[:12]}.tar.gz"
+                    or pointer["model_version"] != bundle.model_version or pointer["recipe"] != bundle.recipe
+                    or pointer["data_cutoff"] != str(bundle.data_cutoff)):
+                raise ValueError
+            check_floor(bundle, load_floor())
+        return pointer, raw, data
+    except Exception:
+        # Neither JSON errors nor archive member names belong in a job log.
+        raise SystemExit("the pointer or archive cannot be opened and verified. Nothing was published.") from None
+
+
 def publish_bundle(env: Mapping[str, str], store: Optional[ReleaseStore] = None) -> Dict[str, Any]:
-    """Attach the signed bundles to the public release, so that a service starting at any moment finds one it can load.
+    """Publish to verified private storage while keeping a recoverable pointer.
 
-    Only three kinds of file ever go there: ``bundle-*.tar.gz``,
-    ``ACTIVE.json`` and ``FALLBACK.json``. The release itself is never
-    created from here. Putting the model in public is the owner's
-    decision, made once by creating that release by hand.
-
-    A file on a release cannot be overwritten. It is removed and written
-    again, and the run can stop in between: GitHub may not answer, or the
-    runner may be taken away. So the order is chosen such that, whenever
-    it stops, one of the two pointers still names an archive that is
-    there with the contents the pointer states:
-
-    0. Everything that is needed from the release is read first. If a file
-       is listed there and cannot be read, the run stops with nothing
-       changed.
-    1. Every archive a pointer is going to name is put in place. An
-       archive's name carries its hash, so this adds files and removes
-       none.
-    2. If the current pointer on the release is whole, the fallback is
-       replaced first, while the current one answers for it, and then the
-       current one, while the new fallback answers for it. If the current
-       pointer is missing or names contents that are not stored, it is
-       written first, because nothing is lost by that.
-    3. Both pointers are read back.
-    4. Only then are old archives thinned, and never one a pointer names.
-
-    The folder comes from ``b311.ops.cli.do_publish``, which decides what
-    the fallback is. A folder without ``FALLBACK.json`` leaves the stored
-    fallback as it is.
+    Preflight both versions before mutating the release. Bind every replacement
+    to the observed asset id. Read back each archive before changing a pointer,
+    and each pointer before removing the other one. Prune last.
     """
     folder = Path(env.get("B311_PUBLISH_DIR") or "published")
     if not (folder / POINTER).is_file():
         return {"published": None, "note": "this command published nothing"}
-    wanted: Dict[str, Dict[str, Any]] = {}
-    as_written: Dict[str, bytes] = {}
-    for name in (POINTER, FALLBACK):
-        if not (folder / name).is_file():
-            continue
-        as_written[name] = (folder / name).read_bytes()
-        wanted[name] = json.loads(as_written[name].decode("utf-8"))
-        archive = str(wanted[name].get("archive") or "")
-        if not PUBLIC_ARCHIVE.match(archive) or not (folder / archive).is_file():
-            raise SystemExit("the pointer names an archive that is not in the publish folder")
     store = store or public_store(env)
     if store.find() is None:
-        raise SystemExit(f"The public release {store.release!r} does not exist. Putting the model in public is the owner's decision: "
-                         "create that release once by hand (docs/product/deployment.md). Nothing was published.")
-    made: Dict[str, str] = {}
-    for pointer in wanted.values():
-        archive = pointer["archive"]
-        made.setdefault(archive, hashlib.sha256((folder / archive).read_bytes()).hexdigest())
-        if made[archive] != pointer.get("archive_sha256"):
-            raise SystemExit("the archive in the publish folder is not the one its pointer names. Nothing was published.")
-    try:
-        private_only = sorted({name for archive in made for name in private_files_in(folder / archive)})
-    except (tarfile.TarError, OSError, EOFError):
-        raise SystemExit("the archive in the publish folder cannot be opened, so what it holds is not known. Nothing was published.") from None
-    if private_only and not store.is_private():
-        raise SystemExit(f"The bundle holds {', '.join(private_only)}, which may be stored on a private repository only, and {store.repository} is not one "
-                         "(or GitHub did not say). Nothing was published.")
-    files = {f["name"] for f in store.files()}
-    held: Dict[str, Optional[str]] = {}
+        raise SystemExit("Creating the model release is the owner's decision. Nothing was published.")
+    _require_private(store)
+    wanted, payloads, archives = {}, {}, {}
+    for name in (POINTER, FALLBACK):
+        if name == FALLBACK and not (folder / name).exists():
+            continue
+        pointer, raw, data = _publication(folder, name)
+        wanted[name], payloads[name] = pointer, raw
+        if archives.setdefault(pointer["archive"], data) != data:
+            raise SystemExit("two different archives have the same name. Nothing was published.")
+
+    listing = store.files()
+    versions = {asset["name"]: asset["id"] for asset in listing}
+    if len(versions) != len(listing):
+        raise StorageError("ambiguous release listing")
 
     def read_stored(name: str, limit: int) -> Optional[bytes]:
-        """What is stored under this name, or None if nothing is.
-
-        A file that GitHub lists and does not hand over stops the run. It may be
-        perfectly good, and a run that took it for a wrong one would remove
-        it. If the upload that follows fails as well, the last working
-        version is gone. Stopping costs one refresh.
-        """
-        if name not in files:
+        if name not in versions:
             return None
         try:
             return store.read(name, limit)
-        except NoSuchFile:
-            return None                                       # removed since it was listed
-        except StorageError as unreadable:
-            raise StorageError(f"{name} is on the release and could not be read, so nothing was changed there: {unreadable}") from None
+        except StorageError:
+            # Even a second listing that omits the file may just be stale.
+            raise StorageError("listed file could not be read, so nothing was changed") from None
 
-    def on_the_release(archive: str) -> Optional[str]:
-        """The hash of the contents stored under this name, or None if there is no such file. A stored file of the same name
-        is the same file only if its contents are: name and size are not enough (staging, 24 December 2026)."""
-        if archive not in held:
-            contents = read_stored(archive, MAX_ARCHIVE_BYTES)
-            held[archive] = None if contents is None else hashlib.sha256(contents).hexdigest()
-        return held[archive]
-
-    def stored(name: str) -> Optional[Dict[str, Any]]:
-        contents = read_stored(name, 64 * 1024)
+    def stored(name: str) -> Optional[dict]:
+        contents = read_stored(name, 65536)
+        if contents is None:
+            return None
         try:
-            pointer = json.loads((contents or b"").decode("utf-8"))
-        except ValueError:
-            return None                                       # there is none, or it was read and is no pointer
+            pointer = strict_json(contents)
+        except (ValueError, RecursionError):
+            return None
         return pointer if isinstance(pointer, dict) else None
 
-    def whole(pointer: Optional[Dict[str, Any]]) -> bool:
-        """Does the release hold the archive this pointer names, with the contents the pointer states?"""
-        if not pointer or not isinstance(pointer.get("archive"), str) or not pointer.get("archive_sha256"):
-            return False
-        return on_the_release(pointer["archive"]) == pointer["archive_sha256"]
-
     before = {name: stored(name) for name in (POINTER, FALLBACK)}
-    to_upload = [archive for archive, digest in made.items() if on_the_release(archive) != digest]
-    whole(before[POINTER])                                # reads the archive in service too, while nothing has been written yet
-    uploaded = []
+    held: dict[str, Optional[str]] = {}
+
+    def on_release(archive: str) -> Optional[str]:
+        if archive not in held:
+            blob = read_stored(archive, MAX_ARCHIVE_BYTES)
+            held[archive] = None if blob is None else hashlib.sha256(blob).hexdigest()
+        return held[archive]
+
+    def whole(pointer: Optional[dict]) -> bool:
+        if not pointer or not isinstance(pointer.get("archive"), str) or not PUBLIC_ARCHIVE.fullmatch(pointer["archive"]):
+            return False
+        return bool(pointer.get("archive_sha256")) and on_release(pointer["archive"]) == pointer["archive_sha256"]
+
+    usable = {name: whole(pointer) for name, pointer in before.items()}
+    if FALLBACK not in wanted and not usable[FALLBACK] and usable[POINTER] and wanted[POINTER] != before[POINTER]:
+        # A legacy one-pointer producer must not take down the only working pointer.
+        wanted[FALLBACK], payloads[FALLBACK] = wanted[POINTER], payloads[POINTER]
+    to_upload = [name for name, data in archives.items() if on_release(name) != hashlib.sha256(data).hexdigest()]
+    if any(usable[name] and old["archive"] in to_upload for name, old in before.items()):
+        raise StorageError("refusing to overwrite a recoverable archive")
+
+    def put(name: str, data: bytes) -> None:
+        store.upload(name, data, replace=name in versions, replace_id=versions.get(name))
+        if store.read(name, len(data)) != data:
+            raise StorageError("the uploaded file failed byte-for-byte readback")
+
     for archive in to_upload:
-        store.upload(archive, folder / archive, replace=True)
-        held[archive] = made[archive]; files.add(archive); uploaded.append(archive)
+        put(archive, archives[archive])
     replaced = []
-    for name in ([FALLBACK, POINTER] if whole(before[POINTER]) else [POINTER, FALLBACK]):
+    for name in ([FALLBACK, POINTER] if usable[POINTER] else [POINTER, FALLBACK]):
         if name in wanted and before[name] != wanted[name]:
-            store.upload(name, as_written[name], replace=True)
-            files.add(name); replaced.append(name)
-    result: Dict[str, Any] = {"published": wanted[POINTER].get("bundle_id"), "changed": bool(uploaded or replaced)}
+            put(name, payloads[name])
+            replaced.append(name)
+
+    result: Dict[str, Any] = {"published": wanted[POINTER]["bundle_id"], "changed": bool(to_upload or replaced)}
     if FALLBACK in wanted:
-        result["fallback"] = wanted[FALLBACK].get("bundle_id")
+        result["fallback"] = wanted[FALLBACK]["bundle_id"]
     if not result["changed"]:
         return result
-    for name in replaced:
-        if stored(name) != wanted[name]:
-            raise StorageError(f"{name} was written to the release and does not read back as it was written")
-    keep = {pointer["archive"] for pointer in wanted.values()}
-    if FALLBACK not in wanted and before[FALLBACK] and isinstance(before[FALLBACK].get("archive"), str):
-        keep.add(before[FALLBACK]["archive"])               # a fallback this run did not write still needs its archive
-    old = sorted((f for f in store.files() if PUBLIC_ARCHIVE.match(f["name"]) and f["name"] not in keep), key=lambda f: (f["created_at"], f["name"]))
-    removed = []
+    keep = set(archives)
+    if FALLBACK not in wanted and usable[FALLBACK]:
+        keep.add(before[FALLBACK]["archive"])
+    # Another publication or a lagging listing must not cause pruning of
+    # any archive whose pointer we didn't verify.
+    for name in (POINTER, FALLBACK):
+        if name in wanted or usable[name]:
+            if strict_json(store.read(name, 65536)) != wanted.get(name, before[name]):
+                raise StorageError("the published pointer changed before cleanup")
+    old = sorted((f for f in listing if PUBLIC_ARCHIVE.fullmatch(f["name"]) and f["name"] not in keep),
+                 key=lambda f: (f["created_at"], f["name"]))
+    removed = 0
     for extra in old[:max(0, len(old) - (KEEP_PUBLIC_BUNDLES - len(keep)))]:
-        store.delete(extra["name"]); removed.append(extra["name"])
-    result.update(archive_uploaded=wanted[POINTER]["archive"] in uploaded, older_archives_removed=len(removed))
+        removed += int(store.delete(extra["name"]))
+    result.update(archive_uploaded=wanted[POINTER]["archive"] in to_upload, older_archives_removed=removed)
     return result
 
 
@@ -601,6 +625,7 @@ def probe_storage(env: Mapping[str, str], store: Optional[ReleaseStore] = None) 
     has run. This finds it in the first seconds instead.
     """
     store = store or state_store(env)
+    _require_private(store)
     run_id = re.sub(r"[^A-Za-z0-9]", "", env.get("GITHUB_RUN_ID") or "") or "local"
     name, content = f"probe-{run_id}-{os.getpid()}.txt", os.urandom(16).hex().encode("ascii")
     store.upload(name, content, replace=True, title="Service state", notes="Private files of the scheduled jobs. state-*.tar.gz.gpg is encrypted.")

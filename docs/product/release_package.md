@@ -1,5 +1,7 @@
 # Release package
 
+> **Storage correction, 24 December 2026, review branch only.** The staged service is publicly reachable. The model must stay in verified private storage. Every current bundle contains internal counts. The previously proposed public model release and public-repository rehearsal instructions below are superseded. No production deployment is approved. The running service remains on 04cf983 until the owner approves a separate change.
+
 What is proposed, what it costs, what was checked and how, what could go wrong, and how to undo it. This is the document to approve before anything becomes public.
 
 **Status on 24 December 2026.** Nothing is public and `main` is unchanged. A staging copy exists since 23 December: the owner approved it and built it, in a private repository of its own (`deployment.md`). It refreshes itself on a schedule since 24 December. Production is not authorized. Section 9 says which claims rest on tests, which on rehearsals, which on the staging copy, and which are still open. Changes made after the release branch was frozen at `04cf983` are on the branch `product/staging-reliability`, waiting for review, and are marked as such below.
@@ -64,7 +66,7 @@ What was looked at, the control in place, and how it is checked.
 | A key ends up in stored state or a release | key files are left out of the state. Only `bundle-*.tar.gz`, `ACTIVE.json` and `FALLBACK.json` can be uploaded to the public release | a test runs the loop with recognisable keys and searches every file written |
 | A key ends up in the image | the image is built from the code and the package list only, with no build argument and no secret in its environment | tests read `Dockerfile` and `.dockerignore` |
 | A token is misused | the jobs' token reaches one private repository, with one permission. The service's token can only read it. The step that runs the command holds neither the storage token nor the encryption key. The run's own token is given to the publishing step only | tests on the workflow file |
-| Numbers for requests that are already open reach the public | the publishing step opens the archive and stops if it holds them, unless GitHub says the target repository is private | tests, with a public, a private and an unclear answer |
+| Internal counts reach the public | current bundles require private storage, including drafts. The optional open-request module has no approved release format | tests for a public, a private and an unclear answer, unknown members and both pointers |
 | Someone swaps the model | the service loads a bundle only if its pointer carries a signature made with the signing key, the archive matches the pointer's hash, every file matches the manifest, and only known file names are present | tests, and a forged bundle offered to a running service in the rehearsal |
 | A faulty job publishes more than the evaluation allowed | the service has its own floor, shipped in its code, and refuses such a bundle | 19 tests, and CI, which starts the real container |
 | Text typed into the "Run workflow" form runs as a command | each field reaches the job as one argument and never passes through a shell | tests |

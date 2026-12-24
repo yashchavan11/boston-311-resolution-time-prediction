@@ -1,15 +1,14 @@
 """Where the jobs keep what they remember, and what is allowed to become public.
 
-The state and the monitoring summary are kept on a release of a private
-repository. Only the signed model bundle goes to the public release. These
-tests hold the rules that keep that true:
+State, monitoring and the current signed bundle format need verified
+private destinations. The uploader cannot publish a bundle to a public
+repository, including a draft. These tests exercise the boundary.
 
 * the token reaches GitHub's own two hosts and no other;
 * a failed upload can never lose the earlier state;
 * storage that cannot be read is an error, never mistaken for "nothing
   stored yet";
-* nothing but the bundle and its pointer is ever uploaded to the public
-  release, and the job never creates that release itself;
+* only the bundle and its pointers reach the model release;
 * no key is written to disk, packed into the state, or tracked by Git.
 """
 
@@ -28,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from b311.github_releases import NoSuchFile, NotReachable, ReleaseStore, StorageError
 from b311.ops import hosted
 from tests.fake_github import API, CDN, UPLOADS, FakeGitHub
+from tests.test_publish_and_fetch import bundle_dir, world  # noqa: F401 - synthetic fixtures
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN = "token-for-tests"
@@ -53,6 +53,47 @@ def tree(folder: Path) -> dict:
 
 # ---------------------------------------------------------------------------
 class TestTheReleaseClient:
+    def test_a_complete_upload_survives_loss_of_its_acknowledgement(self, monkeypatch):
+        github = FakeGitHub()
+        github.new_release("service-state")
+        original = github.open
+
+        def late_failure(request, timeout=None):
+            answer = original(request, timeout)
+            if request.get_method() == "POST":
+                raise TimeoutError("no acknowledgement")
+            return answer
+
+        monkeypatch.setattr(github, "open", late_failure)
+        with pytest.raises(StorageError, match="uncertain"):
+            client(github).upload("done.bin", b"complete")
+        assert github.data("service-state", "done.bin") == b"complete"
+        assert not any(call[1] == "DELETE" for call in github.calls)
+
+    def test_a_file_that_reappears_cannot_be_replaced_by_name(self):
+        github = FakeGitHub()
+        github.new_release("service-state")
+        original_id = github.put("service-state", "done.bin", b"old")
+        store = client(github)
+        store.delete("done.bin")
+        github.put("service-state", "done.bin", b"new")
+        with pytest.raises(StorageError, match="changed"):
+            store.upload("done.bin", b"wrong", replace=True, replace_id=original_id)
+        assert github.data("service-state", "done.bin") == b"new"
+
+    @pytest.mark.parametrize("repo", ["someone/public", "someone/boston-311-research"])
+    def test_a_wrong_destination_never_receives_state_output_or_a_probe(self, tmp_path, repo):
+        github = FakeGitHub(repo)
+        github.private = repo.endswith("-research")
+        env = machine(tmp_path, "one", B311_JOB_OUTPUT=str(write(tmp_path / "test.txt")))
+        fill(env)
+        store = client(github)
+        for action in (hosted.probe_storage, hosted.save_state):
+            with pytest.raises(StorageError, match="verified private"):
+                action(env, store=store)
+        assert hosted.save_output(env, store=store)["output"] is None
+        assert github.releases == {} and not any(c[1] != "GET" for c in github.calls)
+
     def test_a_release_is_found_by_listing_also_one_that_was_never_published(self):
         github = FakeGitHub()
         github.new_release("something-else"); github.new_release("service-state", draft=True)
@@ -289,6 +330,21 @@ def fill(env: dict, marker: str = "first") -> None:
 
 @needs_gpg
 class TestSavingAndLoadingTheState:
+    def test_readback_before_pruning_preserves_every_previous_state(self, tmp_path, monkeypatch):
+        github = FakeGitHub()
+        github.new_release("service-state")
+        for i in range(hosted.KEEP_STATES):
+            github.put("service-state", f"state-20270101T12000{i}Z-r7001-1.tar.gz.gpg", b"previous")
+        old = set(github.names("service-state"))
+        env = machine(tmp_path, "one")
+        fill(env)
+        store = client(github)
+        monkeypatch.setattr(store, "download", lambda name, path, limit: path.write_bytes(b"damaged"))
+        with pytest.raises(StorageError, match="readback"):
+            hosted.save_state(env, work=tmp_path / "out", store=store)
+        assert old <= set(github.names("service-state"))
+        assert "monitoring.json" not in github.names("service-state")
+
     def save(self, github, env, tmp_path, when):
         return hosted.save_state(env, work=tmp_path / "out" / when.replace(":", "").replace(" ", "T"), store=hosted.state_store(env, opener=github, plain_opener=github.cdn, sleep=lambda s: None), now_utc=T(when))
 
@@ -549,147 +605,120 @@ def small_archive(**files) -> bytes:
     return buffer.getvalue()
 
 
-def published(tmp_path: Path, bundle_id: str = "blend-1+20270105T0831+abcd1234", content: bytes = b"archive bytes") -> dict:
-    """A publish folder. ``content`` tells one archive from another. Bytes that are an archive already are taken as they are."""
-    folder = tmp_path / "published"
-    folder.mkdir(exist_ok=True)
-    if not content.startswith(b"\x1f\x8b"):
-        content = small_archive(manifest={"text": content.decode("utf-8")})
-    archive = f"bundle-{bundle_id.replace('+', '_')}.tar.gz"
-    (folder / archive).write_bytes(content)
-    pointer = {"bundle_id": bundle_id, "archive": archive, "archive_sha256": hashlib.sha256(content).hexdigest(), "archive_bytes": len(content), "signature": "f" * 64}
-    (folder / "ACTIVE.json").write_text(json.dumps(pointer), encoding="utf-8")
-    (folder / "monitoring.json").write_text(json.dumps({"alerts": {"open": ["PRIVATE-MONITORING-DATA"]}}), encoding="utf-8")
-    return {"GITHUB_REPOSITORY": "someone/public", "GITHUB_TOKEN": TOKEN, "B311_PUBLISH_DIR": str(folder)}
-
-
 class TestPublishingTheBundle:
-    def public(self, github, env):
-        return hosted.public_store(env, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
+    """Use the actual publisher on an invented city, including manifest and model identity."""
 
-    def test_only_the_archive_and_the_pointer_go_public_and_the_pointer_goes_last(self, tmp_path):
-        github = FakeGitHub("someone/public")
+    @pytest.fixture
+    def prepared(self, tmp_path, bundle_dir):
+        from b311.ops.publish import publish
+        folder = tmp_path / "published"
+        pointer = publish(bundle_dir, folder, b"synthetic", monitoring={"marker": "PRIVATE-MONITORING-DATA"})
+        env = {"GITHUB_REPOSITORY": "someone/private", "GITHUB_TOKEN": TOKEN, "B311_PUBLISH_DIR": str(folder)}
+        github = FakeGitHub(env["GITHUB_REPOSITORY"])
         github.new_release("service-data")
-        env = published(tmp_path)
-        result = hosted.publish_bundle(env, store=self.public(github, env))
-        assert result == {"published": "blend-1+20270105T0831+abcd1234", "changed": True, "archive_uploaded": True, "older_archives_removed": 0}
-        assert github.names("service-data") == ["ACTIVE.json", "bundle-blend-1_20270105T0831_abcd1234.tar.gz"]
+        return github, env, folder, pointer
+
+    @staticmethod
+    def send(github, env):
+        store = hosted.public_store(env, opener=github, plain_opener=github.cdn, sleep=lambda s: None)
+        return hosted.publish_bundle(env, store=store)
+
+    def test_only_the_archive_and_pointer_are_sent_and_the_pointer_goes_last(self, prepared):
+        github, env, folder, pointer = prepared
+        result = self.send(github, env)
+        assert result == {"published": pointer["bundle_id"], "changed": True, "archive_uploaded": True, "older_archives_removed": 0}
+        assert github.names("service-data") == ["ACTIVE.json", pointer["archive"]]
         created = {a["name"]: a["created_at"] for a in github.releases[101]["assets"].values()}
-        assert created["bundle-blend-1_20270105T0831_abcd1234.tar.gz"] < created["ACTIVE.json"], "a pointer is never published before the file it points to"
+        assert created[pointer["archive"]] < created["ACTIVE.json"]
         assert all(b"PRIVATE-MONITORING-DATA" not in data for data in github.content.values())
 
-    def test_the_job_never_creates_the_public_release(self, tmp_path):
-        github = FakeGitHub("someone/public")
-        env = published(tmp_path)
+    def test_the_job_never_creates_the_release(self, prepared):
+        github, env, _, _ = prepared
+        github.releases.clear()
         with pytest.raises(SystemExit, match="owner's decision"):
-            hosted.publish_bundle(env, store=self.public(github, env))
+            self.send(github, env)
         assert github.releases == {} and not any(method == "POST" for _, method, _, _ in github.calls)
 
-    def test_publishing_the_same_bundle_again_uploads_nothing(self, tmp_path):
-        github = FakeGitHub("someone/public")
-        github.new_release("service-data")
-        env = published(tmp_path)
-        hosted.publish_bundle(env, store=self.public(github, env))
-        before = len([c for c in github.calls if c[1] in ("POST", "DELETE")])
-        assert hosted.publish_bundle(env, store=self.public(github, env)) == {"published": "blend-1+20270105T0831+abcd1234", "changed": False}
-        assert len([c for c in github.calls if c[1] in ("POST", "DELETE")]) == before
+    def test_publishing_the_same_bundle_again_uploads_nothing(self, prepared):
+        github, env, _, pointer = prepared
+        self.send(github, env)
+        github.calls.clear()
+        assert self.send(github, env) == {"published": pointer["bundle_id"], "changed": False}
+        assert not any(c[1] in ("POST", "DELETE") for c in github.calls)
 
-    def test_a_new_pointer_for_the_same_archive_replaces_only_the_pointer(self, tmp_path):
-        github = FakeGitHub("someone/public")
-        github.new_release("service-data")
-        env = published(tmp_path)
-        hosted.publish_bundle(env, store=self.public(github, env))
-        pointer_path = Path(env["B311_PUBLISH_DIR"]) / "ACTIVE.json"
-        pointer = json.loads(pointer_path.read_text(encoding="utf-8")); pointer["signature"] = "e" * 64
-        pointer_path.write_text(json.dumps(pointer), encoding="utf-8")
-        assert hosted.publish_bundle(env, store=self.public(github, env))["archive_uploaded"] is False
+    def test_a_new_pointer_for_the_same_archive_keeps_the_archive(self, prepared):
+        github, env, folder, pointer = prepared
+        self.send(github, env)
+        path = folder / "ACTIVE.json"
+        path.write_text(json.dumps({**pointer, "signature": "e" * 64}), encoding="utf-8")
+        assert self.send(github, env)["archive_uploaded"] is False
         assert json.loads(github.data("service-data", "ACTIVE.json"))["signature"] == "e" * 64
 
-    def test_an_archive_made_again_with_the_same_size_and_other_bytes_is_not_taken_for_the_stored_one(self, tmp_path):
-        # What broke staging on 24 December 2026: the same bundle was packed again a moment later. Same name, same size,
-        # other bytes. The stored archive was kept and the pointer replaced, so the pointer named contents that were not there.
-        github = FakeGitHub("someone/public")
-        github.new_release("service-data")
-        env = published(tmp_path, content=b"archive bytes, packed at one moment")
-        hosted.publish_bundle(env, store=self.public(github, env))
-        env = published(tmp_path, content=b"archive bytes, packed at another one")
-        assert hosted.publish_bundle(env, store=self.public(github, env))["archive_uploaded"] is True
-        pointer = json.loads(github.data("service-data", "ACTIVE.json"))
-        stored = github.data("service-data", pointer["archive"])
-        assert hashlib.sha256(stored).hexdigest() == pointer["archive_sha256"], "what the pointer names is what is stored"
+    def test_same_size_wrong_bytes_are_repaired_if_the_archive_is_broken(self, prepared):
+        github, env, folder, pointer = prepared
+        self.send(github, env)
+        data = (folder / pointer["archive"]).read_bytes()
+        asset = next(a for a in github.releases[101]["assets"].values() if a["name"] == pointer["archive"])
+        github.content[asset["id"]] = b"x" * len(data)
+        assert self.send(github, env)["archive_uploaded"] is True
+        assert github.data("service-data", pointer["archive"]) == data
 
-    def test_a_pointer_that_does_not_name_its_own_archive_is_never_published(self, tmp_path):
-        github = FakeGitHub("someone/public")
-        github.new_release("service-data")
-        env = published(tmp_path)
-        pointer_path = Path(env["B311_PUBLISH_DIR"]) / "ACTIVE.json"
-        pointer = json.loads(pointer_path.read_text(encoding="utf-8")); pointer["archive_sha256"] = "0" * 64
-        pointer_path.write_text(json.dumps(pointer), encoding="utf-8")
-        with pytest.raises(SystemExit, match="not the one its pointer names"):
-            hosted.publish_bundle(env, store=self.public(github, env))
+    @pytest.mark.parametrize("change", [{"archive_sha256": "0"*64}, {"archive_bytes": 4}, {"unknown": "never forward"},
+                                        {"signature": False}, {"bundle_id": "different"}, {"recipe": "different"},
+                                        {"manifest_sha256": "0"*64}, {"data_cutoff": "different"}])
+    @pytest.mark.parametrize("name", ["ACTIVE.json", "FALLBACK.json"])
+    def test_a_pointer_that_does_not_name_its_own_archive_is_never_published(self, prepared, change, name):
+        github, env, folder, pointer = prepared
+        (folder / name).write_text(json.dumps({**pointer, **change}), encoding="utf-8")
+        with pytest.raises(SystemExit):
+            self.send(github, env)
         assert github.names("service-data") == []
 
-    def test_old_archives_are_thinned_and_the_one_in_service_always_stays(self, tmp_path):
-        github = FakeGitHub("someone/public")
-        github.new_release("service-data")
+    def test_old_archives_are_thinned_and_the_one_in_service_always_stays(self, prepared):
+        github, env, _, pointer = prepared
         for day in range(1, 21):
             github.put("service-data", f"bundle-old_{day:02d}.tar.gz", b"old")
         github.put("service-data", "notes.txt", b"something the owner attached by hand")
-        env = published(tmp_path)
-        assert hosted.publish_bundle(env, store=self.public(github, env))["older_archives_removed"] == 7
+        assert self.send(github, env)["older_archives_removed"] == 7
         names = github.names("service-data")
         bundles = [n for n in names if n.startswith("bundle-")]
-        assert len(bundles) == 14 and "bundle-blend-1_20270105T0831_abcd1234.tar.gz" in bundles and "bundle-old_07.tar.gz" not in bundles and "bundle-old_08.tar.gz" in bundles
-        assert "notes.txt" in names, "only files this job made are ever removed"
+        assert len(bundles) == 14 and pointer["archive"] in bundles
+        assert "bundle-old_07.tar.gz" not in bundles and "bundle-old_08.tar.gz" in bundles
+        assert "notes.txt" in names
 
-    @pytest.mark.parametrize("archive", ["../state.tar.gz", "monitoring.json", "bundle-x.tar.gz/../../y", "state-20270105T144012Z-r1-1.tar.gz.gpg", "bundle-not-there.tar.gz", ""])
-    def test_a_pointer_naming_anything_but_a_bundle_in_the_folder_is_refused(self, tmp_path, archive):
-        github = FakeGitHub("someone/public")
-        github.new_release("service-data")
-        env = published(tmp_path)
-        pointer_path = Path(env["B311_PUBLISH_DIR"]) / "ACTIVE.json"
-        pointer_path.write_text(json.dumps({**json.loads(pointer_path.read_text(encoding="utf-8")), "archive": archive}), encoding="utf-8")
+    @pytest.mark.parametrize("archive", ["../state.tar.gz", "monitoring.json", "bundle-x.tar.gz/../../y",
+                                         "state-20270105T144012Z-r1-1.tar.gz.gpg", "bundle-not-there.tar.gz", ""])
+    def test_a_pointer_naming_anything_but_a_bundle_in_the_folder_is_refused(self, prepared, archive):
+        github, env, folder, pointer = prepared
+        (folder / "ACTIVE.json").write_text(json.dumps({**pointer, "archive": archive}), encoding="utf-8")
         with pytest.raises(SystemExit, match="not in the publish folder"):
-            hosted.publish_bundle(env, store=self.public(github, env))
+            self.send(github, env)
         assert github.names("service-data") == []
 
-    def bundle_holding(self, tmp_path, **files):
-        return published(tmp_path, content=small_archive(manifest={"model": 1}, **files))
+    @pytest.mark.parametrize("privacy", [False, "true", 1, None])
+    def test_even_an_ordinary_bundle_has_private_state(self, prepared, privacy):
+        github, env, _, _ = prepared
+        github.private = privacy
+        with pytest.raises(StorageError, match="verified private"):
+            self.send(github, env)
+        assert not any(c[1] in ("POST", "DELETE") for c in github.calls)
 
-    @pytest.mark.parametrize("files, named", [({"remaining": {"table": [1]}}, "remaining.json"), ({"extra": {"private": True, "table": [1]}}, "extra.json")])
-    def test_numbers_for_open_requests_never_reach_a_public_repository(self, tmp_path, files, named):
-        # The owner allows them on staging, which is private. The plan for production puts the bundle on a public release.
-        env = self.bundle_holding(tmp_path, **files)
-        github = FakeGitHub("someone/public")
-        github.new_release("service-data")
-        with pytest.raises(SystemExit, match=f"{named}, which may be stored on a private repository only"):
-            hosted.publish_bundle(env, store=self.public(github, env))
-        assert github.names("service-data") == [] and not any(method == "POST" for _, method, _, _ in github.calls)
-        github.private = True
-        assert hosted.publish_bundle(env, store=self.public(github, env))["changed"] is True
-
-    def test_a_repository_github_says_nothing_clear_about_counts_as_public(self, tmp_path):
-        env = self.bundle_holding(tmp_path, remaining={"table": [1]})
-        github = FakeGitHub("someone/public")
-        github.new_release("service-data")
-        github.private = "true"                          # a text and not a yes
-        with pytest.raises(SystemExit, match="private repository only"):
-            hosted.publish_bundle(env, store=self.public(github, env))
-        assert github.names("service-data") == []
-
-    def test_an_archive_that_cannot_be_opened_is_not_published_anywhere(self, tmp_path):
-        env = published(tmp_path, content=b"\x1f\x8b and then nothing an archive would hold")
-        github = FakeGitHub("someone/public")
-        github.new_release("service-data"); github.private = True
+    @pytest.mark.parametrize("content", [
+        small_archive(remaining={"table": [1]}), small_archive(open_requests={"table": [1]}),
+        small_archive(extra={"private": True}), b"\x1f\x8b and then nothing an archive would hold",
+        small_archive(manifest={"private": False}), small_archive(**{"sub/remaining": {}}),
+    ])
+    def test_incomplete_or_unclassified_archives_are_rejected_even_on_private_storage(self, prepared, content):
+        github, env, folder, pointer = prepared
+        digest = hashlib.sha256(content).hexdigest()
+        archive = f"bundle-{pointer['bundle_id'].replace('+', '_')}-{digest[:12]}.tar.gz"
+        (folder / archive).write_bytes(content)
+        (folder / "FALLBACK.json").write_text(json.dumps({**pointer, "archive": archive, "archive_sha256": digest,
+                                                           "archive_bytes": len(content)}), encoding="utf-8")
         with pytest.raises(SystemExit, match="cannot be opened"):
-            hosted.publish_bundle(env, store=self.public(github, env))
-        assert github.names("service-data") == []
+            self.send(github, env)
+        assert not any(c[1] in ("POST", "DELETE") for c in github.calls)
 
-    def test_an_ordinary_bundle_goes_to_a_public_release_as_before(self, tmp_path):
-        env = self.bundle_holding(tmp_path, evidence={"private": False}, options=["private"])
-        github = FakeGitHub("someone/public")
-        github.new_release("service-data")
-        assert hosted.publish_bundle(env, store=self.public(github, env))["changed"] is True
 
     def test_a_command_that_published_nothing_uploads_nothing(self, tmp_path):
         assert hosted.publish_bundle({"B311_PUBLISH_DIR": str(tmp_path / "empty")}) == {"published": None, "note": "this command published nothing"}

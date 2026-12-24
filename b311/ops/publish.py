@@ -50,9 +50,9 @@ from typing import Any, Dict, Optional
 from b311.bundle import load_bundle
 
 ALLOWED_FILES = {"manifest.json", "state.json", "options.json", "evidence.json", "evaluation.json", "curves.json", "model.txt", "legacy.json"}
-# Numbers of the method for requests that are already open. The owner allows them on staging, which is private, and on no
-# public release. They belong in this one file, so that a bundle that holds them can be told by its list of files.
-PRIVATE_FILES = {"remaining.json"}
+# Both draft names are reserved. A complete bundle also contains private state
+# and support counts. No current bundle format is approved for public storage.
+PRIVATE_FILES = {"remaining.json", "open_requests.json"}
 MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_MEMBER_BYTES = 80 * 1024 * 1024
 POINTER = "ACTIVE.json"
@@ -76,8 +76,10 @@ def pack(bundle_dir: Path) -> bytes:
     plain = io.BytesIO()
     with tarfile.open(fileobj=plain, mode="w") as archive:
         for path in sorted(Path(bundle_dir).iterdir()):
-            if path.name not in ALLOWED_FILES:
-                raise ValueError(f"unexpected file in bundle: {path.name}")
+            if path.name in PRIVATE_FILES:
+                raise ValueError("unexpected file in bundle: the open-request module has no release approval")
+            if path.name not in ALLOWED_FILES or path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_MEMBER_BYTES:
+                raise ValueError("unexpected file in bundle")
             data = path.read_bytes()
             info = tarfile.TarInfo(path.name)
             info.size, info.mtime, info.mode, info.uid, info.gid, info.uname, info.gname = len(data), 0, 0o644, 0, 0, "", ""
@@ -88,26 +90,20 @@ def pack(bundle_dir: Path) -> bytes:
     return buffer.getvalue()
 
 
-def private_files_in(archive_path: Path) -> list:
-    """Names of the files in an archive that may be stored on a private repository only.
+def strict_json(data: bytes) -> Any:
+    """Reject ambiguous objects and nonfinite JSON numbers before use."""
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate JSON field")
+            result[key] = value
+        return result
 
-    A file is private by its name, or because it says so itself: any JSON
-    file of a bundle with ``"private": true`` at its top. The second way is
-    for numbers that somebody puts into a file this list does not know.
-    """
-    found = []
-    with tarfile.open(archive_path, mode="r:gz") as archive:
-        for member in archive.getmembers():
-            if member.name in PRIVATE_FILES:
-                found.append(member.name)
-            elif member.isfile() and member.name.endswith(".json"):
-                try:
-                    content = json.loads(archive.extractfile(member).read().decode("utf-8"))
-                except ValueError:
-                    continue
-                if isinstance(content, dict) and content.get("private") is True:
-                    found.append(member.name)
-    return sorted(found)
+    def invalid(_):
+        raise ValueError("nonfinite JSON number")
+
+    return json.loads(data.decode("utf-8"), object_pairs_hook=unique, parse_constant=invalid)
 
 
 def publish(bundle_dir: Path, out_dir: Path, key: bytes, monitoring: Optional[Dict[str, Any]] = None, pointer_name: str = POINTER) -> Dict[str, Any]:
@@ -160,11 +156,25 @@ def unpack(data: bytes, pointer: Dict[str, Any], target: Path) -> Path:
     if target.exists() and any(target.iterdir()):
         raise UntrustedBundle("refusing to unpack into a folder that is not empty")
     target.mkdir(parents=True, exist_ok=True)
+    seen = set()
+    total = 0
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
-        for member in archive.getmembers():
-            if not member.isfile() or member.name not in ALLOWED_FILES or member.size > MAX_MEMBER_BYTES:
-                raise UntrustedBundle(f"the archive holds something that is not a bundle file: {member.name!r}")
-            source = archive.extractfile(member)
-            (target / member.name).write_bytes(source.read())
-    load_bundle(target, pointer["manifest_sha256"])
+        for member in archive:
+            total += member.size
+            if (member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE) or member.name not in ALLOWED_FILES
+                    or member.name in seen or member.size < 0 or member.size > MAX_MEMBER_BYTES
+                    or total > 2 * MAX_ARCHIVE_BYTES or member.sparse is not None or member.pax_headers):
+                raise UntrustedBundle("unexpected, duplicate or oversized bundle member")
+            seen.add(member.name)
+            body = archive.extractfile(member).read()
+            if member.name.endswith(".json"):
+                try:
+                    strict_json(body)
+                except (ValueError, RecursionError):
+                    raise UntrustedBundle("invalid bundle JSON") from None
+            with (target / member.name).open("xb") as output:
+                output.write(body)
+    bundle = load_bundle(target, pointer["manifest_sha256"])
+    if seen != set(bundle.manifest["files"]) | {"manifest.json"} or bundle.bundle_id != pointer.get("bundle_id"):
+        raise UntrustedBundle("bundle contents or identity disagree with the pointer")
     return target

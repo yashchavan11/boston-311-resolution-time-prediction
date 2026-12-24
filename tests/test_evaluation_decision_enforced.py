@@ -54,6 +54,21 @@ def status_of(bundle, name=HELD):
     return {s["name"]: s for s in bundle.options["services"]}[name]
 
 
+@pytest.mark.parametrize("content", [None, "", "{}", "null", '{"basis": 1, "basis": 2}',
+                                     json.dumps(dict(FLOOR, forecasts_released="false")),
+                                     json.dumps(dict(FLOOR, limited_services=HELD)),
+                                     json.dumps(dict(FLOOR, labelled_horizons=["30"])),
+                                     json.dumps(dict(FLOOR, released_recipe=None)),
+                                     json.dumps(dict(FLOOR, longest_horizon_days=90))])
+def test_a_missing_or_partial_floor_cannot_disable_the_release_decision(tmp_path, monkeypatch, content):
+    path = tmp_path / "floor.json"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    monkeypatch.setattr(serving_predictor, "FLOOR_FILE", path)
+    with pytest.raises(BundleError, match="release floor"):
+        serving_predictor.load_floor()
+
+
 @pytest.fixture(scope="module", autouse=True)
 def floor(tmp_path_factory):
     """Switch the service's floor on for this file, with a floor that names the recipe these tests use."""
