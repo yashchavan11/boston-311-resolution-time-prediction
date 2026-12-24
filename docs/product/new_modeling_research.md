@@ -5,7 +5,7 @@ This is the record of the fourth workstream of the brief of 23 December 2026, as
 **Rules every part follows.**
 
 - Development data only. No outcome of a request opened on or after 23 November 2026 is read. Where a question can only be asked of a later copy of the City's file, the script names the columns it reads, and none of them says whether or when anything closed.
-- Nothing is written or printed that describes fewer than 11 requests. Every table goes through the rule of `benchmarks/request_signals/report_fields.py`, with every column classified in `benchmarks/new_modeling/fields.py`. A share is written with only as many decimal places as its group size allows (one below 100 requests, two below 1,000, three below 10,000, four from there on), because a share written to many digits gives away the count it was computed from.
+- Nothing is written or printed that describes fewer than 11 requests. Every table goes through the rule of `benchmarks/request_signals/report_fields.py`, with every column classified in `benchmarks/new_modeling/fields.py`. A share is written with only as many decimal places as its group size allows (one below 100 requests, two below 1,000, three below 10,000, four from there on), because a share written to many digits gives away the count it was computed from. From section 2 on, the tables of a study are also compared with each other, so that no small group can be worked out by subtracting one from another (`benchmarks/new_modeling/recoverable.py`).
 - No call to Open311, nothing a resident wrote, no photograph.
 - Every result says whether it is exploratory or independently verified. Scores on the development folds are exploratory: those folds have been used many times.
 
@@ -13,6 +13,7 @@ Every run is a line in [`reports/new_modeling/ledger.jsonl`](../../reports/new_m
 
 ```bash
 python benchmarks/new_modeling/target_dates.py        # section 1: what the City's target is, and how often it is met (16 seconds)
+python benchmarks/new_modeling/displayed_duration.py  # section 2: which services may show one typical duration (9 seconds)
 ```
 
 ## 1. The City's target closure date: what it is
@@ -125,3 +126,118 @@ Two patterns. In the fast waste services a late request is mostly closed within 
 - The file shows each request as it stood on 22 December. A target that had been changed before that day shows its last value.
 
 **Cost.** 16 seconds on one core. **Status.** Descriptive, verified on two systems and two copies of each file. **For residents.** Nothing changes yet. **Decision recommended.** Treat the target as a per-service constant that is known at filing. Do not show it as a promise. Whether its record can be shown is decided by section 2 and by the evaluation of what a page displays.
+
+## 2. Which services may show a new request one typical duration
+
+**The question.** Yash's decision of 24 December: "For new requests, retain a single typical duration only where its accuracy as displayed has been validated." Which services is that, by which rule, and does the rule hold on requests it has not seen? What should the page say for the others?
+
+**Why it might fail.** The middle of a closing curve can be right on average and still mislead everyone who reads it. For requests that are already open that is what happened: a number of days was right as a middle, and only 21% of requests closed between half and twice the time it stated.
+
+**What is scored is the wording.** The words come from the product's own code, copied character for character and compared with it by a test (`page_words.py`). The number behind them is the product's: the middle of the released model's curve, cut at the longest horizon the service supported that morning.
+
+### 2.1 The rule
+
+It was written down, tested on invented requests, rehearsed on shuffled outcomes and pushed at `48243f8` before any service was scored. It has not been changed since.
+
+A service may show a typical duration if, among its answered requests that would have been shown one and whose check fell in the last eight weeks:
+
+| | Condition | Why this limit |
+|---|---|---|
+| Enough evidence | At least 200 requests | What the evaluation plan asks for one service (R5) |
+| An honest middle | 40% to 60% were closed by the stated time | "Typical" promises half. Ten points is R5's limit |
+| Right as read | At least half were closed between half and twice the stated time, or within a day of it | A number that describes most of the people who read it |
+| Seldom badly late | At most one in five were still not closed after three times the stated time, and at least a day past it | The contract for open requests calls a wait unusual when at most one in five are still open. Otherwise the page would have to call a wait three times the stated one usual |
+
+A request can be checked once it has been watched for three times the stated time. That depends on the calendar alone. One that is still open then counts as badly late and is never left out. A request handed to another queue counts as never closed.
+
+### 2.2 The list on 23 November 2026
+
+**Twelve services qualify:** Litter & Debris, Missed Waste Pick-up, Dead Animal General, Trash Placed Out Early, Needle Pickup, Improper Trash Storage, Illegal Dumping or Disposal, Overflowing Trash, Fallen Tree or Branches, Wild Animal Issue, Sticker Request, Construction Debris.
+
+All twelve are usually told a time under a day. The measures per service are in `by_service.csv`.
+
+**Why the others do not:**
+
+| Reason | Services |
+|---|---|
+| Closed sooner than said | Illegal Parking: 64% by the stated time. The page says about 2 hours and the City is faster. It had been answered for under two weeks, all of them after 9 November |
+| Too often badly late | Domestic Animal Issue (29%), Illegally Blocked Sidewalk (29%), Other (31%) |
+| Not right as read | Pothole, Pruning Request, Utility Contractor Complaints, Park Groundskeeping, Street Light Outage, Tree or Stump Removal, Broken Park Equipment. Their durations are honest middles, and only 8% to 32% of requests close anywhere near them |
+| Never reaches a middle | Sidewalk Repair, New / Modified Sign Request, Install New Signal: fewer than half close within the time the product looks ahead |
+| Too few to check | Traffic Signal Request, Unauthorized Signage, Overgrown Weeds, Parks General Request, Street Light Knockdown, Street Light Other, Missing / Knocked Down Sign, Unauthorized Vending, Abandoned Vehicles |
+
+Illegal Graffiti stays with counts only, by the final evaluation.
+
+### 2.3 Does the rule hold on requests it has not seen?
+
+The services were chosen at six dates from 31 August to 9 November with what was settled by each date, and checked on the requests of the two weeks that followed (`later_requests.csv`; 95% intervals from resampled weeks).
+
+| Requests filed after the choice | Checked | Closed by the stated time | Closed about then | Badly late |
+|---|---|---|---|---|
+| Services that had qualified | 20,127 | 45.9% (42.8 to 48.7) | 88.4% (86.2 to 90.3) | 10.8% (8.9 to 13.0) |
+| Services that had not | 11,069 | 53.5% (50.0 to 57.0) | 64.5% (56.3 to 73.6) | 22.2% (17.3 to 26.9) |
+
+- **It holds where it matters most.** In none of the six windows were more than 15.1% of the qualifying services' requests badly late.
+- **The stated time runs a little short.** 45.9% are closed by it instead of 50%, and 37% in the two weeks from 28 September, when the City slowed down. This is the weakest part.
+- **Service by service it holds most of the time.** Of 49 times that a qualified service had 100 or more requests in the two weeks after, it still met all conditions 36 times. Ten times the middle was off, three times too many were badly late (`what_broke.csv`).
+- **The list is steady.** Of the ten services that qualified on 28 September, nine still did on 23 November. The tenth, Overgrown Weeds, had become too rare to check.
+- **It does not depend much on where the limits are drawn, except for the middle** (`variants.csv`). Asking for 45% to 55% leaves 6 services, asking that it hold in each half of the eight weeks leaves 6, and badly late at most 15% leaves 7. Every variant lands within a few points on later requests.
+
+### 2.4 What "about 3 hours" is worth
+
+**The day is right and the hour is not.** Of requests told less than 12 hours, 52% are closed by the stated time and 88% within a day of it. But only 40% are closed between half and twice the stated time: 30% sooner than half, and 29% later than twice (`by_statement.csv`). A resident may plan the day around it and not the afternoon.
+
+**From two days on, a single number describes almost nobody.** Durations of 2 days or more are fair middles (48% to 54%), and only 15% to 26% of requests close anywhere near them. This is the pattern already found for open requests: one group is closed soon, another stays, and the middle lies between them where few requests are.
+
+**Evenings and weekends are told too long, working hours too short:** 56% to 57% against 46% closed by the stated time (`by_part_of_day.csv`).
+
+### 2.5 The strongest simple comparator
+
+On the same requests, against the middle of the service's own counting curve, in the same words (`comparators.csv`):
+
+| | Released model | Service's own curve | Difference (95% interval) |
+|---|---|---|---|
+| Average miss, capped at 7 days | 1.05 days | 1.09 days | −4.1% (−4.7% to −3.5%) |
+| Average miss, capped at 30 days | 3.76 days | 3.81 days | −1.3% (−1.8% to −0.8%) |
+| Closed about then | 80.1% | 79.6% | +0.5 points (0.3 to 0.7) |
+| Badly late | 14.4% | 15.1% | −0.7 points (−1.0 to −0.5) |
+
+The gain is steady and below the 5% ambition. A resident would not notice it: about an hour on a miss of a day.
+
+The City's target read as a duration ("about 3 days") misses by 1.60 days where the model misses by 1.07, a third less for the model (−0.53 days, −0.58 to −0.50). 79% of requests are closed by the target, so it is an outer limit for most services and not a typical time.
+
+### 2.6 What to say instead
+
+**"About N in 10 requests like this are closed within a week" holds as worded** (`weekly_words.csv`). For services that had passed its check:
+
+| Said | 2 in 10 | 3 in 10 | 4 in 10 | half | 6 in 10 | 7 in 10 | 8 in 10 | almost all |
+|---|---|---|---|---|---|---|---|---|
+| Happened | 20% | 30% | 42% | 49% | 61% | 73% | 78% | 96% |
+
+Service by service it still held in 38 of 43 two-week windows.
+
+**A week says too little about a service that closes in hours.** That was seen after the first run, so what follows was added later and is weaker evidence. The same sentence can be asked of a day, of 3 days or of a week. Taking the shortest by which at least "about 7 in 10" are said to close, Illegal Parking reads "about 9 in 10 within a day" (93% were), Domestic Animal Issue "about 7 in 10 within a day" (69%), Pothole "about 6 in 10 within a week" (62%), Sidewalk Repair "about 2 in 10 within a week" (21%). It holds for all ten services with enough requests to check (`sentence_by_service.csv`, `share_sentence.csv`).
+
+**"More than a month" is the weakest line on the page** (`more_than.csv`). Of 2,383 requests told so, 29% were closed within the month and 23% within a week.
+
+**"Most are closed in A to B" is honest and wide** (`range_words.csv`): 91% fall inside, where "most" stands for 8 in 10.
+
+### 2.7 Recommendation for the page
+
+1. **Qualifying services:** the typical duration as the headline, and one plain line that says what it is: "Half of requests like this are closed sooner, and half take longer." Not the hours as a promise.
+2. **Every other answered service:** the sentence, for the shortest of a day, 3 days and a week by which most are closed. It replaces "More than a month" too.
+3. **A service with fewer than 200 recent requests to check, or whose sentence missed by more than 10 points: no number.** For small services the weekly sentence said too little by 10 to 20 points in its lower range (73 and 361 requests told 3 and 4 in 10, of which about half were closed).
+4. **Keep "closed" and "fixed" apart next to every number.** Of the closures of Construction Debris 47% are marked resolved, of Illegal Dumping 63% (`by_service.csv`).
+
+On the requests of the four weeks before 23 November this shows a typical duration to 56%, the sentence to 36%, and no number to 8% (`coverage_now.csv`).
+
+**Keeping the list current.** The list ages. Until the first independent check it should be a fixed list in the release policy, next to the services held to counts. The product's daily job already logs the typical duration it gives each request (`b311/ops/predictions.py`), so the same rule can be applied to that log later. `displayed_duration.choose` is the reference. Applying it reads outcomes of the registered study's period, so it should not start before that study has been evaluated on 2 March 2027.
+
+### 2.8 Status and limits
+
+- **Exploratory.** The eight development windows have been used many times. The services were chosen and tested on separate weeks, but the model and the wording were built on the same data.
+- **The first independent check:** requests filed from 28 December 2026 to 21 February 2027, scored once with the rule as committed at `48243f8`, after the registered evaluation has run. Nothing about the rule may change before then.
+- **No winter in it.** The windows run from August to November. Whether the list holds under snow is not known.
+- **A month has passed** since the last request used here. The reserved weeks after 23 November were not looked at.
+
+**Cost.** 9 seconds on one core, no training. **For residents.** Twelve kinds of request keep a single, honest time. The rest stop showing a number that fits one request in four. **Decision recommended.** Adopt the rule and the list, and replace the duration by the sentence everywhere else.

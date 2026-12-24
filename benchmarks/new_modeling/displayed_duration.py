@@ -67,6 +67,7 @@ weekly_words.csv      the weekly sentence as worded against what happened, by wh
 what_broke.csv        (added) a qualified service in the two weeks after: did it still meet the rule, and if not, what failed
 share_sentence.csv    (added) "about N in 10 are closed within a day / 3 days / a week", for requests not given a duration
 sentence_by_service.csv (added) that sentence for every answered service without a typical duration, on 23 November 2026
+coverage_now.csv      (added) what the choice of 23 November would show, on the mix of requests of the four weeks before it
 more_than.csv         "More than a month" and its shorter forms: how many were closed before that
 range_words.csv       the page's second sentence ("Most are closed in A to B") against what happened
 
@@ -631,6 +632,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     # No count is written here: beside the count by_service.csv gives, which is of nearly the same requests, the difference would be a few.
     sentence_by_service = pd.DataFrame(table_rows).sort_values("_requests", ascending=False).reset_index(drop=True)
     display(write(sentence_by_service, folder, "sentence_by_service"), view_of="displayed_duration/sentence_by_service.csv", title="(ADDED) THAT SENTENCE FOR EACH SERVICE WITHOUT A TYPICAL DURATION, on 23 November 2026")
+
+    month = (base["answered"] & (base["opened_utc"] > now - pd.Timedelta(days=28))).to_numpy()
+    first, second = month & given & base["service"].isin(chosen_now).to_numpy(), month & base["service"].map(lambda s: held_now.get(s) == HOLDS).to_numpy()
+    table_rows = [{"shown": what, "requests": int(mask.sum()), "_all": int(month.sum()), "share_of_answered_requests": float(mask.sum() / month.sum()),
+                   "_group": groups.add("coverage_now", what, np.flatnonzero(mask))}
+                  for what, mask in ((DURATION, first), ("the sentence, for a day, 3 days or a week", second & ~first), (NOTHING, month & ~first & ~second))]
+    display(publish(pd.DataFrame(table_rows), folder, "coverage_now", groups, "requests"), view_of="displayed_duration/coverage_now.csv", title="(ADDED) WHAT THE CHOICE OF 23 NOVEMBER WOULD SHOW, on the requests of the four weeks before")
 
     table_rows = []
     for limit in sorted({float(v) for v in longest[~np.isnan(longest)]}):

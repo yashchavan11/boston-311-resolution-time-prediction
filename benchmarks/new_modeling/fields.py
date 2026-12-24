@@ -132,6 +132,7 @@ REGISTRY: Dict[str, Table] = {
     "displayed_duration/comparators.csv": _table({
         "measure": KEY, "requests": COUNT, "released": stat("requests"), "other": stat("requests"), "difference": stat("requests"), "ci_low": stat("requests"), "ci_high": stat("requests")}),
     "displayed_duration/weekly_words.csv": _table({"shown": KEY, "worded": KEY, "requests": COUNT, **_shares_of("requests", "closed_in_a_week")}, rows_split=(("requests", ("shown",)),)),
+    "displayed_duration/coverage_now.csv": _table({"shown": KEY, "requests": COUNT, "_all": COUNT, "share_of_answered_requests": share("_all", k="requests")}, rows_split=(("requests", ()),)),
     # Counts of services in two-week windows, not of requests.
     "displayed_duration/what_broke.csv": _table({"in_the_two_weeks_after": KEY, "times": OTHER}),
     "displayed_duration/share_sentence.csv": _table({"at_the_last_check": KEY, "within": KEY, "worded": KEY, "requests": COUNT, **_shares_of("requests", "closed_in_that_time")},
