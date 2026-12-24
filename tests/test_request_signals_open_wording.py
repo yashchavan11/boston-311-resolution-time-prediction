@@ -54,18 +54,19 @@ def test_nothing_is_closed_at_filing_and_no_chance_is_given_where_nothing_is_lef
     (dict(age=9, still_open=0.4, stayed_open=500, out_of_date=True, type_has_estimate=False), 2),
     (dict(age=9, still_open=0.4, stayed_open=500, type_has_estimate=False), 3),
     (dict(age=0.04, still_open=0.99, stayed_open=500), 4),
-    (dict(age=1 / 24, still_open=0.99, stayed_open=500), 8),
+    (dict(age=1 / 24, still_open=0.99, stayed_open=500), 9),
     (dict(age=30.01, still_open=0.1, stayed_open=5), 5),
     (dict(age=30.0, still_open=0.2, stayed_open=5), 6),
     (dict(age=0.5, still_open=0.2, stayed_open=500), 6),
     (dict(age=9, still_open=0.201, stayed_open=99.9), 7),
-    (dict(age=0.99, still_open=0.4, stayed_open=500), 8),
+    (dict(age=0.99, still_open=0.4, stayed_open=500), 9),
+    (dict(age=9, still_open=0.4, stayed_open=500, type_recently_off=True), 8),
+    (dict(age=9, still_open=0.4, stayed_open=99, type_recently_off=True), 7),
+    (dict(age=9, still_open=0.1, stayed_open=500, type_recently_off=True), 6),
     (dict(age=1.0, still_open=0.4, stayed_open=100), 9),
     (dict(age=30.0, still_open=0.4, stayed_open=100), 9),
 ])
 def test_the_first_rule_that_applies_decides(given, rule):
-    if rule == 8 and screens.ESTIMATE_FROM_DAYS <= 1 / 24:
-        rule = 9
     assert screens.choose(**given).rule == rule
 
 
@@ -84,13 +85,27 @@ def test_the_primary_answer_changes_at_a_half_and_at_a_fifth():
 
 
 def test_the_weekly_sentence_says_what_happened_to_others_and_never_a_number_of_days():
-    assert screens.weekly_sentence(0.31) == "About 3 in 10 similar requests that were still open this long were closed within the next week."
-    assert screens.weekly_sentence(0.049).startswith("Very few similar requests")
-    assert screens.weekly_sentence(0.05).startswith("About 1 in 10")
-    for chance in np.linspace(0, 1, 101):
-        sentence = screens.weekly_sentence(float(chance))
-        assert "were closed" in sentence and "will" not in sentence.split()
-        assert not re.search(r"\d+ (more )?days?", sentence)
+    assert screens.weekly_sentence(0.31, 9.0) == "About 3 in 10 similar requests that were still open this long were closed within the next week."
+    assert screens.weekly_sentence(0.049, 9.0).startswith("Very few similar requests")
+    assert screens.weekly_sentence(0.05, 9.0).startswith("About 1 in 10")
+    for age in (0.2, 2.0, 9.0):
+        for chance in np.linspace(0, 1, 101):
+            sentence = screens.weekly_sentence(float(chance), age)
+            assert "were closed" in sentence and "will" not in sentence.split()
+            assert not re.search(r"\d+ (more )?days?", sentence)
+
+
+def test_no_higher_tenth_is_worded_than_held_when_it_was_checked():
+    highest = {age: screens.weekly_sentence(1.0, age).split()[1] for age in (1 / 24, 0.99, 1.0, 2.5, 3.0, 3.01, 4.0, 30.0)}
+    assert highest == {1 / 24: "9", 0.99: "9", 1.0: "6", 2.5: "6", 3.0: "6", 3.01: "3", 4.0: "3", 30.0: "3"}
+    for age in highest:                                              # a chance below the limit is worded the same at every age
+        assert screens.weekly_sentence(0.27, age).startswith("About 3 in 10")
+
+
+def test_an_issue_type_is_recently_off_only_from_enough_requests_and_beyond_ten_points():
+    assert screens.recently_off(0.45, 0.19, 30) and screens.recently_off(0.20, 0.31, 30)
+    assert not screens.recently_off(0.45, 0.19, 29)
+    assert not screens.recently_off(0.30, 0.25, 5000)
 
 
 def test_the_status_line_counts_whole_days_and_says_when_the_word_is_old():
@@ -109,12 +124,14 @@ def test_a_screen_with_an_estimate_holds_one_answer_one_estimate_and_one_action(
     front = " ".join(str(shown[k]) for k in ("status", "primary", "weekly"))
     assert len(re.findall(r"\d+ in 10", front)) == 1 and "month" not in front
     assert shown["details"][0] == "About 6 in 10 requests of this kind are closed by now."
-    assert "About 6 in 10 were closed within a month." in shown["details"]      # 0.55, a half rounded up
+    assert "About 3 in 10 were closed within a month." in shown["details"]      # 0.55, held to the highest tenth for a wait of nine days
+    assert "About 6 in 10 were closed within a month." in screens.screen(2.0, 0.4, 800, 0.58, 0.31, 0.55)["details"]      # 0.55, a half rounded up
 
 
 @pytest.mark.parametrize("given, rule", [
     (dict(age=9, still_open=0.1, stayed_open=800), 6), (dict(age=40, still_open=0.4, stayed_open=800), 5), (dict(age=9, still_open=0.4, stayed_open=20), 7),
     (dict(age=9, still_open=0.4, stayed_open=800, estimate_paused=True), 9), (dict(age=9, still_open=0.4, stayed_open=800, may_compare=False), 9),
+    (dict(age=9, still_open=0.4, stayed_open=800, type_recently_off=True), 8),
     (dict(age=9, still_open=0.4, stayed_open=800, out_of_date=True), 2), (dict(age=9, still_open=0.4, stayed_open=800, closed=True, closed_on="22 December"), 1),
     (dict(age=9, still_open=0.4, stayed_open=800, type_has_estimate=False), 3)])
 def test_no_other_screen_carries_an_estimate(given, rule):
@@ -130,13 +147,14 @@ def test_an_unusually_long_wait_is_explained_without_a_number():
 
 
 def test_the_month_is_never_said_to_be_less_likely_than_the_week():
-    shown = screens.screen(9, 0.4, 800, 0.6, 0.42, 0.31)
+    shown = screens.screen(2, 0.4, 800, 0.6, 0.42, 0.31)
     assert "About 4 in 10 were closed within a month." in shown["details"]
 
 
 def test_nothing_shown_promises_blames_or_calls_closed_fixed():
     texts = [screens.UNUSUAL_WHY, screens.STALE_DATA, screens.CLOSED_MEANS, screens.NOT_A_PROMISE, *screens.WHY_NO_ESTIMATE.values(), screens.USUAL_WAIT, screens.LONGER, screens.MUCH_LONGER]
-    texts += [f(float(c)) for c in np.linspace(0, 1, 21) for f in (screens.weekly_sentence, screens.monthly_sentence, screens.closed_by_now_sentence)]
+    texts += [f(float(c), 2.0) for c in np.linspace(0, 1, 21) for f in (screens.weekly_sentence, screens.monthly_sentence)]
+    texts += [screens.closed_by_now_sentence(float(c)) for c in np.linspace(0, 1, 21)]
     for text in texts:
         assert not re.search(r"\b(fixed|repaired|guarantee|will be|negligen|fault|escalate|complain)\b", text, re.I), text
         assert chr(8212) not in text
@@ -145,27 +163,49 @@ def test_nothing_shown_promises_blames_or_calls_closed_fixed():
 # ---- scoring the words ---------------------------------------------------------------------------------------------------
 
 def test_a_sentence_holds_when_what_happened_gives_the_same_sentence():
-    say = screens.weekly_sentence
+    say = wording.first_round_sentence
     assert wording.holds(say(0.3), 0.26, say) and wording.holds(say(0.3), 0.34, say)
     assert not wording.holds(say(0.3), 0.36, say) and not wording.holds(say(0.3), 0.24, say)
     assert wording.holds(say(0.01), 0.049, say) and not wording.holds(say(0.01), 0.06, say)
     assert wording.holds(say(0.8), 0.52, say) and not wording.holds(say(0.8), 0.49, say)
-    full = wording.full_weekly_sentence
+    full = wording.every_tenth_sentence
     assert wording.holds(full(0.8), 0.76, full) and not wording.holds(full(0.8), 0.70, full)
     assert full(0.97).startswith("Nearly all") and full(0.5) == say(0.5)
 
 
+def test_the_first_round_scores_the_words_of_version_0_3():
+    assert wording.first_round_sentence(0.65).startswith("More than half of similar requests")
+    assert wording.first_round_sentence(0.31) == screens.weekly_sentence(0.31, 9.0)      # below the limits the words did not change
+
+
 def test_the_number_a_reader_takes_from_a_sentence():
-    full = wording.full_weekly_sentence
+    full = wording.every_tenth_sentence
     assert [wording.value_of(full(c)) for c in (0.01, 0.12, 0.5, 0.74, 0.99)] == [0.025, 0.1, 0.5, 0.7, 0.975]
-    assert wording.value_of(screens.weekly_sentence(0.9)) == 0.8
-    values = [wording.value_of(screens.weekly_sentence(float(c))) for c in np.linspace(0, 1, 101)]
-    assert values == sorted(values)
+    assert wording.value_of(wording.first_round_sentence(0.9)) == 0.8
+    for age in (0.2, 2.0, 9.0):
+        values = [wording.value_of(screens.weekly_sentence(float(c), age)) for c in np.linspace(0, 1, 101)]
+        assert values == sorted(values)
 
 
-def test_words_are_the_contract_s_own_for_every_chance():
-    chances = np.array([0.3, 0.02, 0.3, 0.77])
-    assert list(wording.words_of(chances, screens.weekly_sentence)) == [screens.weekly_sentence(float(c)) for c in chances]
+def test_words_are_the_contract_s_own_for_every_chance_and_age():
+    chances, ages = np.array([0.3, 0.02, 0.8, 0.8, 0.8]), np.array([9.0, 9.0, 0.5, 2.0, 9.0])
+    assert list(wording.words_of(chances, screens.weekly_sentence, ages)) == [screens.weekly_sentence(float(c), float(a)) for c, a in zip(chances, ages)]
+    assert list(wording.words_of(chances, wording.first_round_sentence)) == [wording.first_round_sentence(float(c)) for c in chances]
+
+
+def test_issue_types_are_judged_by_different_requests_and_not_by_repeated_moments():
+    service = np.array(["a"] * 60 + ["b"] * 60)
+    request = np.concatenate([np.repeat(np.arange(10), 6), np.arange(100, 160)])           # a: ten requests seen six times. b: sixty requests
+    said, answer = np.full(120, 0.5), np.zeros(120)
+    assert wording.recently_off_types(service, request, said, answer) == ["b"]
+
+
+def test_the_guard_names_two_rows_whose_difference_is_small():
+    everyone, most = np.ones(40, dtype=bool), np.arange(40) < 35
+    answer = np.tile([1.0, 0.0], 20)
+    found = wording.pairs_given_away([("week", everyone, answer, "all"), ("week", most, answer, "most")])
+    assert found == ["week: all | most"]
+    assert wording.pairs_given_away([("week", everyone, answer, "all"), ("month", most, answer, "most")]) == []
 
 
 def test_the_interval_moves_whole_weeks_so_that_repeated_moments_do_not_narrow_it():
@@ -187,6 +227,7 @@ def test_the_distance_by_issue_type_does_not_let_two_wrong_types_cancel():
 
 
 def test_every_table_of_the_study_is_registered():
-    for name in ("weekly_sentences", "under_a_day", "screens", "primary_answers", "by_period", "by_type", "details", "cost_of_words", "next_wait"):
+    for name in ("first_test", "under_a_day", "recently_off", "limit_by_half", "sentences", "months", "screens", "primary_answers", "closed_by_now", "by_period", "by_type",
+                 "cost_of_words", "next_wait"):
         assert f"open_wording/{name}.csv" in report_fields.REGISTRY
     assert "open_wording" in report_fields.LEDGER

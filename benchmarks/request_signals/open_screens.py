@@ -26,14 +26,16 @@ NEW_UNDER_DAYS = 1.0 / 24.0          # filed less than an hour ago: this is a ne
 CHECKED_TO_DAYS = 30.0               # nothing was checked on longer waits
 UNUSUAL_AT_MOST = 0.2                # at most one in five of the issue type still open: an unusually long wait
 MIN_STAYED_OPEN = 100.0              # earlier requests of the issue type that had stayed open this long
-ESTIMATE_FROM_DAYS = 1.0             # no weekly estimate before this age
+RECENTLY_OFF_BY = 0.10               # recent estimates for the issue type further than this from what happened
+RECENTLY_OFF_REQUESTS = 30           # judged only from this many different requests on
 USUAL_ABOVE = 0.5                    # more than half of the issue type still open: a usual wait
 WEEK, MONTH = 7.0, 30.0
 
 # ---- the words of a chance (section 5) --------------------------------------------------------------------------------
 VERY_FEW_UNDER = 0.05
-MORE_THAN_HALF_FROM = 0.65           # above the highest tenth that was seen often enough to check
-NEARLY_ALL_FROM = 0.95
+NEARLY_ALL_FROM = 0.95               # only for "closed by now", never for an estimate
+# The highest "N in 10" an estimate is worded with, by how long the request has been open. Higher ones did not hold when checked.
+HIGHEST_TENTH = ((1.0, 9), (3.0, 6), (float("inf"), 3))      # (up to this age, highest N): under a day, 1 to 3 days, more than 3 days
 
 # ---- screens ------------------------------------------------------------------------------------------------------------
 CLOSED, OUT_OF_DATE, NO_ESTIMATE_FOR_TYPE = "closed", "data out of date", "no estimate for this issue type"
@@ -49,7 +51,7 @@ CLOSED_MEANS = "Closed means the City has ended the case. It does not always mea
 NOT_A_PROMISE = "This is counted from past requests of the same kind. It is not a promise by the City."
 WHY_NO_ESTIMATE = {5: "We have not checked our estimates for requests open more than 30 days.",
                    7: "Too few similar requests have waited this long to estimate from.",
-                   8: "We do not estimate requests that have been open less than a day."}
+                   8: "Our recent estimates for this kind of request were too far off, so we do not show one."}
 NEXT_ACTION = "Track your request with Boston 311"
 
 
@@ -92,11 +94,22 @@ def chance_closed_within(edges: Sequence[float], closed: Sequence[float], handed
     return min(max((closed_then - closed_now) / open_now, 0.0), 1.0)
 
 
-def choose(age: float, still_open: float, stayed_open: float, *, closed: bool = False, out_of_date: bool = False, type_has_estimate: bool = True) -> Choice:
+def recently_off(said: float, happened: float, requests: int) -> bool:
+    """Whether the recent estimates for an issue type were too far off to give another.
+
+    ``said`` and ``happened`` are the average chance and the share closed within the week, over requests of the type
+    whose answer became known in the eight weeks before the build, and ``requests`` is how many different ones.
+    Counted apart for requests open less than a day and for requests open a day or more.
+    """
+    return requests >= RECENTLY_OFF_REQUESTS and abs(said - happened) > RECENTLY_OFF_BY
+
+
+def choose(age: float, still_open: float, stayed_open: float, *, closed: bool = False, out_of_date: bool = False, type_has_estimate: bool = True,
+           type_recently_off: bool = False) -> Choice:
     """Which screen a request gets: the rules of section 4, in order. The first that applies decides.
 
     ``still_open`` is the share of the issue type still open at this age, and ``stayed_open`` the number of earlier
-    requests of the issue type that had stayed open this long.
+    requests of the issue type that had stayed open this long. ``type_recently_off`` is what ``recently_off`` says.
     """
     if closed:
         return Choice(1, CLOSED)
@@ -112,7 +125,7 @@ def choose(age: float, still_open: float, stayed_open: float, *, closed: bool = 
         return Choice(6, UNUSUAL)
     if stayed_open < MIN_STAYED_OPEN:
         return Choice(7, PRIMARY_ONLY)
-    if age < ESTIMATE_FROM_DAYS:
+    if type_recently_off:
         return Choice(8, PRIMARY_ONLY)
     return Choice(9, ESTIMATE)
 
@@ -129,22 +142,23 @@ def tenths(chance: float) -> int:
     return max(1, int(math.floor(chance * 10.0 + 0.5)))
 
 
-def _how_many(chance: float, top: float = MORE_THAN_HALF_FROM) -> str:
-    if chance < VERY_FEW_UNDER:
-        return "Very few"
-    if chance >= top:
-        return "More than half of"
-    return f"About {tenths(chance)} in 10"
+def highest_tenth(age: float) -> int:
+    """The highest "N in 10" an estimate may be worded with at this age."""
+    return 9 if age < HIGHEST_TENTH[0][0] else next(top for up_to, top in HIGHEST_TENTH[1:] if age <= up_to)
 
 
-def weekly_sentence(chance: float) -> str:
+def _how_many(chance: float, age: float) -> str:
+    return "Very few" if chance < VERY_FEW_UNDER else f"About {min(tenths(chance), highest_tenth(age))} in 10"
+
+
+def weekly_sentence(chance: float, age: float) -> str:
     """The weekly estimate. It says what happened to earlier requests, not what will happen to this one."""
-    return f"{_how_many(chance)} similar requests that were still open this long were closed within the next week."
+    return f"{_how_many(chance, age)} similar requests that were still open this long were closed within the next week."
 
 
-def monthly_sentence(chance: float) -> str:
+def monthly_sentence(chance: float, age: float) -> str:
     """The same for a month. Only ever behind "More details"."""
-    return f"{_how_many(chance)} were closed within a month."
+    return f"{_how_many(chance, age)} were closed within a month."
 
 
 def closed_by_now_sentence(share: float) -> str:
@@ -166,14 +180,14 @@ def status_line(age: float, as_of: Optional[str] = None) -> str:
 
 def screen(age: float, still_open: float, stayed_open: float, closed_by_now: float, week: Optional[float], month: Optional[float], *,
            closed: bool = False, closed_on: Optional[str] = None, out_of_date: bool = False, type_has_estimate: bool = True,
-           may_compare: bool = True, estimate_paused: bool = False, as_of: Optional[str] = None) -> Dict[str, Any]:
+           type_recently_off: bool = False, may_compare: bool = True, estimate_paused: bool = False, as_of: Optional[str] = None) -> Dict[str, Any]:
     """Everything one screen says, for one request that is known to be open (or closed) at ``age``.
 
     ``week`` and ``month`` are the chances of being closed within 7 and 30 more days, already multiplied by the recent
     ratio. ``may_compare`` is False where even the comparison would mislead (Illegal Graffiti during the City's winter
     pause). ``estimate_paused`` withholds the weekly estimate while the forecasts are known to run too high (section 8).
     """
-    choice = choose(age, still_open, stayed_open, closed=closed, out_of_date=out_of_date, type_has_estimate=type_has_estimate)
+    choice = choose(age, still_open, stayed_open, closed=closed, out_of_date=out_of_date, type_has_estimate=type_has_estimate, type_recently_off=type_recently_off)
     out: Dict[str, Any] = {"version": VERSION, "rule": choice.rule, "screen": choice.screen, "status": status_line(age, as_of), "primary": None,
                            "weekly": None, "explanation": None, "details": [], "next_action": NEXT_ACTION}
     if choice.screen == CLOSED:
@@ -194,10 +208,10 @@ def screen(age: float, still_open: float, stayed_open: float, closed_by_now: flo
     elif choice.screen == PRIMARY_ONLY:
         details.append(WHY_NO_ESTIMATE[choice.rule])
     elif choice.screen == ESTIMATE and may_compare and not estimate_paused and week is not None:
-        out["weekly"] = weekly_sentence(week)
+        out["weekly"] = weekly_sentence(week, age)
         details.append(NOT_A_PROMISE)
         if month is not None:
-            details.append(monthly_sentence(max(month, week)))
+            details.append(monthly_sentence(max(month, week), age))
     details.append(CLOSED_MEANS)
     out["details"] = details
     return out
