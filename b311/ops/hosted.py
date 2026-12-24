@@ -57,7 +57,7 @@ import pandas as pd
 from b311.bundle import load_bundle, sha256_file
 from b311.github_releases import ReleaseStore, StorageError
 from b311.ops.disclosure import safe_monitoring
-from b311.ops.publish import FALLBACK, MAX_ARCHIVE_BYTES, strict_json, unpack
+from b311.ops.publish import FALLBACK, MAX_ARCHIVE_BYTES, MAX_RECEIPTS, POINTER_FIELDS, ROTATION, pointer_digest, strict_json, unpack
 from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT
 
 DEFAULT_OPS = PROJECT_ROOT / "data" / "ops"
@@ -110,24 +110,38 @@ def _inside(base: Path, name: str) -> Path:
     return target
 
 
-def pack_state(target: Path, ops_dir: Path = DEFAULT_OPS, snapshots_dir: Path = DEFAULT_STORE) -> Dict[str, Any]:
+def _state_files(ops_dir: Path, snapshots_dir: Path, plan: Optional[dict] = None):
+    """The exact files to preserve, without first deleting anything from the runner."""
+    bundles = set((plan or {}).get("bundles_removed", ()))
+    manifests = set((plan or {}).get("manifests_removed", ()))
+    for path in sorted(ops_dir.rglob("*")):
+        relative = path.relative_to(ops_dir)
+        if path.is_symlink() or not path.is_file() or relative.parts[0] in SKIPPED_IN_OPS or any(part.startswith(".staging-") or part.endswith(".tmp") for part in relative.parts):
+            continue
+        if path.name in KEY_FILES or path.name.startswith(".env") or path.suffix.lower() in KEY_SUFFIXES:
+            continue
+        if len(relative.parts) >= 3 and relative.parts[0] == "bundles" and relative.parts[1] in bundles:
+            continue
+        yield path, ("ops" / relative).as_posix()
+    runs = snapshots_dir / "runs"
+    for path in sorted(runs.glob("*/manifest.json")):
+        if (path.is_file() and not path.is_symlink() and not path.parent.is_symlink()
+                and path.parent.name not in manifests):
+            yield path, ("snapshots" / path.relative_to(snapshots_dir)).as_posix()
+    latest = snapshots_dir / "LATEST"
+    if latest.is_file() and not latest.is_symlink():
+        yield latest, "snapshots/LATEST"
+
+
+def pack_state(target: Path, ops_dir: Path = DEFAULT_OPS, snapshots_dir: Path = DEFAULT_STORE, *, plan: Optional[dict] = None) -> Dict[str, Any]:
     """Write the state archive: the monitoring store and the snapshot manifests, no raw files."""
     ops_dir, snapshots_dir, target = Path(ops_dir), Path(snapshots_dir), Path(target)
     files = 0
     target.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(target, "w:gz") as archive:
-        for path in sorted(ops_dir.rglob("*")):
-            relative = path.relative_to(ops_dir)
-            if path.is_symlink() or not path.is_file() or relative.parts[0] in SKIPPED_IN_OPS or any(part.startswith(".staging-") or part.endswith(".tmp") for part in relative.parts):
-                continue
-            if path.name in KEY_FILES or path.name.startswith(".env") or path.suffix.lower() in KEY_SUFFIXES:
-                continue                                   # no key ever travels in the state, encrypted or not
-            archive.add(path, arcname=("ops" / relative).as_posix(), recursive=False); files += 1
-        for path in sorted((snapshots_dir / "runs").rglob("*")) if (snapshots_dir / "runs").exists() else []:
-            if path.is_file() and not path.is_symlink() and path.name == "manifest.json" and path.parent.parent == snapshots_dir / "runs":
-                archive.add(path, arcname=("snapshots" / path.relative_to(snapshots_dir)).as_posix(), recursive=False); files += 1
-        if (snapshots_dir / "LATEST").is_file():
-            archive.add(snapshots_dir / "LATEST", arcname="snapshots/LATEST", recursive=False); files += 1
+        for path, name in _state_files(ops_dir, snapshots_dir, plan):
+            archive.add(path, arcname=name, recursive=False)
+            files += 1
     return {"archive": str(target), "files": files, "bytes": target.stat().st_size}
 
 
@@ -136,31 +150,32 @@ def unpack_state(archive_path: Path, ops_dir: Path = DEFAULT_OPS, snapshots_dir:
     ops_dir, snapshots_dir, archive_path = Path(ops_dir), Path(snapshots_dir), Path(archive_path)
     if archive_path.stat().st_size > MAX_STATE_BYTES:
         raise ValueError("the state archive is larger than allowed")
-    if ops_dir.exists() and any(ops_dir.iterdir()):
-        raise ValueError(f"{ops_dir} is not empty: the state is only unpacked onto a fresh machine")
+    if any(folder.exists() and any(folder.iterdir()) for folder in (ops_dir, snapshots_dir)):
+        raise ValueError("The state is only unpacked into empty folders.")
     files = 0
     with tarfile.open(archive_path, "r:gz") as archive:
         for member in archive.getmembers():
             if member.isdir():
                 continue
             if not member.isfile():
-                raise ValueError(f"{member.name!r} is not a plain file")
+                raise ValueError("A state member is not a plain file.")
             top, _, rest = member.name.partition("/")
-            if top not in ("ops", "snapshots") or not rest:
-                raise ValueError(f"{member.name!r} is not part of the state")
+            if (top not in ("ops", "snapshots") or not rest or "\\" in rest or ":" in rest
+                    or any(part in ("", ".", "..") for part in rest.split("/"))):
+                raise ValueError("The archive has an invalid state path.")
             if top == "snapshots" and not (rest == "LATEST" or rest.startswith("runs/")):
-                raise ValueError(f"{member.name!r} is not a snapshot manifest")
+                raise ValueError("A state member is not a snapshot manifest.")
             target = _inside(ops_dir if top == "ops" else snapshots_dir, rest)
             target.parent.mkdir(parents=True, exist_ok=True)
             source = archive.extractfile(member)
-            with open(target, "wb") as handle:
+            with open(target, "xb") as handle:
                 shutil.copyfileobj(source, handle)
             files += 1
     return {"files": files}
 
 
 def prune(ops_dir: Path = DEFAULT_OPS, snapshots_dir: Path = DEFAULT_STORE, now_utc: Optional[pd.Timestamp] = None,
-          keep_bundle_days: int = KEEP_BUNDLE_DAYS, keep_manifests: int = KEEP_MANIFESTS) -> Dict[str, Any]:
+          keep_bundle_days: int = KEEP_BUNDLE_DAYS, keep_manifests: int = KEEP_MANIFESTS, *, preview: bool = False) -> Dict[str, Any]:
     """Drop what the jobs no longer need, so that the state does not grow by a model file every day.
 
     Kept: the bundle in service, the one kept for rollback, and every
@@ -184,14 +199,18 @@ def prune(ops_dir: Path = DEFAULT_OPS, snapshots_dir: Path = DEFAULT_STORE, now_
     if pointer.get("current"):                       # never prune a store that has no bundle in service: something is wrong with it
         for folder in sorted(p for p in bundles.iterdir() if p.is_dir()):
             if folder.name not in keep:
-                shutil.rmtree(folder); removed_bundles.append(folder.name)
+                if not preview:
+                    shutil.rmtree(folder)
+                removed_bundles.append(folder.name)
     runs = snapshots_dir / "runs"
     if runs.exists():
         latest = (snapshots_dir / "LATEST").read_text(encoding="utf-8").strip() if (snapshots_dir / "LATEST").exists() else None
         folders = sorted(p for p in runs.iterdir() if p.is_dir())
         for folder in folders[:-keep_manifests] if len(folders) > keep_manifests else []:
             if folder.name != latest:
-                shutil.rmtree(folder); removed_manifests.append(folder.name)
+                if not preview:
+                    shutil.rmtree(folder)
+                removed_manifests.append(folder.name)
     return {"bundles_removed": removed_bundles, "bundles_kept": sorted(keep), "manifests_removed": removed_manifests}
 
 
@@ -351,6 +370,42 @@ def load_state(env: Mapping[str, str], work: Path = Path("incoming"), store: Opt
     return {"state": newest, "bytes": size, "files": unpacked["files"], "states_on_the_release": len(states)}
 
 
+def _restore_readback(copy: Path, key: str, plain_hash: str, ops_dir: Path, snapshots_dir: Path, plan: dict) -> None:
+    """Test decryption and actual extraction in the readback's fresh temporary directory."""
+    scratch = copy.parent
+    plain = scratch / "state.tar.gz"
+    try:
+        decrypt(copy, plain, key)
+        if sha256_file(plain) != plain_hash:
+            raise ValueError
+        restored = unpack_state(plain, scratch / "ops", scratch / "snapshots")
+        expected = {name: original for original, name in _state_files(ops_dir, snapshots_dir, plan)}
+        if "ops/bundles/ACTIVE.json" not in expected or restored["files"] != len(expected):
+            raise ValueError
+        for name, original in expected.items():
+            path = scratch / name
+            if path.is_symlink() or not path.is_file() or sha256_file(path) != sha256_file(original):
+                raise ValueError
+        # Check the actual manifests, without activating either model.
+        pointer = strict_json((scratch / "ops/bundles/ACTIVE.json").read_bytes())
+        if not pointer.get("current"):
+            raise ValueError
+        for role in ("current", "previous"):
+            entry = pointer.get(role)
+            if entry:
+                if (not isinstance(entry["manifest_sha256"], str)
+                        or not re.fullmatch("[0-9a-f]{64}", entry["manifest_sha256"])):
+                    raise ValueError
+                folder = _inside(scratch / "ops/bundles", entry["folder"])
+                bundle = load_bundle(folder, entry["manifest_sha256"])
+                if bundle.bundle_id != entry["bundle_id"]:
+                    raise ValueError
+    except (Exception, SystemExit):
+        raise StorageError("state restore verification failed, previous states retained") from None
+    finally:
+        plain.unlink(missing_ok=True)
+
+
 def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Optional[ReleaseStore] = None, now_utc: Optional[pd.Timestamp] = None) -> Dict[str, Any]:
     """Store the state under a new name, check that it arrived whole, then drop the oldest ones.
 
@@ -374,6 +429,8 @@ def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Opt
     record = Path(env.get("B311_LOADED_STATE") or LOADED_STATE)
     if record.is_file():
         loaded = record.read_text(encoding="utf-8").strip()
+        if loaded and not before:
+            raise StorageError("The state this run restored is no longer listed. No new state was uploaded.")
         if before and before[-1] != loaded:
             raise StorageError("a newer state was stored after this run loaded its own, so this run's state was not saved on top of it. "
                                "Nothing is lost. Run the command again: it will start from the newer state.")
@@ -383,22 +440,30 @@ def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Opt
     run_id = re.sub(r"[^A-Za-z0-9]", "", env.get("GITHUB_RUN_ID") or "") or "local"
     attempt = re.sub(r"[^0-9]", "", env.get("GITHUB_RUN_ATTEMPT") or "") or "1"
     name = f"state-{stamp:%Y%m%dT%H%M%S}Z-r{run_id}-{attempt}.tar.gz.gpg"
-    pruned = prune(ops_dir, snapshots_dir)
+    # Exclude expired files from this archive without discarding a local or
+    # remote recovery option until the uploaded state has actually restored.
+    plan = prune(ops_dir, snapshots_dir, now_utc=stamp, preview=True)
     plain, encrypted = work / "state.tar.gz", work / name
-    packed = pack_state(plain, ops_dir, snapshots_dir)
     try:
+        packed = pack_state(plain, ops_dir, snapshots_dir, plan=plan)
+        plain_hash = sha256_file(plain)
         encrypt(plain, encrypted, env.get("B311_STORE_KEY", ""))
     finally:
         plain.unlink(missing_ok=True)
+    encrypted_hash = sha256_file(encrypted)
     stored = store.upload(name, encrypted, title="Service state", notes="Private files of the scheduled jobs. state-*.tar.gz.gpg is encrypted.")
     with tempfile.TemporaryDirectory(dir=work) as check:
         copy = Path(check) / "readback.gpg"
         store.download(name, copy, MAX_STATE_BYTES)
-        if sha256_file(copy) != sha256_file(encrypted):
+        if sha256_file(copy) != encrypted_hash:
             raise StorageError("state readback mismatch, previous states retained")
+        _restore_readback(copy, env.get("B311_STORE_KEY", ""), plain_hash, ops_dir, snapshots_dir, plan)
     after = stored_states(store)
-    if not after or after[-1] != name:
-        raise StorageError("the state was uploaded but is not listed as the newest complete one")
+    if after != [*before, name]:
+        raise StorageError("the state listing changed during verification, previous states retained")
+    if prune(ops_dir, snapshots_dir, now_utc=stamp, preview=True) != plan:
+        raise StorageError("the local state changed during verification, previous states retained")
+    pruned = prune(ops_dir, snapshots_dir, now_utc=stamp)
     removed = []
     for old in after[:-KEEP_STATES]:
         store.delete(old); removed.append(old)
@@ -408,7 +473,8 @@ def save_state(env: Mapping[str, str], work: Path = Path("outgoing"), store: Opt
     if summary.is_file():
         projected = safe_monitoring(strict_json(summary.read_bytes()))
         store.upload("monitoring.json", json.dumps(projected, allow_nan=False).encode("utf-8"), replace=True)
-    return {"state": name, "bytes": stored["size"], "files": packed["files"], "older_states_removed": len(removed), "states_on_the_release": len(after) - len(removed),
+    return {"state": name, "bytes": stored["size"], "files": packed["files"], "restore_verified": True,
+            "older_states_removed": len(removed), "states_on_the_release": len(after) - len(removed),
             "bundles_pruned": len(pruned["bundles_removed"]), "monitoring_summary_stored": summary.is_file()}
 
 
@@ -431,8 +497,31 @@ def save_output(env: Mapping[str, str], store: Optional[ReleaseStore] = None, no
     return {"output": name}
 
 
-_POINTER_FIELDS = {"bundle_id", "model_version", "recipe", "data_cutoff", "archive",
-                   "archive_sha256", "archive_bytes", "manifest_sha256", "signature"}
+def _signed_history(env: Mapping[str, str], wanted: dict) -> set[str]:
+    """Read the signer's bounded private evidence, never a file from the model release."""
+    path = Path(env.get("B311_OPS_STORE") or DEFAULT_OPS) / ROTATION
+    if not os.path.lexists(path):
+        return set()  # Earlier producers and direct, single-pointer publications.
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
+            raise ValueError
+        record = strict_json(path.read_bytes())
+        expected = {name: pointer_digest(value) for name, value in wanted.items()}
+        if (set(record) != {"version", "offered", "recent"} or type(record["version"]) is not int or record["version"] != 1
+                or record["offered"] != expected or not isinstance(record["recent"], list)
+                or not 0 < len(record["recent"]) <= MAX_RECEIPTS):
+            raise ValueError
+        trusted = set()
+        for item in record["recent"]:
+            if (set(item) != {"digest", "fields"} or set(item["fields"]) != POINTER_FIELDS - {"signature"}
+                    or not re.fullmatch("[a-f0-9]{64}", item["digest"]) or item["digest"] in trusted):
+                raise ValueError
+            trusted.add(item["digest"])
+        if not set(expected.values()) <= trusted:
+            raise ValueError
+        return trusted
+    except Exception:
+        raise StorageError("The private signing record is invalid or does not match this publication.") from None
 
 
 def _publication(folder: Path, name: str) -> tuple[dict, bytes, bytes]:
@@ -448,7 +537,7 @@ def _publication(folder: Path, name: str) -> tuple[dict, bytes, bytes]:
             raise ValueError
         raw = path.read_bytes()
         pointer = strict_json(raw)
-        if not isinstance(pointer, dict) or set(pointer) != _POINTER_FIELDS:
+        if not isinstance(pointer, dict) or set(pointer) != POINTER_FIELDS:
             raise ValueError
         archive = pointer["archive"]
         if (not isinstance(archive, str) or not PUBLIC_ARCHIVE.fullmatch(archive)
@@ -499,6 +588,8 @@ def publish_bundle(env: Mapping[str, str], store: Optional[ReleaseStore] = None)
         wanted[name], payloads[name] = pointer, raw
         if archives.setdefault(pointer["archive"], data) != data:
             raise SystemExit("two different archives have the same name. Nothing was published.")
+    history = _signed_history(env, wanted)
+    fresh = {pointer_digest(p) for p in wanted.values()}
 
     listing = store.files()
     versions = {asset["name"]: asset["id"] for asset in listing}
@@ -538,13 +629,57 @@ def publish_bundle(env: Mapping[str, str], store: Optional[ReleaseStore] = None)
             return False
         return bool(pointer.get("archive_sha256")) and on_release(pointer["archive"]) == pointer["archive_sha256"]
 
-    usable = {name: whole(pointer) for name, pointer in before.items()}
-    if FALLBACK not in wanted and not usable[FALLBACK] and usable[POINTER] and wanted[POINTER] != before[POINTER]:
+    intact = {name: whole(pointer) for name, pointer in before.items()}
+
+    def trusted(name: str) -> bool:
+        """An intact archive alone says nothing about its pointer's signature."""
+        if not intact[name]:
+            return False
+        pointer = before[name]
+        try:
+            digest = pointer_digest(pointer)
+        except (TypeError, ValueError, RecursionError):
+            return False
+        if digest in fresh:
+            return True
+        if digest not in history:
+            return False
+        # An older signed bundle must also satisfy the current service's
+        # release policy. Check its exact bytes before relying on it.
+        from b311.serving.predictor import Predictor, release_check
+        data = read_stored(pointer["archive"], MAX_ARCHIVE_BYTES)
+        try:
+            with tempfile.TemporaryDirectory() as scratch:
+                verified = unpack(data, pointer, Path(scratch))
+                release_check(Predictor(load_bundle(verified, pointer["manifest_sha256"])))
+        except Exception:
+            return False
+        return True
+
+    changing = any(before[name] != pointer for name, pointer in wanted.items())
+    order = (POINTER, FALLBACK)
+    if changing and POINTER in versions:
+        if FALLBACK not in versions or trusted(POINTER):
+            order = (FALLBACK, POINTER)
+        elif not trusted(FALLBACK):
+            # Both names exist. Neither is known to survive a cold start.
+            # Do not guess which one is the only live recovery path.
+            raise StorageError("No trusted stored pointer to protect during rotation. Review required. Nothing was changed.")
+    if FALLBACK not in wanted and order[0] == FALLBACK and trusted(FALLBACK):
+        order = (POINTER, FALLBACK)
+    if FALLBACK not in wanted and order[0] == FALLBACK:
         # A legacy one-pointer producer must not take down the only working pointer.
         wanted[FALLBACK], payloads[FALLBACK] = wanted[POINTER], payloads[POINTER]
     to_upload = [name for name, data in archives.items() if on_release(name) != hashlib.sha256(data).hexdigest()]
-    if any(usable[name] and old["archive"] in to_upload for name, old in before.items()):
+    if any(intact[name] and old["archive"] in to_upload for name, old in before.items()):
         raise StorageError("refusing to overwrite a recoverable archive")
+    # A short-lived bad read is not proof an existing archive needs repair.
+    # Confirm the same mismatch before removing its observed asset ID.
+    for name in to_upload:
+        if name in versions:
+            reread = read_stored(name, MAX_ARCHIVE_BYTES)
+            if hashlib.sha256(reread).hexdigest() != held[name]:
+                raise StorageError("archive readback was inconsistent, so nothing was changed")
 
     def put(name: str, data: bytes) -> None:
         store.upload(name, data, replace=name in versions, replace_id=versions.get(name))
@@ -554,7 +689,7 @@ def publish_bundle(env: Mapping[str, str], store: Optional[ReleaseStore] = None)
     for archive in to_upload:
         put(archive, archives[archive])
     replaced = []
-    for name in ([FALLBACK, POINTER] if usable[POINTER] else [POINTER, FALLBACK]):
+    for name in order:
         if name in wanted and before[name] != wanted[name]:
             put(name, payloads[name])
             replaced.append(name)
@@ -565,12 +700,12 @@ def publish_bundle(env: Mapping[str, str], store: Optional[ReleaseStore] = None)
     if not result["changed"]:
         return result
     keep = set(archives)
-    if FALLBACK not in wanted and usable[FALLBACK]:
+    if FALLBACK not in wanted and intact[FALLBACK]:
         keep.add(before[FALLBACK]["archive"])
     # Another publication or a lagging listing must not cause pruning of
     # any archive whose pointer we didn't verify.
     for name in (POINTER, FALLBACK):
-        if name in wanted or usable[name]:
+        if name in wanted or intact[name]:
             if strict_json(store.read(name, 65536)) != wanted.get(name, before[name]):
                 raise StorageError("the published pointer changed before cleanup")
     old = sorted((f for f in listing if PUBLIC_ARCHIVE.fullmatch(f["name"]) and f["name"] not in keep),

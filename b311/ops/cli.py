@@ -45,7 +45,7 @@ from b311.config import FINAL_HOLDOUT_START
 from b311.dataset import build_cases, mappings_hash, records_hash
 from b311.ops.disclosure import safe_monitoring, safe_weekly_report
 from b311.ops import pipeline, predictions as prediction_log, quality, scoring
-from b311.ops.publish import FALLBACK, publish
+from b311.ops.publish import FALLBACK, publish, remember_publication
 from b311.ops.store import OpsStore, Paused
 from b311.recipes import RECIPES
 from b311.release import data_cutoff
@@ -179,6 +179,7 @@ def do_publish(store: OpsStore, folder: Path) -> Dict[str, Any]:
     publish(store.path("bundles", fallback["folder"]), folder, key, pointer_name=FALLBACK)
     summary = store.read_json(pipeline.MONITORING)
     pointer = publish(store.path("bundles", current["folder"]), folder, key, monitoring=safe_monitoring(summary) if summary else None)
+    remember_publication(store, folder, key)
     print(f"fallback for a service that cannot use it: {fallback['bundle_id']} ({fallback['why']})")
     return pointer
 
@@ -206,7 +207,8 @@ def cmd_start(args) -> int:
                              trained=trained, evaluation=evaluation, trigger=trigger(), policy=policy)
     print("Initial bundle verified")
     if args.publish:
-        print(json.dumps(do_publish(store, Path(args.publish)), indent=1))
+        do_publish(store, Path(args.publish))
+        print("Initial bundle published")
     return 0
 
 

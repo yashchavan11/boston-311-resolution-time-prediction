@@ -91,10 +91,10 @@ class RefusingToStore:
         return self.github.open(request, timeout)
 
 
-def send(github, folder, link=None):
+def send(github, folder, link=None, *, ops=None):
     """One run of the publishing step. Returns what it reported and how many calls it made."""
     link = link or Until(github)
-    env = {**ENV, "B311_PUBLISH_DIR": str(folder)}
+    env = {**ENV, "B311_PUBLISH_DIR": str(folder), "B311_OPS_STORE": str(ops or folder.parent / "no-private-history")}
     result = hosted.publish_bundle(env, store=hosted.public_store(env, opener=link, plain_opener=link.cdn, sleep=lambda seconds: None))
     return result, getattr(link, "calls", None)
 
@@ -515,7 +515,7 @@ class TestWhatIsNeverOfferedAsTheFallback:
         assert fallback_for_publication(run.store)["bundle_id"] == held and fallback_for_publication(run.store)["why"] == "the earlier bundle shows other things"
         folder = tmp_path / "published-held"
         cli.do_publish(run.store, folder)
-        send(github, folder)
+        send(github, folder, ops=run.store.root)
         github.releases[101]["assets"] = {asset_id: asset for asset_id, asset in github.releases[101]["assets"].items() if asset["name"] != POINTER}
         reader = private_release_reader(REPOSITORY, RELEASE, TOKEN, opener=github, plain_opener=github.cdn, sleep=lambda seconds: None)
         app = create_app(None, admin_token=ADMIN, now=lambda: snapshot_on(run.world, 1).data_end + pd.Timedelta(hours=3), bundle_source=reader, bundle_key=KEY,

@@ -322,8 +322,19 @@ def machine(tmp_path: Path, name: str, **more) -> dict:
 
 
 def fill(env: dict, marker: str = "first") -> None:
+    from b311.bundle import load_bundle
+    from b311.release import build_bundle
+    from tests.test_target_and_features import cases_from, history_rows
     ops, snapshots = Path(env["B311_OPS_STORE"]), Path(env["B311_SNAPSHOT_STORE"])
-    write(ops / "bundles" / "ACTIVE.json", "{}"); write(ops / "registry" / "cases.parquet", f"registry {marker} CASE-ROWS-IN-THE-CLEAR")
+    folder = ops / "bundles" / "fixture"
+    if not folder.exists():
+        city = ops.parent / "invented"
+        city.mkdir(parents=True)
+        build_bundle(cases_from(city, history_rows(days=95)), folder, model_version="fixture", recipe="service_curve_daily")
+    bundle = load_bundle(folder)
+    pointer = {"current": {"folder": folder.name, "bundle_id": bundle.bundle_id, "manifest_sha256": bundle.manifest_sha256}, "previous": None}
+    write(ops / "bundles" / "ACTIVE.json", json.dumps(pointer))
+    write(ops / "registry" / "cases.parquet", f"registry {marker} CASE-ROWS-IN-THE-CLEAR")
     write(ops / "predictions" / "index.jsonl", "{}\n"); write(ops / "monitoring" / "latest.json", json.dumps({"alerts": {"open": []}, "marker": marker}))
     write(snapshots / "runs" / "20270101T140000Z" / "manifest.json", '{"rows": 1}'); write(snapshots / "LATEST", "20270101T140000Z")
 
@@ -356,11 +367,13 @@ class TestSavingAndLoadingTheState:
         one, two = machine(tmp_path, "one"), machine(tmp_path, "two")
         fill(one)
         saved = self.save(github, one, tmp_path, "2027-01-05 14:40:12")
-        assert saved["state"] == "state-20270105T144012Z-r7001-1.tar.gz.gpg" and saved["files"] == 6 and saved["monitoring_summary_stored"] is True
+        expected_files = 6 + len(tree(Path(one["B311_OPS_STORE"]) / "bundles/fixture"))
+        assert saved["state"] == "state-20270105T144012Z-r7001-1.tar.gz.gpg" and saved["files"] == expected_files and saved["monitoring_summary_stored"] is True
+        assert saved["restore_verified"] is True
         stored = github.data("service-state", saved["state"])
         assert b"CASE-ROWS-IN-THE-CLEAR" not in stored and stored[:2] != b"\x1f\x8b", "what is stored is neither readable nor a plain archive"
         loaded = self.load(github, two, tmp_path)
-        assert loaded["state"] == saved["state"] and loaded["files"] == 6
+        assert loaded["state"] == saved["state"] and loaded["files"] == expected_files
         assert tree(Path(two["B311_OPS_STORE"])) == tree(Path(one["B311_OPS_STORE"])) and tree(Path(two["B311_SNAPSHOT_STORE"])) == tree(Path(one["B311_SNAPSHOT_STORE"]))
         assert not list((tmp_path / "in").glob("*.tar.gz")), "the decrypted archive is removed after unpacking"
         assert not list((tmp_path / "out").rglob("state.tar.gz")), "and so is the one made before encrypting"
@@ -618,6 +631,7 @@ class TestPublishingTheBundle:
         folder = tmp_path / "published"
         pointer = publish(bundle_dir, folder, b"synthetic", monitoring={"marker": "PRIVATE-MONITORING-DATA"})
         env = {"GITHUB_REPOSITORY": "someone/private", "GITHUB_TOKEN": TOKEN, "B311_PUBLISH_DIR": str(folder)}
+        env["B311_OPS_STORE"] = str(tmp_path / "no-private-history")
         github = FakeGitHub(env["GITHUB_REPOSITORY"])
         github.new_release("service-data")
         return github, env, folder, pointer
@@ -650,13 +664,17 @@ class TestPublishingTheBundle:
         assert self.send(github, env) == {"published": pointer["bundle_id"], "changed": False}
         assert not any(c[1] in ("POST", "DELETE") for c in github.calls)
 
-    def test_a_new_pointer_for_the_same_archive_keeps_the_archive(self, prepared):
+    def test_a_new_pointer_for_the_same_archive_keeps_the_archive(self, prepared, bundle_dir):
+        from b311.ops.publish import publish, verify_pointer
         github, env, folder, pointer = prepared
         self.send(github, env)
-        path = folder / "ACTIVE.json"
-        path.write_text(json.dumps({**pointer, "signature": "e" * 64}), encoding="utf-8")
+        replacement_key = b"replacement for this invented release only"
+        new = publish(bundle_dir, folder, replacement_key)
+        assert new["archive"] == pointer["archive"] and new["signature"] != pointer["signature"]
         assert self.send(github, env)["archive_uploaded"] is False
-        assert json.loads(github.data("service-data", "ACTIVE.json"))["signature"] == "e" * 64
+        active = json.loads(github.data("service-data", "ACTIVE.json"))
+        assert active == new
+        verify_pointer(active, replacement_key)
 
     def test_same_size_wrong_bytes_are_repaired_if_the_archive_is_broken(self, prepared):
         github, env, folder, pointer = prepared

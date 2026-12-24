@@ -48,6 +48,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from b311.bundle import load_bundle
+from b311.ops.store import OpsStore
 
 ALLOWED_FILES = {"manifest.json", "state.json", "options.json", "evidence.json", "evaluation.json", "curves.json", "model.txt", "legacy.json"}
 # Both draft names are reserved. A complete bundle also contains private state
@@ -57,6 +58,10 @@ MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_MEMBER_BYTES = 80 * 1024 * 1024
 POINTER = "ACTIVE.json"
 FALLBACK = "FALLBACK.json"
+ROTATION = "publication/rotation.json"
+MAX_RECEIPTS = 16
+POINTER_FIELDS = frozenset({"bundle_id", "model_version", "recipe", "data_cutoff", "archive",
+                            "archive_sha256", "archive_bytes", "manifest_sha256", "signature"})
 
 
 def signature(key: bytes, archive_sha256: str, manifest_sha256: str, bundle_id: str) -> str:
@@ -144,6 +149,51 @@ def verify_pointer(pointer: Dict[str, Any], key: bytes) -> None:
         raise UntrustedBundle("the pointer's signature does not match: it was not written by the scheduled job")
     if Path(pointer["archive"]).name != pointer["archive"] or not pointer["archive"].endswith(".tar.gz"):
         raise UntrustedBundle("the pointer names an archive outside the download folder")
+
+
+def pointer_digest(pointer: dict) -> str:
+    """Fingerprint every field, including the signature, independent of JSON whitespace."""
+    encoded = json.dumps(pointer, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def remember_publication(store: OpsStore, folder: Path, key: bytes) -> None:
+    """Record only locally signed choices in the private, encrypted job state.
+
+    The signing step checks both fresh pointers. It also reconstructs past
+    signatures in memory so a key change cannot carry trust forward. Neither
+    the key nor a signature is written to the receipt. A receipt says a
+    pointer was signed here, not that an upload or activation succeeded.
+    """
+    recent = {}
+    offered = {}
+    try:
+        for name in (POINTER, FALLBACK):
+            pointer = strict_json((Path(folder) / name).read_bytes())
+            if set(pointer) != POINTER_FIELDS:
+                raise ValueError
+            verify_pointer(pointer, key)
+            digest = pointer_digest(pointer)
+            offered[name] = digest
+            recent[digest] = {k: v for k, v in pointer.items() if k != "signature"}
+        previous = store.read_json(ROTATION, None)
+        if previous is not None:
+            if previous.get("version") != 1 or len(previous["recent"]) > MAX_RECEIPTS:
+                raise ValueError
+            for item in previous["recent"]:
+                fields = item["fields"]
+                if set(fields) != POINTER_FIELDS - {"signature"}:
+                    raise ValueError
+                proof = signature(key, fields["archive_sha256"], fields["manifest_sha256"], fields["bundle_id"])
+                digest = pointer_digest({**fields, "signature": proof})
+                if hmac.compare_digest(digest, item["digest"]):
+                    recent.setdefault(digest, fields)
+                if len(recent) == MAX_RECEIPTS:
+                    break
+        store.write_json(ROTATION, {"version": 1, "offered": offered,
+                                   "recent": [{"digest": digest, "fields": fields} for digest, fields in recent.items()]})
+    except Exception:
+        raise UntrustedBundle("Cannot verify or record the private publication history.") from None
 
 
 def unpack(data: bytes, pointer: Dict[str, Any], target: Path) -> Path:
