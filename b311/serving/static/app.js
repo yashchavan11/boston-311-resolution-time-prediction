@@ -246,9 +246,9 @@
     reportedOff.hidden = lookupOn || describeOn;
     samples.hidden = features().lookup !== "synthetic";
     setDescribeOpen(!describeForm.hidden && describeOn);
-    var today = Core.bostonToday();
+    var today = CONFIG.today || Core.bostonToday();          // a recorded preview holds its clock still and says which day it is
     reportedOn.max = today;
-    reportedOn.min = (parseInt(today.slice(0, 4), 10) - 2) + today.slice(4);
+    reportedOn.min = CONFIG.earliestDay || (parseInt(today.slice(0, 4), 10) - 2) + today.slice(4);
   }
 
   // ---- the lists the page needs ----------------------------------------------------------------
@@ -271,6 +271,7 @@
         "City records current to " + momentText(data.data_cutoff_boston_time) + " (Boston time). No account, address or contact details are asked for or stored.";
     }
     if (features().lookup === "synthetic") { loadSamples(); }
+    if (toRestore) { restore(toRestore); }
   }
   function remembered() {
     // The public lists from the last visit, kept in this browser so the page is usable before the service answers.
@@ -430,10 +431,12 @@
     return button;
   }
 
+  // The only thing this page ever writes to its own address: the name of the other half of the product.
+  function goPlanning() { window.location.hash = "#planning"; }
   function planningButton(label, secondary) {
     var button = el("button", label, secondary ? "secondary" : "");
     button.type = "button";
-    button.addEventListener("click", function () { window.location.hash = "#planning"; });
+    button.addEventListener("click", goPlanning);
     return button;
   }
 
@@ -445,7 +448,7 @@
     event.preventDefault();
     describedCombo.close();
     if (!describedCombo.value() && !describedCombo.settle(false)) { describedCombo.fail("Choose what you reported from the list."); return; }
-    var day = reportedOn.value, today = Core.bostonToday();
+    var day = reportedOn.value, today = CONFIG.today || Core.bostonToday();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today) {
       fieldError(reportedOnError, reportedOn, day > today ? "That day is in the future. Choose the day you reported it." : "Choose the day you reported it.");
       reportedOn.focus(); return;
@@ -574,6 +577,22 @@
     holder.appendChild(label); holder.appendChild(select);
     return holder;
   }
+
+  // ---- for a host that reloads the page under the visitor (a preview that is republished) ------
+  // What may be kept across such a reload: which half was open, and the issue type and neighborhood chosen for a
+  // request not yet made. Never a request number, and never anything about a request that exists.
+  var toRestore = null;
+  function restore(kept) {
+    if (!kept || kept.mode !== "planning") { return; }
+    if (!options) { toRestore = kept; return; }
+    toRestore = null;
+    if (mode !== "planning") { goPlanning(); showMode("planning", false); }
+    if (kept.service && findService(kept.service)) { planningCombo.set(kept.service); askPlanning(kept.service, kept.neighborhood || ""); }
+  }
+  window.B311_PAGE = {
+    snapshot: function () { return { mode: mode, service: planning.service, neighborhood: planning.neighborhood }; },
+    restore: restore
+  };
 
   // ---- start -----------------------------------------------------------------------------------
   // A browser may put back what was typed before a reload. The page starts from nothing instead,

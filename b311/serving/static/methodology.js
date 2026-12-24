@@ -32,9 +32,14 @@
     return wrap;
   }
 
-  var BASE = (window.B311_CONFIG && window.B311_CONFIG.apiBase) || "";
-  fetch(BASE + "/api/v1/model", { headers: { Accept: "application/json" } })
-    .then(function (response) { if (!response.ok) { throw new Error("status " + response.status); } return response.json(); })
+  var CONFIG = window.B311_CONFIG || {};
+  var BASE = CONFIG.apiBase || "";
+  // A preview replaces the service with recorded answers (CONFIG.transport). Otherwise the facts come from the service itself.
+  var facts = CONFIG.transport
+    ? CONFIG.transport({ method: "GET", path: "/model" }).then(function (reply) { if (reply.status !== 200) { throw new Error("status " + reply.status); } return reply.body; })
+    : fetch(BASE + "/api/v1/model", { headers: { Accept: "application/json" } })
+        .then(function (response) { if (!response.ok) { throw new Error("status " + response.status); } return response.json(); });
+  facts
     .then(function (data) {
       var facts = document.getElementById("data-facts");
       var prov = data.provenance || {}, training = prov.training || {};

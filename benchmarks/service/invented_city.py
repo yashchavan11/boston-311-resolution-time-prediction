@@ -38,7 +38,7 @@ from b311.serving.predictor import boston_now
 from tests.resident_world import resident_bundle, resident_cases
 
 # The described requests the preview can answer: these many days back from the day of recording.
-DESCRIBED_DAYS_BACK = list(range(0, 15)) + [17, 21, 25, 30, 35, 45, 60]
+DESCRIBED_DAYS_BACK = list(range(0, 61))
 
 
 def build(work: Path, now: pd.Timestamp) -> Path:
@@ -69,7 +69,8 @@ def record(args) -> int:
                                    rate_limit_per_minute=10**9, lookup_rate_limit_per_minute=10**9))
     options = client.get("/api/v1/options").json()
     samples = client.get("/api/v1/lookups/samples").json()
-    recorded = {"recorded_at_boston_time": now.strftime("%Y-%m-%dT%H:%M:%S"), "options": options, "samples": samples, "model": client.get("/api/v1/model").json(),
+    recorded = {"recorded_at_boston_time": now.strftime("%Y-%m-%dT%H:%M:%S"), "today": now.strftime("%Y-%m-%d"),
+                "earliest_day": (now.normalize() - pd.Timedelta(days=max(DESCRIBED_DAYS_BACK))).strftime("%Y-%m-%d"), "options": options, "samples": samples, "model": client.get("/api/v1/model").json(),
                 "predictions": {}, "lookups": {}, "open_requests": {}}
     for service in options["services"]:
         for place in [""] + (options["neighborhoods"] if args.neighborhoods else []):
