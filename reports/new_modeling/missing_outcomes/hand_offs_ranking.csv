@@ -1,0 +1,5 @@
+if,compared_with,difference_pct,low_pct,high_pct
+a hand-off is never closed (the product),service's own curve,-1.3300403290519154,-1.7392781557747963,-0.8444780800369605
+a hand-off is never closed (the product),time-slot curve,-0.8326222168619686,-1.2147752898957993,-0.3845470625197468
+a hand-off counts as closed,service's own curve,-0.48649439147110163,-1.038596639963437,0.15406631753599104
+a hand-off counts as closed,time-slot curve,0.021370725267314913,-0.5023899407377982,0.6659010775875007

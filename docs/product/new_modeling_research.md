@@ -20,6 +20,7 @@ python benchmarks/new_modeling/closure_meaning.py     # section 5: what a closur
 python benchmarks/new_modeling/lifecycle.py           # section 6: when each idea about the life of a request can be tested (1 second)
 python benchmarks/new_modeling/service_policy.py      # section 7: a method for each service (7 seconds)
 python benchmarks/new_modeling/headroom.py            # section 8: how much any forecast could still gain (39 seconds)
+python benchmarks/new_modeling/missing_outcomes.py    # section 9: what the file does not say (11 seconds)
 ```
 
 ## 1. The City's target closure date: what it is
@@ -410,7 +411,7 @@ A forecast was split into its level (is it closed within 30 days at all) and its
 
 **The question.** Yash asked for the distinction between administrative closure and actual resolution, and about reassigned and reopened cases. The file says that a request was closed and whether it was marked resolved or noted (acknowledged, no work recorded). It never says whether the problem was gone.
 
-**Two sources that had not been used.** The same spot before and after a closure, for 54,994 closed development requests in 25 services. And two pictures of 2.5 million legacy cases of 2015 to 2024, taken nine months apart (March and December 2026). Tables are in [`reports/new_modeling/closure_meaning/`](../../reports/new_modeling/closure_meaning/). Everything here is descriptive.
+**Two sources.** The same spot before and after a closure, for 54,994 closed development requests in 25 services. And two pictures of 2.5 million legacy cases of 2015 to 2024, taken nine months apart (March and December 2026). The data audit had compared these two copies before (its section 3), and the counts of vanished, added and reopened cases here agree with it. What is added is the team queue of cases that were still open. Tables are in [`reports/new_modeling/closure_meaning/`](../../reports/new_modeling/closure_meaning/). Everything here is descriptive.
 
 ### 5.1 "Noted" is not followed by more complaints than "resolved"
 
@@ -444,7 +445,7 @@ In the new system one day apart, no closed case was open again. **Reopened cases
 
 - **183,290 cases of 2015 to 2024 were still open in March 2026**, 7% of all. One in eight of them was closed in the following eight months (`still_open_in_march.csv`).
 - **Where the team queue had changed, 44% were closed; where it had not, 12%.** Only 1.2% had a change, and the two pictures do not say which came first: a case may be moved because someone is dealing with it. It is a reason to follow reassignments in the daily copies, and not yet a finding.
-- **2.2% of the cases in the March files were gone by December.** A third of them were still open. By far the most common kinds are general comments and street light outages, so this is a clean-up of the old files and not a random loss. The December files also hold 77,593 cases of those years (3.0%) that the March files did not. Both matter for anything counted from the legacy files, and the work on missing data returns to them.
+- **2.2% of the cases in the March files were gone by December.** A third of them were still open. By far the most common kinds are general comments and street light outages, so this is a clean-up of the old files and not a random loss. The December files also hold 77,593 cases of those years (3.0%) that the March files did not, nearly all of them bulk item and mattress pickups, as the audit found. Section 9 asks whether either matters for the training data.
 
 ### 5.5 Conclusion
 
@@ -541,3 +542,45 @@ Counted between the copies of 22 and 23 December 2026, 113,500 cases in both, 12
 **Where the information is.** The largest step is the team: about 5 points beyond everything else. It is not known when a resident files, and it is in the file the next morning. Part of it may be hindsight, because a request can be moved to the team that then closes it. It is the most promising input for requests that are already open, and that is passed to the research that owns them.
 
 **Conclusion.** For new requests, stop looking for a better model on this file. More accuracy needs information the City does not publish: work orders, crew schedules, or a feed that shows the same day. Exploratory, 39 seconds. The limit is measured with the project's usual learner, and a stronger one could move it a little.
+
+## 9. What the file does not say
+
+**The question.** Could anything missing from the file change what a resident is told, or which model is better? Requests that never reach the file at all were measured by the request-signals research (about 1 in 25, mostly open ones). Three other gaps are looked at here. **Nothing is corrected:** a correction would need an assumption the data cannot support (`missing_outcomes/`).
+
+### 9.1 Hand-offs: the truth lies between two ends
+
+When a request goes to another team or system its record ends. The product counts it as never closed within the time. At the other end, every one of them was dealt with in time. Answered requests of the eight windows (`hand_offs.csv`):
+
+| Service | Closed within a week | If every hand-off counted | In the page's words |
+|---|---|---|---|
+| Other | 66% | 96% | about 7 in 10, or almost all |
+| Utility Contractor Complaints | 43% | 55% | about 4 in 10, or about 6 in 10 |
+| Illegally Blocked Sidewalk | 78% | 88% | about 8 in 10, or about 9 in 10 |
+| Sidewalk Repair | 20% | 27% | about 2 in 10, or about 3 in 10 |
+| Park Groundskeeping | 72% | 76% | about 7 in 10, or about 8 in 10 |
+| Pothole | 61% | 66% | about 6 in 10, or about 7 in 10 |
+| Litter & Debris | 92% | 95% | about 9 in 10, or almost all |
+| Every answered request | 81% | 84% | about 8 in 10 either way |
+
+For the other 18 of 25 services the words do not move, or too few were handed off to show. **Only "Other" and Utility Contractor Complaints could be off by more than one step.** For "Other" the sentence hides what mostly happens: 29% are passed to another queue within a week. **Recommendation:** for "Other" the page should say so.
+
+### 9.2 The model's lead rests partly on how hand-offs are counted
+
+| Released model on answered requests | Against the service's own curve | Against the time-slot curve |
+|---|---|---|
+| A hand-off is never closed (the product's definition) | −1.3% (−1.7 to −0.8) | −0.8% (−1.2 to −0.4) |
+| A hand-off counts as closed | −0.5% (−1.0 to 0.2) | 0.0% (−0.5 to 0.7) |
+
+The forecasts were not refitted for the second line, so it does not show how good models of that event would be. It shows that part of what the trained half has learned is which requests are handed off. That is legitimate under the product's definition, and one more reason to call the model's lead small.
+
+### 9.3 Legacy cases that vanished were like the rest
+
+Of the legacy cases of 2023 and 2024, 9,733 were gone by December. 56.7% of them had been closed within a week, against 58.1% for the cases of the same types that stayed (`legacy_left.csv`). So the cleaned files do not bend the closing shares the trees learn from. The 75,006 added cases are of types that do not exist in the new system.
+
+### 9.4 A missing neighborhood
+
+254 answered requests had none. The model said 80% closed within a week and 75% were, on a group where chance alone moves the share by 3 points (`empty_fields.csv`). Nothing to act on.
+
+### 9.5 Conclusion
+
+The numbers on the page stand, with one addition for "Other". The largest uncertainty about what a resident is told is not in the model: it is what happens after a hand-off, which only the City knows. **Status:** descriptive, 11 seconds.

@@ -1,0 +1,3 @@
+field,requests,closed_in_a_week,average_forecast,average_of_the_words,squared_error
+neighborhood given,44561,0.8065,0.817,0.811,0.1035
+neighborhood missing,254,0.75,0.804,0.797,0.1196

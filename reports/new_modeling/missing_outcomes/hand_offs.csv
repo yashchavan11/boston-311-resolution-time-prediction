@@ -1,0 +1,27 @@
+service,closed_in_a_week,closed_or_handed_off_in_a_week,handed_off_in_a_week,words_now,words_at_the_other_end
+Other,0.66,0.955,0.294,about 7 in 10,almost all
+Utility Contractor Complaints,0.427,0.551,0.125,about 4 in 10,about 6 in 10
+Illegally Blocked Sidewalk,0.776,0.88,0.104,about 8 in 10,about 9 in 10
+Construction Debris,0.87,0.95,0.08,about 9 in 10,about 9 in 10
+Sidewalk Repair,0.197,0.272,0.076,about 2 in 10,about 3 in 10
+Unauthorized Signage,0.87,0.93,0.06,about 9 in 10,about 9 in 10
+Park Groundskeeping,0.72,0.76,0.05,about 7 in 10,about 8 in 10
+Pothole,0.612,0.655,0.043,about 6 in 10,about 7 in 10
+every answered request,0.8062,0.841,0.0348,about 8 in 10,about 8 in 10
+Broken Park Equipment,0.48,0.51,0.03,about half,about half
+Litter & Debris,0.924,0.95,0.027,about 9 in 10,almost all
+Overflowing Trash,0.923,0.947,0.025,about 9 in 10,about 9 in 10
+Overgrown Weeds,0.96,0.98,0.02,almost all,almost all
+Illegal Dumping or Disposal,0.951,0.97,0.019,almost all,almost all
+Pruning Request,0.436,0.449,0.013,about 4 in 10,about 4 in 10
+Dead Animal General,0.961,0.973,0.011,almost all,almost all
+Improper Trash Storage,0.963,0.973,0.009,almost all,almost all
+Street Light Outage,0.319,0.327,0.008,about 3 in 10,about 3 in 10
+Domestic Animal Issue,0.835,0.835,0.0,about 8 in 10,about 8 in 10
+Fallen Tree or Branches,0.92,,,about 9 in 10,
+Missed Waste Pick-up,0.957,,,almost all,
+Needle Pickup,0.97,,,almost all,
+Sticker Request,0.94,,,about 9 in 10,
+Trash Placed Out Early,0.968,,,almost all,
+Tree or Stump Removal,0.46,,,about half,
+Wild Animal Issue,0.905,,,about 9 in 10,

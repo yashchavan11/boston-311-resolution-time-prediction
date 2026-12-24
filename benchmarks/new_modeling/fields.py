@@ -212,6 +212,17 @@ REGISTRY.update({
     "service_policy/by_kind.csv": _table({
         "kind": KEY, "_requests": COUNT, "squared_error_of_the_released_model": stat("_requests"), **_CHANGE("_requests", "each_service", "each_kind", "weighted_mix", "hindsight")}),
     "service_policy/choices.csv": _table({"chosen_on": KEY, "method": stat(certified="a choice made on at least 300 past requests of the service: services with fewer are not listed")}),
+    # ---- what the file does not say (missing_outcomes.py) ------------------------------------------------------------------------------
+    "missing_outcomes/hand_offs.csv": _table({
+        "_requests": COUNT, "_closed": count(part_of="_requests"), "closed_in_a_week": share("_requests", k="_closed"), "_ended": count(part_of="_requests"),
+        "closed_or_handed_off_in_a_week": share("_requests", k="_ended"), "_handed": count(part_of="_requests"), "handed_off_in_a_week": share("_requests", k="_handed"),
+        "words_now": follows("closed_in_a_week"), "words_at_the_other_end": follows("closed_or_handed_off_in_a_week")}),
+    "missing_outcomes/hand_offs_ranking.csv": _table({"if": KEY, "_requests": COUNT, "difference_pct": stat("_requests"), "low_pct": stat("_requests"), "high_pct": stat("_requests")}),
+    "missing_outcomes/legacy_left.csv": _table({
+        "where": KEY, "cases": COUNT, "_closed": count(part_of="cases"), "closed_in_a_week": share("cases", k="_closed"), "cases_of_the_same_types_that_stayed": stat("cases"), "most_common_type": stat("cases")}),
+    "missing_outcomes/empty_fields.csv": _table({
+        "field": KEY, "requests": COUNT, "_closed": count(part_of="requests"), "closed_in_a_week": share("requests", k="_closed"), "average_forecast": stat("requests"),
+        "average_of_the_words": stat("requests"), "squared_error": stat("requests")}),
     # ---- how much there is to gain (headroom.py) ---------------------------------------------------------------------------------------
     "headroom/limit.csv": _table(_LIMIT),
     "headroom/candidate.csv": _table(_LIMIT),
@@ -229,6 +240,7 @@ REGISTRY.update({
 RUN = {"experiment": KEY, "recorded_at_utc": KEY, "code": KEY, "code.*": KEY, "code_files_not_in_the_commit.*": KEY, "data.*": KEY, "features_hash": KEY, "seconds": OTHER,
        "settings.*": SETTING}
 LEDGER: Dict[str, Table] = {
+    "missing_outcomes": Table({**RUN, "results.services": OTHER, "results.words_would_change_for.*": KEY}),
     "headroom": Table({**RUN, "results.*": stat(certified="a difference of average scores over tens of thousands of requests")}),
     "service_policy": Table({**RUN, "results.procedures_over_the_bar.*": KEY, "results.difference_pct.*": stat(certified="a difference of average scores over tens of thousands of requests")}),
     "closure_meaning": Table({**RUN, "results.services_compared": OTHER, "results.after_over_before.*": stat(certified="a ratio of two shares of thousands of requests"),
