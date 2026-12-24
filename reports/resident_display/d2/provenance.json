@@ -1,0 +1,16 @@
+{
+  "certificate": "joint_public_integer_box",
+  "coverage_grid_pp": 1,
+  "d1": "4af24359acb906eac4d0a4be272a1329824543e7",
+  "duration_grid_pp": 2,
+  "end_exclusive": "2026-11-23",
+  "forecast_sha256": "80e140bb20c261ef01bdeda4b7df53b01ca6b00c66c6d83be5021887f6e46274",
+  "implementation": "6267da501fa692010d041fef5d93a0857a86fb38",
+  "payload_sha256": "8caf1c7d25bf0d998e160c7b17ab6ec6e0628de888dcb892656f5b4481566bb9",
+  "protocol": "ecb4ef2cf5056d0be254586f913d30c6ce94a3ef",
+  "run_utc": "20261224T223442Z",
+  "script_sha256": "03c1ba551196c21105d06eab052be2544416152e470c662d023ade540a37346a",
+  "snapshot": "20261222T165551Z",
+  "study": "D2_whole_block_display_bounds",
+  "ui": "6bf9cf7eeba9a0ea01b797922d2fe68af8c4d7c3"
+}

@@ -1,0 +1,7 @@
+policy,criterion,lower_pct,upper_pct
+five,within_factor_two,52,60
+five,late_after_three_times,12,20
+five,by_stated,48,56
+six,within_factor_two,52,60
+six,late_after_three_times,12,20
+six,by_stated,48,54
