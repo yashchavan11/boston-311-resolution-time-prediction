@@ -1,0 +1,2 @@
+plan,snapshot,input,source,started_utc,elapsed_seconds,fit_seconds,seed,draws,minute_step,numpy,pandas,python,lightgbm
+a3e6ce2dfc474bf7f13b8655a9d68a9c4817a89d,20261222T165551Z,1717e1188ffe9cf0494f158b37d7283d837c46427d753e60067f9123106e1ff2,438ef7ea0c04c9d601c93472fdf55b2143a43d66c9ecd1b7b3e5b2bfddeecc9f,2026-12-24T22:22:36Z,975.373,924.301,20261224,4000,5,1.26.4,3.0.2,3.11.9,4.6.0

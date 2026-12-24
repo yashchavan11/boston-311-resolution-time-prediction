@@ -1,0 +1,5 @@
+question,area,best_simple,ambition,area_screen
+primary,neighborhood,smooth_odds,missed,descriptive
+primary,unspecified,day_part,missed,descriptive
+8h,neighborhood,smooth_odds,missed,optional
+8h,unspecified,smooth,missed,optional
