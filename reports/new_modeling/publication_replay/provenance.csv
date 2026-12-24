@@ -1,0 +1,2 @@
+plan,snapshot,development_sha256,code_sha256,started_utc,seconds,fit_seconds,seed,draws,rounds,tree_seed,threads,python,numpy,pandas,lightgbm
+da3e1031a68fc31fa5578c2849a36051bbbd95f5,20261222T165551Z,1717e1188ffe9cf0494f158b37d7283d837c46427d753e60067f9123106e1ff2,c33d2669d783d22f2fd53e73a56e58d39cffeaba1b50a15d4a64bf28bc6d8975,2026-12-24T21:35:10Z,933.165,909.145,20261224,4000,400,42,10,3.11.9,1.26.4,3.0.2,4.6.0
