@@ -1,6 +1,6 @@
 # Contract: what may be shown to a resident whose request is already open
 
-Version 0.4.1, 24 December 2026. Written by the remaining-time research (branch `research/request-signals`) for whoever builds the resident product. It says what the method is, what it needs, what the default screen may show, and when it must give no number.
+Version 0.4.2, 24 December 2026. Written by the remaining-time research (branch `research/request-signals`) for whoever builds the resident product. It says what the method is, what it needs, what the default screen may show, and when it must give no number.
 
 **Status of everything below: experimental.** Every figure comes from development requests (opened before 23 November 2026). Nothing here has been checked on requests that did not exist when the method was chosen. The released model, its answering rules and its evaluation are not changed by this document. A product that shows any of this has to say that it is an estimate from past requests and not a commitment by the City.
 
@@ -17,7 +17,12 @@ Evidence and decisions are in [`request_signals.md`](request_signals.md), sectio
 - **The explanation for an unusually long wait is corrected.** Version 0.3 gave a reason that nobody had measured.
 - **A request's age is counted to the moment its status is known for.** After a lookup that is the time of the City's file, not the time of asking.
 
-Version 0.4.1 corrects two things found while writing test cases. A wait of more than 30 days that is also unusually long gets the explanation and the next steps of rule 6. And that explanation no longer says "closed sooner", which is not always true where requests are handed to another team.
+Version 0.4.1 corrected a rule while test cases were written: a wait of more than 30 days that is also unusually long gets the explanation and the next steps of rule 6.
+
+Version 0.4.2 settles two points from the independent review of the resident page:
+
+- **A request that was closed and opened again** is told so (new rule 10). It is not compared and gets no estimate, because its days since filing are not one wait.
+- **The explanation of an unusually long wait** no longer repeats the primary answer above it.
 
 ## 1. The question this answers
 
@@ -72,12 +77,15 @@ Apply the rules in this order. The first one that applies decides.
 | 1 | A lookup finds the request and the City's file records it as closed | **Closed** |
 | 2 | The City file behind the numbers is older than the product's freshness limit | **No estimate: data out of date** |
 | 3 | The issue type is not supported for a new request, or is answered with counts only | **No estimate: issue type** |
+| 10 | The request was closed and is open again | **Closed and opened again**: said in words, no comparison, no number |
 | 4 | Filed less than an hour ago | **Just filed**: the product's answer for a new request, which is what this is |
 | 5 | Open for more than 30 days, and more than one request in five of this issue type is still open after this long | **Primary answer only** |
 | 6 | At most one request in five of this issue type is still open after this long | **Unusually long wait**: primary answer, an explanation and next steps, no number |
 | 7 | Fewer than 100 earlier requests of this issue type had stayed open this long | **Primary answer only** |
 | 8 | The issue type has been on record for less than six weeks | **Primary answer only** |
 | 9 | Otherwise | **Primary answer and the weekly estimate** |
+
+The numbers are names that stay the same between versions. Rule 10 came last and is tried after rule 3.
 
 Points that are easy to get wrong:
 
@@ -148,7 +156,8 @@ The past tense is deliberate. The sentence reports what happened to earlier requ
 
 | Screen | Primary answer | In place of the weekly estimate |
 |---|---|---|
-| Unusually long wait (rule 6) | "This has been open much longer than usual." | "Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, so we do not show one." Then the next steps below |
+| Unusually long wait (rule 6) | "This has been open much longer than usual." | "Our estimates for waits this long have not been reliable, so we do not show one." Then the next steps below |
+| Closed and opened again (rule 10) | "The City closed this request and later opened it again." The status line is "Open again" | "Our comparisons count from the day a request was first filed, so they do not fit a request that was closed in between." Then the next steps below |
 | Primary answer only (rules 5, 7, 8) | As in the table above | Nothing. "More details" says why, with the sentence of the rule (table below) |
 | Closed (rule 1) | "The City's records show this request as closed on {date}." | "Closed means the City has ended the case. It does not always mean the work was done." The City's own closing reason, word for word, may follow |
 | No estimate: data out of date (rule 2) | "Our copy of the City's records is out of date, so we cannot estimate this request right now." | Nothing |
@@ -163,7 +172,7 @@ The past tense is deliberate. The sentence reports what happened to earlier requ
 
 **One next action on every screen:** "Track your request with Boston 311", linking to the City's own page for the case, or to the City's tracking page when no reference was given.
 
-**Next steps for an unusually long wait.** Below the explanation and above the button, at most two short lines, each taken from a City page and linked to it: how to check or add to the request, and how to reach Boston 311. Their wording is the City's, not this project's. The screen does not say the City is at fault and does not tell the resident to escalate.
+**Next steps for an unusually long wait, and for a request that was opened again.** Below the explanation and above the button, at most two short lines, each taken from a City page and linked to it: how to check or add to the request, and how to reach Boston 311. Their wording is the City's, not this project's. The screen does not say the City is at fault and does not tell the resident to escalate.
 
 **More details**, closed by default, in this order and each said once:
 
@@ -242,7 +251,7 @@ Two files do everything, and a product copies them side by side: [`open_screens.
 3. **The service loads it** with `OpenMethod(numbers)`. That refuses numbers that are damaged or were built for another version of this contract.
 4. **For every open request** it calls `method.screen(issue_type, filed_at, known_open_at, ...)` and gets the screen of section 5: status line, primary answer, weekly estimate or explanation, details, and the number of the rule that decided. `known_open_at` is the moment the status is known for (section 2).
 5. A product that words its own pages can read the numbers instead: `method.read(...)` gives the six inputs of the rules, `method.shares(issue_type, weekday)` a whole curve and `method.ratio(age)` the ratio. The ratio multiplies the chance of closing, not the curve.
-6. **To check any other implementation**, [`tests/data/open_request_cases.json`](../../tests/data/open_request_cases.json) holds invented issue types, 89 invented requests and the screen each must get.
+6. **To check any other implementation**, [`tests/data/open_request_cases.json`](../../tests/data/open_request_cases.json) holds invented issue types, 91 invented requests and the screen each must get.
 
 On past requests the method gives the same sentences as the study that was scored: 17,863 moments on eight mornings, the largest difference in a chance under 0.000001. `method.validated` is `False` and stays so until section 11's first point is answered.
 
@@ -270,7 +279,7 @@ One measure to watch every week: what happened over what was said for the weekly
 
 ## 10. What is not covered
 
-- **Reopened requests.** One snapshot of the City's file cannot show a reopening. If a lookup ever shows a request that was closed and is open again, show the primary answer only.
+- **How reopened requests go on.** One copy of the City's file cannot show a reopening, so nothing was counted about them. Where a lookup shows that a request was closed and is open again, rule 10 applies. Daily copies kept from 28 December 2026 on will show how often it happens.
 - **Requests handed to another queue or referred elsewhere.** The method counts a hand-off as "not closed here". A request whose issue type changed after filing is estimated as its current type.
 - **Requests the City's file leaves out.** Those were more often still open, so every share closed that is counted from the file is a little too high. This cannot be corrected from the file itself.
 - **Waits under one hour and beyond 30 days.** Between them twenty waits were checked, and any other is read off the curve between two of them.

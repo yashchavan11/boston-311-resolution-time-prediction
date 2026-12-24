@@ -53,6 +53,9 @@ def test_nothing_is_closed_at_filing_and_no_chance_is_given_where_nothing_is_lef
     (dict(age=9, still_open=0.4, stayed_open=500, closed=True, out_of_date=True, type_has_estimate=False), 1),
     (dict(age=9, still_open=0.4, stayed_open=500, out_of_date=True, type_has_estimate=False), 2),
     (dict(age=9, still_open=0.4, stayed_open=500, type_has_estimate=False), 3),
+    (dict(age=9, still_open=0.4, stayed_open=500, type_has_estimate=False, reopened=True), 3),
+    (dict(age=0.04, still_open=0.99, stayed_open=500, reopened=True), 10),
+    (dict(age=90, still_open=0.01, stayed_open=500, reopened=True), 10),
     (dict(age=0.04, still_open=0.99, stayed_open=500), 4),
     (dict(age=1 / 24, still_open=0.99, stayed_open=500), 9),
     (dict(age=30.01, still_open=0.21, stayed_open=5), 5),
@@ -143,8 +146,19 @@ def test_an_unusually_long_wait_is_explained_without_a_number():
     assert not re.search(r"\d", shown["primary"] + shown["explanation"])
 
 
+def test_a_reopened_request_is_neither_compared_nor_estimated():
+    shown = screens.screen(60, 0.02, 900, 400, 0.97, 0.3, reopened=True)
+    assert (shown["primary"], shown["weekly"], shown["status"]) == (screens.OPENED_AGAIN, None, "Open again")
+    said = " ".join([shown["primary"], shown["explanation"], *shown["details"]])
+    assert "usual" not in said and "in 10" not in said
+
+
+def test_the_explanation_of_an_unusual_wait_does_not_say_the_headline_again():
+    assert "Most requests" not in screens.UNUSUAL_WHY and "longer than usual" not in screens.UNUSUAL_WHY
+
+
 def test_nothing_shown_promises_blames_or_calls_closed_fixed():
-    texts = [screens.UNUSUAL_WHY, screens.STALE_DATA, screens.CLOSED_MEANS, screens.NOT_A_PROMISE, *screens.WHY_NO_ESTIMATE.values(), screens.USUAL_WAIT, screens.LONGER, screens.MUCH_LONGER]
+    texts = [screens.OPENED_AGAIN, screens.OPENED_AGAIN_WHY, screens.UNUSUAL_WHY, screens.STALE_DATA, screens.CLOSED_MEANS, screens.NOT_A_PROMISE, *screens.WHY_NO_ESTIMATE.values(), screens.USUAL_WAIT, screens.LONGER, screens.MUCH_LONGER]
     texts += [f(float(c), 2.0) for c in np.linspace(0, 1, 21) for f in (screens.weekly_sentence, wording.monthly_sentence)]
     texts += [screens.closed_by_now_sentence(float(c)) for c in np.linspace(0, 1, 21)]
     for text in texts:
@@ -153,7 +167,7 @@ def test_nothing_shown_promises_blames_or_calls_closed_fixed():
 
 
 def test_the_contract_and_its_code_say_the_same():
-    said = [screens.USUAL_WAIT, screens.LONGER, screens.MUCH_LONGER, screens.UNUSUAL_WHY, screens.STALE_DATA, screens.CLOSED_MEANS, screens.NOT_A_PROMISE, screens.NEXT_ACTION,
+    said = [screens.USUAL_WAIT, screens.LONGER, screens.MUCH_LONGER, screens.UNUSUAL_WHY, screens.OPENED_AGAIN, screens.OPENED_AGAIN_WHY, screens.STALE_DATA, screens.CLOSED_MEANS, screens.NOT_A_PROMISE, screens.NEXT_ACTION,
             *screens.WHY_NO_ESTIMATE.values(), screens.weekly_sentence(0.01, 9.0), screens.weekly_sentence(0.3, 9.0).replace("3 in 10", "N in 10"),
             screens.closed_by_now_sentence(0.4).replace("4 in 10", "N in 10"), screens.closed_by_now_sentence(0.01).rstrip(".")]
     for sentence in said:

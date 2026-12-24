@@ -157,7 +157,7 @@ def test_damaged_numbers_or_another_version_are_refused(numbers, damage):
 def test_the_invented_cases_on_file_are_what_the_code_gives():
     on_file = json.loads(open_request_cases.OUT.read_text(encoding="utf-8"))
     assert on_file == json.loads(json.dumps(open_request_cases.everything())), "run benchmarks/request_signals/open_request_cases.py and look at what changed"
-    assert {case["screen"]["rule"] for case in on_file["cases"]} == set(range(1, 10))
+    assert {case["screen"]["rule"] for case in on_file["cases"]} == set(range(1, 11))
     assert on_file["contract"] == open_screens.VERSION
 
 

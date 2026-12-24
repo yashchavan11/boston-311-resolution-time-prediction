@@ -70,6 +70,8 @@ def situations() -> List[Dict[str, Any]]:
             {"name": "closed counts before a file that is too old", **nine, "situation": {"closed": True, "closed_on": "19 January 2027", "out_of_date": True}},
             {"name": "an issue type without an estimate", **{**nine, "service": "Invented, not supported"}, "situation": {}},
             {"name": "the status is from an older file", **{**nine, "known_open_at": KNOWN_OPEN_AT - timedelta(days=2)}, "situation": {"as_of": "18 January 2027"}},
+            {"name": "closed in between and open again", **nine, "situation": {"reopened": True}},
+            {"name": "open again, from an older file", **nine, "situation": {"reopened": True, "as_of": "18 January 2027"}},
             {"name": "the estimate is paused", **nine, "situation": {"estimate_paused": True}},
             {"name": "the wait may not be compared", **nine, "situation": {"may_compare": False}}]
     # Elapsed time and not the difference of two wall clocks: 24 hours by the clock, 25 and 23 in fact.

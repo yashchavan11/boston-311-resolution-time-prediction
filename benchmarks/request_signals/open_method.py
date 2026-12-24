@@ -320,7 +320,7 @@ class OpenMethod:
 
     def screen(self, service: str, filed_at: datetime, known_open_at: datetime, **situation: Any) -> Dict[str, Any]:
         """What the contract shows for one request. ``situation`` is passed on to ``open_screens.screen``: ``closed``, ``closed_on``,
-        ``out_of_date``, ``may_compare``, ``estimate_paused``, ``as_of``."""
+        ``out_of_date``, ``reopened``, ``may_compare``, ``estimate_paused``, ``as_of``."""
         if not self.has(service):
             age = (_boston(known_open_at).astimezone(timezone.utc) - _boston(filed_at).astimezone(timezone.utc)).total_seconds() / 86400.0
             return open_screens.screen(age, 1.0, 0.0, 0.0, 0.0, None, **{**situation, "type_has_estimate": False})

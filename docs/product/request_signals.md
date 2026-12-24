@@ -1334,10 +1334,10 @@ All nineteen sentences with 500 or more moments hold. The table is in section 6 
 
 **RS73. No estimate in an issue type's first six weeks in the City's current system.** It costs 10% of the moments under a day and 5% of the others, in a period when many types arrived. Rejected: a list of names, which would be out of date with the City's next move, and the rule about recent misses, which failed its test.
 
-**RS74. The method is handed over as two files and 89 invented requests with the screen each must get.** `open_method.py` counts its numbers from the case table the product's daily job already has, in about a second, with code of its own. On eight mornings and 17,863 moments it gives the study's chances to six decimals and the same sentence every time (`open_method_check.py`, recorded in the ledger). It was also run inside an unpacked copy of the redesign branch. The numbers of a real build hold small groups and are private. Rejected: having the product import the research code.
+**RS74. The method is handed over as two files and 91 invented requests with the screen each must get.** `open_method.py` counts its numbers from the case table the product's daily job already has, in about a second, with code of its own. On eight mornings and 17,863 moments it gives the study's chances to six decimals and the same sentence every time (`open_method_check.py`, recorded in the ledger). It was also run inside an unpacked copy of the redesign branch. The numbers of a real build hold small groups and are private. Rejected: having the product import the research code.
 
 ### What follows
 
-1. The product builds from version 0.4.1 of the contract. The method stays marked as not validated.
+1. The product builds from version 0.4.2 of the contract. The method stays marked as not validated.
 2. The next check has to be on requests that did not exist when this was written, sentence by sentence, with the six-week rule and the highest tenths as they are. Missing / Knocked Down Sign is the first issue type to look at.
 3. What this study cannot see: whether a request that a resident calls open is open. After a lookup the City's file answers that. Without one, the page takes the resident's word.

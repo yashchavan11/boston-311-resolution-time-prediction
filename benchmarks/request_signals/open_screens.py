@@ -19,7 +19,7 @@ import math
 from bisect import bisect_right
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
-VERSION = "0.4.1"
+VERSION = "0.4.2"
 
 # ---- thresholds (section 4 of the contract) -------------------------------------------------------------------------
 NEW_UNDER_DAYS = 1.0 / 24.0          # filed less than an hour ago: this is a new request
@@ -40,12 +40,14 @@ HIGHEST_TENTH = ((1.0, 9), (3.0, 6), (float("inf"), 3))      # (up to this age, 
 # ---- screens ------------------------------------------------------------------------------------------------------------
 CLOSED, OUT_OF_DATE, NO_ESTIMATE_FOR_TYPE = "closed", "data out of date", "no estimate for this issue type"
 JUST_FILED, PRIMARY_ONLY, UNUSUAL, ESTIMATE = "just filed", "primary answer only", "unusually long wait", "primary answer and weekly estimate"
+REOPENED = "closed and opened again"
 
 USUAL_WAIT = "This is a usual wait for this kind of request."
 LONGER = "This is taking longer than usual."
 MUCH_LONGER = "This has been open much longer than usual."
-UNUSUAL_WHY = ("Most requests of this kind are no longer open after this long. Our estimates for waits this long have not been reliable, "
-               "so we do not show one.")
+UNUSUAL_WHY = "Our estimates for waits this long have not been reliable, so we do not show one."
+OPENED_AGAIN = "The City closed this request and later opened it again."
+OPENED_AGAIN_WHY = "Our comparisons count from the day a request was first filed, so they do not fit a request that was closed in between."
 STALE_DATA = "Our copy of the City's records is out of date, so we cannot estimate this request right now."
 CLOSED_MEANS = "Closed means the City has ended the case. It does not always mean the work was done."
 NOT_A_PROMISE = "This is counted from past requests of the same kind. It is not a promise by the City."
@@ -56,7 +58,7 @@ NEXT_ACTION = "Track your request with Boston 311"
 
 
 class Choice(NamedTuple):
-    rule: int              # the rule of section 4 that decided
+    rule: int              # the rule of section 4 that decided. The numbers are names: rule 10 is tried after rule 3
     screen: str
 
 
@@ -95,7 +97,7 @@ def chance_closed_within(edges: Sequence[float], closed: Sequence[float], handed
 
 
 def choose(age: float, still_open: float, stayed_open: float, days_on_record: float, *, closed: bool = False, out_of_date: bool = False,
-           type_has_estimate: bool = True) -> Choice:
+           type_has_estimate: bool = True, reopened: bool = False) -> Choice:
     """Which screen a request gets: the rules of section 4, in order. The first that applies decides.
 
     ``still_open`` is the share of the issue type still open at this age, and ``stayed_open`` the number of earlier
@@ -108,6 +110,8 @@ def choose(age: float, still_open: float, stayed_open: float, days_on_record: fl
         return Choice(2, OUT_OF_DATE)
     if not type_has_estimate:
         return Choice(3, NO_ESTIMATE_FOR_TYPE)
+    if reopened:
+        return Choice(10, REOPENED)
     if age < NEW_UNDER_DAYS:
         return Choice(4, JUST_FILED)
     if age > CHECKED_TO_DAYS and still_open > UNUSUAL_AT_MOST:       # an unusually long wait is explained as one, however long it is
@@ -166,14 +170,15 @@ def status_line(age: float, as_of: Optional[str] = None) -> str:
 
 def screen(age: float, still_open: float, stayed_open: float, days_on_record: float, closed_by_now: float, week: Optional[float], *,
            closed: bool = False, closed_on: Optional[str] = None, out_of_date: bool = False, type_has_estimate: bool = True,
-           may_compare: bool = True, estimate_paused: bool = False, as_of: Optional[str] = None) -> Dict[str, Any]:
+           reopened: bool = False, may_compare: bool = True, estimate_paused: bool = False, as_of: Optional[str] = None) -> Dict[str, Any]:
     """Everything one screen says, for one request that is known to be open (or closed) at ``age``.
 
     ``week`` is the chance of being closed within 7 more days, already multiplied by the recent ratio. ``may_compare`` is
     False where even the comparison would mislead (Illegal Graffiti during the City's winter pause). ``estimate_paused``
-    withholds the weekly estimate while the forecasts are known to run too high (section 9).
+    withholds the weekly estimate while the forecasts are known to run too high (section 9). ``reopened`` is for a request
+    that the City had closed and that is open again: its wait is not one wait, so it is neither compared nor estimated.
     """
-    choice = choose(age, still_open, stayed_open, days_on_record, closed=closed, out_of_date=out_of_date, type_has_estimate=type_has_estimate)
+    choice = choose(age, still_open, stayed_open, days_on_record, closed=closed, out_of_date=out_of_date, type_has_estimate=type_has_estimate, reopened=reopened)
     out: Dict[str, Any] = {"version": VERSION, "rule": choice.rule, "screen": choice.screen, "status": status_line(age, as_of), "primary": None,
                            "weekly": None, "explanation": None, "details": [], "next_action": NEXT_ACTION}
     if choice.screen == CLOSED:
@@ -182,6 +187,9 @@ def screen(age: float, still_open: float, stayed_open: float, days_on_record: fl
         return out
     if choice.screen == OUT_OF_DATE:
         out["primary"] = STALE_DATA
+        return out
+    if choice.screen == REOPENED:
+        out.update({"status": f"Open as of {as_of}" if as_of else "Open again", "primary": OPENED_AGAIN, "explanation": OPENED_AGAIN_WHY, "details": [CLOSED_MEANS]})
         return out
     if choice.screen in (NO_ESTIMATE_FOR_TYPE, JUST_FILED):
         return out                                                   # the product's own message, or its answer for a new request
