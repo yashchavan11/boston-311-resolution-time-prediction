@@ -1,0 +1,161 @@
+forecast,rules,wait,stated,measure,rows,share
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within half the stated time,297,0.27946127946127947
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within the stated time,297,0.4377104377104377
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within twice the stated time,297,0.5925925925925926
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within three times the stated time,297,0.6262626262626263
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within half the stated time,1293,0.37973704563031707
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within the stated time,1293,0.5235885537509667
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within twice the stated time,1293,0.608662026295437
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within three times the stated time,1293,0.6558391337973705
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within half the stated time,1296,0.4058641975308642
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within the stated time,1296,0.5100308641975309
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within twice the stated time,1296,0.6095679012345679
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within three times the stated time,1296,0.6334876543209876
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within half the stated time,1275,0.4211764705882353
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within the stated time,1275,0.5301960784313725
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within twice the stated time,1275,0.6015686274509804
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within three times the stated time,1275,0.6517647058823529
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within half the stated time,1026,0.3645224171539961
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within the stated time,1026,0.4727095516569201
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within twice the stated time,1026,0.580896686159844
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within three times the stated time,1026,0.6189083820662769
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within half the stated time,235,0.37446808510638296
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within the stated time,235,0.4765957446808511
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within twice the stated time,235,0.5191489361702127
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within three times the stated time,235,0.5617021276595745
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within half the stated time,5422,0.3871265215787532
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within the stated time,5422,0.5055330136481003
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within twice the stated time,5422,0.5971966064182959
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within three times the stated time,5422,0.6368498708963483
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within half the stated time,3829,0.3927918516583965
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within the stated time,3829,0.5176286236615304
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within twice the stated time,3829,0.6069469835466179
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within three times the stated time,3829,0.6458605379994776
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within half the stated time,1418,0.38081805359661497
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within the stated time,1418,0.4781382228490832
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within twice the stated time,1418,0.5754583921015515
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within three times the stated time,1418,0.616361071932299
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within half the stated time,175,0.3142857142857143
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within the stated time,175,0.46285714285714286
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within twice the stated time,175,0.56
+comparator,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within three times the stated time,175,0.6057142857142858
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within half the stated time,566,0.27385159010600707
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within the stated time,566,0.4452296819787986
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within twice the stated time,566,0.558303886925795
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within three times the stated time,566,0.6183745583038869
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within half the stated time,1408,0.3444602272727273
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within the stated time,1408,0.4822443181818182
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within twice the stated time,1408,0.5774147727272727
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within three times the stated time,1408,0.6257102272727273
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within half the stated time,1124,0.38701067615658363
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within the stated time,1124,0.49555160142348753
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within twice the stated time,1124,0.5925266903914591
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within three times the stated time,1124,0.6218861209964412
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within half the stated time,1450,0.36
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within the stated time,1450,0.47448275862068967
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within twice the stated time,1450,0.5517241379310345
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within three times the stated time,1450,0.5910344827586207
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within half the stated time,1379,0.3560551124002901
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within the stated time,1379,0.45975344452501815
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within twice the stated time,1379,0.5765047135605511
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within three times the stated time,1379,0.6142131979695431
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within half the stated time,473,0.4397463002114165
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within the stated time,473,0.5644820295983086
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within twice the stated time,473,0.6575052854122622
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within three times the stated time,473,0.6976744186046512
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within half the stated time,6400,0.35875
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within the stated time,6400,0.48078125
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within twice the stated time,6400,0.57828125
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within three times the stated time,6400,0.619375
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within half the stated time,4652,0.36564918314703354
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within the stated time,4652,0.4916165090283749
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within twice the stated time,4652,0.5849097162510748
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within three times the stated time,4652,0.6259673258813414
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within half the stated time,1395,0.3648745519713262
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within the stated time,1395,0.47168458781362005
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within twice the stated time,1395,0.5612903225806452
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within three times the stated time,1395,0.5992831541218638
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within half the stated time,353,0.24362606232294617
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within the stated time,353,0.37393767705382436
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within twice the stated time,353,0.5580736543909348
+by service and age,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within three times the stated time,353,0.6118980169971672
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within half the stated time,248,0.2701612903225806
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within the stated time,248,0.4314516129032258
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within twice the stated time,248,0.592741935483871
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within three times the stated time,248,0.6209677419354839
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within half the stated time,1358,0.3755522827687776
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within the stated time,1358,0.508100147275405
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within twice the stated time,1358,0.5898379970544919
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within three times the stated time,1358,0.6472754050073638
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within half the stated time,848,0.42452830188679247
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within the stated time,848,0.5247641509433962
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within twice the stated time,848,0.6073113207547169
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within three times the stated time,848,0.6308962264150944
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within half the stated time,1211,0.4665565648224608
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within the stated time,1211,0.5763831544178365
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within twice the stated time,1211,0.6424442609413707
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within three times the stated time,1211,0.6837324525185797
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within half the stated time,907,0.41565600882028664
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within the stated time,907,0.5093715545755237
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within twice the stated time,907,0.6273428886438809
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within three times the stated time,907,0.6769570011025359
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within half the stated time,393,0.4173027989821883
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within the stated time,393,0.5318066157760815
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within twice the stated time,393,0.5928753180661578
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within three times the stated time,393,0.6208651399491094
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within half the stated time,4965,0.4114803625377644
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within the stated time,4965,0.5258811681772407
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within twice the stated time,4965,0.6128902316213495
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within three times the stated time,4965,0.6553877139979859
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within half the stated time,3617,0.41470832181365774
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within the stated time,3617,0.534697262925076
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within twice the stated time,3617,0.6190212883605197
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within three times the stated time,3617,0.6621509538291401
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within half the stated time,1216,0.4128289473684211
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within the stated time,1216,0.5041118421052632
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within twice the stated time,1216,0.5995065789473685
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within three times the stated time,1216,0.6389802631578947
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within half the stated time,132,0.3106060606060606
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within the stated time,132,0.48484848484848486
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within twice the stated time,132,0.5681818181818182
+by forecast level,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within three times the stated time,132,0.6212121212121212
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within half the stated time,207,0.32367149758454106
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within the stated time,207,0.463768115942029
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within twice the stated time,207,0.5652173913043478
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,1 to 3 days,closed within three times the stated time,207,0.6135265700483091
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within half the stated time,1842,0.36753528773072747
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within the stated time,1842,0.48805646036916395
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within twice the stated time,1842,0.5917480998914224
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,4 to 7 days,closed within three times the stated time,1842,0.6335504885993485
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within half the stated time,1159,0.3727351164797239
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within the stated time,1159,0.5021570319240725
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within twice the stated time,1159,0.5953408110440035
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,8 to 10 days,closed within three times the stated time,1159,0.6151855047454702
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within half the stated time,1458,0.40877914951989025
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within the stated time,1458,0.5123456790123457
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within twice the stated time,1458,0.5857338820301783
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,2 weeks,closed within three times the stated time,1458,0.635116598079561
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within half the stated time,883,0.33748584371460927
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within the stated time,883,0.45413363533408835
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within twice the stated time,883,0.6149490373725934
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,3 weeks,closed within three times the stated time,883,0.6749716874292185
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within half the stated time,469,0.3752665245202559
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within the stated time,469,0.5330490405117271
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within twice the stated time,469,0.6289978678038379
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,a month,closed within three times the stated time,469,0.6609808102345416
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within half the stated time,6018,0.37321369225656364
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within the stated time,6018,0.4943502824858757
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within twice the stated time,6018,0.5963775340644732
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,every wait,every number shown,closed within three times the stated time,6018,0.6379195746095048
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within half the stated time,4146,0.3810902074288471
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within the stated time,4146,0.5036179450072359
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within twice the stated time,4146,0.6008200675349735
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,open 1 or 2 days,every number shown,closed within three times the stated time,4146,0.6415822479498312
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within half the stated time,1512,0.3776455026455027
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within the stated time,1512,0.4894179894179894
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within twice the stated time,1512,0.576058201058201
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,open 3 or 5 days,every number shown,closed within three times the stated time,1512,0.6157407407407407
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within half the stated time,360,0.2638888888888889
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within the stated time,360,0.4083333333333333
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within twice the stated time,360,0.6305555555555555
+recent pace,contract 0.2: delay rule and a floor of 100 earlier requests,open 7 to 30 days,every number shown,closed within three times the stated time,360,0.6888888888888889

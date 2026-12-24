@@ -1,0 +1,23 @@
+rules,next_days,worded_as_in_ten,rows,share_closed,average_forecast
+contract 0.2: delay rule and a floor of 100 earlier requests,7,0,14176,0.0223617381489842,0.022794310091982895
+contract 0.2: delay rule and a floor of 100 earlier requests,7,1,16599,0.10940418097475751,0.0964779834505919
+contract 0.2: delay rule and a floor of 100 earlier requests,7,2,9560,0.18211297071129706,0.1915385731029354
+contract 0.2: delay rule and a floor of 100 earlier requests,7,3,7164,0.3103015075376884,0.29759891302413194
+contract 0.2: delay rule and a floor of 100 earlier requests,7,4,2998,0.38992661774516346,0.395247834072365
+contract 0.2: delay rule and a floor of 100 earlier requests,7,5,2425,0.47175257731958764,0.49485168548443187
+contract 0.2: delay rule and a floor of 100 earlier requests,7,6,552,0.605072463768116,0.5856344380880748
+contract 0.2: delay rule and a floor of 100 earlier requests,7,7,37,0.40540540540540543,0.6810896786487849
+contract 0.2: delay rule and a floor of 100 earlier requests,7,8,0,,
+contract 0.2: delay rule and a floor of 100 earlier requests,7,9,0,,
+contract 0.2: delay rule and a floor of 100 earlier requests,7,10,0,,
+contract 0.2: delay rule and a floor of 100 earlier requests,30,0,4276,0.02853133769878391,0.033984200147112335
+contract 0.2: delay rule and a floor of 100 earlier requests,30,1,7481,0.06376152920732522,0.08925898765947766
+contract 0.2: delay rule and a floor of 100 earlier requests,30,2,6539,0.20675944333996024,0.2012148299659835
+contract 0.2: delay rule and a floor of 100 earlier requests,30,3,6859,0.33109782767167223,0.2991428194764712
+contract 0.2: delay rule and a floor of 100 earlier requests,30,4,5945,0.40555088309503784,0.3951613883464331
+contract 0.2: delay rule and a floor of 100 earlier requests,30,5,3752,0.47174840085287845,0.4946761679598807
+contract 0.2: delay rule and a floor of 100 earlier requests,30,6,2936,0.6089918256130791,0.6005782836887184
+contract 0.2: delay rule and a floor of 100 earlier requests,30,7,1783,0.7038698822209759,0.6860191785129381
+contract 0.2: delay rule and a floor of 100 earlier requests,30,8,242,0.7768595041322314,0.7667241656588345
+contract 0.2: delay rule and a floor of 100 earlier requests,30,9,0,,
+contract 0.2: delay rule and a floor of 100 earlier requests,30,10,0,,
