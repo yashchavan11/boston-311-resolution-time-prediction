@@ -1,6 +1,6 @@
 # Public filing beta
 
-The resident page and the demonstration have different purposes. The live page links to Boston 311 for status checks. Before filing, a resident can select an issue type and see the model’s current rounded answer. No reference, location, account or free text goes to the model. Choosing an issue never triggers a network request. The label search stays inside the page.
+**Release candidate.** The resident page links to Boston 311 for status checks. Once a release is authorized and available, a resident can select an issue type before filing and see the model’s current rounded answer or an explanation for withholding one. No reference, location, account or free text goes to the model. The browser retrieves the same file for every selection. The label search stays inside the page. A local demonstration uses invented examples.
 
 ## Why batch scoring works
 
@@ -11,10 +11,14 @@ The [private renderer](../../b311/ops/beta_pages.py) uses the same estimator, re
 ## Confirm a release
 
 1. Verify the exact product commit and code package before import. The private workflow uses a separate job for deployment. The static host never acquires repository, publication or model credentials.
-2. Check the independent [recount approval](approved_recount.md), encrypted restoration, release floor, operational holds, active announcement and private model. A previously signed release may supply its fitted trees for a new count. It can only supply initial browser answers inside the freshness window.
+2. Check the independent [recount approval](approved_recount.md), encrypted restoration, release floor, operational holds, active announcement and private model. A previously signed release may supply its fitted trees for a new count. Use a fresh recount even for the first delivery. The verification-only mode cannot publish.
 3. Build a grid with one row per fixed issue, indexed by elapsed five-minute instants. Compare the shared renderer against the ordinary prediction path. Score the midpoint, first and final accepted positions identically. Skip both occurrences of an ambiguous local filing hour. Reject other inconsistencies.
 4. Recheck the private predecessor, announcement and receipt. Verify the public projection again without credentials. Hash each reviewed frontend file and the canonical decision file. Seal only `index.html`, `beta.js`, `beta.css` and `decisions.json`. An intervening file change stops deployment.
 5. Confirm the remote four-file digest, server clock and freshness. A separate browser check must confirm the tracker, the issue selector, the withdrawal and typical answer presentation. A valid deployment establishes delivery at observation time only.
+
+The private review candidate binds first delivery to the owner's exact revision and run number after a successful read-only check. Later updates must prove the last successful observation from authenticated job records and match the prior published bytes. A missing record, ambiguous attempted deployment or unknown grid blocks confirmation. A repeat from the same input cannot restore a withheld answer or extend the source lifetime. No approval is inferred from missing history.
+
+On the historical development mix the additional service check cost between 0 and 10 percentage points of numerical answers, rounded strictly outward under the [registered disclosure rules](https://github.com/yashchavan11/boston-311-resolution-time-prediction/blob/0a9fde50dcefdd70b8e3febf27bdaa964ea385e6/docs/product/beta_coverage_results.md). This describes the earlier pinned policy only, under an assumed fresh schedule. It cannot measure access or accuracy among visitors.
 
 ## Time and limits
 

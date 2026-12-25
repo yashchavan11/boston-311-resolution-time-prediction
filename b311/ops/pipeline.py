@@ -41,7 +41,7 @@ from b311.ops import predictions as prediction_log
 from b311.ops import promotion, quality, scoring, training_guard
 from b311.ops.disclosure import safe_monitoring
 from b311.ops.registry import reconcile
-from b311.ops.store import OpsStore, iso
+from b311.ops.store import OpsStore, Paused, iso
 from b311.recipes import FittedModel
 from b311.release import build_bundle
 from b311.schema import NEW_SYSTEM
@@ -704,7 +704,7 @@ def approve_promotion(store: OpsStore, name: str, *, approved_by: str, now_utc: 
     training_guard.require_review(store)
     name = promotion.candidate_name(name)
     now_utc = _naive_utc(now_utc)
-    with store.run("promotion", "manual", respect_pause=False) as run:
+    with store.run("promotion", "manual") as run:
         report = store.read_json(f"candidates/{name}/report.json")
         champion = load_active(store)
         if champion is None or not approved_by.strip():
@@ -745,6 +745,10 @@ def approve_promotion(store: OpsStore, name: str, *, approved_by: str, now_utc: 
         installed = load_bundle(target, manifest)
         if load_active(store).manifest_sha256 != champion.manifest_sha256:
             raise RuntimeError("The active model changed before activation")
+        if _what_is_shown(merged_policy(store, champion.options.get("release_policy"))) != _what_is_shown(now_policy):
+            raise RuntimeError("The release policy changed during installation")
+        if store.paused():
+            raise Paused("Candidate activation stopped by an operator pause")
         entry = activate(store, folder, installed, now_utc, f"promotion of {name}, approved by {approved_by}")
         outcome = {"activated": entry["bundle_id"], "approved_by": approved_by, "override_reason": override_reason, "rolled_back": False}
         try:
@@ -752,7 +756,7 @@ def approve_promotion(store: OpsStore, name: str, *, approved_by: str, now_utc: 
             if live is None or live.manifest_sha256 != manifest:
                 raise BundleError("Unexpected artifact after activation")
             release_check(Predictor(live))
-            if post_check is not None and post_check() is not True:
+            if post_check() is not True or store.paused():
                 raise BundleError("Smoke check failed")
         except Exception:
             back = rollback(store, now_utc, "the check after promotion failed")

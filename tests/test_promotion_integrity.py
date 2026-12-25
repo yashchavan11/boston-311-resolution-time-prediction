@@ -15,6 +15,33 @@ from b311.ops.store import OpsStore
 from tests.test_ops_pipeline import SALT, noon_utc, snapshot_on, started, world  # noqa: F401 - synthetic fixtures
 
 
+def _budget_fixture(tmp_path):
+    # No benchmark is run here. These are invented measurements for the validator.
+    bundle = SimpleNamespace(folder=tmp_path, manifest_sha256="c" * 64, bundle_id="made-up", recipe="counts")
+    evidence = dict(manifest_sha256=bundle.manifest_sha256, bundle_id=bundle.bundle_id, recipe=bundle.recipe,
+                    concurrency=20, requests=240, failed_requests=0, serving_cpus=1, memory_limit_mb=512,
+                    p95_ms=250, ready_seconds=15, memory_mb=400, refresh_seconds=600,
+                    training_cores=4, training_seconds=1800)
+    return bundle, evidence
+
+
+@pytest.mark.parametrize("field,value", [("requests", 20), ("requests", 219), ("requests", 220.0),
+                                          ("requests", True), ("concurrency", 20.0), ("concurrency", True),
+                                          ("failed_requests", False), ("p95_ms", float("inf"))])
+def test_budget_percentile_needs_a_supported_upper_tail_and_discrete_measurements(tmp_path, field, value):
+    bundle, evidence = _budget_fixture(tmp_path)
+    with pytest.raises(RuntimeError, match="budgets"):
+        promotion.require_budget({**evidence, field: value}, bundle)
+
+
+@pytest.mark.parametrize("size", [220, 221, 239, 240, 2000])
+def test_every_admitted_nearest_rank_has_a_safe_tail(tmp_path, size):
+    bundle, evidence = _budget_fixture(tmp_path)
+    rank = (95 * size + 99) // 100
+    assert min(rank - 1, size - rank) >= 11
+    promotion.require_budget(dict(evidence, requests=size), bundle)
+
+
 def comparison():
     n = 420
     rows = pd.DataFrame({"match_key": [f"invented-{k}" for k in range(n)],

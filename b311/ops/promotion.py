@@ -71,10 +71,19 @@ def require_budget(receipt: Mapping, bundle) -> None:
         v = receipt.get(field)
         return type(v) in (int, float) and math.isfinite(v) and 0 < v <= maximum
 
+    def supported_tail(size):
+        # The nearest-rank p95 leaves n - ceil(.95 n) observations above
+        # its position. A concurrency setting cannot stand in for a sample.
+        if type(size) is not int or size <= 0:
+            return False
+        rank = (95 * size + 99) // 100
+        return min(rank - 1, size - rank) >= 11
+
     if (not isinstance(receipt, Mapping) or receipt.get("manifest_sha256") != bundle.manifest_sha256
             or receipt.get("bundle_id") != bundle.bundle_id or receipt.get("recipe") != bundle.recipe
-            or receipt.get("concurrency") != 20 or type(receipt.get("failed_requests")) is not int or receipt["failed_requests"] != 0
-            or type(receipt.get("requests")) is not int or receipt["requests"] < 20
+            or type(receipt.get("concurrency")) is not int or receipt["concurrency"] != 20
+            or type(receipt.get("failed_requests")) is not int or receipt["failed_requests"] != 0
+            or not supported_tail(receipt.get("requests"))
             or not positive("serving_cpus", 1) or not positive("memory_limit_mb", 512)
             or not positive("p95_ms", 250) or not positive("ready_seconds", 15)
             or not positive("memory_mb", 400) or not positive("refresh_seconds", 600)

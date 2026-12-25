@@ -343,7 +343,7 @@ class TestCandidates:
         assert active_pointer(store) == before
         assert store.runs("candidate_training")[0]["status"] == "failed"
 
-    def test_a_good_candidate_waits_for_approval_then_is_promoted(self, long_run):
+    def test_a_good_candidate_waits_for_approval_then_is_promoted(self, long_run, monkeypatch):
         world, store = long_run
         before = active_pointer(store)["current"]
         report = pipeline.train_candidate(store, training_guard.synthetic_snapshot(store, "snap-45"), name="counting-v2", recipe="service_curve_daily", now_utc=noon_utc(45), trigger="simulation")
@@ -352,6 +352,46 @@ class TestCandidates:
         with pytest.raises(RuntimeError):
             pipeline.approve_promotion(store, "counting-v2", approved_by="  ", now_utc=noon_utc(45))
         receipt = invented_budget(report)
+        store.pause("invented review pause")
+        try:
+            with pytest.raises(Paused):
+                pipeline.approve_promotion(store, "counting-v2", approved_by="reviewer", now_utc=noon_utc(45),
+                                           post_check=lambda: True, budget=receipt)
+            assert active_pointer(store)["current"] == before
+        finally:
+            store.resume()
+        # An operator may pause while the reviewed bundle is being installed.
+        original = pipeline.promotion.require_budget
+
+        def pause_after_budget(*args):
+            original(*args)
+            store.pause("invented late pause")
+
+        try:
+            with monkeypatch.context() as window:
+                window.setattr(pipeline.promotion, "require_budget", pause_after_budget)
+                with pytest.raises(Paused):
+                    pipeline.approve_promotion(store, "counting-v2", approved_by="reviewer", now_utc=noon_utc(45),
+                                               post_check=lambda: True, budget=receipt)
+            assert active_pointer(store)["current"] == before
+        finally:
+            store.resume()
+        original_merge = pipeline.merged_policy
+        reads = []
+
+        def changed_on_install(*args):
+            allowed = original_merge(*args)
+            reads.append(True)
+            if len(reads) > 1:
+                allowed = dict(allowed or {}, forecasts_released=False)
+            return allowed
+
+        with monkeypatch.context() as window:
+            window.setattr(pipeline, "merged_policy", changed_on_install)
+            with pytest.raises(RuntimeError, match="policy changed during installation"):
+                pipeline.approve_promotion(store, "counting-v2", approved_by="reviewer", now_utc=noon_utc(45),
+                                           post_check=lambda: True, budget=receipt)
+        assert active_pointer(store)["current"] == before
         with pytest.raises(RuntimeError, match="stale"):
             pipeline.approve_promotion(store, "counting-v2", approved_by="Yash", now_utc=noon_utc(48), budget=receipt)
         assert active_pointer(store)["current"] == before
@@ -389,6 +429,28 @@ class TestCandidates:
         assert outcome["rolled_back"] and outcome["serving"] == before["bundle_id"]
         assert active_pointer(store)["current"]["bundle_id"] == before["bundle_id"]
         assert store.read_json("candidates/counting-v3/report.json")["status"] == "rolled_back"
+
+    def test_pause_during_confirmation_takes_the_policy_checked_return_path(self, long_run):
+        _, store = long_run
+        before = active_pointer(store)["current"]
+        report = pipeline.train_candidate(store, training_guard.synthetic_snapshot(store, "snap-46"),
+                                          name="counting-paused", recipe="service_curve_daily",
+                                          now_utc=noon_utc(46), trigger="simulation")
+
+        def stop_during_readback():
+            store.pause("invented pause at confirmation")
+            return True
+
+        try:
+            outcome = pipeline.approve_promotion(store, "counting-paused", approved_by="reviewer",
+                                                 now_utc=noon_utc(46) + pd.Timedelta(hours=2),
+                                                 post_check=stop_during_readback, budget=invented_budget(report))
+            assert outcome["rolled_back"] and outcome["serving"] == before["bundle_id"]
+            assert active_pointer(store)["current"]["bundle_id"] == before["bundle_id"]
+            assert store.read_json("candidates/counting-paused/report.json")["status"] == "rolled_back"
+            assert store.paused()
+        finally:
+            store.resume()
 
     def test_a_different_recipe_is_never_recommended_for_direct_promotion(self, long_run):
         world, store = long_run
