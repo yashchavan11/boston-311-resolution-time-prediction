@@ -18,6 +18,8 @@ The filing clock starts at the original opening. Historical exports had inconsis
 
 The [historical feature schedule](../b311/features.py) assumes an 08:30 Boston cutoff available from noon. At 11:59 a filing still uses the preceding publication. The service uses its loaded bundle. A later reconstructed file cannot establish exactly when each earlier export arrived or which fields were subsequently corrected.
 
+The reproducible build closes a replay edge case. A spring clock change can put a filing into the preceding calendar-day window before 24 hours have elapsed. A closure can then be quick enough to qualify but still be unknown at the cutoff. We require the actual exit to predate the cutoff, keep the original calendar support windows, measure feature age in elapsed hours and mask categories with no earlier observations. [Counterexamples](../tests/test_publication_time.py) compare the reconstructed features with a truncated source. No historical result was recalculated. The size of this effect on the earlier learned model is unknown.
+
 ## How a probability is built
 
 The model divides elapsed time into 20 intervals, starting with the first hour. For each interval $j$, among cases still open at its start, let $c_j$ be the chance of a qualifying closure and $x_j$ the chance of a competing exit. The probability of remaining open is $S_j$ and the cumulative probability of qualifying closure is $F_j$.

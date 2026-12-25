@@ -1,28 +1,28 @@
 {
   "all_filings": {
     "blend_minus_time_slot": {
-      "difference": -0.012154,
+      "difference": -0.011958,
       "fortnight_interval": [
-        -0.01354,
-        -0.010846
+        -0.01332,
+        -0.01069
       ],
       "weekly_interval": [
-        -0.013424,
-        -0.010956
+        -0.013184,
+        -0.010801
       ]
     },
     "models": {
       "blend_slot_curve_joint_gbm": {
         "brier_by_horizon": [
-          0.120582,
-          0.167934,
-          0.179291
+          0.120658,
+          0.167941,
+          0.179795
         ],
-        "mean_brier": 0.155935,
+        "mean_brier": 0.156131,
         "mean_forecast_minus_observed": [
-          0.021948,
-          0.027812,
-          0.037116
+          0.020249,
+          0.027242,
+          0.036097
         ]
       },
       "curve_daily_time_slot": {
@@ -40,15 +40,15 @@
       },
       "gbm_joint_flag": {
         "brier_by_horizon": [
-          0.124375,
-          0.162889,
-          0.17439
+          0.124358,
+          0.162905,
+          0.175448
         ],
-        "mean_brier": 0.153885,
+        "mean_brier": 0.154237,
         "mean_forecast_minus_observed": [
-          0.050183,
-          0.049869,
-          0.062061
+          0.046786,
+          0.048729,
+          0.060023
         ]
       },
       "overall_curve": {
@@ -88,28 +88,28 @@
   "initial_support_fraction": 0.971,
   "initially_supported": {
     "blend_minus_time_slot": {
-      "difference": -0.012789,
+      "difference": -0.0126,
       "fortnight_interval": [
-        -0.013967,
-        -0.01134
+        -0.013771,
+        -0.011229
       ],
       "weekly_interval": [
-        -0.013851,
-        -0.011625
+        -0.013616,
+        -0.011515
       ]
     },
     "models": {
       "blend_slot_curve_joint_gbm": {
         "brier_by_horizon": [
-          0.115262,
-          0.165184,
-          0.17598
+          0.115318,
+          0.165239,
+          0.176435
         ],
-        "mean_brier": 0.152142,
+        "mean_brier": 0.152331,
         "mean_forecast_minus_observed": [
-          0.029205,
-          0.027668,
-          0.032391
+          0.02751,
+          0.026655,
+          0.030963
         ]
       },
       "curve_daily_time_slot": {
@@ -127,15 +127,15 @@
       },
       "gbm_joint_flag": {
         "brier_by_horizon": [
-          0.118949,
-          0.159454,
-          0.170125
+          0.118878,
+          0.159554,
+          0.171032
         ],
-        "mean_brier": 0.149509,
+        "mean_brier": 0.149821,
         "mean_forecast_minus_observed": [
-          0.058939,
-          0.050119,
-          0.057074
+          0.055549,
+          0.048093,
+          0.054218
         ]
       },
       "overall_curve": {

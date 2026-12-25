@@ -33,9 +33,10 @@ For a cutoff c and a key (a service, a neighborhood, or everything):
 ``closed_7d/28d``       closures recorded in the 7 or 28 days before c
 ``mean_log_days_28d``   average of log(1 + days) over those closures
 ``rate_{h}d``           of the cases opened between c-h-56 days and c-h
-                        days, the share closed within h days. Every such
-                        case has been watched for h days by c, so the
-                        share uses only outcomes already known. Shrunk
+                        days, the share already observed closed within h
+                        elapsed days. A spring change can shorten the final
+                        calendar day, so the exit must independently predate
+                        the cutoff. The rate is a feature. It is shrunk
                         toward the all-services share when there are few.
 ``n_{h}d``              how many cases that share is based on
 ``history_days``        days since the key's first case
@@ -62,6 +63,7 @@ import numpy as np
 import pandas as pd
 from pandas.tseries.holiday import USFederalHolidayCalendar
 
+from b311.clock import local_to_utc
 from b311.config import HORIZON_DAYS
 from b311.target import CLOSED, COMPETING, outcome_frame
 
@@ -152,13 +154,19 @@ def _key_state(opened: np.ndarray, closed: np.ndarray, time_days: np.ndarray, st
         window_end = cutoffs - hd
         window_start = window_end - RATE_WINDOW_DAYS * DAY
         n = _counts_before(opened, window_end) - _counts_before(opened, window_start)
-        quick = opened[event_mask & (time_days <= h)]  # already sorted by opening time
-        k = _counts_before(quick, window_end) - _counts_before(quick, window_start)
+        # Keep the historical calendar support window. A contribution
+        # enters only after both the calendar boundary and the qualifying
+        # exit are strictly past. They can be in either order around DST.
+        fast = event_mask & (time_days <= h) & ~np.isnat(closed)
+        enters = np.maximum(opened[fast] + hd, closed[fast])
+        leaves = opened[fast] + hd + RATE_WINDOW_DAYS * DAY
+        usable = enters < leaves
+        k = _counts_before(np.sort(enters[usable]), cutoffs) - _counts_before(np.sort(leaves[usable]), cutoffs)
         out[f"n_{int(h)}d"] = n.astype("float64")
         out[f"k_{int(h)}d"] = k.astype("float64")
     first = opened[0] if len(opened) else np.datetime64("NaT")
     history = (cutoffs - first) / DAY if len(opened) else np.full(len(cutoffs), np.nan)
-    out["history_days"] = np.where(history >= 0, history, np.nan)
+    out["history_days"] = np.where(history > 0, history, np.nan)
     return out
 
 
@@ -388,7 +396,7 @@ def build_features(requests: pd.DataFrame, state: StateTable, schedule: Publicat
     neighborhood = requests["neighborhood"].astype("object").where(requests["neighborhood"].notna(), UNKNOWN)
 
     features = calendar_features(opened)
-    features["state_age_hours"] = (opened - cutoff).dt.total_seconds() / 3600.0
+    features["state_age_hours"] = (local_to_utc(opened) - local_to_utc(cutoff)).dt.total_seconds() / 3600.0
     horizons = state.horizons
 
     def lookup(table: pd.DataFrame, keys: Optional[pd.Series], prefix: str) -> None:
@@ -396,6 +404,10 @@ def build_features(requests: pd.DataFrame, state: StateTable, schedule: Publicat
             picked = table.reindex(cutoff)
         else:
             picked = table.reindex(pd.MultiIndex.from_arrays([cutoff, keys]))
+            # A group present only in later history must look exactly as
+            # it did in an earlier snapshot where it did not exist at all.
+            if "history_days" in picked:
+                picked = picked.where(picked["history_days"].notna(), axis=0)
         for column in STATE_COLUMNS:
             if prefix != "svc" and column == "history_days":
                 continue
@@ -417,4 +429,8 @@ def build_features(requests: pd.DataFrame, state: StateTable, schedule: Publicat
         features.loc[unseen, f"svc_rate_{int(h)}d"] = features.loc[unseen, f"all_rate_{int(h)}d"]
     features.insert(0, "neighborhood", neighborhood.to_numpy())
     features.insert(0, "service", service.to_numpy())
-    return features[feature_names(horizons)]
+    ordered = features[feature_names(horizons)]
+    # Match the finite input precision in this generated training and
+    # serving example. Trigonometry and sums of logs can differ in their
+    # last bits by math library, splitting otherwise identical thresholds.
+    return ordered.round(9)

@@ -18,7 +18,7 @@ PINS = {
     "b311/serving/display_checks.json": "f17a34411a4d4c63e2e732f7bf2696e0536e10b5689faf6fd9ad1ee40028df5c",
     "b311/open_method.py": "23c1d9a15e25927bdb507fed4f5b034e684fbe1f07e6e4b05ec81babe3bea37d",
     "b311/open_screens.py": "7be9e1dd64f6c5c80bb8c9fcb747bf7671f629da569da7e083fb5dec4d8c1efb",
-    "benchmarks/invented.json": "ff528b24b0959249fc5c74dd3484ca0fc7b698c7a6a069d35c45b04824ea3a83",
+    "benchmarks/invented.json": "b9e91b1138c647d8179fe6a9a276aa1e7f5eab0b4b17a3d0c04c52c36f9a0273",
 }
 TOP = {"README.md", ".dockerignore", ".gitattributes", ".gitignore", "Dockerfile", ".github/workflows/ci.yml"}
 TABLES = {"b311/mappings/" + name + ".csv" for name in ("channel", "neighborhood", "service_legacy_to_new")}
