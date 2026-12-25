@@ -139,13 +139,13 @@ def audited(tmp_path):
         new_rows.append(new_row(f"BCS-{10000 + i:08d}", f"{opened}+00", f"{opened + pd.Timedelta(hours=1)}+00"))
     src = tmp_path / "src"; src.mkdir()
     routes = {
-        "https://example.test/2026.csv": write_csv(src / "l.csv", LEGACY_COLUMNS, legacy_rows).read_bytes(),
-        "https://example.test/new.csv": write_csv(src / "n.csv", NEW_SYSTEM_COLUMNS, new_rows).read_bytes(),
+        "https://data.boston.gov/2026.csv": write_csv(src / "l.csv", LEGACY_COLUMNS, legacy_rows).read_bytes(),
+        "https://data.boston.gov/new.csv": write_csv(src / "n.csv", NEW_SYSTEM_COLUMNS, new_rows).read_bytes(),
     }
     catalog = {"success": True, "result": {"id": "d", "name": "311-service-requests", "resources": [
-        {"id": "r26", "name": "311 Service Requests - 2026", "format": "CSV", "url": "https://example.test/2026.csv",
+        {"id": "r26", "name": "311 Service Requests - 2026", "format": "CSV", "url": "https://data.boston.gov/2026.csv",
          "last_modified": "2026-12-22T14:48:07"},
-        {"id": "rnew", "name": "311 Service Requests - NEW SYSTEM", "format": "CSV", "url": "https://example.test/new.csv",
+        {"id": "rnew", "name": "311 Service Requests - NEW SYSTEM", "format": "CSV", "url": "https://data.boston.gov/new.csv",
          "last_modified": "2026-12-22T14:48:42"},
     ]}}
     store = SnapshotStore(tmp_path / "store")

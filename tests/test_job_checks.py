@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from b311.ops import job_checks as gate
+from b311.ops import job_checks as gate, source_evidence
 
 NOW = datetime(2026, 12, 24, 20, tzinfo=timezone.utc)
 RECIPE = "blend_slot_curve_joint_gbm"
@@ -32,6 +32,20 @@ def published(*, at=NOW):
     return expected, ready, model
 
 
+def proof(at=NOW):
+    expected, _, model = published(at=at)
+    snapshot = model["provenance"]["snapshot_id"]
+    stamp = datetime.strptime(snapshot, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+    return source_evidence.SourceProof(expected["manifest_sha256"], snapshot, "fake-resource",
+                                       stamp - timedelta(seconds=30), stamp + timedelta(minutes=1),
+                                       stamp + timedelta(minutes=2), datetime.fromisoformat(expected["data_cutoff"]))
+
+
+@pytest.fixture
+def local_receipt(monkeypatch):
+    monkeypatch.setattr(gate, "local_source", lambda *a, **kw: proof())
+
+
 @pytest.mark.parametrize("command", [*gate.hosted.COMMANDS, None, "", "unknown"])
 def test_only_explicit_success_and_documented_incidents_can_advance(command):
     decide = lambda code: gate.disposition(command, code)
@@ -49,7 +63,7 @@ def test_health_flag_must_be_explicitly_false(signal, wrong):
     expected, ready, model = published()
     ready[signal] = wrong
     with pytest.raises(gate.Refused):
-        gate.assess(expected, ready, model, NOW)
+        gate.assess(expected, ready, model, NOW, source=proof())
 
 
 @pytest.mark.parametrize("value", ["", "wrong", None])
@@ -60,17 +74,17 @@ def test_both_endpoints_must_agree_with_the_signed_choice(field, value):
         args = published()
         args[target][field] = value
         with pytest.raises((gate.Refused, ValueError)):
-            gate.assess(*args, NOW)
+            gate.assess(*args, NOW, source=proof())
 
 
 def test_happy_path_and_source_calendar_boundary_use_boston_time():
-    assert gate.assess(*published(), NOW) == NOW.date()
+    assert gate.assess(*published(), NOW, source=proof()) == NOW.date()
     start = datetime(2026, 12, 25, 2, 45, tzinfo=timezone.utc)
-    assert gate.assess(*published(at=start), start) == NOW.date()
-    assert gate.assess(*published(at=start), start) != start.date()
+    assert gate.assess(*published(at=start), start, source=proof(start)) == NOW.date()
+    assert gate.assess(*published(at=start), start, source=proof(start)) != start.date()
     for when in (datetime(2026, 11, 1, 8, tzinfo=timezone.utc), datetime(2026, 3, 8, 10, tzinfo=timezone.utc)):
         expected, ready, model = published(at=when)
-        assert gate.assess(expected, ready, model, when) == when.astimezone(gate.BOSTON).date()
+        assert gate.assess(expected, ready, model, when, source=proof(when)) == when.astimezone(gate.BOSTON).date()
 
 
 @pytest.mark.parametrize("bad", [None, -1., 0, 4.25, "4", float("inf"), float("nan"), True, 49])
@@ -78,7 +92,7 @@ def test_missing_inconsistent_and_excessive_age_cannot_be_current(bad):
     expected, ready, model = published()
     ready["data_age_hours"] = bad
     with pytest.raises(gate.Refused):
-        gate.assess(expected, ready, model, NOW)
+        gate.assess(expected, ready, model, NOW, source=proof())
 
 
 @pytest.mark.parametrize("field,value", [("forecasts_released", False), ("limited_services", []),
@@ -88,7 +102,7 @@ def test_floor_and_actual_policy_are_required(field, value):
         expected, ready, model = published()
         model[block][field] = value
         with pytest.raises(gate.Refused):
-            gate.assess(expected, ready, model, NOW)
+            gate.assess(expected, ready, model, NOW, source=proof())
 
 
 @pytest.mark.parametrize("signal", ["label", "note", "future", "early", "timezone", "size"])
@@ -107,7 +121,7 @@ def test_source_clock_warning_and_identifiers_cannot_be_absent(signal):
     else:
         model["data_cutoff_boston_time"] += "Z"
     with pytest.raises(gate.Refused):
-        gate.assess(expected, ready, model, NOW)
+        gate.assess(expected, ready, model, NOW, source=proof())
 
 
 def test_activation_needs_consistent_observations_across_refresh():
@@ -117,11 +131,11 @@ def test_activation_needs_consistent_observations_across_refresh():
     def ask(path):
         calls.append(path)
         return next(replies)
-    day = gate.wait_for_activation(expected, ask, clock=lambda: NOW, pause=elapsed.append, deadline=lambda: sum(elapsed))
+    day = gate.wait_for_activation(expected, ask, source=proof(), clock=lambda: NOW, pause=elapsed.append, deadline=lambda: sum(elapsed))
     assert calls == ["/readyz", "/api/v1/model", "/readyz"] * 2
     assert day == NOW.date() and elapsed == [0, 15]
     with pytest.raises(gate.Refused):
-        gate.wait_for_activation(expected, lambda _: {}, patience=0)
+        gate.wait_for_activation(expected, lambda _: {}, patience=0, source=proof())
 
 
 def test_arbitrary_error_is_redacted(monkeypatch, capsys):
@@ -155,7 +169,7 @@ def decision_env(tmp_path, expected, cmd="daily", code="0"):
             "B311_SERVICE_URL": BASE, "GITHUB_OUTPUT": str(tmp_path / "result")}
 
 
-def test_ordinary_success_requires_state_readback_the_right_target_and_an_active_choice(monkeypatch, tmp_path):
+def test_ordinary_success_requires_state_readback_the_right_target_and_an_active_choice(monkeypatch, tmp_path, local_receipt):
     expected, _, _ = published()
     env = decision_env(tmp_path, expected)
     monkeypatch.setattr(gate.hosted, "save_state", lambda _: {"state": "uploaded"})
@@ -194,7 +208,7 @@ def test_status_incident_and_crash_paths_do_not_acknowledge(monkeypatch, tmp_pat
                 gate.run(task, current)
 
 
-def test_no_current_signal_before_the_new_day_is_available_or_after_midnight(tmp_path, monkeypatch):
+def test_no_current_signal_before_the_new_day_is_available_or_after_midnight(tmp_path, monkeypatch, local_receipt):
     expected, ready, model = published()
     env = decision_env(tmp_path, expected)
     check = gate.wait_for_activation
@@ -227,27 +241,26 @@ def test_no_current_signal_before_the_new_day_is_available_or_after_midnight(tmp
     assert not output.exists()
 
 
-def test_private_archive_check_has_no_writer_credentials_and_wrong_identity_stops(tmp_path, monkeypatch):
+def test_private_archive_check_has_no_writer_credentials_and_wrong_identity_stops(tmp_path, monkeypatch, local_receipt):
     from b311.serving import fetch
     expected, _, _ = published()
     env = decision_env(tmp_path, expected)
     seen = []
-    monkeypatch.setattr(fetch, "verify_active_release", lambda bundle, env: seen.append(bundle) or True)
+    monkeypatch.setattr(fetch, "verified_active_source", lambda pointer, **kw: seen.append(pointer["bundle_id"]) or proof())
     with pytest.raises(gate.Refused):
         gate.run("archive", env)
     assert not seen
     env.pop("B311_PUBLIC_TOKEN")
     gate.run("archive", env)
     assert seen == [expected["bundle_id"]]
-    monkeypatch.setattr(fetch, "verify_active_release", lambda *args, **kwargs: False)
+    monkeypatch.setattr(fetch, "verified_active_source", lambda *args, **kwargs: None)
     with pytest.raises(gate.Refused):
         gate.run("archive", env)
 
 
-def test_approved_recipe_on_invented_data_matches_the_real_api_and_private_archive(tmp_path, monkeypatch):
+def test_historical_archive_can_be_verified_but_cannot_confirm_a_publication(tmp_path, monkeypatch):
     import pandas as pd
     from fastapi.testclient import TestClient
-    from b311 import holdout
     from b311.release import build_bundle
     from b311.ops.publish import publish
     from b311.serving import fetch, predictor
@@ -263,7 +276,8 @@ def test_approved_recipe_on_invented_data_matches_the_real_api_and_private_archi
     monkeypatch.setattr(predictor, "FLOOR_FILE", floor)
     build_bundle(source, path, model_version="example", trained=model, as_of_time=stamp,
                  provenance={"trained_as_of": info["trained_as_of"], "snapshot_id": "20261021T190100Z"},
-                 policy=holdout.release_policy())
+                 policy={"forecasts_released": True, "released_recipe": RECIPE, "longest_horizon_days": 30,
+                         "limited_services": {"Illegal Graffiti": None}, "horizon_notes": {"30": "pending"}})
     target = tmp_path / "published"
     expected = publish(path, target, b"synthetic")
     monkeypatch.setattr(fetch, "private_release_reader", lambda *a, **kw: fetch.folder_reader(target))
@@ -271,6 +285,12 @@ def test_approved_recipe_on_invented_data_matches_the_real_api_and_private_archi
         "B311_STATE_REPO": "example/state", "B311_BUNDLE_RELEASE": "test", "B311_STATE_READ_TOKEN": "fixture",
         "B311_BUNDLE_KEY": "synthetic"})
     fixed = datetime(2026, 10, 21, 19, 30, tzinfo=timezone.utc)
-    with TestClient(create_app(path, start_refresher=False, now=lambda: stamp + pd.Timedelta(minutes=30))) as api:
-        day = gate.wait_for_activation(expected, lambda p: api.get(p).json(), clock=lambda: fixed, patience=0)
-        assert day == stamp.date()
+    env = {"B311_STATE_REPO": "example/state", "B311_BUNDLE_RELEASE": "test", "B311_STATE_READ_TOKEN": "fixture",
+           "B311_BUNDLE_KEY": "synthetic"}
+    assert fetch.verified_active_source(expected, resource_id="res-new", published_utc=fixed, now_utc=fixed, env=env) is None
+    with TestClient(create_app(path, start_refresher=False, settings={}, now=lambda: stamp + pd.Timedelta(minutes=30))) as api:
+        def read(route):
+            return api.get(route).json()
+        assert gate.wait_for_activation(expected, read, clock=lambda: fixed, patience=0, integrity_only=True) is None
+        with pytest.raises(gate.Refused):
+            gate.wait_for_activation(expected, read, clock=lambda: fixed, patience=0)

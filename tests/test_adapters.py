@@ -387,12 +387,12 @@ def make_snapshot(tmp_path, n_legacy=1200, n_new=1100, shuffle=False, when=None)
         legacy_rows.reverse(); new_rows.reverse()
     src = tmp_path / ("src_shuffled" if shuffle else "src"); src.mkdir(exist_ok=True)
     routes = {
-        "https://example.test/2026.csv": write_csv(src / "l.csv", LEGACY_COLUMNS, legacy_rows).read_bytes(),
-        "https://example.test/new.csv": write_csv(src / "n.csv", NEW_SYSTEM_COLUMNS, new_rows).read_bytes(),
+        "https://data.boston.gov/2026.csv": write_csv(src / "l.csv", LEGACY_COLUMNS, legacy_rows).read_bytes(),
+        "https://data.boston.gov/new.csv": write_csv(src / "n.csv", NEW_SYSTEM_COLUMNS, new_rows).read_bytes(),
     }
     catalog = {"success": True, "result": {"id": "d", "name": "311-service-requests", "resources": [
-        {"id": "r26", "name": "311 Service Requests - 2026", "format": "CSV", "url": "https://example.test/2026.csv"},
-        {"id": "rnew", "name": "311 Service Requests - NEW SYSTEM", "format": "CSV", "url": "https://example.test/new.csv"},
+        {"id": "r26", "name": "311 Service Requests - 2026", "format": "CSV", "url": "https://data.boston.gov/2026.csv"},
+        {"id": "rnew", "name": "311 Service Requests - NEW SYSTEM", "format": "CSV", "url": "https://data.boston.gov/new.csv"},
     ]}}
     store = SnapshotStore(tmp_path / ("store_shuffled" if shuffle else "store"))
     manifest = take_snapshot(store, session=FakeSession(routes), catalog_payload=catalog,

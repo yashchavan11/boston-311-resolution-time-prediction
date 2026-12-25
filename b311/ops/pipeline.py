@@ -63,6 +63,7 @@ class Snapshot:
     retrieved_at_utc: pd.Timestamp
     cases: pd.DataFrame                    # normalised cases (new-system rows are used)
     checks_verified: bool = False
+    source_evidence: Optional[dict] = None  # only fresh, verified daily observations
 
     @property
     def new_system(self) -> pd.DataFrame:
@@ -212,12 +213,25 @@ def _build_and_check(store: OpsStore, snapshot: Snapshot, *, model_version: str,
     with tempfile.TemporaryDirectory(dir=parent, prefix=f".staging-{pd.Timestamp(now_utc):%Y%m%dT%H%M%S}-") as work:
         staging = Path(work) / "bundle"
         provenance = {"snapshot_id": snapshot.snapshot_id, "snapshot_content_hash": snapshot.content_hash}
+        if snapshot.source_evidence is not None:
+            from b311.dataset import mappings_hash, records_hash
+            from b311.ops import source_evidence
+            _, received, _ = source_evidence.validate(snapshot.source_evidence, snapshot.snapshot_id, snapshot.content_hash)
+            if (snapshot.checks_verified is not True or _naive_utc(received) != _naive_utc(snapshot.retrieved_at_utc)
+                    or not snapshot.cases["source_system"].eq(NEW_SYSTEM).fillna(False).all()
+                    or snapshot.source_evidence["mappings_hash"] != mappings_hash()
+                    or snapshot.source_evidence["records_hash"] != records_hash(snapshot.cases)
+                    or snapshot.source_evidence["newest_event_boston_time"] != str(snapshot.data_end)):
+                raise BundleError("The source receipt does not match this snapshot")
+            provenance[source_evidence.FIELD] = snapshot.source_evidence.copy()
         if trained is not None and trained.trees is not None and carry_from is None:
             provenance["trained_as_of"] = str(release_cutoff(snapshot))
         build_bundle(snapshot.cases, staging, model_version=model_version, recipe=recipe, trained=trained, carry_from=carry_from,
                      evaluation=evaluation, retrieved_at=snapshot.retrieved_local, provenance=provenance,
                      created_at_utc=iso(pd.Timestamp(now_utc).tz_localize("UTC")), policy=policy)
         bundle = load_bundle(staging)
+        if snapshot.source_evidence is not None:
+            source_evidence.from_manifest(bundle.manifest, bundle.manifest_sha256, now_utc=_naive_utc(now_utc).tz_localize("UTC"))
         release_check(Predictor(bundle))
         folder = bundle.bundle_id.replace("+", "_")
         final = parent / folder

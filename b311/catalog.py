@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Optional
+from urllib.parse import urljoin, urlsplit
 
 import requests
 
@@ -46,6 +47,7 @@ class Resource:
     catalog_last_modified: Optional[str]
     catalog_size_bytes: Optional[int]
     datastore_active: bool
+    catalog_hash: Optional[str] = None
 
     @property
     def source_key(self) -> str:
@@ -78,10 +80,45 @@ def classify(name: Optional[str], fmt: Optional[str]) -> tuple[str, Optional[int
     return UNKNOWN_CSV, None
 
 
+def require_official(url: str) -> None:
+    """Check the origin before every hop. Temporary resource paths may change."""
+    if (not isinstance(url, str) or not url.isascii() or not url.isprintable()
+            or "\\" in url or any(c.isspace() for c in url)):
+        raise ValueError("Invalid City resource origin")
+    parts = urlsplit(url)
+    if (parts.scheme != "https" or parts.netloc.lower() not in {"data.boston.gov", "data.boston.gov:443"}
+            or parts.fragment or not parts.path.startswith("/")):
+        raise ValueError("Invalid City resource origin")
+
+
+def city_get(session, url, **options):
+    """Follow only bounded, same-origin redirects, validating before sending."""
+    for _ in range(4):
+        require_official(url)
+        response = session.get(url, allow_redirects=False, **options)
+        try:
+            require_official(response.url)
+            if response.status_code == 200:
+                return response
+            if response.status_code not in (301, 302, 303, 307, 308):
+                response.raise_for_status()
+                raise ValueError("Expected one complete City response")
+            target = response.headers.get("Location")
+            if not target or not target.isprintable() or any(c.isspace() for c in target):
+                raise ValueError("Invalid City redirect")
+            url = urljoin(url, target)
+            options.pop("params", None)
+        except BaseException:
+            response.close()
+            raise
+        response.close()
+    raise ValueError("Too many City redirects")
+
+
 def parse_catalog(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Turn a raw ``package_show`` response into dataset metadata and resources."""
-    if not payload.get("success"):
-        raise RuntimeError(f"CKAN reported failure: {payload.get('error')!r}")
+    if payload.get("success") is not True:
+        raise RuntimeError("CKAN reported failure")
     result = payload["result"]
     resources: List[Resource] = []
     for item in result.get("resources", []):
@@ -89,7 +126,7 @@ def parse_catalog(payload: Dict[str, Any]) -> Dict[str, Any]:
         size = item.get("size")
         resources.append(
             Resource(
-                resource_id=str(item["id"]),
+                resource_id=item["id"] if isinstance(item["id"], str) else "",
                 name=(item.get("name") or "").strip(),
                 family=family,
                 year=year,
@@ -98,6 +135,7 @@ def parse_catalog(payload: Dict[str, Any]) -> Dict[str, Any]:
                 catalog_last_modified=item.get("last_modified"),
                 catalog_size_bytes=int(size) if isinstance(size, (int, float)) else None,
                 datastore_active=bool(item.get("datastore_active")),
+                catalog_hash=item.get("hash"),
             )
         )
     return {
@@ -117,14 +155,18 @@ def parse_catalog(payload: Dict[str, Any]) -> Dict[str, Any]:
 def fetch_catalog(session: Optional[requests.Session] = None, timeout: float = 60.0) -> Dict[str, Any]:
     """Download the raw catalog entry for the 311 dataset."""
     sess = session or requests.Session()
-    resp = sess.get(
+    from b311.ops.publish import strict_json
+    resp = city_get(
+        sess,
         f"{CKAN_BASE}/package_show",
         params={"id": DATASET_ID},
         headers={"User-Agent": USER_AGENT},
         timeout=timeout,
     )
-    resp.raise_for_status()
-    return resp.json()
+    try:
+        return strict_json(resp.content)
+    finally:
+        resp.close()
 
 
 def data_resources(catalog: Dict[str, Any]) -> List[Resource]:

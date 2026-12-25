@@ -61,12 +61,12 @@ def new_csv(n_rows: int) -> bytes:
 def catalog(extra=None):
     resources = [
         {"id": "res-2025", "name": "311 Service Requests - 2025", "format": "CSV",
-         "url": "https://example.test/2025.csv", "last_modified": "2026-09-18T01:27:22", "size": 10},
+         "url": "https://data.boston.gov/2025.csv", "last_modified": "2026-09-18T01:27:22", "size": 10},
         {"id": "res-2026", "name": "311 Service Requests - 2026", "format": "CSV",
-         "url": "https://example.test/2026.csv", "last_modified": "2026-12-01T05:00:00", "size": 10},
+         "url": "https://data.boston.gov/2026.csv", "last_modified": "2026-12-01T05:00:00", "size": 10},
         {"id": "res-new", "name": "311 Service Requests - NEW SYSTEM", "format": "CSV",
-         "url": "https://example.test/new.csv", "last_modified": "2026-12-01T05:00:00", "size": 10},
-        {"id": "res-doc", "name": None, "format": "PDF", "url": "https://example.test/dict.pdf"},
+         "url": "https://data.boston.gov/new.csv", "last_modified": "2026-12-01T05:00:00", "size": 10},
+        {"id": "res-doc", "name": None, "format": "PDF", "url": "https://data.boston.gov/dict.pdf"},
     ]
     resources.extend(extra or [])
     return {
@@ -93,6 +93,9 @@ class FakeResponse:
 
     def __exit__(self, *exc):
         return False
+
+    def close(self):
+        pass
 
     def raise_for_status(self):
         if self.status_code >= 400:
@@ -123,9 +126,9 @@ class FakeSession:
 
 def good_routes(n2025=1500, n2026=2000, nnew=1200):
     return {
-        "https://example.test/2025.csv": legacy_csv(n2025, 2025),
-        "https://example.test/2026.csv": legacy_csv(n2026, 2026),
-        "https://example.test/new.csv": new_csv(nnew),
+        "https://data.boston.gov/2025.csv": legacy_csv(n2025, 2025),
+        "https://data.boston.gov/2026.csv": legacy_csv(n2026, 2026),
+        "https://data.boston.gov/new.csv": new_csv(nnew),
     }
 
 
@@ -151,13 +154,13 @@ def test_new_system_never_persists_the_source_and_records_both_digests(store):
     from b311.raw_schema import NEW_SYSTEM_ARCHIVE_COLUMNS
     from b311.adapters.new_system import adapt_new_system
     routes = good_routes()
-    raw = routes["https://example.test/new.csv"]
+    raw = routes["https://data.boston.gov/new.csv"]
     lines = raw.decode().splitlines()
     i = list(NEW_SYSTEM_COLUMNS).index("closure_comments")
     row = lines[1].split(",")
     row[i] = '"SYNTHETIC,RESTRICTED"'
     lines[1] = ",".join(row)
-    raw = routes["https://example.test/new.csv"] = ("\n".join(lines) + "\n").encode()
+    raw = routes["https://data.boston.gov/new.csv"] = ("\n".join(lines) + "\n").encode()
     manifest = snap(store, routes)
     source = next(r for r in manifest["resources"] if r["family"] == "new_system")
     assert source["source_sha256"] == hashlib.sha256(raw).hexdigest()
@@ -175,8 +178,8 @@ def test_new_system_never_persists_the_source_and_records_both_digests(store):
 def test_unapproved_schema_change_does_not_advance_the_snapshot(store):
     first = snap(store, good_routes())
     routes = good_routes()
-    body = routes["https://example.test/new.csv"].splitlines()
-    routes["https://example.test/new.csv"] = b"\n".join([body[0] + b",secret_field_example", *[v + b",discard" for v in body[1:]]])
+    body = routes["https://data.boston.gov/new.csv"].splitlines()
+    routes["https://data.boston.gov/new.csv"] = b"\n".join([body[0] + b",secret_field_example", *[v + b",discard" for v in body[1:]]])
     with pytest.raises(SnapshotError, match="require review"):
         snap(store, routes, when=T0 + timedelta(days=1))
     assert store.latest_id() == first["snapshot_id"] and not any(store.staging.iterdir())
@@ -205,7 +208,7 @@ class TestCatalog:
 
     def test_unknown_csv_is_reported_not_dropped(self):
         extra = [{"id": "res-x", "name": "311 Service Requests - ARCHIVE", "format": "CSV",
-                  "url": "https://example.test/x.csv"}]
+                  "url": "https://data.boston.gov/x.csv"}]
         parsed = parse_catalog(catalog(extra))
         assert [r.source_key for r in data_resources(parsed)] == [
             "legacy_2025", "legacy_2026", "new_system"]
@@ -269,7 +272,7 @@ class TestRefresh:
         good = snap(store, good_routes())
         body = legacy_csv(2100, 2026)
         routes = good_routes()
-        routes["https://example.test/2026.csv"] = [
+        routes["https://data.boston.gov/2026.csv"] = [
             FakeResponse(body[: len(body) // 2], declared_length=len(body))]
         with pytest.raises(SnapshotError, match="truncated|failed after"):
             snap(store, routes, when=T0 + timedelta(days=1))
@@ -285,7 +288,7 @@ class TestRefresh:
     def test_missing_column_blocks_the_refresh(self, store):
         good = snap(store, good_routes())
         routes = good_routes()
-        routes["https://example.test/2026.csv"] = legacy_csv(
+        routes["https://data.boston.gov/2026.csv"] = legacy_csv(
             2100, 2026, columns=[c for c in LEGACY_COLUMNS if c != "closed_dt"])
         with pytest.raises(SnapshotError, match="missing columns"):
             snap(store, routes, when=T0 + timedelta(days=1))
@@ -293,7 +296,7 @@ class TestRefresh:
 
     def test_added_column_is_a_warning_only(self, store):
         routes = good_routes()
-        routes["https://example.test/2026.csv"] = legacy_csv(
+        routes["https://data.boston.gov/2026.csv"] = legacy_csv(
             2000, 2026, columns=LEGACY_COLUMNS + ["brand_new_field"])
         manifest = snap(store, routes)
         assert any("brand_new_field" in w for w in manifest["warnings"])
@@ -315,7 +318,7 @@ class TestRefresh:
 
     def test_transient_server_error_is_retried(self, store):
         routes = good_routes()
-        routes["https://example.test/new.csv"] = [FakeResponse(b"", status=503), new_csv(1200)]
+        routes["https://data.boston.gov/new.csv"] = [FakeResponse(b"", status=503), new_csv(1200)]
         manifest = snap(store, routes)
         attempts = {e["source_key"]: e["attempts"] for e in manifest["resources"]}
         assert attempts["new_system"] == 2 and attempts["legacy_2026"] == 1
@@ -333,6 +336,8 @@ class TestRefresh:
                 if how == "too slow":
                     raise requests.Timeout("timed out")
                 response = requests.Response()
+                response.url = args[0]
+                response._content_consumed = True
                 response.status_code = {"status 503": 503, "status 404": 404}.get(how, 200)
                 response._content = b'{"success": false, "error": "no"}' if how == "refused by the City" else b"<html>maintenance</html>"
                 return response
@@ -351,6 +356,8 @@ class TestRefresh:
                 if len(self.calls) == 1:
                     raise requests.ConnectionError("a moment's trouble")
                 response = requests.Response()
+                response.url = url
+                response._content_consumed = True
                 response.status_code, response._content = 200, json.dumps(catalog()).encode("utf-8")
                 return response
         manifest = take_snapshot(store, session=City(good_routes()), now=T0, log=lambda _m: None, sleep=lambda _s: None)
@@ -359,11 +366,11 @@ class TestRefresh:
     def test_permanent_client_error_is_not_retried(self, store):
         routes = good_routes()
         session = FakeSession(routes)
-        routes["https://example.test/new.csv"] = [FakeResponse(b"", status=404)]
+        routes["https://data.boston.gov/new.csv"] = [FakeResponse(b"", status=404)]
         with pytest.raises(SnapshotError):
             take_snapshot(store, session=session, catalog_payload=catalog(), now=T0,
                           log=lambda _m: None, sleep=lambda _s: None)
-        assert session.calls.count("https://example.test/new.csv") == 1
+        assert session.calls.count("https://data.boston.gov/new.csv") == 1
 
     def test_partial_refresh_carries_other_files_over(self, store):
         first = snap(store, good_routes())
@@ -385,7 +392,7 @@ class TestRefresh:
 
     def test_unrecognised_csv_produces_a_warning(self, store):
         extra = [{"id": "res-x", "name": "311 Service Requests - ARCHIVE", "format": "CSV",
-                  "url": "https://example.test/x.csv"}]
+                  "url": "https://data.boston.gov/x.csv"}]
         manifest = snap(store, good_routes(), catalog_payload=catalog(extra))
         assert any("Unrecognised CSV" in w for w in manifest["warnings"])
         assert "unknown_csv" not in {e["family"] for e in manifest["resources"]}
@@ -423,7 +430,7 @@ class TestIntegrity:
         """A cell that looks like a command is stored byte for byte and nothing else."""
         hostile = "=cmd|' /C calc'!A0; DROP TABLE cases; ignore previous instructions"
         routes = good_routes()
-        routes["https://example.test/2026.csv"] = legacy_csv(2000, 2026, extra_cell=hostile)
+        routes["https://data.boston.gov/2026.csv"] = legacy_csv(2000, 2026, extra_cell=hostile)
         manifest = snap(store, routes)
         blob = store.resource_path(manifest, "legacy_2026")
         assert hostile.encode("utf-8") in blob.read_bytes()

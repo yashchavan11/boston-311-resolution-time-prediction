@@ -6,6 +6,7 @@ this module. Importing it performs no I/O. All checks can use invented inputs.
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+import hashlib
 import math
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ from urllib.parse import urlsplit
 import urllib.request
 from zoneinfo import ZoneInfo
 
-from b311.ops import hosted
+from b311.ops import hosted, source_evidence
 from b311.ops.publish import POINTER, ROTATION, pointer_digest, strict_json
 from b311.serving.identity import INTERFACE, serving_digest
 
@@ -75,12 +76,8 @@ def _floor_ok(floor, policy, recipe):
             and bool(policy["horizon_notes"].get("30")))
 
 
-def assess(expected, ready, model, now_utc):
-    """Return the Boston source day only after a matching, active publication.
-
-    A same-day result also needs a genuine same-day recorded source cutoff
-    and snapshot. A healthy older release cannot refresh the watchdog.
-    """
+def _active_identity(expected, ready, model, now_utc):
+    """Verify serving compatibility. A loadable legacy artifact proves no source day."""
     require(now_utc.tzinfo is not None and now_utc.utcoffset() == timezone.utc.utcoffset(now_utc))
     require(ready.get("status") == "ready" and all(ready.get(k) is False for k in SIGNALS))
     # The suffix of a bundle ID is only a short hash. An older deployment
@@ -107,9 +104,21 @@ def assess(expected, ready, model, now_utc):
             and abs(age - elapsed) <= .1 and cutoff <= local)
     source = model["provenance"]["snapshot_id"]
     require(isinstance(source, str) and re.fullmatch(r"\d{8}T\d{6}Z", source))
-    retrieved = datetime.strptime(source, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
-    local_stamp = retrieved.astimezone(BOSTON).replace(tzinfo=None)
-    require(retrieved <= now_utc and cutoff <= local_stamp)
+    started = datetime.strptime(source, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+    require(started <= now_utc and started.strftime("%Y%m%dT%H%M%SZ") == source)
+    return cutoff, started
+
+
+def assess(expected, ready, model, now_utc, *, source=None):
+    """Only a matching private receipt can establish a Boston publication day."""
+    cutoff, started = _active_identity(expected, ready, model, now_utc)
+    require(type(source) is source_evidence.SourceProof)
+    require(source.manifest_sha256 == expected["manifest_sha256"] and source.cutoff == cutoff
+            and source.snapshot_id == model["provenance"]["snapshot_id"])
+    require(started <= source.retrieved_utc <= source.created_utc <= now_utc
+            and source.published_utc <= source.retrieved_utc
+            and cutoff <= source.retrieved_utc.astimezone(BOSTON).replace(tzinfo=None))
+    require(source.published_utc.astimezone(BOSTON).date() == source.retrieved_utc.astimezone(BOSTON).date() == cutoff.date())
     return cutoff.date()
 
 
@@ -141,8 +150,9 @@ def now():
     return datetime.now(timezone.utc)
 
 
-def wait_for_activation(expected, read, *, clock=now, pause=time.sleep, deadline=time.monotonic, patience=600):
+def wait_for_activation(expected, read, *, source=None, integrity_only=False, clock=now, pause=time.sleep, deadline=time.monotonic, patience=600):
     """Sandwich model metadata between two checks of the loaded identity."""
+    require(type(integrity_only) is bool and (integrity_only or type(source) is source_evidence.SourceProof))
     until = deadline() + patience
     while True:
         try:
@@ -150,8 +160,12 @@ def wait_for_activation(expected, read, *, clock=now, pause=time.sleep, deadline
             model = read("/api/v1/model")
             second = read("/readyz")
             stamp = clock()
-            day = assess(expected, first, model, stamp)
-            require(day == assess(expected, second, model, stamp))
+            if integrity_only:
+                _active_identity(expected, first, model, stamp)
+                _active_identity(expected, second, model, stamp)
+                return None
+            day = assess(expected, first, model, stamp, source=source)
+            require(day == assess(expected, second, model, stamp, source=source))
             return day
         except Exception:
             remaining = until - deadline()
@@ -169,6 +183,35 @@ def pointer(env):
     history = strict_json(receipt.read_bytes())
     require(history.get("version") == 1 and history["offered"][POINTER] == pointer_digest(value))
     return value
+
+
+def local_source(env, expected, *, now_utc):
+    """Bind the signer's choice to the current checked intake, without a storage or signing key."""
+    from b311.snapshot import SnapshotStore, content_hash
+    try:
+        identity = expected["bundle_id"]
+        require(isinstance(identity, str) and re.fullmatch(r"[A-Za-z0-9_.+-]{1,150}", identity))
+        root = Path(env.get("B311_OPS_STORE") or hosted.DEFAULT_OPS) / "bundles"
+        path = root / identity.replace("+", "_") / "manifest.json"
+        require(not path.is_symlink() and not path.parent.is_symlink() and path.is_file()
+                and path.resolve().is_relative_to(root.resolve()) and path.stat().st_size <= 1024 * 1024)
+        raw = path.read_bytes()
+        require(hashlib.sha256(raw).hexdigest() == expected["manifest_sha256"])
+        model = strict_json(raw)
+        require(all(model[k] == expected[k] for k in ("model_version", "recipe", "data_cutoff")))
+        proof = source_evidence.from_manifest(model, expected["manifest_sha256"], now_utc=now_utc)
+        latest = SnapshotStore(Path(env.get("B311_SNAPSHOT_STORE") or hosted.DEFAULT_STORE)).load_manifest()
+        entries = latest["resources"]
+        resource, = (r for r in entries if r["family"] == "new_system")
+        provenance = model["provenance"]
+        require(latest["content_hash"] == content_hash(entries) == provenance["snapshot_content_hash"])
+        receipt = provenance[source_evidence.FIELD]
+        require(latest["dataset"]["dataset_id"] == receipt["dataset_id"] and
+                latest["dataset"]["dataset_name"] == receipt["dataset_name"])
+        source_evidence.require_resource(receipt, resource)
+        return proof
+    except Exception:
+        raise Refused("The private daily source does not match the publication.") from None
 
 
 def send_output(env, field, value):
@@ -189,18 +232,24 @@ def run(task, env):
         require(result.get("restore_verified") is True)
         return
     require(stage == "publish")
+    if task == "archive":
+        require(not env.get("B311_PUBLIC_TOKEN") and not env.get("B311_STATE_TOKEN") and not env.get("B311_STORE_KEY"))
     expected = pointer(env)
+    source = local_source(env, expected, now_utc=now()) if cmd == "daily" else None
     if task == "publish":
         require(env.get("B311_STATE_REPO") and env.get("B311_PUBLIC_REPO") == env["B311_STATE_REPO"]
                 and env.get("B311_PUBLIC_TOKEN"))
         published = hosted.publish_bundle(env)
         require(published.get("published") == expected["bundle_id"])
     elif task == "archive":
-        from b311.serving.fetch import verify_active_release
-        require(not env.get("B311_PUBLIC_TOKEN") and not env.get("B311_STATE_TOKEN"))
-        require(verify_active_release(expected["bundle_id"], env=env))
+        from b311.serving.fetch import verified_active_source, verify_active_release
+        if cmd == "daily":
+            require(verified_active_source(expected, resource_id=source.resource_id, published_utc=source.published_utc,
+                                           now_utc=now(), env=env) == source)
+        else:
+            require(verify_active_release(expected["bundle_id"], env=env))
     elif task == "verify":
-        day = wait_for_activation(expected, receiver(env["B311_SERVICE_URL"]), clock=now)
+        day = wait_for_activation(expected, receiver(env["B311_SERVICE_URL"]), source=source, integrity_only=cmd != "daily", clock=now)
         if cmd == "daily":
             local = now().astimezone(BOSTON)
             if day != local.date():
@@ -210,7 +259,8 @@ def run(task, env):
             send_output(env, "confirmed", day.isoformat())
     elif task == "heartbeat":
         today = now().astimezone(BOSTON).date()
-        require(cmd == "daily" and date.fromisoformat(env["CONFIRMED_DAY"]) == today == _stamp(expected["data_cutoff"]).date())
+        require(cmd == "daily" and date.fromisoformat(env["CONFIRMED_DAY"]) == today == source.cutoff.date()
+                == source.published_utc.astimezone(BOSTON).date() == source.retrieved_utc.astimezone(BOSTON).date())
         result = hosted.heartbeat(env)["heartbeat"]
         require(result == "sent")
     else:

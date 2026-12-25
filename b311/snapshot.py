@@ -53,9 +53,11 @@ from b311 import __version__
 from b311.catalog import (
     USER_AGENT,
     Resource,
+    city_get,
     data_resources,
     fetch_catalog,
     parse_catalog,
+    require_official,
     unknown_resources,
 )
 from b311.raw_schema import MIN_ROWS, NEW_SYSTEM_ARCHIVE_COLUMNS, compare_header, normalise_header
@@ -227,7 +229,8 @@ def download_resource(
         digest = hashlib.sha256()
         size = 0
         try:
-            with session.get(
+            with city_get(
+                session,
                 resource.url,
                 stream=True,
                 timeout=timeout,
@@ -261,11 +264,11 @@ def download_resource(
                     )
                 if size == 0:
                     raise SnapshotError(f"{resource.source_key}: empty response")
-                host = requests.utils.urlparse(resp.url).netloc
+                host = requests.utils.urlparse(resp.url).hostname
                 if projection is not None:
                     return Download(dest, projection["sha256"], projection["size_bytes"], attempt, resp.status_code, host, projection)
                 return Download(dest, digest.hexdigest(), size, attempt, resp.status_code, host)
-        except (requests.RequestException, SnapshotError, OSError) as exc:
+        except (requests.RequestException, SnapshotError, OSError, ValueError) as exc:
             last_error = exc
             dest.unlink(missing_ok=True)
             status = getattr(getattr(exc, "response", None), "status_code", None)
@@ -372,6 +375,8 @@ def take_snapshot(
     now: Optional[datetime] = None,
     log: Callable[[str], None] = print,
     sleep: Callable[[float], None] = time.sleep,
+    *,
+    verified_daily: bool = False,
 ) -> Dict[str, Any]:
     """Fetch, validate and publish a snapshot. Returns its manifest.
 
@@ -380,16 +385,20 @@ def take_snapshot(
     are not fetched are carried over from the previous snapshot, so every
     manifest describes the complete set of files a reader needs.
     """
+    if verified_daily and (only != ["new_system"] or allow_shrink or catalog_payload is not None or now is not None):
+        raise SnapshotError("A daily observation requires the live catalog, clock and approved projection")
     store.ensure()
     store.acquire_lock()
     started = now or utc_now()
     snapshot_id = started.strftime("%Y%m%dT%H%M%SZ")
     stage_dir = store.staging / snapshot_id
     sess = session or requests.Session()
+    created = False
     try:
-        if stage_dir.exists():
-            shutil.rmtree(stage_dir)
-        stage_dir.mkdir(parents=True)
+        if os.path.lexists(stage_dir):
+            raise SnapshotError("Snapshot staging location is already occupied")
+        stage_dir.mkdir(parents=True, exist_ok=False)
+        created = True
 
         payload = catalog_payload if catalog_payload is not None else read_catalog(sess, sleep)
         catalog = parse_catalog(payload)
@@ -402,7 +411,23 @@ def take_snapshot(
             previous_manifest = store.load_manifest()
             previous_by_key = {e["source_key"]: e for e in previous_manifest["resources"]}
 
+        if verified_daily:
+            from b311.ops import source_evidence
+            def current_resource(source):
+                try:
+                    current = source_evidence.continuity(source, previous_manifest)
+                    require_official(current.url)
+                    return (current.resource_id, source_evidence.utc(current.catalog_last_modified, catalog=True),
+                            current.catalog_size_bytes, current.catalog_hash)
+                except (TypeError, ValueError, KeyError, AttributeError, OverflowError):
+                    raise SnapshotError("The current City resource could not be verified") from None
+            original = current_resource(catalog)
+
         resources = data_resources(catalog)
+        if verified_daily:
+            # The writer consumes one live file. A newly advertised legacy
+            # year cannot widen the job or force another historical fetch.
+            resources = [r for r in resources if r.family == "new_system"]
         if not resources:
             raise SnapshotError("The catalog lists no readable 311 data files")
         available = {r.source_key for r in resources}
@@ -419,6 +444,10 @@ def take_snapshot(
             )
 
         entries: List[Dict[str, Any]] = []
+        if verified_daily:
+            for old in previous_manifest["resources"]:
+                if old.get("family") == "legacy":
+                    entries.append({**old, "carried_over_from": old.get("carried_over_from") or previous_manifest["snapshot_id"]})
         for resource in resources:
             key = resource.source_key
             previous = previous_by_key.get(key)
@@ -451,9 +480,22 @@ def take_snapshot(
             log(f"  fetching {key} ...")
             part = stage_dir / f"{key}.part"
             t0 = time.time()
+            transfer = utc_now() if now is None else now
+            if verified_daily and original[1] > transfer.replace(microsecond=0):
+                raise SnapshotError("The City's publication is dated after the transfer started")
             got = download_resource(resource, part, sess, sleep=sleep)
+            retrieved = utc_now() if now is None else now
             info = got.projection or inspect_csv(part)
             warnings.extend(validate_resource(resource, info, previous, allow_shrink))
+            if verified_daily:
+                if not started <= transfer <= retrieved:
+                    raise SnapshotError("The acquisition clock changed during download")
+                claimed = original[3]
+                if isinstance(claimed, str) and len(claimed) == 64 and all(c in "0123456789abcdefABCDEF" for c in claimed):
+                    if claimed.lower() != info["source_sha256"]:
+                        raise SnapshotError("City source digest disagrees with the catalog")
+                if current_resource(parse_catalog(read_catalog(sess, sleep))) != original:
+                    raise SnapshotError("The City resource changed during download")
 
             blob = store.blob_path(got.sha256)
             if blob.exists():
@@ -473,7 +515,8 @@ def take_snapshot(
                     "name": resource.name,
                     "download_host": got.final_url_host,
                     "catalog_last_modified": resource.catalog_last_modified,
-                    "retrieved_at_utc": iso_utc(utc_now() if now is None else now),
+                    "retrieved_at_utc": iso_utc(retrieved),
+                    **({"transfer_started_utc": iso_utc(transfer)} if verified_daily else {}),
                     "size_bytes": got.size_bytes,
                     "sha256": got.sha256,
                     **({field: info[field] for field in ("projection_version", "source_size_bytes", "source_sha256", "schema")}
@@ -533,7 +576,8 @@ def take_snapshot(
             ),
             encoding="utf-8",
         )
-        shutil.rmtree(stage_dir, ignore_errors=True)
+        if created:
+            shutil.rmtree(stage_dir, ignore_errors=True)
         raise
     finally:
         store.release_lock()

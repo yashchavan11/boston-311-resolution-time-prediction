@@ -18,12 +18,13 @@ from fastapi.testclient import TestClient
 
 from b311 import github_releases
 from b311.bundle import load_bundle
-from b311.ops import job_checks, publish
+from b311.ops import job_checks, publish, source_evidence
 from b311.ops.store import OpsStore
 from b311.release import build_bundle
 from b311.serving import app as service, fetch, predictor
 from b311.training import fit_recipe
 from tests.fake_github import FakeGitHub
+from tests.test_source_evidence import fixture_source
 from tests.test_target_and_features import history_rows
 from tests.worlds import two_system_world
 
@@ -60,9 +61,13 @@ def releases(tmp_path_factory):
 
         def make(version, rules=policy, snapshot="20261021T190100Z"):
             folder = root / version
+            _, provenance = fixture_source(started=UTC_NOW.replace(minute=1), retrieved=UTC_NOW.replace(minute=2))
+            if snapshot == "invented":
+                provenance = {"snapshot_id": snapshot}
             build_bundle(cases, folder, model_version=version, trained=model, as_of_time=STAMP, policy=rules,
+                         created_at_utc="2026-10-21T19:05:00Z",
                          evaluation={"summary": PRIVATE, "by_service": {HELD: PRIVATE}},
-                         provenance={"trained_as_of": info["trained_as_of"], "snapshot_id": snapshot, "training": PRIVATE})
+                         provenance={"trained_as_of": info["trained_as_of"], **provenance, "training": PRIVATE})
             return folder
 
         active, previous = make("current"), make("previous")
@@ -85,6 +90,11 @@ def settings(tmp_path, monkeypatch):
 def _app(folder=None, **options):
     return service.create_app(folder, now=lambda: NOW, admin_token=ADMIN["X-Admin-Token"],
                               start_refresher=False, warm_in_background=False, **options)
+
+
+def _proof(folder):
+    bundle = load_bundle(folder)
+    return source_evidence.from_manifest(bundle.manifest, bundle.manifest_sha256, now_utc=UTC_NOW)
 
 
 def _public(api, path, **params):
@@ -120,19 +130,32 @@ def test_fresh_signed_start_proves_the_exact_model_and_renders_a_checked_filing(
     expected = publish.publish(releases.active, signed, SIGNING)
     publish.remember_publication(ops, signed, SIGNING)
     env, reader, github = _private_reader(monkeypatch, signed)
-    env.update(B311_PUBLISH_DIR=str(signed), B311_OPS_STORE=str(ops.root), INPUT_COMMAND="daily", EXIT_CODE="0")
+    inventory, _ = fixture_source(started=UTC_NOW.replace(minute=1), retrieved=UTC_NOW.replace(minute=2))
+    store = tmp_path / "input"
+    latest = store / "runs" / inventory["snapshot_id"]
+    latest.mkdir(parents=True)
+    (store / "LATEST").write_text(inventory["snapshot_id"])
+    (latest / "manifest.json").write_text(json.dumps(inventory))
+    ops.write_once(f"bundles/{expected['bundle_id'].replace('+', '_')}/manifest.json", (releases.active / "manifest.json").read_bytes())
+    env.update(B311_PUBLISH_DIR=str(signed), B311_OPS_STORE=str(ops.root), B311_SNAPSHOT_STORE=str(store), INPUT_COMMAND="daily", EXIT_CODE="0")
+    monkeypatch.setattr(job_checks, "now", lambda: UTC_NOW)
     assert job_checks.pointer(env) == expected
     job_checks.run("archive", env)
+    source = _proof(releases.active)
+    assert job_checks.local_source(env, expected, now_utc=UTC_NOW) == source
+    assert fetch.verified_active_source(expected, resource_id=source.resource_id, published_utc=source.published_utc,
+                                        now_utc=UTC_NOW, env=env) == source
     app = _app(bundle_source=reader, bundle_key=SIGNING)
     with TestClient(app) as api:
         ready = _public(api, "/readyz")
         model = _public(api, "/api/v1/model")
         assert job_checks.wait_for_activation(expected, lambda route: _public(api, route),
-                                              clock=lambda: UTC_NOW, patience=0) == STAMP.date()
+                                              clock=lambda: UTC_NOW, patience=0, source=source) == STAMP.date()
         assert all(ready[name] is False for name in job_checks.SIGNALS)
         assert model["enforced_floor"]["limited_services"] == [HELD]
         assert model["release_policy"]["limited_services"] == {HELD: None}
         assert model["provenance"]["snapshot_id"] == "20261021T190100Z"
+        assert source_evidence.FIELD not in model["provenance"] and source.resource_id not in json.dumps(model)
         assert "by_service" not in model["evaluation"] and "cases_counted" not in model["provenance"]
         assert model["evaluation"] == {}
         assert model["historical_reference"]["summary"].startswith("The original filing policy was checked once")
@@ -170,6 +193,21 @@ def test_the_accuracy_hold_and_the_display_check_both_remove_numbers(releases, s
         serialized = json.dumps(options)
         assert all(name not in serialized for name in ("what_happened_so_far", "closure_kinds", "evidence",
                                                         "recent_cases_closed", "recent_cases_old_enough"))
+
+
+def test_noop_requires_exact_pointer_and_matching_official_catalog_evidence(releases, tmp_path, monkeypatch):
+    folder = tmp_path / "published"
+    pointer = publish.publish(releases.active, folder, SIGNING)
+    env, _, github = _private_reader(monkeypatch, folder)
+    proof = _proof(releases.active)
+    args = {"env": env, "resource_id": proof.resource_id, "published_utc": proof.published_utc, "now_utc": UTC_NOW}
+    for change in ({"resource_id": "other"}, {"published_utc": UTC_NOW}, {"now_utc": proof.published_utc},
+                   {"env": {**env, "B311_PUBLIC_TOKEN": "wrong-role"}}):
+        assert fetch.verified_active_source(pointer, **{**args, **change}) is None
+    for field in ("manifest_sha256", "archive_sha256", "signature"):
+        assert fetch.verified_active_source({**pointer, field: "9" * 64}, **args) is None
+    assert fetch.verified_active_source(pointer, **args) == proof
+    assert all(method == "GET" for _, method, _, _ in github.calls)
 
 
 def test_even_a_signed_unrestricted_model_fails_cold_start_and_job_proof(releases, settings, tmp_path, monkeypatch):
@@ -301,14 +339,16 @@ def test_fallback_refresh_failure_and_operator_hold_never_confirm_active(release
             assert all(ready[k] is v for k, v in signals.items())
             assert _public(api, PREDICT, service="Pothole")["bundle_id"] == expected["bundle_id"]
             with pytest.raises(job_checks.Refused):
-                job_checks.assess(expected, ready, _public(api, "/api/v1/model"), UTC_NOW)
+                job_checks.assess(expected, ready, _public(api, "/api/v1/model"), UTC_NOW,
+                                  source=_proof(releases.active if expected == current else releases.previous))
 
         for _ in range(2):
             assert refresh.check() is False
             cannot_confirm(older, answering_from_fallback=True, refresh_failed=True, rolled_back=False)
         archive.write_bytes(intact)
         assert refresh.check() is True
-        assert job_checks.assess(current, _public(api, "/readyz"), _public(api, "/api/v1/model"), UTC_NOW) == STAMP.date()
+        assert job_checks.assess(current, _public(api, "/readyz"), _public(api, "/api/v1/model"), UTC_NOW,
+                                 source=_proof(releases.active)) == STAMP.date()
         archive.write_bytes(b"broken again")
         for _ in range(2):
             assert refresh.check() is False
@@ -337,11 +377,12 @@ def test_id_match_alone_cannot_recover_a_fallback_on_the_restricted_service(rele
         ready = _public(api, "/readyz")
         assert ready["bundle_id"] == expected["bundle_id"] and ready["answering_from_fallback"]
         with pytest.raises(job_checks.Refused):
-            job_checks.assess(expected, ready, _public(api, "/api/v1/model"), UTC_NOW)
+            job_checks.assess(expected, ready, _public(api, "/api/v1/model"), UTC_NOW, source=_proof(releases.active))
         active.write_bytes(signed)
         assert app.state.refresher.check() is False
         assert app.state.refresher.last_result["loaded"] == 1
-        assert job_checks.assess(expected, _public(api, "/readyz"), _public(api, "/api/v1/model"), UTC_NOW) == STAMP.date()
+        assert job_checks.assess(expected, _public(api, "/readyz"), _public(api, "/api/v1/model"), UTC_NOW,
+                                 source=_proof(releases.active)) == STAMP.date()
 
 
 def test_resident_requests_retain_private_edge_and_proxy_rate_limits(releases, settings):

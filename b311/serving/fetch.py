@@ -219,32 +219,59 @@ def _download(reader, key, name, pointer, target, *, check_release, extraction=N
     # files before handing them to load_bundle, which rechecks member hashes.
     if extraction is not None and not extraction.unchanged(all_hashes=False):
         raise UntrustedBundle("the local cache changed during verification")
+    return manifest
 
 
-def verify_active_release(expected_bundle_id: str, *, env: Optional[Mapping[str, str]] = None) -> bool:
-    """Private job proof. Use only the service's read-only reader and verifier.
-
-    No fallback, local cache, service process or uploader credential can
-    satisfy this check. The caller gets only the outcome, never diagnostics.
-    """
+def _cold_active(expected_bundle_id, env, *, expected=None):
+    """Only return metadata from a stable, freshly verified private ACTIVE."""
     if not isinstance(expected_bundle_id, str) or not re.fullmatch(r"[A-Za-z0-9_.+-]{1,150}", expected_bundle_id):
-        return False
+        return None
     env = os.environ if env is None else env
     try:
         repository, release = env["B311_STATE_REPO"], env["B311_BUNDLE_RELEASE"]
         token, key = env["B311_STATE_READ_TOKEN"], env["B311_BUNDLE_KEY"]
         if not all(isinstance(value, str) and value.strip() for value in (repository, release, token, key)):
-            return False
+            return None
         reader = private_release_reader(repository, release, token, require_private=True)
         key = key.encode("utf-8")
         pointer = _pointer(reader, key, POINTER)
         if pointer["bundle_id"] != expected_bundle_id:
-            return False
+            return None
+        if expected is not None:
+            from b311.ops.publish import pointer_digest
+            if pointer_digest(pointer) != pointer_digest(expected):
+                return None
         with tempfile.TemporaryDirectory() as scratch:
-            _download(reader, key, POINTER, pointer, Path(scratch), check_release=True)
-        return True
+            manifest = _download(reader, key, POINTER, pointer, Path(scratch), check_release=True)
+        return pointer, manifest
     except (Exception, SystemExit):
-        return False
+        return None
+
+
+def verify_active_release(expected_bundle_id: str, *, env: Optional[Mapping[str, str]] = None) -> bool:
+    """Cold archive integrity only. A historical archive can pass without a current source."""
+    return _cold_active(expected_bundle_id, env) is not None
+
+
+def verified_active_source(expected, *, resource_id: str, published_utc, now_utc, env=None):
+    """Private current-publication proof or None. Never emit the receipt."""
+    from b311.ops import source_evidence
+    env = os.environ if env is None else env
+    try:
+        if any(env.get(k) for k in ("B311_PUBLIC_TOKEN", "B311_STATE_TOKEN", "B311_STORE_KEY")):
+            return None
+        if type(expected) is not dict or set(expected) != POINTER_FIELDS:
+            return None
+        verified = _cold_active(expected["bundle_id"], env, expected=expected)
+        if verified is None:
+            return None
+        pointer, manifest = verified
+        proof = source_evidence.from_manifest(manifest, pointer["manifest_sha256"], now_utc=now_utc)
+        if proof.resource_id != resource_id or proof.published_utc != source_evidence.utc(published_utc):
+            return None
+        return proof
+    except (Exception, SystemExit):
+        return None
 
 
 def _fetch_pointer(reader, key, work_dir, current_id, name, pointer, *, owned=None):

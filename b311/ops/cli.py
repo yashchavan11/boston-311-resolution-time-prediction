@@ -32,9 +32,12 @@ Exit status: 0 fine, 2 the job ran and a critical alert is open, 3 paused, 1 the
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -49,7 +52,7 @@ from b311.ops.publish import FALLBACK, publish, remember_publication
 from b311.ops.store import OpsStore, Paused
 from b311.recipes import RECIPES
 from b311.release import data_cutoff
-from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT, SnapshotError, SnapshotStore, take_snapshot, verify_snapshot
+from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT, SnapshotError, SnapshotStore, content_hash, take_snapshot, verify_snapshot
 from b311.training import fit_recipe
 
 DEFAULT_OPS = PROJECT_ROOT / "data" / "ops"
@@ -96,7 +99,31 @@ def now_utc() -> pd.Timestamp:
     return pd.Timestamp.now(tz="UTC").tz_localize(None)
 
 
-def load_snapshot(snapshots: SnapshotStore, snapshot_id: Optional[str], sources: Optional[List[str]]) -> pipeline.Snapshot:
+def load_snapshot(snapshots: SnapshotStore, snapshot_id: Optional[str], sources: Optional[List[str]], *,
+                  fresh_manifest: Optional[dict] = None) -> pipeline.Snapshot:
+    """The regular CLI always needs the complete original evidence for protected dates."""
+    snapshot = _normalized(snapshots, snapshot_id, sources, fresh_manifest=fresh_manifest)
+    holdout.require_unlocked(data_cutoff(snapshot.cases), "python -m b311.ops", holdout.UNLOCK_LOG)
+    return snapshot
+
+
+def _verified_daily_snapshot(snapshots: SnapshotStore, fresh_manifest: dict) -> pipeline.Snapshot:
+    """Normalize one live projection within the separately attested recount only.
+
+    There is no caller-specified historical date, non-fresh path or fit here.
+    Authorization and predecessor identity belong to approved_recount.
+    """
+    if (not isinstance(fresh_manifest, dict) or not isinstance(fresh_manifest.get("snapshot_id"), str)
+            or snapshots.load_manifest() != fresh_manifest):
+        raise SnapshotError("The fresh projection must be the current inventory")
+    snapshot = _normalized(snapshots, fresh_manifest["snapshot_id"], ["new_system"], fresh_manifest=fresh_manifest)
+    if not snapshot.checks_verified or snapshot.source_evidence is None or snapshots.load_manifest() != fresh_manifest:
+        raise SnapshotError("Daily source evidence is unavailable")
+    return snapshot
+
+
+def _normalized(snapshots: SnapshotStore, snapshot_id: Optional[str], sources: Optional[List[str]], *,
+                fresh_manifest: Optional[dict]) -> pipeline.Snapshot:
     from b311.adapters.projected_snapshot import PROJECTION_VERSION
     from b311.raw_schema import NEW_SYSTEM_ARCHIVE_COLUMNS
     manifest = snapshots.load_manifest(snapshot_id)
@@ -105,17 +132,51 @@ def load_snapshot(snapshots: SnapshotStore, snapshot_id: Optional[str], sources:
             or current[0].get("schema", {}).get("needs_review") is not False
             or tuple(current[0].get("columns", ())) != tuple(NEW_SYSTEM_ARCHIVE_COLUMNS)):
         raise SnapshotError("Use a verified 22-column publication for operational builds")
-    cases, report = build_cases(snapshots, manifest["snapshot_id"], sources=sources, log=lambda _m: None)
-    # Every command that fits, forecasts or scores gets its data here, so this is where the reserved period is protected.
-    holdout.require_unlocked(data_cutoff(cases), "python -m b311.ops", holdout.UNLOCK_LOG)
-    retrieved = max(pd.Timestamp(r["retrieved_at_utc"]) for r in manifest["resources"] if r["family"] == "new_system").tz_localize(None)
+    if fresh_manifest is not None:
+        from b311.ops import source_evidence
+        entry = current[0]
+        # Hosted restores retain earlier manifests, not earlier CSV files.
+        # Verify the complete inventory and the one blob actually consumed.
+        if (sources != ["new_system"] or fresh_manifest != manifest or manifest["snapshot_id"] != snapshot_id
+                or "carried_over_from" in entry or "transfer_started_utc" not in entry
+                or entry.get("source_key") != "new_system"
+                or sum(r.get("source_key") == "new_system" for r in manifest["resources"]) != 1
+                or not re.fullmatch(r"[a-f0-9]{64}", entry.get("sha256") or "")
+                or content_hash(manifest["resources"]) != manifest["content_hash"]):
+            raise SnapshotError("The fresh daily source could not be matched to its inventory")
+        blob = snapshots.blob_path(entry["sha256"])
+        if (blob.is_symlink() or not blob.is_file() or blob.stat().st_size != entry["size_bytes"]
+                or blob.resolve().parent != snapshots.blobs.resolve()):
+            raise SnapshotError("Invalid projected daily input")
+        def check_bytes():
+            with blob.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != entry["sha256"]:
+                    raise SnapshotError("The projected daily input changed")
+        check_bytes()
+        # Never attest a normalized cache produced by another observation.
+        with tempfile.TemporaryDirectory(prefix="b311-daily-") as scratch:
+            cases, report = build_cases(snapshots, snapshot_id, sources=sources, out_root=Path(scratch), log=lambda _m: None)
+        check_bytes()
+        if snapshots.load_manifest(snapshot_id) != manifest:
+            raise SnapshotError("The daily inventory changed during normalization")
+    else:
+        cases, report = build_cases(snapshots, manifest["snapshot_id"], sources=sources, log=lambda _m: None)
+    retrieved = pd.to_datetime(current[0]["retrieved_at_utc"], utc=True).tz_localize(None)
     verified = (report.get("snapshot_content_hash") == manifest["content_hash"]
                 and report.get("clock_checks_enforced") is True and report.get("mappings_hash") == mappings_hash()
                 and report.get("records_hash") == records_hash(cases)
                 and all(not item.get("schema", {}).get("needs_review") for item in manifest["resources"]))
     if not verified:
         raise SnapshotError("The normalized build, clock or schema evidence is incomplete")
-    return pipeline.Snapshot(manifest["snapshot_id"], manifest["content_hash"], retrieved, cases, checks_verified=True)
+    evidence = None
+    if fresh_manifest is not None:
+        newest = max(cases["opened_at"].max(), cases["closed_at"].max())
+        try:
+            evidence = source_evidence.make(manifest, entry, report, newest)
+        except (KeyError, ValueError, TypeError, OverflowError, AttributeError):
+            raise SnapshotError("The daily source receipt is incomplete or inconsistent") from None
+    return pipeline.Snapshot(manifest["snapshot_id"], manifest["content_hash"], retrieved, cases,
+                             checks_verified=True, source_evidence=evidence)
 
 
 def probe(url: str, token: Optional[str], patience_seconds: float = 240.0, fetch=None, sleep=time.sleep, clock=time.monotonic) -> Dict[str, Any]:
@@ -225,9 +286,10 @@ def cmd_daily(args) -> int:
             pass
         return 3
     snapshot_id = args.snapshot
+    manifest = None
     if not args.skip_refresh and snapshot_id is None:
         try:
-            manifest = take_snapshot(snapshots, only=["new_system"], log=lambda _message: None)
+            manifest = take_snapshot(snapshots, only=["new_system"], verified_daily=True, log=lambda _message: None)
             snapshot_id = manifest["snapshot_id"]
         except SnapshotError as exc:
             out = pipeline.record_rejected_refresh(store, str(exc)[:500], now_utc(), trigger=trigger(), webhook_url=webhook)
@@ -239,7 +301,7 @@ def cmd_daily(args) -> int:
                 print(f"published {do_publish(store, Path(args.publish))['bundle_id']}, which stays in service")
             return 2
     try:
-        snapshot = load_snapshot(snapshots, snapshot_id, ["new_system"])
+        snapshot = load_snapshot(snapshots, snapshot_id, ["new_system"], fresh_manifest=manifest)
     except (SnapshotError, ValueError, OSError):
         pipeline.record_rejected_refresh(store, "Publication checks failed", now_utc(), trigger=trigger(), webhook_url=webhook)
         if args.publish and pipeline.active_pointer(store).get("current"):
