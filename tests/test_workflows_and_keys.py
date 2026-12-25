@@ -234,7 +234,20 @@ class TestNoKeyInGitOrInTheImage:
         for rule in ("data/ops/", "data/snapshots/", "bundles/", "outputs/", ".env"):
             assert rule in ignored
         rules = [line.strip() for line in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")]
-        assert rules[0] == "*" and [rule for rule in rules if rule.startswith("!")] == ["!b311/", "!requirements/"], "the image is built from the code and the package list only"
+        assert rules[:2] == ["**", "!requirements/serving.txt"]
+        assert len(rules) == len(set(rules))
+        static = {"app.js", "config.js", "core.js", "styles.css", "index.html", "methodology.html",
+                  "methodology.js", "ops.js", "ops.html"}
+        policy = {"b311/release_floor.json", "b311/serving/display_checks.json",
+                  "b311/mappings/channel.csv", "b311/mappings/service_legacy_to_new.csv",
+                  "b311/mappings/neighborhood.csv", "b311/reference/city_transition_schedule.csv"}
+        files = {line[1:] for line in rules[2:]}
+        assert all(line.startswith("!b311/") and (ROOT / line[1:]).is_file()
+                   and re.fullmatch(r"!b311/[a-zA-Z0-9_/]+[.][a-z]+", line) for line in rules[2:])
+        assets = {"b311/serving/static/" + f for f in static}
+        assert {path for path in files if not path.endswith(".py")} == assets | policy
+        assert {path for path in files if "/static/" in path} == assets
+        assert {"b311/__init__.py", "b311/serving/app.py", "b311/serving/identity.py"} <= files
 
     def test_the_image_copies_code_only(self):
         copies = re.findall(r"^COPY (.+)$", (ROOT / "Dockerfile").read_text(encoding="utf-8"), flags=re.M)

@@ -31,8 +31,9 @@ Eligibility
     decide whether a case counts.
 Reopened cases
     The City publishes only the latest state, so an earlier closure of a
-    reopened case cannot be seen in history. Between the March and
-    December 2026 files, 4 of 2.5 million cases went from closed to open.
+    reopened case can be missing from the available record. A later
+    snapshot can show an open status again. The historical closing time
+    may therefore differ from the first recorded closure.
 
 Two ways to learn from this
 ---------------------------

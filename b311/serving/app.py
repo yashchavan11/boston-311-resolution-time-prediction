@@ -57,9 +57,8 @@ from pathlib import Path
 from typing import Any, Deque, Dict, List, Mapping, Optional, Tuple
 
 import pandas as pd
-from fastapi import FastAPI, Header, Query, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
-from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 
@@ -83,6 +82,7 @@ from b311.serving.predictor import (
 )
 
 STATIC = Path(__file__).resolve().parent / "static"
+ASSETS = frozenset({"styles.css", "app.js", "core.js", "config.js", "methodology.js", "ops.js"})
 API = "/api/v1"
 MAX_TIME_SHIFT_HOURS = 36.0
 WARM_AHEAD_SECONDS = 90.0         # the next step's answers are started this long before the step begins
@@ -1255,19 +1255,30 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
 
     # -- pages --------------------------------------------------------------------
     if STATIC.exists():
-        app.mount("/static", StaticFiles(directory=STATIC), name="static")
+        def page(filename):
+            path = STATIC / filename
+            if (STATIC.is_symlink() or STATIC.resolve() != STATIC or path.is_symlink() or
+                    not path.is_file() or path.stat().st_nlink != 1 or path.resolve().parent != STATIC):
+                raise HTTPException(status_code=404)
+            return FileResponse(path)
+
+        @app.api_route("/static/{asset}", methods=["GET", "HEAD"], include_in_schema=False)
+        async def asset_file(asset: str) -> FileResponse:
+            if asset not in ASSETS:
+                raise HTTPException(status_code=404)
+            return page(asset)
 
         @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
         async def index() -> FileResponse:
-            return FileResponse(STATIC / "index.html")
+            return page("index.html")
 
         @app.get("/methodology", include_in_schema=False)
         async def methodology() -> FileResponse:
-            return FileResponse(STATIC / "methodology.html")
+            return page("methodology.html")
 
         @app.get("/ops", include_in_schema=False)
         async def ops() -> FileResponse:
-            return FileResponse(STATIC / "ops.html")
+            return page("ops.html")
 
     return app
 

@@ -13,7 +13,8 @@ FILES = (
     "open_screens.py", "release_floor.json", "ops/publish.py", "ops/source_evidence.py", "serving/app.py",
     "serving/identity.py", "serving/deployment.py", "serving/display.py", "serving/display_checks.json", "serving/filing.py",
     "serving/fetch.py", "serving/lookup.py", "serving/predictor.py", "serving/public.py",
-    "serving/static/app.js", "serving/static/core.js", "serving/static/index.html",
+    "serving/static/app.js", "serving/static/config.js", "serving/static/core.js", "serving/static/index.html",
+    "serving/static/ops.html", "serving/static/ops.js",
     "serving/static/methodology.html", "serving/static/methodology.js", "serving/static/styles.css",
 )
 

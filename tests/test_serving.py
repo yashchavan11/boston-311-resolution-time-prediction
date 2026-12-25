@@ -339,6 +339,25 @@ class TestApi:
         assert client.get("/methodology").status_code == 200 and client.get("/static/app.js").status_code == 200
         assert client.get("/api/v1/docs").status_code == 200 and client.get("/api/v1/openapi.json").json()["info"]["title"]
 
+    def test_only_reviewed_assets_can_be_served(self, client, tmp_path, monkeypatch):
+        from b311.serving import app as service
+        from b311.serving.identity import FILES
+        approved = {"index.html", "ops.html", "methodology.html"} | service.ASSETS
+        assert {"serving/static/" + name for name in approved} <= set(FILES)
+        folder = tmp_path / "assets"
+        shutil.copytree(service.STATIC, folder)
+        for name in ("unreviewed.js", "private.json", "case.txt", "beta.html"):
+            (folder / name).write_text("invented unreviewed fixture", encoding="utf-8")
+        monkeypatch.setattr(service, "STATIC", folder)
+        for name in service.ASSETS:
+            assert client.get("/static/" + name).content == (folder / name).read_bytes()
+        for path in ("/", "/methodology", "/ops"):
+            assert client.get(path).status_code == 200
+        for name in ("unreviewed.js", "private.json", "case.txt", "beta.html", "index.html", "ops.html"):
+            answer = client.get("/static/" + name)
+            assert answer.status_code == 404 and "unreviewed" not in answer.text
+            assert client.head("/static/" + name).status_code == 404
+
     def test_uptime_checkers_that_send_head_get_an_answer(self, client):
         for path in ("/", "/healthz", "/readyz"):
             reply = client.head(path)
