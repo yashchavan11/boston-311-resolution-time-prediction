@@ -1,0 +1,2 @@
+plan,implementation,source,input,snapshot,seed,draws,tree_seed,threads,rounds,fits,minutes,started_utc,fit_seconds,elapsed_seconds,numpy,lightgbm,pandas,python
+924d726dec3517698a47309bd8f5c7383ca5a0cf,99bfaaade8ec5a002d8f774ead230f05aad23f7e,e2c8d113bb80167bb5f6d1728c6f65fdbd4097c49d03f343c35edeb5d1b8b3c4,1717e1188ffe9cf0494f158b37d7283d837c46427d753e60067f9123106e1ff2,20261222T165551Z,20261224,4000,42,10,400,16,5,2026-12-25T05:36:03Z,1453.551,1640.238,1.26.4,4.6.0,3.0.2,3.11.9
