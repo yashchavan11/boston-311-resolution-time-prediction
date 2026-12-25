@@ -299,7 +299,6 @@ def build(env):
     receipt = workspace / "release_approval.json"
     require(receipt.is_file() and not receipt.is_symlink() and receipt.stat().st_size <= 2048)
     reader = fetch.private_release_reader(STATE, "staging-data", env["B311_STATE_READ_TOKEN"], require_private=True)
-    procedure = approved_recount.recount if task == "recount" else approved_recount.verified_predecessor
     state = hosted.state_store(dict(config, B311_STATE_TOKEN=env["B311_STATE_READ_TOKEN"]))
     prior, _ = hosted._check_predecessor(config, state)
     require(prior["phase"] == "loaded")
@@ -311,8 +310,9 @@ def build(env):
         require(hashlib.sha256(reader("ACTIVE.json", 65536)).hexdigest() == approved["announcement_sha256"])
         require(approved_bytes == receipt.read_bytes())
     with tempfile.TemporaryDirectory(prefix="private-forecast-", dir=temp) as scratch:
-        bundle = procedure(receipt=approved_bytes, state_env=config, reader=reader,
-                           signing_key=env["B311_BUNDLE_KEY"].encode("utf-8"), scratch=Path(scratch))
+        bundle = approved_recount.for_static_reader(
+            receipt=approved_bytes, state_env=config, reader=reader, daily=task == "recount",
+            signing_key=env["B311_BUNDLE_KEY"].encode("utf-8"), scratch=Path(scratch))
         if task == "check":
             # Verify the signed predecessor, current policy and authorization.
             # An older model may supply the unchanged fitted tree for a fresh

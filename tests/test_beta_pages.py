@@ -201,8 +201,7 @@ def test_offline_approval_cannot_skip_a_later_private_change(monkeypatch, tmp_pa
     monkeypatch.setattr(beta, "context", lambda _: (tmp_path, tmp_path, "check" if prior else "recount"))
     monkeypatch.setattr(beta, "render", lambda *_: {})
     monkeypatch.setattr(hosted, "state_store", lambda *_: object())
-    monkeypatch.setattr(approved_recount, "verified_predecessor", lambda **_: model)
-    monkeypatch.setattr(approved_recount, "recount", lambda **_: model)
+    monkeypatch.setattr(approved_recount, "for_static_reader", lambda **_: model)
     monkeypatch.setattr(fetch, "private_release_reader", lambda *args, **kwargs: lambda *_: b"observer")
 
     def moved(config, remote, expected=None):

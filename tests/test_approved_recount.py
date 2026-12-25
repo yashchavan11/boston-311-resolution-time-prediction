@@ -477,6 +477,50 @@ def test_every_prior_critical_blocks_even_the_authenticated_model(world, alerts,
     assert capsys.readouterr() == ("", "")
 
 
+def bind_suspended_host(world, monkeypatch, *, extra=()):
+    *_, report = duplicate(world, alerts=("service_unreachable", *extra))
+    report["service_probe"] = {"url": "https://retired.example.org", "reachable": False}
+    write(world.ops / pipeline.MONITORING, report)
+    restored = hosted._receipt(world.env)
+    scope = "|".join(("pages-only", "private-state-restore", str(restored["release_id"]),
+                      *map(str, restored["head"]), gate.RECEIPT_SHA256, report["service_probe"]["url"]))
+    monkeypatch.setattr(gate, "STATIC_HANDOFF", digest(scope.encode()))
+    return report
+
+
+def test_verified_retired_host_is_only_for_the_separate_static_surface(world, monkeypatch):
+    bind_suspended_host(world, monkeypatch)
+    before = tree(world.ops), tree(world.inventories)
+    model = gate.for_static_reader(**world.params, daily=False)
+    assert model.recipe == gate.RECIPE and before == (tree(world.ops), tree(world.inventories))
+    with pytest.raises(gate.RecountRefused) as failed:
+        work = world.scratch.parent / "ordinary"
+        work.mkdir()
+        gate.verified_predecessor(**{**world.params, "scratch": work})
+    assert failed.value.stage == "host_unreachable"
+
+
+@pytest.mark.parametrize("fault", ["probe", "reachable", "unapproved", "extra_critical", "missing", "valid_id", "activation"])
+def test_static_exception_is_bound_to_one_observation_and_no_other_failure(world, monkeypatch, fault):
+    report = bind_suspended_host(world, monkeypatch, extra=("calibration_off",) if fault == "extra_critical" else ())
+    if fault == "probe":
+        report["service_probe"]["url"] = "https://different.example.org"
+    if fault == "reachable":
+        report["service_probe"]["reachable"] = True
+    if fault == "unapproved":
+        monkeypatch.setattr(gate, "STATIC_HANDOFF", "0" * 64)
+    if fault == "missing":
+        report.pop("service_probe")
+    if fault == "valid_id":
+        report["service_probe"]["bundle_id"] = world.current["bundle_id"]
+    if fault == "activation":
+        loaded = hosted._receipt(world.env)
+        hosted._write_receipt(world.env, "loaded", loaded["release_id"] + 1, loaded["head"])
+    write(world.ops / pipeline.MONITORING, report)
+    with pytest.raises(gate.RecountRefused):
+        gate.for_static_reader(**world.params, daily=False)
+
+
 @pytest.mark.parametrize("damage", ["disagreement", "severity", "unknown", "duplicate", "run", "identity",
                                     "clock", "pause", "nonfinite", "scored_nan", "unknown_constant", "duplicate_key"])
 def test_monitor_and_open_alerts_must_correspond_on_safe_metadata(world, damage):

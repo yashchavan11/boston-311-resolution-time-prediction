@@ -34,6 +34,10 @@ from b311.serving import fetch, predictor
 RECEIPT_SHA256 = "47aa737886561b4f224fcb9e57447372e50d7d6fabfb54dd245efc39c1ca8820"
 RECIPE = "blend_slot_curve_joint_gbm"
 STATE_RELEASE = "staging-state"
+# Independently reviewed December 24 suspension. This binds the exact
+# encrypted-state asset, release, signed publication approval and former
+# probe destination. It never establishes health of that destination.
+STATIC_HANDOFF = "7ef650542cd51072929f371a5789363c27fad829ab3160ec56d8c93cc7cd67a5"
 FLOOR = Path(__file__).resolve().parents[1] / "release_floor.json"
 _DIGESTS = {"evaluation_completion_sha256", "floor_sha256", "announcement_sha256", "archive_sha256"}
 _CONTEXT = ("B311_OPS_STORE", "B311_SNAPSHOT_STORE", "B311_LOADED_STATE", "B311_STATE_REPO",
@@ -333,6 +337,9 @@ def _monitor_metadata(raw):
                                                         "activated_at_utc", "manifest_sha256", "folder"))
     metadata["alerts"] = _pick(doc["alerts"], ("raised_this_run", "cleared_this_run"))
     metadata["alerts"]["open"] = _alerts(doc["alerts"]["open"])
+    probe = doc.get("service_probe")
+    if type(probe) is dict:
+        metadata["probe"] = _pick(probe, ("reachable", "url", "bundle_id"))
     return metadata
 
 
@@ -495,7 +502,28 @@ def _daily(incumbent, restored, scratch):
     return result
 
 
-def _checked(receipt, state_env, reader, signing_key, scratch, *, daily):
+def _suspended_origin(state_env, restored):
+    """The one known offline Render observation cannot certify or stop an independent Pages host."""
+    try:
+        if restored.critical != {"service_unreachable"}:
+            return False
+        loaded = hosted._receipt(state_env)
+        active = _read(Path(state_env["B311_OPS_STORE"]) / pipeline.MONITORING, 5 * 1024 * 1024)
+        report = _monitor_metadata(active)
+        probe = report["probe"]
+        if (loaded["phase"] != "loaded" or loaded["checksum"] != restored.scope
+                or report["trigger"] != "schedule" or probe.get("reachable") is not False
+                or "bundle_id" in probe or type(probe.get("url")) is not str
+                or report["alerts"]["open"]["service_unreachable"] != (quality.CRITICAL, report["run_id"])):
+            return False
+        scope = "|".join(("pages-only", "private-state-restore", str(loaded["release_id"]),
+                          *map(str, loaded["head"]), RECEIPT_SHA256, probe["url"].rstrip("/")))
+        return _sha(scope.encode("utf-8")) == STATIC_HANDOFF
+    except (Exception, SystemExit):
+        return False
+
+
+def _checked(receipt, state_env, reader, signing_key, scratch, *, daily, pages=False):
     with _stage("approval"):
         approved, floor = _approval(receipt)
     with _stage("scratch"):
@@ -507,7 +535,7 @@ def _checked(receipt, state_env, reader, signing_key, scratch, *, daily):
         prior = _incumbent(reader, signing_key, approved, floor, restored, scratch)
     with _stage("state_changed"):
         _require(_restore(state_env, scratch) == restored)
-    if restored.critical:
+    if restored.critical and not (pages is True and _suspended_origin(state_env, restored)):
         raise RecountRefused("host_unreachable" if restored.critical == {"service_unreachable"} else "prior_critical")
     if daily:
         with _stage("daily"):
@@ -533,3 +561,9 @@ def recount(*, receipt: bytes, state_env: Mapping[str, str], reader: fetch.Reade
             signing_key: bytes, scratch: Path) -> Bundle:
     """Recount the authenticated incumbent on one official, newly verified daily projection."""
     return _checked(receipt, state_env, reader, signing_key, scratch, daily=True)
+
+
+def for_static_reader(*, receipt, state_env, reader, signing_key, scratch, daily):
+    """Static decisions only. This entry point cannot activate a model or rearm a monitor."""
+    _require(type(daily) is bool)
+    return _checked(receipt, state_env, reader, signing_key, scratch, daily=daily, pages=True)
