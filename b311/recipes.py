@@ -96,7 +96,11 @@ def fit_trees(kind: str, features: pd.DataFrame, outcomes: pd.DataFrame, legacy_
     columns = list(features.columns)
     both_x = pd.concat([features.assign(**{LEGACY_FLAG: 0.0}), legacy_features[columns + [LEGACY_FLAG]]], ignore_index=True)
     both_y = pd.concat([outcomes, legacy_outcomes], ignore_index=True)
-    return HazardGBM(n_rounds=n_rounds, seed=seed).fit(both_x, both_y)
+    # Make the histogram layout explicit for this local edition. Otherwise
+    # LightGBM benchmarks two paths on startup and can choose differently
+    # across machines. This changes no already-fitted release.
+    settings = {"num_threads": 1, "deterministic": True, "force_col_wise": True}
+    return HazardGBM(n_rounds=n_rounds, seed=seed, params=settings).fit(both_x, both_y)
 
 
 # ---------------------------------------------------------------------------

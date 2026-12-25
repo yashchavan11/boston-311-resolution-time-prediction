@@ -17,6 +17,9 @@ def history():
 def test_published_synthetic_results_can_be_recomputed():
     expected = json.loads((study.ROOT / "benchmarks/invented.json").read_text(encoding="utf-8"))
     result = study.run()
+    if result != expected:
+        print("Synthetic comparison differed on this platform.")
+        print(json.dumps(result, allow_nan=False, sort_keys=True))
     assert result == expected
     assert result["scope"] == study.LABEL
     assert 0 < result["initial_support_fraction"] < 1
@@ -66,6 +69,7 @@ def test_future_rows_cannot_change_the_training_cutoff_or_issue_state(history):
     assert len(cohort)
     queries = study.filing_inputs(cohort)
     batch, _ = study.fit_recipe(study.CANDIDATE, history, cutoff, seed=study.SEED, n_rounds=5)
+    assert batch.trees.params == {"num_threads": 1, "deterministic": True, "force_col_wise": True}
     past = study.as_of(history, cutoff)
     truncated, _ = study.fit_recipe(study.CANDIDATE, past, cutoff, seed=study.SEED, n_rounds=5)
     full, supported = study.daily_forecast(current, queries, cutoff, batch.trees)

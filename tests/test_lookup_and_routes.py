@@ -419,7 +419,8 @@ class TestARequestNotYetMade:
         checks = service.load_display_checks()
         durations, sentences = checks["typical_duration"], checks["share_sentence"]
         assert len(durations) == 5 and len(sentences) == 17 and not set(durations) & set(sentences) and "Illegal Graffiti" not in durations + sentences
-        assert checks["status"].startswith("Exploratory") and "owner's decision" in checks["status"]
+        assert checks["status"].startswith("Exploratory") and "remains unverified" in checks["status"]
+        assert "separate prospective study" in checks["status"]
         # Pin the actual names from the reviewed strict and sentence decisions. This test
         # needs no City data or downloadable reports.
         assert set(durations) == {"Improper Trash Storage", "Missed Waste Pick-up", "Needle Pickup", "Sticker Request", "Trash Placed Out Early"}
