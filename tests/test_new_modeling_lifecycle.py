@@ -64,13 +64,15 @@ def test_outcomes_cannot_be_read_before_the_registered_evaluation(tmp_path):
     path = tmp_path / "copy.csv"
     pd.DataFrame({"case_id": ["a", "b"], "service_name": ["Pothole", "Pothole"], "assigned_department": ["PWD", "PWD"], "assigned_team": [" north ", None], "target_close_date": ["2027-01-10", ""],
                   "case_status": ["Open", "Closed"], "close_date": [None, "2027-01-05"], "closure_reason": [None, "Resolved"], "on_time": ["ONTIME", "ONTIME"]}).to_csv(path, index=False)
-    read = lc.read_copy(path, START)
-    assert not set(read.cases.columns) & set(lc.OUTCOMES) and read.cases.loc["a", "team"] == "north" and read.cases.loc["b", "team"] == ""
+    # Even a change-only read must reject an entire export with outcome fields.
+    stamp = START.tz_localize("America/New_York")
+    with pytest.raises(ValueError, match="Invalid change"):
+        lc.read_copy(path, stamp, retrieved_at=stamp, data_through=stamp)
     from benchmarks.request_signals.prospective.evaluate import Log
     refused = lambda folder: pytest.raises(lc.OutcomesAreLocked, lc.read_copy, path, START, outcomes=True, evaluation=folder)
     refused(None)
     refused(tmp_path / "nothing here")
-    for kind, opens in (("a rehearsal on development requests", False), (lc.THE_ONE_RUN, True)):
+    for kind in ("a rehearsal on development requests", lc.THE_ONE_RUN):
         folder = tmp_path / kind.replace(" ", "_")
         folder.mkdir()
         log = Log(folder)
@@ -78,9 +80,8 @@ def test_outcomes_cannot_be_read_before_the_registered_evaluation(tmp_path):
         refused(folder)                                                                     # started is not finished
         (folder / "report.md").write_text("invented", encoding="utf-8")
         log.complete(run, ["report.md"], decision={}, checks=["invented"])
-        if opens:
-            assert set(lc.OUTCOMES) <= set(lc.read_copy(path, START, outcomes=True, evaluation=folder).cases.columns)
-            (folder / "report.md").write_text("changed since", encoding="utf-8")
+        refused(folder)   # No title, date or self-attested local completion authorizes access.
+        (folder / "report.md").write_text("changed since", encoding="utf-8")
         refused(folder)                                                                     # a rehearsal, or a result that has been changed since
 
 

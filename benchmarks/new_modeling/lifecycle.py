@@ -1,160 +1,225 @@
-"""The life of a request across daily copies of the City's file: what changed, and between which two moments.
+"""Outcome-blind observations of a request across daily publications.
 
-The City's file shows each request as it stands today. When a request moves to another team, the old team is gone. Only by keeping
-every day's copy can a change be seen, and then only as "between yesterday's copy and today's". This module turns a series of copies
-into that knowledge, and never into more than that:
+A change lies between two observed data cutoffs. Neither that interval nor
+the publication time tells us when a consumer had access. Use validated
+receipt time for availability, retaining missed observations as uncertainty.
 
-    changes(copies)       one row for every change of a tracked field, with the last copy that showed the old value and the first that
-                          showed the new one. The change happened between the two. After a missed day the gap is two days wide.
-    as_known(copies, at)  what could be known about each request from the copies published by a moment: how often each field has changed,
-                          and how long ago at least and at most. Later copies cannot alter it. A test checks that.
-
-Outcomes are locked
--------------------
-The registered study asks what becomes of requests filed from 28 December 2026 to 21 February 2027, and is evaluated once, on 2 March
-2027. Until then nobody on this project reads whether those requests were closed. So ``read_copy`` leaves out every column that would
-say so. They can be asked for only by naming the folder of the finished evaluation, and only if its own run-once log says that the one
-run of the protocol was completed and every result file is still intact. A rehearsal does not open the lock. What is left (service,
-department, team, target, whether a case is in the file at all) is enough to check that the collection works and to count how often
-things change.
-
-When each idea can be tested, from the rates measured between the copies of 22 and 23 December 2026, is written by this script to
-reports/new_modeling/lifecycle/when_testable.csv. The plan is in docs/product/new_modeling_research.md, section 6.
-
-Run:  python benchmarks/new_modeling/lifecycle.py
+This research module cannot unlock winter or lifecycle outcomes from a local
+folder. A real evaluation would still not authorize reading all daily outcomes.
+The private archive and the registered evaluator remain separate and unchanged.
+See docs/product/lifecycle_safety.md before interpreting earlier planning notes.
 """
-import json
-import sys
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from __future__ import annotations
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+import csv
+from dataclasses import dataclass, field
+from pathlib import Path
+import re
+import stat
+from typing import Optional, Sequence
+from types import MappingProxyType
 
 import numpy as np
 import pandas as pd
 
-from benchmarks.new_modeling.common import REPORTS, say, show, write
-
-FOLDER = REPORTS / "lifecycle"
-CITY_FILE_CHANGES = ROOT / "reports" / "request_signals" / "city_file_changes"          # counted by the request-signals research
-TRACKED = {"service_name": "service", "assigned_department": "department", "assigned_team": "team", "target_close_date": "target"}
+TRACKED = MappingProxyType({"service_name": "service", "assigned_department": "department",
+                            "assigned_team": "team", "target_close_date": "target"})
 OUTCOMES = ("case_status", "close_date", "closure_reason", "on_time")
 FIRST_COPY, EVALUATED_ON = pd.Timestamp("2026-12-22"), pd.Timestamp("2027-03-02")
-THE_ONE_RUN = "the one run of the protocol"         # what the registered evaluation calls itself in its log (request_signals/prospective/run.py)
+THE_ONE_RUN = "the one run of the protocol"
+FIELDS = tuple(TRACKED.values())
+ZONE = "America/New_York"
+DAY = pd.Timedelta(days=1)
 
 
 class OutcomesAreLocked(RuntimeError):
-    """An outcome column was asked for before the registered evaluation is on record."""
+    """The non-outcome projection has no authority to read outcomes."""
 
 
 @dataclass(frozen=True)
 class Copy:
-    """One day's copy: when it was published, and one row per case (index ``case_id``) with the tracked fields as text."""
+    """One change projection. Only in-memory examples may use a single common clock."""
 
     published: pd.Timestamp
-    cases: pd.DataFrame
+    cases: pd.DataFrame = field(repr=False)
+    retrieved_at: Optional[pd.Timestamp] = None
+    data_through: Optional[pd.Timestamp] = None
+
+    @property
+    def available(self):
+        return self.published if self.retrieved_at is None else self.retrieved_at
+
+    @property
+    def observed(self):
+        return self.published if self.data_through is None else self.data_through
 
 
 def registered_evaluation_is_done(evaluation: Optional[Path]) -> None:
-    """Return quietly if ``evaluation`` is the folder of the registered evaluation, completed and intact. Raise ``OutcomesAreLocked`` otherwise."""
-    from b311.holdout import HoldoutLocked
-    from benchmarks.request_signals.prospective.evaluate import Log
-    if evaluation is None:
-        raise OutcomesAreLocked("outcome columns of the daily copies can be read only once the registered evaluation of 2 March 2027 is on record: name its result folder")
-    log = Log(Path(evaluation))
+    """Refuse before inspecting a supplied folder, even after the earliest date."""
+    raise OutcomesAreLocked("Lifecycle outcomes require independently verified winter completion "
+                            "and separate permission for a cohort-scoped private projection.")
+
+
+def _utc(value) -> pd.Timestamp:
+    if not isinstance(value, pd.Timestamp) or pd.isna(value):
+        raise ValueError("Missing or invalid lifecycle clock")
     try:
-        log.verified()
-    except (HoldoutLocked, OSError, ValueError) as error:
-        raise OutcomesAreLocked(f"the registered evaluation is not on record as completed: {error}") from None
-    entries = [json.loads(line) for line in log.path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    if not any(entry.get("kind") == THE_ONE_RUN for entry in entries) or any("rehearsal" in str(entry.get("kind", "")) for entry in entries):
-        raise OutcomesAreLocked("the log in that folder is of a rehearsal and not of the one run of the protocol")
+        stamp = value.tz_localize(ZONE, ambiguous="raise", nonexistent="raise") if value.tzinfo is None else value
+        return stamp.tz_convert("UTC")
+    except Exception:
+        raise ValueError("The lifecycle clock requires an unambiguous instant") from None
 
 
-def read_copy(path: Path, published: pd.Timestamp, outcomes: bool = False, evaluation: Optional[Path] = None) -> Copy:
-    """Read the tracked columns of a stored copy. With ``outcomes`` also the ones that say how a case ended, once that is allowed."""
-    if outcomes:
+def _clocks(copy):
+    if (copy.retrieved_at is None) != (copy.data_through is None):
+        raise ValueError("Both observation and receipt clocks are required")
+    observed, published, received = (_utc(x) for x in (copy.observed, copy.published, copy.available))
+    if not observed <= published <= received:
+        raise ValueError("The lifecycle clocks are out of order")
+    return observed, published, received
+
+
+def _fields(fields):
+    if (not isinstance(fields, (list, tuple)) or not fields
+            or any(not isinstance(f, str) or f not in FIELDS for f in fields) or len(fields) != len(set(fields))):
+        raise ValueError("Only reviewed non-outcome fields can be compared")
+    return tuple(fields)
+
+
+def _validate(copy, fields):
+    frame = copy.cases
+    if (not isinstance(frame, pd.DataFrame) or frame.empty or frame.index.name != "case_id"
+            or not frame.index.is_unique or not frame.columns.is_unique or not set(fields) <= set(frame)
+            or not set(frame) <= set(FIELDS)
+            or any(not isinstance(key, str) or not key or key != key.strip() for key in frame.index)
+            or any(not isinstance(value, str) or value != value.strip() for col in frame for value in frame[col])):
+        raise ValueError("Lifecycle projection is empty, ambiguous or contains unsupported fields")
+
+
+def read_copy(path: Path, published: pd.Timestamp, outcomes: bool = False, evaluation: Optional[Path] = None, *,
+              retrieved_at: Optional[pd.Timestamp] = None, data_through: Optional[pd.Timestamp] = None) -> Copy:
+    """Read an already minimized local change projection, never a raw or outcome-bearing export.
+
+    The five-column projection uses invented keys or opaque linkage tokens
+    produced upstream under separate authority. This is not an archive adapter.
+    """
+    if outcomes is not False or evaluation is not None:
         registered_evaluation_is_done(evaluation)
-    columns = ["case_id"] + list(TRACKED) + (list(OUTCOMES) if outcomes else [])
-    table = pd.read_csv(path, usecols=columns, dtype="string").drop_duplicates("case_id").set_index("case_id")
-    return Copy(pd.Timestamp(published), table.fillna("").apply(lambda column: column.str.strip()).rename(columns=TRACKED))
+    if any(not isinstance(t, pd.Timestamp) or t.tzinfo is None for t in (published, retrieved_at, data_through)):
+        raise ValueError("File-backed projections need three timezone-aware clocks")
+    _clocks(Copy(published, pd.DataFrame(), retrieved_at, data_through))
+    if not isinstance(path, Path) or str(path).startswith(("//", "\\\\")) or path.suffix.lower() != ".csv":
+        raise ValueError("Use only the local change projection")
+    try:
+        if any(p.is_symlink() or getattr(p.lstat(), "st_file_attributes", 0) & 0x400
+               for p in (path, *path.absolute().parents)):
+            raise ValueError
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError
+        with path.open("r", encoding="utf-8-sig", newline="") as f:
+            rows = csv.reader(f, strict=True)
+            expected = ["case_id", *TRACKED]
+            if next(rows, None) != expected:
+                raise ValueError
+            records = []
+            for row in rows:
+                if (len(row) != len(expected) or not re.fullmatch(r"(?:invented-[a-zA-Z0-9_-]{1,96}|[a-f0-9]{64})", row[0])
+                        or any(len(value) > 256 or not value.isprintable() for value in row[1:])):
+                    raise ValueError
+                records.append([value.strip() for value in row])
+        table = pd.DataFrame(records, columns=["case_id", *FIELDS], dtype="object").set_index("case_id")
+        result = Copy(published, table, retrieved_at, data_through)
+        _validate(result, FIELDS)
+        return result
+    except (OSError, ValueError, csv.Error, UnicodeError):
+        raise ValueError("Invalid change-only projection. No records returned.") from None
 
 
-def _in_order(copies: Sequence[Copy]) -> List[Copy]:
-    ordered = sorted(copies, key=lambda copy: copy.published)
-    if any(a.published == b.published for a, b in zip(ordered, ordered[1:])):
-        raise ValueError("two copies carry the same moment of publication")
+def _in_order(copies: Sequence[Copy], fields=FIELDS) -> list[Copy]:
+    ordered = sorted(copies, key=lambda copy: _utc(copy.available))
+    prior = None
+    for copy in ordered:
+        clocks = _clocks(copy)
+        if prior is not None and any(a >= b for a, b in zip(prior, clocks)):
+            raise ValueError("Repeated or backward-moving lifecycle clock")
+        _validate(copy, fields)
+        prior = clocks
     return ordered
 
 
-def changes(copies: Sequence[Copy], fields: Sequence[str] = tuple(TRACKED.values())) -> pd.DataFrame:
-    """Every change of a tracked field, and every time a case left the file or came back (field "in the file").
+def changes(copies: Sequence[Copy], fields: Sequence[str] = FIELDS) -> pd.DataFrame:
+    """Differences of observed values, with a separate time for first availability.
 
-    ``after`` is the last copy that showed the old value and ``by`` the first that showed the new one: the change happened after the one
-    and by the other. A value that goes away while a case is missing and is different on its return counts from the last copy it was in.
+    A missing label is not a confirmed revision. Keep the last nonblank
+    observation, widening the possible interval until another value arrives.
     """
-    found: List[pd.DataFrame] = []
-    last_value: Dict[str, pd.Series] = {field: pd.Series(dtype="object") for field in fields}
-    last_seen, present = pd.Series(dtype="datetime64[ns]"), pd.Index([])
-    for number, copy in enumerate(_in_order(copies)):
-        here = copy.cases.index
-        if number:
-            for case, was, now in ((present.difference(here), "yes", "no"), (here.difference(present).intersection(last_seen.index), "no", "yes")):
-                if len(case):
-                    after = last_seen.reindex(case).to_numpy() if now == "no" else np.full(len(case), previous, dtype="datetime64[ns]")
-                    found.append(pd.DataFrame({"case_id": case, "field": "in the file", "old": was, "new": now, "after": after, "by": copy.published}))
-            for field in fields:
-                known = here.intersection(last_value[field].index)
-                old, new = last_value[field].reindex(known), copy.cases[field].reindex(known)
-                moved = known[(old.to_numpy() != new.to_numpy())]
-                if len(moved):
-                    found.append(pd.DataFrame({"case_id": moved, "field": field, "old": old.reindex(moved).to_numpy(), "new": new.reindex(moved).to_numpy(),
-                                               "after": last_seen.reindex(moved).to_numpy(), "by": copy.published}))
-        for field in fields:
-            last_value[field] = copy.cases[field].astype("object").combine_first(last_value[field]) if number else copy.cases[field].astype("object")
-        seen_now = pd.Series(copy.published, index=here)
-        last_seen = seen_now.combine_first(last_seen) if number else seen_now
-        present, previous = here, copy.published
-    columns = ["case_id", "field", "old", "new", "after", "by"]
-    return pd.concat(found, ignore_index=True)[columns] if found else pd.DataFrame(columns=columns)
+    fields = _fields(fields)
+    last, seen, present, found = {}, set(), set(), []
+    previous = None
+    for copy in _in_order(copies, fields):
+        end = copy.observed
+        here = set(copy.cases.index)
+        def add(key, kind, old, new, after):
+            found.append((key, kind, old, new, after, end, copy.available))
+        if previous is not None:
+            for key in sorted(present - here):
+                add(key, "in the file", "yes", "no", previous)
+            for key in sorted((here - present) & seen):
+                add(key, "in the file", "no", "yes", previous)
+        for row in copy.cases.loc[:, list(fields)].itertuples(name=None):
+            key = row[0]
+            for kind, value in zip(fields, row[1:]):
+                if not value:
+                    continue
+                earlier = last.get((key, kind))
+                if earlier and earlier[0] != value:
+                    add(key, kind, earlier[0], value, earlier[1])
+                last[key, kind] = (value, end)
+        seen.update(here)
+        present, previous = here, end
+    return pd.DataFrame(found, columns=["case_id", "field", "old", "new", "after", "by", "known_at"])
 
 
-def as_known(copies: Sequence[Copy], at: pd.Timestamp, fields: Sequence[str] = tuple(TRACKED.values())) -> pd.DataFrame:
-    """What the copies published by ``at`` say about each case in the latest of them.
-
-    Per field: ``{field}_changes`` how often it was seen to change, and ``days_since_{field}_change_at_least`` and ``..._at_most``.
-    Where no change was ever seen both are missing, and ``days_watched`` says for how long nothing was seen.
-    """
-    at = pd.Timestamp(at)
-    known = [copy for copy in _in_order(copies) if copy.published <= at]
+def _available(copies, at, fields):
+    now = _utc(at)
+    # Ignore the contents and publication order of invisible future copies.
+    known = _in_order([copy for copy in copies if _utc(copy.available) <= now], fields)
     if not known:
-        raise ValueError("no copy had been published by then")
-    latest = known[-1]
-    first_seen = pd.Series(dtype="datetime64[ns]")
+        raise ValueError("No copy was available at that moment")
+    return known
+
+
+def as_known(copies: Sequence[Copy], at: pd.Timestamp, fields: Sequence[str] = FIELDS) -> pd.DataFrame:
+    """Observed changes by validated receipt. Retain missing opportunities explicitly."""
+    fields = _fields(fields)
+    known = _available(copies, at, fields)
+    first, latest = {}, {}
     for copy in known:
-        first_seen = first_seen.combine_first(pd.Series(copy.published, index=copy.cases.index)) if len(first_seen) else pd.Series(copy.published, index=copy.cases.index)
-    out = pd.DataFrame(index=latest.cases.index)
-    day = pd.Timedelta(days=1)
-    out["days_watched"] = ((at - first_seen.reindex(out.index)) / day).to_numpy()
+        for key in copy.cases.index:
+            first.setdefault(key, _utc(copy.available))
+            latest[key] = _utc(copy.observed)
+    now = _utc(at)
+    out = pd.DataFrame(index=pd.Index(first, name="case_id"))
+    out["in_latest_copy"] = out.index.isin(known[-1].cases.index)
+    out["days_watched"] = [(now - first[key]) / DAY for key in out.index]
+    out["days_since_observation"] = [(now - latest[key]) / DAY for key in out.index]
     log = changes(known, fields)
-    for field in tuple(fields) + ("in the file",):
-        name = field.replace(" ", "_")
-        mine = log[log["field"] == field].sort_values("by")
-        out[f"{name}_changes"] = mine.groupby("case_id").size().reindex(out.index).fillna(0).astype("int64")
-        last = mine.drop_duplicates("case_id", keep="last").set_index("case_id")
-        out[f"days_since_{name}_change_at_least"] = ((at - last["by"].reindex(out.index).astype("datetime64[ns]")) / day).to_numpy()
-        out[f"days_since_{name}_change_at_most"] = ((at - last["after"].reindex(out.index).astype("datetime64[ns]")) / day).to_numpy()
+    for kind in (*fields, "in the file"):
+        name = kind.replace(" ", "_")
+        counter, recent = {}, {}
+        for entry in log[log["field"] == kind].itertuples(index=False):
+            counter[entry.case_id] = counter.get(entry.case_id, 0) + 1
+            recent[entry.case_id] = (_utc(entry.by), _utc(entry.after))
+        out[f"{name}_changes"] = [counter.get(key, 0) for key in out.index]
+        for j, bound in enumerate(("at_least", "at_most")):
+            out[f"days_since_{name}_change_{bound}"] = [
+                (now - recent[key][j]) / DAY if key in recent else np.nan for key in out.index]
     return out
 
 
-# ---------------------------------------------------------------------------
-# When can each idea be tested?
-# ---------------------------------------------------------------------------
-
 def requests_needed(share: float, difference: float, power_z: float = 0.84, sure_z: float = 1.96) -> int:
-    """How many changed requests show a difference from ``share`` of this size four times in five, against a much larger unchanged group."""
+    """Illustrative independent two-rate calculation only. It cannot power a paired Brier comparison."""
     other = share + difference
     return int(np.ceil((sure_z * np.sqrt(share * (1 - share)) + power_z * np.sqrt(other * (1 - other))) ** 2 / difference ** 2))
 
@@ -166,25 +231,9 @@ def daily_range(count: int) -> tuple:
 
 
 def main() -> int:
-    by_day = pd.read_csv(CITY_FILE_CHANGES / "by_day.csv").iloc[0]
-    needed = requests_needed(0.16, 0.05)                                                    # of requests still open, about 16% are closed within a week
-    rows = []
-    for what, column, idea in (
-        ("moved to another team", "changed_assigned_team", "its wait differs from that of a request of the same kind and age that was not moved"),
-        ("target revised", "changed_target_close_date", "a new target says something about when it will be closed"),
-        ("gone from the file", "cases_gone", "it comes back, or it is lost to every count"),
-        ("opened again", "closed_then_open", "it is closed for good more slowly than others")):
-        value = pd.to_numeric(by_day[column], errors="coerce")
-        low, high = daily_range(int(value))
-        enough = lambda rate: (FIRST_COPY + pd.Timedelta(days=int(np.ceil(needed / rate)))) if rate > 0 else None
-        early, late = enough(high), enough(low)
-        allowed = EVALUATED_ON if what != "gone from the file" else FIRST_COPY
-        rows.append({"what_happens_to_a_request": what, "idea": idea, "seen_in_one_day": int(value), "per_day_from": round(low, 1), "per_day_to": round(high, 1), "needed": needed,
-                     "enough_by_at_the_earliest": early.strftime("%d %B %Y"), "enough_by_at_the_latest": late.strftime("%d %B %Y") if late is not None and late < pd.Timestamp("2028-01-01") else "not foreseeable",
-                     "outcomes_may_be_read_from": allowed.strftime("%d %B %Y") if what != "gone from the file" else "needs no outcome"})
-    table = write(pd.DataFrame(rows), FOLDER, "when_testable")
-    show(table, view_of="lifecycle/when_testable.csv", title=f"WHEN EACH IDEA CAN BE TESTED: {needed} such requests show a difference of 5 points from 16% closed within a week")
-    say(f"\ntable in {FOLDER.relative_to(ROOT).as_posix()}")
+    # The historical planning note and aggregate tables are immutable. A
+    # date or a changed local file cannot authorize another release.
+    print("Lifecycle outcomes are locked. No input, result or study log was opened.")
     return 0
 
 
