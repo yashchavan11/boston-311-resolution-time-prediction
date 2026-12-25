@@ -10,7 +10,7 @@ Version history
 Identity
 --------
 Legacy case numbers are 12 digits, new-system numbers look like
-``BCS-00123456``. The two number spaces never overlap and no legacy case
+``BCS-<generated digits>``. The two number spaces never overlap and no legacy case
 appears in two yearly files, so ``case_key = "<source_system>:<case_id>"``
 is unique. Cases are never joined across systems by address.
 """

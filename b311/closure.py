@@ -66,7 +66,7 @@ _LEGACY_TOKENS = [
     (re.compile(r"^(?:Case )?Invalid\b", re.IGNORECASE), INVALID),
 ]
 
-# A legacy note that cites a new-system case number, e.g. "BCS-00123456".
+# A legacy note that cites a new-system case number, e.g. "BCS-<generated digits>".
 _NEW_SYSTEM_ID = re.compile(r"\b(BCS-\d{6,8})\b")
 
 _NEW_SYSTEM_REASONS = {

@@ -2,7 +2,7 @@
 
 Field mapping (raw column -> schema column)
 -------------------------------------------
-case_id                    -> case_id                  ('BCS-00123456')
+case_id                    -> case_id                  ('BCS-<generated digits>')
 open_date / close_date     -> opened_at / closed_at    (Boston wall-clock; the
                               '+00' label on the raw values is ignored, see b311.clock)
 target_close_date          -> target_at
