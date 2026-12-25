@@ -18,6 +18,8 @@ from b311.raw_schema import NEW_SYSTEM_ARCHIVE_COLUMNS
 from b311.schema import SCHEMA_VERSION
 
 HOST = "data.boston.gov"
+TRANSFER_HOSTS = frozenset((HOST, "s3.amazonaws.com"))
+LEGACY_NETLOCS = TRANSFER_HOSTS | {f"{domain}:443" for domain in TRANSFER_HOSTS}
 DATASET = "311-service-requests"
 FIELD = "daily_source"
 BOSTON = ZoneInfo("America/New_York")
@@ -25,7 +27,7 @@ UTC = timezone.utc
 _STAMP = r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?"
 _OFFSET = r"(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
 _FIXED = {
-    "version": 1, "dataset_name": DATASET, "download_host": HOST, "family": "new_system",
+    "version": 1, "dataset_name": DATASET, "family": "new_system",
     "projection_version": PROJECTION_VERSION, "clock": WALL_CLOCK, "clock_checked": True,
     "schema_version": SCHEMA_VERSION,
     "columns_sha256": hashlib.sha256("\n".join(NEW_SYSTEM_ARCHIVE_COLUMNS).encode("ascii")).hexdigest(),
@@ -33,7 +35,7 @@ _FIXED = {
 _DIGESTS = ("source_sha256", "projected_sha256", "mappings_hash", "records_hash")
 _CLOCKS = ("catalog_published_utc", "started_at_utc", "transfer_started_utc", "retrieved_at_utc")
 _FIELDS = set(_FIXED) | set(_DIGESTS) | set(_CLOCKS) | {
-    "dataset_id", "resource_id", "source_size_bytes", "projected_size_bytes", "newest_event_boston_time",
+    "dataset_id", "resource_id", "download_host", "source_size_bytes", "projected_size_bytes", "newest_event_boston_time",
 }
 
 
@@ -103,7 +105,7 @@ def make(snapshot, entry, report, newest_event):
     _check(snapshot["status"] == "complete" and snapshot["dataset"]["dataset_name"] == DATASET)
     _check(snapshot["snapshot_id"] == report["snapshot_id"] and snapshot["content_hash"] == report["snapshot_content_hash"])
     _check(entry["source_key"] == entry["family"] == "new_system" and "carried_over_from" not in entry)
-    _check(entry["download_host"] == HOST and entry["schema"]["needs_review"] is False)
+    _check(entry["download_host"] in TRANSFER_HOSTS and entry["schema"]["needs_review"] is False)
     _check(all(tuple(entry[k]) == tuple(NEW_SYSTEM_ARCHIVE_COLUMNS) for k in ("header", "columns")))
     _check(type(entry["projection_version"]) is int and entry["projection_version"] == PROJECTION_VERSION)
     _check(report["new_system_clock"] == WALL_CLOCK and report["clock_checks_enforced"] is True)
@@ -111,6 +113,7 @@ def make(snapshot, entry, report, newest_event):
     _check(len(report["sources"]) == 1 and report["sources"][0]["sha256"] == entry["sha256"])
     evidence = {
         **_FIXED, "dataset_id": snapshot["dataset"]["dataset_id"], "resource_id": entry["resource_id"],
+        "download_host": entry["download_host"],
         "catalog_published_utc": catalog_time(entry["catalog_last_modified"]), "started_at_utc": snapshot["started_at_utc"],
         "transfer_started_utc": entry["transfer_started_utc"], "retrieved_at_utc": entry["retrieved_at_utc"],
         "source_sha256": entry["source_sha256"], "source_size_bytes": entry["source_size_bytes"],
@@ -125,6 +128,7 @@ def make(snapshot, entry, report, newest_event):
 
 def validate(evidence, snapshot_id, content_hash):
     _check(type(evidence) is dict and set(evidence) == _FIELDS)
+    _check(evidence["download_host"] in TRANSFER_HOSTS)
     _check(all(type(evidence[k]) is type(v) and evidence[k] == v for k, v in _FIXED.items()))
     _identifier(evidence["dataset_id"])
     _identifier(evidence["resource_id"])
@@ -170,7 +174,8 @@ def from_manifest(manifest, manifest_sha256, *, now_utc) -> SourceProof:
 def require_resource(evidence, entry):
     """A repeat download can have a later receipt, but must represent the same publication."""
     _check(entry["source_key"] == entry["family"] == "new_system" and "carried_over_from" not in entry)
-    _check(entry["resource_id"] == evidence["resource_id"] and entry["download_host"] == HOST)
+    _check(entry["resource_id"] == evidence["resource_id"]
+           and entry["download_host"] == evidence["download_host"] and evidence["download_host"] in TRANSFER_HOSTS)
     _check(catalog_time(entry["catalog_last_modified"]) == evidence["catalog_published_utc"])
     _check(type(entry["projection_version"]) is int and entry["projection_version"] == PROJECTION_VERSION)
     _check(entry["schema"]["needs_review"] is False and tuple(entry["columns"]) == tuple(NEW_SYSTEM_ARCHIVE_COLUMNS))

@@ -232,6 +232,7 @@ def download_resource(
             with city_get(
                 session,
                 resource.url,
+                resource_id=resource.resource_id,
                 stream=True,
                 timeout=timeout,
                 headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"},

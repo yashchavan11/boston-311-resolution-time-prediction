@@ -13,6 +13,7 @@ descriptions are only ever matched against fixed patterns.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Optional
@@ -91,13 +92,50 @@ def require_official(url: str) -> None:
         raise ValueError("Invalid City resource origin")
 
 
-def city_get(session, url, **options):
-    """Follow only bounded, same-origin redirects, validating before sending."""
+STORAGE_HOST = "s3.amazonaws.com"
+# Digest of the exact /<City storage bucket>/resources/ path from the
+# official catalog resource's HTTPS redirect. No signed URL is stored.
+STORAGE_PREFIX_SHA256 = "12d248c449474a98341a75a213a0309f2400e779b164c9da9885d66b480d7fe7"
+
+
+def _storage_path(target, original, resource_id):
+    """Only a final City-issued object for this exact CSV can leave the City origin."""
+    if not (isinstance(resource_id, str) and re.fullmatch("[a-zA-Z0-9_-]{1,100}", resource_id)
+            and isinstance(target, str) and target.isascii() and target.isprintable()
+            and not any(c.isspace() for c in target) and "\\" not in target):
+        raise ValueError("Untrusted City storage redirect")
+    initial = urlsplit(original)
+    parts = urlsplit(target)
+    path = parts.path.split("/")
+    if (parts.scheme != "https" or parts.netloc.lower() not in (STORAGE_HOST, STORAGE_HOST + ":443")
+            or parts.fragment or not parts.query or len(path) != 5 or path[0] != "" or path[2] != "resources"
+            or re.fullmatch("[a-z0-9.-]{3,63}", path[1]) is None or path[1] in (".", "..")
+            or hashlib.sha256(f"/{path[1]}/resources/".encode("ascii")).hexdigest() != STORAGE_PREFIX_SHA256
+            or path[3] != resource_id or resource_id not in initial.path.split("/")
+            or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,156}\.csv", path[4], re.IGNORECASE)
+            or path[4] != initial.path.split("/")[-1]):
+        raise ValueError("Untrusted City storage object")
+    return parts.path
+
+
+def city_get(session, url, *, resource_id=None, **options):
+    """The catalog remains City-only. A CSV may follow one verified final storage hop."""
+    original = url
+    require_official(original)
+    storage = False
     for _ in range(4):
-        require_official(url)
+        if storage:
+            _storage_path(url, original, resource_id)
+        else:
+            require_official(url)
         response = session.get(url, allow_redirects=False, **options)
         try:
-            require_official(response.url)
+            if storage:
+                if (_storage_path(response.url, original, resource_id) != urlsplit(url).path
+                        or response.status_code != 200):
+                    raise ValueError("Expected a complete response from the verified storage object")
+            else:
+                require_official(response.url)
             if response.status_code == 200:
                 return response
             if response.status_code not in (301, 302, 303, 307, 308):
@@ -107,6 +145,9 @@ def city_get(session, url, **options):
             if not target or not target.isprintable() or any(c.isspace() for c in target):
                 raise ValueError("Invalid City redirect")
             url = urljoin(url, target)
+            if urlsplit(url).hostname == STORAGE_HOST:
+                _storage_path(url, original, resource_id)
+                storage = True
             options.pop("params", None)
         except BaseException:
             response.close()

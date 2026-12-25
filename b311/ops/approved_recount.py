@@ -177,7 +177,7 @@ def _inventories(root, provenance):
         _require(doc["snapshot_id"] == start.strftime("%Y%m%dT%H%M%SZ") == current
                  and doc["status"] == "complete" and doc["dataset"]["dataset_name"] == source_evidence.DATASET
                  and doc["content_hash"] == provenance["snapshot_content_hash"] == snapshot.content_hash(doc["resources"])
-                 and record["download_host"] == source_evidence.HOST and "carried_over_from" not in record
+                 and record["download_host"] in source_evidence.LEGACY_NETLOCS and "carried_over_from" not in record
                  and type(record["size_bytes"]) is int and record["size_bytes"] > 0
                  and start <= retrieved <= finish and published <= retrieved)
         identity = (doc["dataset"]["dataset_id"], record["resource_id"], record["sha256"], record["row_count"],
