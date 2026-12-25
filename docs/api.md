@@ -2,7 +2,7 @@
 
 Start the signed local example with `python -I -B benchmarks/service/invented_release.py --port 8767`. It uses generated records and a fixed Boston clock. It requires no account or network connection after setup.
 
-The [beta reader](../b311/serving/static/beta.html) is a separate interface for precomputed decisions. This distribution includes its browser code and [generated test cases](../tests/js/beta.test.js). Run `node --test tests/js/beta.test.js` to check the reader’s expiry, policy and offline behavior. Both local API demos serve their own interface. The private publication job and live decision file are excluded.
+The [beta reader](../b311/serving/static/beta.html) is a separate interface for precomputed decisions. The [local example](../benchmarks/service/invented_beta.py) serves its original script and stylesheet, labels the page and answers as invented, and supplies an in-memory decision file. Run `node --test tests/js/beta.test.js` for the reader’s [expiry, policy and offline checks](../tests/js/beta.test.js). Both local API demos serve their own interface. The private publication job and live decision file are excluded.
 
 ## Try one request
 

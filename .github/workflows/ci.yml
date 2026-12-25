@@ -44,6 +44,8 @@ jobs:
         run: python -B -m pytest -q -p no:cacheprovider tests
       - name: Recompute both benchmark populations
         run: python -I -B benchmarks/compare.py --verify
+      - name: Check delayed outcomes and a shift in service mix
+        run: python -I -B benchmarks/monitor.py --verify
 
   container:
     name: Signed local release in Docker

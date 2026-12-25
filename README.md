@@ -21,6 +21,10 @@ On the first row, the model reduced loss by roughly **3.5%** against service-onl
 
 ## Run the demo
 
+**Try the filing screen with just Python 3.11.** From the repository root, run `python -I -B benchmarks/service/invented_beta.py --port 8768` and open [the local beta example](http://127.0.0.1:8768/#planning). Try *Missed Waste Pick-up*, *Pothole* and *Illegal Graffiti* for a duration, a frequency and a withheld answer. The reader uses invented answers. The City links open the real Boston 311 website.
+
+### Explore the full resident prototype
+
 Use Python 3.11 and Node.js 22 or newer. The examples generate their own histories. They need no City download, account, access token or existing model.
 
 ```sh
@@ -41,6 +45,7 @@ Open [the private preview](http://127.0.0.1:8765/). Try **Pothole**, a reopened 
 | --- | --- |
 | A signed five-round fit through the filing-only FastAPI service | `python -I -B benchmarks/service/invented_release.py --port 8767` |
 | Five methods in a chronological benchmark with paired intervals | `python -I -B benchmarks/compare.py --verify` |
+| Why an improving average can hide worsening service forecasts | `python -I -B benchmarks/monitor.py` |
 | The Python and JavaScript regression suites | `python -B -m pytest -q tests` |
 | An offline interactive example in a new directory | `python -I -B benchmarks/service/invented_city.py portable demo --now 2026-12-25T17:00` |
 
@@ -66,6 +71,7 @@ Open [the filing example](http://127.0.0.1:7860/). See [deployment and recovery]
 - [Filing decisions](b311/serving/filing.py) and [display rules](b311/serving/display.py) determine what a resident can see.
 - [API guide](docs/api.md) and [service tests](tests/test_invented_release.py) cover signed startup, response boundaries and recovery.
 - [Technical walkthrough](docs/technical-walkthrough.md) gives a worked conditional example and a short demonstration sequence.
+- [Monitoring exercise](docs/monitoring.md) separates an accuracy change from a shift in the mix of requests.
 - [Research extension](docs/research.md#what-can-be-reproduced-now) separates this project from the prospective winter comparison. March 2, 2027 is its earliest eligible evaluation date.
 
 Independent project by Yash Chavan. For official assistance, use [Boston 311](https://www.boston.gov/departments/boston-311).

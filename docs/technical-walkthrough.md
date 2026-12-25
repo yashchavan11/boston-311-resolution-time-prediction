@@ -38,4 +38,5 @@ The public site moves the small current-time computation into a private batch. A
 2. Walk through the [time cutoff](../b311/asof.py), [hazard estimators](../b311/models.py) and [coverage rules](../b311/release.py).
 3. Run the [chronological comparison](../benchmarks/compare.py) and explain why its scores describe generated cases. Point out a method that loses as well as one that wins.
 4. Show [signed release failures](../tests/test_invented_release.py) and [browser expiry tests](../tests/js/beta.test.js). Explain how the system refuses to answer.
-5. End with the [study limitations](research.md) and how a separate prospective comparison could affect the next research decision.
+5. Run the [monitoring exercise](monitoring.md). Explain how a change in service mix can hide an accuracy problem and why newly filed requests have to wait before they count toward accuracy.
+6. End with the [study limitations](research.md) and how a separate prospective comparison could affect the next research decision.

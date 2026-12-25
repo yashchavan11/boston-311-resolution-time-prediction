@@ -55,6 +55,8 @@ These commands use Bash redirection. On PowerShell pipe `Get-Content -Raw benchm
 
 ## Monitoring and rollback
 
+Run the [offline monitoring exercise](monitoring.md) with `python -I -B benchmarks/monitor.py`. Both invented services become less accurate, yet their combined score improves. It illustrates why a review needs coverage, individual services, delayed outcome maturity and a comparison at fixed service shares.
+
 | Signal | Response |
 | --- | --- |
 | Input cannot be verified or its structure changes | Withhold publication. Review the source version, projection and clock before processing another file. |

@@ -60,6 +60,12 @@ The refit scored **0.115430** against **0.115602** for service, day-type and tim
 
 Both studies resampled complete opening weeks 4,000 times, pairing the methods and recomputing denominators in every draw. Fortnight blocks checked sensitivity. There were only 15 primary weeks and 16 eight-hour weeks. The intervals condition on the selected controls and cannot account for repeated exploration.
 
+## What does an extra release safeguard cost?
+
+The beta requires enough past closures and non-closures at each primary deadline before offering any number for a service. In a separate development replay the additional loss of numerical answers was bounded by **0 to 10 percentage points** across all seven-day-mature filings. This is an outward-rounded disclosure bound. It gives no point estimate or sampling interval.
+
+The comparison held ordinary service support, withheld categories and the display list fixed. It assumed a fresh scheduled update. The choice between a duration and a frequency can change with the forecast, while the presence of a fallback frequency depends on service eligibility. The replay measures only that eligibility change. It cannot establish the accuracy of the wording or the share of site visitors who receive an answer.
+
 ## What can be reproduced now?
 
 Run `python -I -B benchmarks/compare.py --verify` from the project root. The [synthetic benchmark](../benchmarks/compare.py) uses eight invented weeks, four 40-round fits, omitted neighborhoods and daily counts. It compares pooled, service and time-slot counts, trees and their blend. With seed 311, it reports both study populations and resamples the blend-minus-slot difference by week and fortnight. The separate [service example](../benchmarks/service/invented_release.py) uses five training rounds to exercise delivery. Neither run estimates Boston performance.

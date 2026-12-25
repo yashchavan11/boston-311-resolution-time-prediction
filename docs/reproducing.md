@@ -26,10 +26,12 @@ The local verifier checks the tracked file inventory, documentation links, relea
 
 | Question | Command | Expected result |
 | --- | --- | --- |
-| What does a resident see? | `python -I -B benchmarks/service/invented_city.py serve --port 8765` | A private, invented example directory, manual form and new-filing page |
+| How does the static reader work? | `python -I -B benchmarks/service/invented_beta.py --port 8768` | Open [the filing screen](http://127.0.0.1:8768/#planning) with invented answers. Only Python is required. |
+| What could an already-open service look like? | `python -I -B benchmarks/service/invented_city.py serve --port 8765` | A private, invented example directory, manual form and new-filing page |
 | How is a model loaded? | `python -I -B benchmarks/service/invented_release.py --port 8767` | A signed, locally fitted example on the ordinary filing-only API |
 | Can I use the examples without a server? | `python -I -B benchmarks/service/invented_city.py portable demo --now 2026-12-25T17:00` | A new directory with an offline `index.html` and local assets |
 | Do the offline answers match the allowed questions? | `node tests/js/saved_preview.cjs demo` | Synthetic requests checked with network access disabled |
+| Could the overall score hide a problem? | `python -I -B benchmarks/monitor.py --verify` | A [generated monitoring panel](monitoring.md) checks maturity, coverage, mix and service calibration |
 
 Use an unused loopback port. Each server stays in the foreground until stopped. Press Ctrl+C in its own terminal when finished. The portable builder refuses a nonempty destination. The recorded clock stays fixed. Ordinary question responses use only the time the service permits. The official City links leave the demonstration.
 
