@@ -1,10 +1,12 @@
 # Boston 311 Wait Times
 
+[**Open the live resident beta**](https://yashchavan11.github.io/boston-311-state/) · [Estimate a new filing](https://yashchavan11.github.io/boston-311-state/#planning) · [Use an offline example](#run-the-demo)
+
 ![Boston Harbor and the question “How long might my request stay open?”](docs/assets/harbor.svg)
 
 **A resident tool for understanding when Boston may record a 311 case as closed.** Choose an issue before filing to see a typical wait, a frequency in plain English, or an explanation of why an estimate would be unreliable. If you already filed, follow the link to Boston 311 and use the status guide. The City may close a case before work is complete.
 
-[Run the demo](#run-the-demo) · [Read the evidence](docs/research.md) · [Explore the model](docs/model-card.md) · [See the architecture](docs/engineering.md) · [Review the safeguards](docs/data-and-privacy.md)
+[Read the evidence](docs/research.md) · [Explore the model](docs/model-card.md) · [See the architecture](docs/engineering.md) · [Check the deployment](docs/engineering.md#first-public-delivery) · [Review the safeguards](docs/data-and-privacy.md)
 
 ## The result
 
@@ -53,7 +55,9 @@ The [generated benchmark](benchmarks/invented.json) checks software behavior. Th
 
 ## Delivery
 
-The public interface is designed for **batch inference**. A private job verifies a signed model, applies the release restrictions and computes five-minute filing answers. Only a small vocabulary of rounded answers reaches the browser. The [reader](b311/serving/static/beta.js) selects locally, expires the result and keeps the official tracker available. No case number or address is needed.
+The [public beta](https://yashchavan11.github.io/boston-311-state/) uses **batch inference**. A private job verifies a signed model, applies the release restrictions and computes five-minute filing answers. Only a small vocabulary of rounded answers reaches the browser. The [reader](b311/serving/static/beta.js) selects locally. No case number or address is needed. If the data age out, numbers disappear and the official tracker remains available.
+
+The first public delivery on December 25, 2026 passed two independent checks of all four files. A desktop and mobile browser review confirmed the tracker destination, eligible duration, frequency and accuracy hold. This establishes delivery at observation time. The historical scores above do not establish accuracy among website visitors.
 
 The FastAPI path provides a separate deployment exercise with readiness, model integrity, policy enforcement and recovery checks. The Docker example uses ephemeral generated data.
 

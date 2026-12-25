@@ -34,7 +34,7 @@ The public site moves the small current-time computation into a private batch. A
 
 ## Suggested evidence to show
 
-1. Open the [demo commands](../README.md#run-the-demo) and switch from an ordinary open case to a reopened one. Explain why the original wait estimate disappears while the official tracker remains available.
+1. Open the [resident beta](https://yashchavan11.github.io/boston-311-state/). Show the official tracker and try an issue under **I’m about to report it**. Explain the source time or the refusal to estimate. Then use the [separate invented prototype](../README.md#explore-the-full-resident-prototype) to show why a reopened case loses its original wait estimate while the tracker remains available.
 2. Walk through the [time cutoff](../b311/asof.py), [hazard estimators](../b311/models.py) and [coverage rules](../b311/release.py).
 3. Run the [chronological comparison](../benchmarks/compare.py) and explain why its scores describe generated cases. Point out a method that loses as well as one that wins.
 4. Show [signed release failures](../tests/test_invented_release.py) and [browser expiry tests](../tests/js/beta.test.js). Explain how the system refuses to answer.

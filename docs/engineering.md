@@ -38,6 +38,22 @@ The ordinary filing path and the static page share the target and phrase vocabul
 
 The restricted job, cloud credentials, approvals, release state and individual forecast records are intentionally absent from this checkout. The local demonstration exercises model and delivery behavior without production authority.
 
+## First public delivery
+
+The [resident beta](https://yashchavan11.github.io/boston-311-state/) first reached GitHub Pages on December 25, 2026. The source repository remained private. A read-only job verified the prior publication, exact code package, owner and release history before the first authorized recount. It issued no permission to publish. A separate owner action supplied the precise revision and run number.
+
+The first release went through three distinct stages.
+
+| Stage | Observed behavior |
+| --- | --- |
+| Prepare | The signed fitted model stayed fixed. The private runner validated the official export, updated the recent counting component and produced the constrained filing decisions. |
+| Publish | Only `index.html`, `beta.css`, `beta.js` and `decisions.json` entered the static artifact. The deployment job had neither the model nor the source records. |
+| Observe | The release job and an independent client verified the served bytes, expected fingerprints and clock. In Chrome, both example answer formats worked. Replacing a selected issue by typing cleared the previous result. The restricted category returned no estimate. |
+
+The independent client checked the first release at 08:14 Eastern. Its source cutoff was December 24 at 11:31 Eastern. Its exclusive end was December 25 at 23:30 Eastern. These times describe the initial release only. Check the source label on the currently served answer. An older copy’s lifetime cannot be extended by republishing it.
+
+Every update must match the last confirmed public fingerprint, revalidate input and holds, and verify delivery after release. An uncertain deployment requires review. A rejected build alone does not withdraw an already accessible site. The [official Boston tracker](https://311.boston.gov/) remains the destination for a real reference number.
+
 ## Container verification
 
 The [Dockerfile](../Dockerfile) has two stages. The default `example` constructs a temporary generated history and two signed local releases. The separate `runtime` stage contains the service and inference dependencies. It requires an explicitly mounted verified release and a separate read-only verifier at startup. Never include secrets or model directories in the image context.
