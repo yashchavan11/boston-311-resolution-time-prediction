@@ -65,6 +65,7 @@ Open [the filing example](http://127.0.0.1:7860/). See [deployment and recovery]
 - [Training](b311/training.py), [estimators](b311/models.py) and [recipes](b311/recipes.py) implement the forecast.
 - [Filing decisions](b311/serving/filing.py) and [display rules](b311/serving/display.py) determine what a resident can see.
 - [API guide](docs/api.md) and [service tests](tests/test_invented_release.py) cover signed startup, response boundaries and recovery.
+- [Technical walkthrough](docs/technical-walkthrough.md) gives a worked conditional example and a short demonstration sequence.
 - [Research extension](docs/research.md#what-can-be-reproduced-now) separates this project from the prospective winter comparison. March 2, 2027 is its earliest eligible evaluation date.
 
 Independent project by Yash Chavan. For official assistance, use [Boston 311](https://www.boston.gov/departments/boston-311).
