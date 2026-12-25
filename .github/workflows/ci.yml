@@ -35,6 +35,9 @@ jobs:
           python -m pip install -r requirements/dev.txt
           python -m pip check
           node --version
+          node -e "if (Number(process.versions.node.split('.')[0]) < 22) process.exit(1)"
+      - name: Require the JavaScript interface checks independently
+        run: node --test tests/js/*.test.js
       - name: Check the project tree and the published evidence
         run: python -I -B scripts/check_project.py
       - name: Test fixture boundaries, model decisions, service and interface
@@ -52,8 +55,13 @@ jobs:
           persist-credentials: false
       - name: Build the example and the minimal runtime
         run: |
+          test ! -e b311/serving/static/context-sentinel.json
+          test ! -e b311/serving/static/context-sentinel.js
+          printf '{}\n' > b311/serving/static/context-sentinel.json
+          printf '// generated file outside the distribution\n' > b311/serving/static/context-sentinel.js
           docker build --target runtime -t b311-runtime .
           docker build --target example -t b311-example .
+          docker run --rm --network none --read-only b311-example python -I -B -c "from pathlib import Path; assert not list(Path('/app/b311/serving/static').glob('context-sentinel.*'))"
           docker run --rm --network none --read-only b311-runtime python -B -m b311.serving.app --help
       - name: Check startup, correct answers, withholding and latency without external networking
         shell: bash

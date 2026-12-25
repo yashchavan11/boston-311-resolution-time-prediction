@@ -6,8 +6,17 @@ from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 import json
 import math
+import re
 import time
 from urllib.parse import urlencode
+
+
+# Independent expectations for the deliberately fixed, generated example.
+CUTOFF = "2026-10-21T15:00:00"
+ANSWERED = "2026-10-21T15:30:00"
+AGE = .5
+PENDING = "The 30-day figure is validated on development data only. Its independent check is pending."
+HORIZONS = (1, 3, 7, 14, 30)
 
 
 def require(ok, message):
@@ -33,20 +42,45 @@ def active(response):
             and body["model_version"] == "local-example", "Expected a verified synthetic release")
     require(all(body[k] is False for k in ("answering_from_fallback", "refresh_failed", "rolled_back",
                                           "data_is_stale", "forecasts_withheld")), "Degraded release")
-    return body["bundle_id"], body["manifest_sha256"], body["serving_sha256"]
+    require(body.get("data_cutoff_boston_time") == CUTOFF and body.get("data_age_hours") == AGE
+            and isinstance(body.get("bundle_id"), str) and body["bundle_id"]
+            and all(re.fullmatch("[0-9a-f]{64}", body.get(k, "")) for k in ("manifest_sha256", "serving_sha256")),
+            "Unverified example clock or identity")
+    return body["bundle_id"], body["manifest_sha256"], body["serving_sha256"], body["data_cutoff_boston_time"]
+
+
+def check_answer(body, anchor, service):
+    """A ready process can still return a stale, mixed or cached answer."""
+    source = body.get("source")
+    require(type(source) is dict and body.get("request", {}).get("service") == service
+            and body.get("bundle_id") == anchor[0] and body.get("model_version") == "local-example"
+            and body.get("data_origin") == "example" and body.get("synthetic") is False
+            and body.get("answered_at_boston_time") == ANSWERED
+            and body.get("data_cutoff_boston_time") == source.get("updated_boston_time") == anchor[3]
+            and body.get("data_age_hours") == source.get("age_hours") == AGE
+            and body.get("data_is_stale") is False and source.get("is_from_today") is True
+            and all(source.get(k) is False for k in ("is_future", "is_stale", "is_expired")),
+            "Unverified answer identity or source time")
 
 
 def contract(fetch):
     anchor = active(fetch("/readyz"))
     status, catalog = fetch("/api/v1/options")
     require(status == 200 and catalog["data_origin"] == "example" and catalog["synthetic"] is False
+            and catalog.get("model_version") == "local-example" and catalog.get("data_cutoff_boston_time") == anchor[3]
             and catalog["features"]["open_requests"] == catalog["features"]["lookup"] == "off",
             "Wrong public interface")
     require(fetch("/api/v1/lookups/samples")[0] == 404, "Unexpected sample route")
     require(fetch("/api/v1/open-requests")[0] == 404, "Unexpected manual route")
-    require(fetch("/api/v1/freshness")[0] == 200, "Clock check failed")
+    for suffix in ("js", "json"):
+        require(fetch("/static/context-sentinel." + suffix)[0] == 404, "Unapproved static route")
+    status, fresh = fetch("/api/v1/freshness")
+    require(status == 200 and fresh.get("fresh") is True and fresh.get("data_age_hours") == AGE
+            and fresh.get("data_cutoff_boston_time") == anchor[3], "Clock check failed")
     status, held = fetch("/api/v1/predictions?" + urlencode({"service": "Illegal Graffiti"}))
-    require(status == 200 and held["estimate"] is None and held["answer"]["kind"] == "no_estimate"
+    check_answer(held, anchor, "Illegal Graffiti")
+    require(status == 200 and held.get("held_back_after_accuracy_check") is True
+            and held["estimate"] is None and held["answer"]["kind"] == "no_estimate"
             and held["answer"]["reason"] == "held_back", "Expected the accuracy hold")
     return anchor
 
@@ -55,17 +89,20 @@ def time_answer(fetch, anchor, service):
     start = time.perf_counter()
     status, body = fetch("/api/v1/predictions?" + urlencode({"service": service}))
     elapsed = 1000 * (time.perf_counter() - start)
-    require(status == 200 and body["request"]["service"] == service and body["bundle_id"] == anchor[0]
-            and body["data_origin"] == "example" and body["synthetic"] is False
+    check_answer(body, anchor, service)
+    require(status == 200 and body.get("status") == "supported" and type(body.get("estimate")) is dict
             and body["answer"]["kind"] == "new_request" and bool(body["answer"]["headline"])
             and body["next"]["url"] == "https://www.boston.gov/departments/boston-311"
             and all(body.get(k) is None for k in ("evidence", "what_happened_so_far", "closure_kinds")),
             "Filing answer failed verification")
     curve = body["estimate"]["closed_within"]
-    probabilities = [v["probability"] for v in curve]
-    require([p["days"] for p in curve if p.get("validation")] == [30]
-            and probabilities == sorted(probabilities) and all(0 <= p <= 1 for p in probabilities),
-            "Invalid probability or pending-horizon label")
+    require(type(curve) is list and len(curve) == len(HORIZONS)
+            and all(type(point) is dict and type(point.get("days")) is int and point["days"] == day
+                    and (point.get("validation") == PENDING if day == 30 else "validation" not in point)
+                    for day, point in zip(HORIZONS, curve)), "Missing horizon or review label")
+    probabilities = [v.get("probability") for v in curve]
+    require(all(type(p) in (int, float) and 0 <= p <= 1 for p in probabilities)
+            and probabilities == sorted(probabilities), "Invalid probability")
     return elapsed
 
 

@@ -33,6 +33,26 @@ def _pointer(folder, name=POINTER):
     return json.loads((folder / name).read_bytes())
 
 
+def test_only_reviewed_assets_are_served(signed, tmp_path, monkeypatch):
+    source, verifier = signed
+    folder = tmp_path / "assets"
+    shutil.copytree(service.STATIC, folder)
+    for name in ("scratch.js", "details.json", "extra.txt", "beta.html"):
+        (folder / name).write_text("invented unreviewed document", encoding="utf8")
+    monkeypatch.setattr(service, "STATIC", folder)
+    app = service.create_app(release_dir=source, bundle_key=verifier, now=lambda: example.OBSERVED, rehearsal=True)
+    with TestClient(app) as api:
+        for asset in service.ASSETS:
+            assert api.get("/static/" + asset).content == (folder / asset).read_bytes()
+        assert api.get("/").status_code == api.get("/methodology").status_code == 200
+        for name in ("scratch.js", "details.json", "extra.txt", "beta.html", "index.html", "methodology.html"):
+            answer = api.get("/static/" + name)
+            assert answer.status_code == 404 and "unreviewed" not in answer.text
+            assert api.head("/static/" + name).status_code == 404
+        (tmp_path / "another").hardlink_to(folder / "core.js")
+        assert api.get("/static/core.js").status_code == 404
+
+
 def test_the_signed_example_is_the_filing_service_only(tmp_path, monkeypatch):
     # Several earlier applications used these switches. The local app never
     # reads them, even if the host has all of them set at once.

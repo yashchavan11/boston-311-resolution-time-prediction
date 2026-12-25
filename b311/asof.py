@@ -34,12 +34,10 @@ wall-clock times and converted with the same rule as the data
 (``b311.clock.local_to_utc``). A publication delay is therefore real
 elapsed time: 24 hours means 24 hours, also across a clock change.
 
-Assumption (cannot be checked from final snapshots): the fields a case had
-at the cutoff are the ones it has now. Comparing the March 2026 and
-December 2026 files for 2.5 million cases found no change of request type,
-about 0.03% genuine department changes and 4 cases reopened, so the
-assumption is close for type and weaker for department and team. Those
-two fields are therefore not used as prediction inputs.
+A later snapshot cannot establish every field as it appeared at filing.
+Reopening, corrections and reassignment can change the published record.
+The historical replay assumes service labels are stable. The filing
+model excludes assignment to a department or team.
 """
 
 from __future__ import annotations

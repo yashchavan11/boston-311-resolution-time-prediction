@@ -17,7 +17,7 @@ The filing model averages two estimates of the probability of recorded closure. 
 
 On the first row, the model reduced loss by roughly **3.5%** against service-only counts. The paired difference was −0.003989, with a reported 95% interval of −0.007193 to −0.001303. A service-level accuracy check led to withholding Illegal Graffiti. There is no separate score for the restricted policy or the exact beta audience.
 
-**A stronger baseline changed the conclusion.** In development, the margin over counts by service, time slot and neighborhood was only 0.12%. A new model of the hours ahead improved the *eight-hour* question by 2.42% against a stronger simple comparison, but lost by 0.87% on the primary metric. The eight-hour estimate stays experimental. The [research note](docs/research.md) covers the time splits, uncertainty, unsuccessful trials and limitations of the original evaluation.
+**A stronger baseline changed the conclusion.** In development, the margin over counts by service, time slot and neighborhood was only 0.12%. With recorded neighborhood, a new model of the hours ahead reduced *eight-hour* loss by 2.42% against a stronger simple comparison, but increased primary loss by 0.87%. With neighborhood omitted, as in the beta, eight-hour loss fell by 2.00% and primary loss rose by 1.01%. The eight-hour estimate stays experimental. The [research note](docs/research.md) covers the time splits, uncertainty, unsuccessful trials and limitations of the original evaluation.
 
 ## Run the demo
 

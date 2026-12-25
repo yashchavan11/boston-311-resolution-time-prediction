@@ -14,6 +14,9 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
+    # These modules were checked for historical small cells in prose as well as behavior.
+    "b311/asof.py": "985e9fee767185d4fb05d9d8755cc6a3c042af1723b0814b9829d0a169dde9f5",
+    "b311/target.py": "ba51dc6b6d97cc5dcc3688741b06ff6b2c487c5268c48d7a960da94dc8f9d461",
     "b311/release_floor.json": "178c034dc0fcc1489627a5380298bc627e24320bf1fc435df17c3a3d1f723d05",
     "b311/serving/display_checks.json": "f17a34411a4d4c63e2e732f7bf2696e0536e10b5689faf6fd9ad1ee40028df5c",
     "b311/open_method.py": "23c1d9a15e25927bdb507fed4f5b034e684fbe1f07e6e4b05ec81babe3bea37d",
@@ -59,6 +62,17 @@ def check():
     paths = inventory()
     require(TOP.union(PINS, TABLES) <= paths, "Required sources missing")
     require(len({p.casefold() for p in paths}) == len(paths), "Ambiguous paths")
+    require({p.relative_to(ROOT).as_posix() for p in (ROOT / "b311/serving/static").rglob("*")}
+            == {name for name in paths if name.startswith("b311/serving/static/")},
+            "Unexpected browser file or directory. Keep local output separate.")
+    context = [line for line in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+               if line and not line.startswith("#")]
+    exact = {path for path in paths if path.startswith(("b311/", "requirements/"))
+             and not path.startswith("b311/serving/static/beta.")}
+    exact.update({"benchmarks/service/invented_release.py", "tests/__init__.py", "tests/synthetic.py",
+                  "tests/worlds.py", "deploy/container_example.py"})
+    require(context[:1] == ["**"] and len(context) == len(exact) + 1
+            and set(context[1:]) == {"!" + path for path in exact}, "Check the exact container inventory")
     links = 0
     for path in sorted(paths):
         approve_path(path)
@@ -69,7 +83,7 @@ def check():
         text = raw.decode("utf-8")
         require("\x00" not in text and not BLOCKED.search(text), "Review private source boundaries")
         if path in PINS:
-            require(hashlib.sha256(raw).hexdigest() == PINS[path], "Policy or demonstration fingerprint changed")
+            require(hashlib.sha256(raw).hexdigest() == PINS[path], "Review the changed distribution fingerprint")
         if path in TABLES:
             keys = next(csv.reader(text.lstrip("\ufeff").splitlines()))
             require(not set(keys).intersection({"case_id", "case_key", "description", "address", "open_date"}),

@@ -21,9 +21,8 @@ from types import SimpleNamespace
 from typing import Any, Deque, Dict, List, Optional
 
 import pandas as pd
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 
@@ -46,6 +45,7 @@ from b311.serving.predictor import (
 )
 
 STATIC = Path(__file__).resolve().parent / "static"
+ASSETS = frozenset({"styles.css", "app.js", "core.js", "config.js", "methodology.js"})
 API = "/api/v1"
 LATENCY_BUCKETS_MS = (5, 10, 25, 50, 100, 250, 500, 1000, 2500)
 MAX_LOOKUP_BODY_BYTES = 512          # only a named example and an optional short id
@@ -679,15 +679,26 @@ def create_app(bundle_dir: Optional[Path] = None, *, release_dir: Optional[Path]
 
     # -- pages --------------------------------------------------------------------
     if STATIC.exists():
-        app.mount("/static", StaticFiles(directory=STATIC), name="static")
+        def page(filename):
+            path = STATIC / filename
+            if (STATIC.is_symlink() or STATIC.resolve() != STATIC or path.is_symlink() or
+                    not path.is_file() or path.stat().st_nlink != 1 or path.resolve().parent != STATIC):
+                raise HTTPException(status_code=404)
+            return FileResponse(path)
+
+        @app.api_route("/static/{asset}", methods=["GET", "HEAD"], include_in_schema=False)
+        async def asset_file(asset: str) -> FileResponse:
+            if asset not in ASSETS:
+                raise HTTPException(status_code=404)
+            return page(asset)
 
         @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
         async def index() -> FileResponse:
-            return FileResponse(STATIC / "index.html")
+            return page("index.html")
 
         @app.get("/methodology", include_in_schema=False)
         async def methodology() -> FileResponse:
-            return FileResponse(STATIC / "methodology.html")
+            return page("methodology.html")
 
     return app
 
