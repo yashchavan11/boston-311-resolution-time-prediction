@@ -99,7 +99,7 @@ def test_the_operator_s_token_is_sent_only_to_the_counters_route():
     host = Host(counters={"requests": {"/api/v1/predictions 200": 90, "/api/v1/predictions 500": 10}, "uptime_seconds": 60})
     seen = look(host, token="an-admin-token")
     assert host.calls == [("/readyz", {}), ("/admin/metrics", {"X-Admin-Token": "an-admin-token"})]
-    assert seen["api_requests"] == 100 and seen["error_share"] == 0.1
+    assert "api_requests" not in seen and "error_share" not in seen and "error_band" not in seen
 
 
 def test_a_site_answering_from_old_data_raises_a_critical_alert():

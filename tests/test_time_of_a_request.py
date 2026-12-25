@@ -66,7 +66,8 @@ class TestOnlyTheOperatorChoosesTheTime:
         assert answer.status_code == 403
         assert answer.json()["error"]["code"] == "time_needs_token" and answer.json()["error"]["field"] == "at"
         assert set(app.state.service.predictor._tables) == tables, "no table was computed for the time that was asked about"
-        counters = client.get("/admin/metrics", headers=OPERATOR).json()["counters"]
+        assert "time_refused" not in client.get("/admin/metrics", headers=OPERATOR).json()["counters"]
+        counters = app.state.metrics.snapshot()["counters"]
         assert counters["time_refused"] == 1 and "answer_supported" not in counters
 
     def test_the_present_moment_needs_no_token(self, bundle_dir):
@@ -81,6 +82,13 @@ class TestOnlyTheOperatorChoosesTheTime:
         assert answer.status_code == 200 and answer.json()["request"]["asked_at_boston_time"] == stamp(earlier)
         from b311.serving.public import prediction
         assert answer.json()["estimate"] == prediction(Predictor(load_bundle(bundle_dir)).predict("Pothole", None, earlier))["estimate"]
+        assert answer.json()["diagnostic"] is True and not answer.json()["current_forecasts_withheld"]
+        assert "answer" not in answer.json() and "next" not in answer.json()
+        assert answer.json()["closure_kinds"] is answer.json()["what_happened_so_far"] is answer.json()["evidence"] is None
+        private = client.get(ASK, params={"service": "Pothole", "at": stamp(earlier)},
+                             headers={**OPERATOR, "Origin": "https://elsewhere.example"})
+        assert private.status_code == 200 and private.headers["cache-control"] == "no-store"
+        assert "access-control-allow-origin" not in private.headers
 
     @pytest.mark.parametrize("token", ["", "wrong", TOKEN + "x", TOKEN[:-1]])
     def test_a_wrong_token_is_no_token(self, bundle_dir, token):
@@ -126,6 +134,9 @@ class TestOnlyTheOperatorChoosesTheTime:
         # The operator can still ask what the service said then, and is told how old the data was at that time.
         diagnosis = client.get(ASK, params={"service": "Pothole", "at": stamp(much_later - pd.Timedelta(hours=36))}, headers=OPERATOR).json()
         assert diagnosis["status"] == "supported" and diagnosis["data_age_hours"] == 64.0 and diagnosis["data_is_stale"] is True
+        assert diagnosis["current_forecasts_withheld"] and diagnosis["diagnostic"]
+        assert "answer" not in diagnosis and "next" not in diagnosis
+        assert client.get(ASK, params={"service": "Pothole"}, headers=OPERATOR).json()["estimate"] is None
 
 
 class TestATableThatExistsNeverWaitsForOneBeingComputed:

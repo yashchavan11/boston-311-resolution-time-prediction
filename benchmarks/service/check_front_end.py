@@ -16,6 +16,7 @@ a pass.
 from __future__ import annotations
 
 import argparse
+from html.parser import HTMLParser
 import json
 import os
 import re
@@ -38,9 +39,68 @@ def find_browser() -> str | None:
 
 def rendered(browser: str, url: str, seconds: int) -> str:
     with tempfile.TemporaryDirectory() as profile:
-        done = subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", f"--user-data-dir={profile}",
+        done = subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={profile}",
                                f"--virtual-time-budget={seconds * 1000}", "--dump-dom", url], capture_output=True, timeout=seconds + 120)
+    if done.returncode:
+        raise SystemExit("The browser did not finish the page check.")
     return done.stdout.decode("utf-8", errors="replace")
+
+
+class ResidentPage(HTMLParser):
+    """Read only named controls, fixed copy and the policy. No arbitrary page text in diagnostics."""
+
+    def __init__(self, page):
+        super().__init__()
+        self.nodes, self.policies, self.words = {}, [], []
+        self.ambiguous = False
+        self.feed(page)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        if tag == "meta" and fields.get("http-equiv", "").lower() == "content-security-policy":
+            self.policies.append(fields.get("content", ""))
+        name = fields.get("id")
+        if name:
+            self.ambiguous |= name in self.nodes
+            self.nodes[name] = fields
+
+    def handle_data(self, data):
+        self.words.append(data.strip())
+
+    def visible(self, name):
+        return name in self.nodes and "hidden" not in self.nodes[name]
+
+
+def check_page(page, api, *, down=False):
+    """Separate static readiness, a sleeping API and a fully paired filing page."""
+    parsed = ResidentPage(page)
+    main = parsed.nodes.get("main", {})
+    state = main.get("data-state")
+    policies = [[part.split() for part in content.split(";") if part.strip()] for content in parsed.policies]
+    origins = [words for policy in policies for words in policy if words[0].lower() == "connect-src"]
+    words = " ".join(" ".join(parsed.words).split())
+    link = parsed.nodes.get("official-tracker", {})
+    controls = all(parsed.visible(key) for key in ("main", "reported", "reported-ask", "reported-off",
+                                                   "mode-reported", "mode-planning", "official-tracker"))
+    facts = {
+        "unique page controls": not parsed.ambiguous,
+        "one approved API origin": len(policies) == 1 and origins == [["connect-src", "'self'", api]],
+        "independence notice": "An independent project, not the City of Boston." in words,
+        "direct tracker": controls and link.get("href") == "https://311.boston.gov/"
+                          and {"noopener", "noreferrer"} <= set(link.get("rel", "").split()),
+        "no example or manual entry": all(key in parsed.nodes and not parsed.visible(key) for key in
+                                          ("sample-area", "describe-form", "no-number")) and "reference-input" not in parsed.nodes,
+    }
+    if down:
+        facts["still starting"] = (state == "waking" and "The estimate service is waking up." in words
+                                    and "data-resident-interface" not in main and not parsed.visible("planning-form"))
+    else:
+        facts["compatible catalog"] = (state == "ready" and main.get("data-resident-interface") == "filing-1"
+                                       and bool(re.fullmatch(r"[1-9][0-9]{0,4}", main.get("data-issue-types", ""))))
+        facts["filing form ready"] = (parsed.visible("planning-form") and parsed.visible("service-input")
+                                      and "disabled" not in parsed.nodes["service-input"])
+    return facts
 
 
 def main(argv=None) -> int:
@@ -54,43 +114,13 @@ def main(argv=None) -> int:
     if browser is None:
         raise SystemExit("no Chrome or Chromium was found on this machine, so the page was not checked")
     page = rendered(browser, args.page, args.seconds)
-    select = re.search(r'<select[^>]*id="neighborhood-select"[^>]*>(.*?)</select>', page, flags=re.S)
-    button = re.search(r'<button[^>]*id="submit-button"[^>]*>', page)
-    status = re.search(r'<[^>]*id="status"[^>]*>(.*?)</', page, flags=re.S)
-    policy = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)"', page)
-    facts = {
-        "page": args.page, "api": args.api, "browser": os.path.basename(browser),
-        "neighborhoods loaded from the API": len(re.findall(r"<option", select.group(1))) - 1 if select else None,
-        "the button is usable": bool(button) and "disabled" not in button.group(0),
-        "status line": re.sub(r"<[^>]+>", "", status.group(1)).strip() if status else None,
-        "the page's policy allows this API and no other": bool(policy) and f"connect-src 'self' {args.api};" in policy.group(1),
-        "the page says it is independent of the City": "Not run by or affiliated with the City of Boston" in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", page)),
-    }
+    facts = check_page(page, args.api, down=args.api_is_down)
     print(json.dumps(facts, indent=1))
-    if args.api_is_down:
-        heading = "When will Boston close my 311 case?" in page
-        waking = (facts["status line"] or "").startswith("The estimate service is waking up")
-        if not (heading and waking and facts["the page says it is independent of the City"] and "Go to Boston 311" in page):
-            raise SystemExit(f"With the API stopped the page must still appear, say the service is waking up and offer the City's own service. Status line: {facts['status line']!r}")
-        print(f"::notice title=Front end while the API is down::in {facts['browser']}, the page still appeared, said \"{facts['status line']}\" and kept the link to the City's own service")
-        return 0
-    problems = []
-    if not select or not button:
-        problems.append("the form is not on the page")
-    if (facts["neighborhoods loaded from the API"] or 0) < 5:
-        problems.append("the list of neighborhoods did not arrive from the API: the browser blocked the request, or the API did not answer")
-    if not facts["the button is usable"]:
-        problems.append("the button is still disabled")
-    if facts["status line"]:
-        problems.append(f"the page shows a status message: {facts['status line']!r}")
-    if not facts["the page's policy allows this API and no other"]:
-        problems.append("the page's content security policy does not name this API")
-    if not facts["the page says it is independent of the City"]:
-        problems.append("the independence notice is missing")
+    problems = [item for item, ok in facts.items() if not ok]
     if problems:
-        raise SystemExit("The front end did not work: " + "; ".join(problems))
-    print(f"::notice title=Front end hosted apart::in {facts['browser']}, the page at {args.page} loaded {facts['neighborhoods loaded from the API']} neighborhoods from the API at {args.api} "
-          "across origins, under a policy that allows that address only")
+        raise SystemExit("Front end check failed for " + ", ".join(problems))
+    print("The tracker is available while estimates start." if args.api_is_down else
+          "The resident page loaded the filing catalog and keeps example controls off.")
     return 0
 
 

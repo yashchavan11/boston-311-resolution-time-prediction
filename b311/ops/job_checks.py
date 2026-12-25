@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 from b311.ops import hosted
 from b311.ops.publish import POINTER, ROTATION, pointer_digest, strict_json
+from b311.serving.identity import INTERFACE, serving_digest
 
 BOSTON = ZoneInfo("America/New_York")
 MAX_REPLY = 128 * 1024
@@ -82,10 +83,19 @@ def assess(expected, ready, model, now_utc):
     """
     require(now_utc.tzinfo is not None and now_utc.utcoffset() == timezone.utc.utcoffset(now_utc))
     require(ready.get("status") == "ready" and all(ready.get(k) is False for k in SIGNALS))
+    # The suffix of a bundle ID is only a short hash. An older deployment
+    # could load the same model without enforcing this resident interface.
+    manifest = expected.get("manifest_sha256")
+    require(isinstance(manifest, str) and re.fullmatch(r"[0-9a-f]{64}", manifest))
+    for response in (ready, model):
+        require(response.get("manifest_sha256") == manifest and response.get("data_origin") == "city"
+                and response.get("resident_interface") == INTERFACE
+                and response.get("serving_sha256") == serving_digest())
     for field in ("bundle_id", "model_version"):
         val = expected[field]
         require(isinstance(val, str) and re.fullmatch(r"[a-zA-Z0-9_.+~-]{1,160}", val)
                 and val == ready.get(field) == model.get(field))
+    require(expected["bundle_id"].endswith("+" + manifest[:8]))
     require(expected["recipe"] == model.get("recipe") == "blend_slot_curve_joint_gbm")
     require(_floor_ok(model.get("enforced_floor"), model.get("release_policy"), expected["recipe"]))
     cutoff = _stamp(expected["data_cutoff"])

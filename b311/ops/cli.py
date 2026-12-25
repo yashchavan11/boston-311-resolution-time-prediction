@@ -1,16 +1,18 @@
 """Operator commands for the monitoring loop.
 
-    python -m b311.ops start --recipe service_curve_daily     begin monitoring: first bundle, case registry
+    python -m b311.ops.simulate                             isolated invented rehearsal
+    python -m b311.ops start --recipe <reviewed-recipe>      authorize separately for a new empty store only
     python -m b311.ops daily --publish <folder>               refresh, reconcile, forecast, rebuild, check, alert
     python -m b311.ops weekly-report                          quality report on matured forecasts
-    python -m b311.ops train-candidate --name v2 --recipe R   train a challenger and compare (promotes nothing)
-    python -m b311.ops approve --name v2 --by "Your Name" --budget <receipt>
     python -m b311.ops decline --name v2 --by "Your Name" --reason "..."
     python -m b311.ops rollback --reason "..."                return to the previous bundle
     python -m b311.ops activate --bundle-id ID --reason "..." put a named earlier bundle back in service
     python -m b311.ops pause --reason "..." / resume          stop and restart the scheduled jobs
     python -m b311.ops test-alert                             send a clearly labelled test alert
-    python -m b311.ops status                                 what is in service, open alerts, recent runs
+    python -m b311.ops status                                 writer selection, open alerts, recent runs
+
+Candidate training and promotion from ordinary stores are locked.
+Neither changing the trigger nor supplying a budget file unlocks them.
 
 Settings come from the environment. Secrets are never passed on the
 command line or written to the store.
@@ -34,16 +36,14 @@ import json
 import os
 import sys
 import time
-import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
 from b311 import holdout
-from b311.config import FINAL_HOLDOUT_START
 from b311.dataset import build_cases, mappings_hash, records_hash
-from b311.ops.disclosure import safe_monitoring, safe_weekly_report
+from b311.ops.disclosure import ERROR_RATE, LATENCY, safe_monitoring, safe_weekly_report
 from b311.ops import pipeline, predictions as prediction_log, quality, scoring
 from b311.ops.publish import FALLBACK, publish, remember_publication
 from b311.ops.store import OpsStore, Paused
@@ -127,16 +127,15 @@ def probe(url: str, token: Optional[str], patience_seconds: float = 240.0, fetch
     service as unreachable only if it never becomes ready in that time.
     """
     def get(path: str, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-        request = urllib.request.Request(f"{url.rstrip('/')}{path}", headers={"User-Agent": "b311-ops", **(headers or {})})
-        with urllib.request.urlopen(request, timeout=45) as response:  # noqa: S310
-            return json.loads(response.read().decode("utf-8"))
+        from b311.ops.probe_http import read
+        return read(url, path, token=(headers or {}).get("X-Admin-Token"))[0]
     fetch = fetch or get
     out: Dict[str, Any] = {"reachable": False}
     started = clock()
     while True:
         try:
             ready = fetch("/readyz")
-            problem = None if ready.get("status") == "ready" else f"the service answered but is not ready ({ready.get('status')})"
+            problem = None if ready.get("status") == "ready" else "the service answered but is not ready (no bundle)"
         except Exception as exc:  # noqa: BLE001 - asleep, starting, or down: all look the same from outside
             problem = type(exc).__name__
         if problem is None:
@@ -147,18 +146,20 @@ def probe(url: str, token: Optional[str], patience_seconds: float = 240.0, fetch
         sleep(10)
     out.update(reachable=True, bundle_id=ready.get("bundle_id"), data_age_hours=ready.get("data_age_hours"), seconds_until_ready=round(clock() - started, 1))
     flags = ("answering_from_fallback", "refresh_failed", "rolled_back")
-    out["active_publication"] = all(ready.get(field) is False for field in flags)
-    out["degraded"] = any(ready.get(field) is True for field in flags)
+    from b311.serving.identity import INTERFACE, serving_digest
+    out["active_publication"] = (all(ready.get(field) is False for field in flags)
+                                 and ready.get("resident_interface") == INTERFACE
+                                 and ready.get("serving_sha256") == serving_digest() and ready.get("data_origin") == "city")
+    out["degraded"] = not out["active_publication"]
     try:
         if token:
             counters = fetch("/admin/metrics", {"X-Admin-Token": token})
-            requests = counters.get("requests", {})
-            api = {k: v for k, v in requests.items() if k.startswith("/api/")}
-            total = sum(api.values()); errors = sum(v for k, v in api.items() if k.rsplit(" ", 1)[-1].startswith("5"))
-            out.update(uptime_seconds=counters.get("uptime_seconds"), api_requests=total, error_share=(errors / total) if total else None,
-                       prediction_requests=sum(v for k, v in api.items() if k.startswith("/api/v1/predictions")),
-                       p50_ms=counters.get("prediction_latency_ms_upper_bound", {}).get("p50"), p95_ms=counters.get("prediction_latency_ms_upper_bound", {}).get("p95"),
-                       counters=counters.get("counters", {}))
+            uptime = counters.get("uptime_seconds")
+            if type(uptime) in (int, float) and 0 <= uptime <= 10**9:
+                out["uptime_seconds"] = uptime
+            for name, choices in (("latency_band", LATENCY), ("error_band", ERROR_RATE)):
+                if counters.get(name) in choices:
+                    out[name] = counters[name]
     except Exception as exc:  # noqa: BLE001 - an unreachable service is a finding, not a crash
         out["error"] = type(exc).__name__
     return out
@@ -310,22 +311,8 @@ def cmd_weekly(args) -> int:
 
 
 def cmd_train(args) -> int:
-    store, snapshots = ops_store(), snapshot_store()
-    manifest = snapshots.load_manifest(args.snapshot)
-    # Do not load a current or winter file and attempt to remove the protected cases afterwards.
-    from b311.asof import cutoff_to_utc
-    dates = [pd.to_datetime(row["retrieved_at_utc"], utc=True) for row in manifest["resources"]]
-    if not dates or any(pd.isna(t) or t >= cutoff_to_utc(FINAL_HOLDOUT_START) for t in dates):
-        raise SystemExit("Training requires a separately reviewed development-only input")
-    if not verify_snapshot(snapshots, manifest["snapshot_id"])["ok"]:
-        raise SnapshotError("Candidate source files do not match the approved snapshot")
-    snapshot = load_snapshot(snapshots, manifest["snapshot_id"], None if RECIPES[args.recipe].needs_legacy else ["new_system"])
-    if snapshot.data_end >= FINAL_HOLDOUT_START:
-        raise SystemExit("Experimental retraining is locked outside the approved development window")
-    report = pipeline.train_candidate(store, snapshot, name=args.name, recipe=args.recipe, now_utc=now_utc(), trigger=trigger(), policy=shown_policy(store))
-    print(json.dumps({k: report.get(k) for k in ("recipe", "status", "recommendation", "gates")}, indent=1, default=str))
-    print("Nothing was promoted. A passing comparison still requires budget evidence and owner approval.")
-    return 0
+    """Only an isolated in-process rehearsal can currently prove its source and store."""
+    raise SystemExit("A verified development-only source and store are required. Operational training is locked.")
 
 
 def publish_if_asked(store: OpsStore, args) -> None:
@@ -335,18 +322,8 @@ def publish_if_asked(store: OpsStore, args) -> None:
 
 
 def cmd_approve(args) -> int:
-    store = ops_store()
-    from b311.ops.publish import strict_json
-    from b311.ops.promotion import candidate_name
-    folder = store.path("candidates", candidate_name(args.name))
-    receipt = Path(args.budget) if getattr(args, "budget", None) else folder / "budget.json"
-    if not receipt.is_file() or receipt.is_symlink() or receipt.stat().st_size > 8192:
-        raise SystemExit("Provide the measured serving budget for the exact reviewed bundle")
-    out = pipeline.approve_promotion(store, args.name, approved_by=args.by, now_utc=now_utc(),
-                                     override_reason=args.override_reason, budget=strict_json(receipt.read_bytes()))
-    print(json.dumps({"rolled_back": out["rolled_back"]}))
-    publish_if_asked(store, args)
-    return 2 if out["rolled_back"] else 0
+    """A prior replay report cannot establish a witnessed release or authorize promotion."""
+    raise SystemExit("Operational promotion is locked pending independent comparison and activation evidence.")
 
 
 def cmd_decline(args) -> int:
@@ -388,15 +365,17 @@ def cmd_limit(args) -> int:
 
 
 def cmd_restore(args) -> int:
+    from b311.serving.predictor import load_floor
     try:
-        held_by_evaluation = args.service in holdout.release_policy()["limited_services"]
+        policy = holdout.release_policy()
     except holdout.HoldoutLocked:
-        held_by_evaluation = False
-    if held_by_evaluation:
-        raise SystemExit(f"{args.service} was held back by the final evaluation, not by an operator. It gets its forecast back only through a new evaluation, "
-                         "recorded in the repository.")
-    record = pipeline.restore_service(ops_store(), args.service, reason=args.reason, by=args.by, now_utc=now_utc())
-    print("From the next daily run this issue type gets a forecast again, if it has enough history.")
+        raise SystemExit("The evaluation record could not be verified. Keep the restriction.") from None
+    floor = load_floor()
+    if (not floor or floor.get("forecasts_released") is not True or policy.get("forecasts_released") is not True
+            or args.service in floor["limited_services"] or args.service in policy["limited_services"]):
+        raise SystemExit("The release decision prohibits this restoration. Lifting an evaluation hold requires a new evaluation and review.")
+    pipeline.restore_service(ops_store(), args.service, reason=args.reason, by=args.by, now_utc=now_utc())
+    print("The next daily run will recheck support and display eligibility.")
     return 0
 
 
@@ -439,10 +418,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--evaluation"); p.add_argument("--publish"); p.set_defaults(run=cmd_start)
     p = sub.add_parser("daily"); p.add_argument("--snapshot"); p.add_argument("--skip-refresh", action="store_true"); p.add_argument("--publish"); p.set_defaults(run=cmd_daily)
     p = sub.add_parser("weekly-report"); p.set_defaults(run=cmd_weekly)
-    p = sub.add_parser("train-candidate"); p.add_argument("--name", required=True); p.add_argument("--recipe", required=True, choices=sorted(RECIPES)); p.add_argument("--snapshot")
+    p = sub.add_parser("train-candidate", help="Locked until development inputs and a separate store are independently verified")
+    p.add_argument("--name", required=True); p.add_argument("--recipe", required=True, choices=sorted(RECIPES)); p.add_argument("--snapshot")
     p.set_defaults(run=cmd_train)
-    p = sub.add_parser("approve"); p.add_argument("--name", required=True); p.add_argument("--by", required=True); p.add_argument("--override-reason"); p.add_argument("--publish")
-    p.add_argument("--budget", help="Reviewed measurements for this exact bundle, defaults to budget.json in the candidate folder")
+    p = sub.add_parser("approve", help="Locked pending independent comparison and activation evidence")
+    p.add_argument("--name", required=True); p.add_argument("--by", required=True); p.add_argument("--override-reason"); p.add_argument("--publish")
+    p.add_argument("--budget", help="Reserved for a reviewed release procedure")
     p.set_defaults(run=cmd_approve)
     p = sub.add_parser("decline"); p.add_argument("--name", required=True); p.add_argument("--by", required=True); p.add_argument("--reason", required=True); p.set_defaults(run=cmd_decline)
     p = sub.add_parser("rollback"); p.add_argument("--reason", required=True); p.add_argument("--publish"); p.set_defaults(run=cmd_rollback)

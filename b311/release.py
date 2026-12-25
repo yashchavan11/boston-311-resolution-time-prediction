@@ -27,7 +27,7 @@ import pandas as pd
 
 from b311 import holdout
 from b311.asof import as_of
-from b311.bundle import Bundle, load_bundle, write_bundle
+from b311.bundle import PREVIEW_MARKER, Bundle, invented_metadata, load_bundle, write_bundle
 from b311.closure import NOTED, RESOLVED, TRANSFERRED, UNCLASSIFIED
 from b311.config import (
     HEADLINE_HORIZONS, HORIZON_DAYS, SUPPORT_FULL_CASES, SUPPORT_MIN_CASES, SUPPORT_MONTH_OLD_CASES, SUPPORT_WINDOW_DAYS,
@@ -245,8 +245,12 @@ def build_bundle(
     provenance: Optional[Dict[str, Any]] = None,
     created_at_utc: Optional[str] = None,
     policy: Optional[Dict[str, Any]] = None,
+    open_requests: bool = False,
 ) -> Dict[str, Any]:
     """Build a bundle from a normalised case table (new-system rows are used).
+
+    The private remaining-time table is opt-in for the marked invented city
+    only. Scheduled builds, retraining and ordinary refreshes omit it.
 
     ``policy`` is what the final evaluation and the operator decided about
     what may be shown (see ``apply_policy``). A daily build that is given
@@ -261,6 +265,27 @@ def build_bundle(
     training job) or are copied from ``carry_from`` (the bundle in
     service). A recipe with a counting part only needs neither.
     """
+    provenance = dict(provenance or {})
+    if type(open_requests) is not bool or PREVIEW_MARKER in provenance:
+        raise ValueError("Invalid invented preview settings")
+    if "example_history" in provenance and provenance["example_history"] is not True:
+        raise ValueError("Invalid example provenance")
+    if carry_from is not None:
+        prior = carry_from.manifest.get("provenance") or {}
+        if prior.get("example_history") is True or prior.get(PREVIEW_MARKER) is True:
+            provenance["example_history"] = True
+    if open_requests:
+        # The frame marker can survive joins or slicing. Check each row's
+        # source as well as the explicit opt-in at the fixture and assembly.
+        # Never propagate the marker or the private curves from another bundle.
+        provenance[PREVIEW_MARKER] = True
+        if (cases.attrs.get(PREVIEW_MARKER) is not True or trained is not None or carry_from is not None
+                or not invented_metadata(model_version, recipe, provenance)
+                or not {"source_system", "source_file"} <= set(cases)
+                or not cases["source_system"].eq(NEW_SYSTEM).fillna(False).all()
+                or not cases["source_file"].eq(PREVIEW_MARKER).fillna(False).all()):
+            raise ValueError("Open-request curves are restricted to the invented preview")
+
     if trained is not None:
         recipe = trained.recipe.name
     elif carry_from is not None:
@@ -318,7 +343,6 @@ def build_bundle(
                "support_rule": {"cases_for_a_forecast": SUPPORT_FULL_CASES, "cases_for_a_count": SUPPORT_MIN_CASES,
                                 "month_old_cases": SUPPORT_MONTH_OLD_CASES, "window_days": SUPPORT_WINDOW_DAYS},
                "release_policy": policy}
-    provenance = dict(provenance or {})
     if carry_from is not None and trained is None:
         for key in ("trained_as_of", "training", "legacy_cases"):
             if key in carry_from.manifest.get("provenance", {}):
@@ -327,10 +351,23 @@ def build_bundle(
     provenance.setdefault("cases_counted", int(len(view)))
     if evaluation is None:
         evaluation = carry_from.evaluation if carry_from is not None else {}
+    open_numbers = None
+    if open_requests:
+        from b311 import open_method
+
+        types = [s["name"] for s in services if s["status"] == SUPPORTED and s["name"] not in open_method.WITHOUT_ESTIMATE]
+        if types:
+            try:
+                numbers = open_method.build(new, cutoff, types=types)
+                open_method.OpenMethod(numbers)
+                open_numbers = numbers
+            except Exception as exc:  # An unavailable preview must leave the filing path usable.
+                provenance["open_requests"] = f"not built: {type(exc).__name__}"
     manifest = write_bundle(
         Path(out_dir), model_version=model_version, recipe=recipe, state=state, options=options,
         evidence=service_evidence(view, state, cutoff), evaluation=evaluation, provenance=provenance,
-        curves=curves, trees_text=trees_text, trees_meta=trees_meta, legacy=legacy, created_at_utc=created_at_utc,
+        curves=curves, trees_text=trees_text, trees_meta=trees_meta, legacy=legacy,
+        open_requests=open_numbers, created_at_utc=created_at_utc,
     )
     # A bundle that cannot be loaded and used must never be handed on.
     loaded = load_bundle(Path(out_dir))

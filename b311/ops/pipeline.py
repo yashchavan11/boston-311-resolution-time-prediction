@@ -10,11 +10,11 @@ Daily refresh, in order
 -----------------------
 1. Fold the snapshot into the case registry (new cases, closures,
    reopenings, corrections, disappearances).
-2. Forecast every newly seen case with the bundle that was in service
-   when the case was opened, and store the forecasts for good.
+2. Where possible, forecast newly seen cases with the writer's last
+   selected bundle at opening. This model log cannot prove delivery.
 3. Rebuild the daily state into a new bundle that keeps the trained parts
-   of the model unchanged, run the release check, and put it in service.
-   If the check fails the previous bundle stays.
+   of the model unchanged, run the release check, and update the local
+   selection. Upload and observed activation are verified separately.
 4. Score matured forecasts, run the data and drift checks, update the
    alerts and write the operator summary.
 
@@ -38,14 +38,14 @@ import pandas as pd
 from b311.bundle import Bundle, BundleError, load_bundle
 from b311.clock import local_to_utc
 from b311.ops import predictions as prediction_log
-from b311.ops import promotion, quality, scoring
+from b311.ops import promotion, quality, scoring, training_guard
 from b311.ops.disclosure import safe_monitoring
 from b311.ops.registry import reconcile
 from b311.ops.store import OpsStore, iso
 from b311.recipes import FittedModel
 from b311.release import build_bundle
 from b311.schema import NEW_SYSTEM
-from b311.serving.predictor import Predictor, release_check
+from b311.serving.predictor import Predictor, check_return_scope, release_check
 
 ACTIVE = "bundles/ACTIVE.json"
 HISTORY = "bundles/history.jsonl"
@@ -105,14 +105,22 @@ def load_active(store: OpsStore) -> Optional[Bundle]:
 
 
 def activate(store: OpsStore, folder: str, bundle: Bundle, now_utc: pd.Timestamp, reason: str) -> Dict[str, Any]:
-    """Put a bundle in service: one atomic change of the pointer. The bundle it replaces is kept as ``previous``."""
+    """Record local selection. The replaced bundle is kept for a policy-compatible return."""
     pointer = active_pointer(store)
     entry = {"folder": folder, "bundle_id": bundle.bundle_id, "model_version": bundle.model_version, "recipe": bundle.recipe,
-             "manifest_sha256": bundle.manifest_sha256, "data_cutoff": str(bundle.data_cutoff), "activated_at_utc": iso(pd.Timestamp(now_utc).tz_localize("UTC")),
+             "manifest_sha256": bundle.manifest_sha256, "data_cutoff": str(bundle.data_cutoff), "activated_at_utc": iso(_naive_utc(now_utc).tz_localize("UTC")),
              "reason": reason}
     store.write_json(ACTIVE, {"current": entry, "previous": pointer.get("current")})
     store.append_line(HISTORY, entry)
     return entry
+
+
+def _verify_return(store: OpsStore, target: Bundle) -> None:
+    current = load_active(store)
+    if current is None:
+        raise BundleError("The current restrictions could not be verified")
+    check_return_scope(current, target, pending_holds=operator_policy(store)["limited"])
+    release_check(Predictor(target))
 
 
 def rollback(store: OpsStore, now_utc: pd.Timestamp, reason: str) -> Dict[str, Any]:
@@ -127,8 +135,8 @@ def rollback(store: OpsStore, now_utc: pd.Timestamp, reason: str) -> Dict[str, A
     if not previous:
         raise BundleError("there is no earlier bundle to return to")
     bundle = load_bundle(store.path("bundles", previous["folder"]), previous["manifest_sha256"])
-    release_check(Predictor(bundle))
-    entry = {**previous, "activated_at_utc": iso(pd.Timestamp(now_utc).tz_localize("UTC")), "reason": f"rollback: {reason}",
+    _verify_return(store, bundle)
+    entry = {**previous, "activated_at_utc": iso(_naive_utc(now_utc).tz_localize("UTC")), "reason": f"rollback: {reason}",
              "withdrawn": (pointer.get("current") or {}).get("bundle_id")}
     store.write_json(ACTIVE, {"current": entry, "previous": None})
     store.append_line(HISTORY, entry)
@@ -141,7 +149,7 @@ def activate_by_id(store: OpsStore, bundle_id: str, now_utc: pd.Timestamp, reaso
     if not matches:
         raise BundleError(f"no bundle with id {bundle_id!r} has ever been in service here")
     bundle = load_bundle(store.path("bundles", matches[-1]["folder"]), matches[-1]["manifest_sha256"])
-    release_check(Predictor(bundle))
+    _verify_return(store, bundle)
     return activate(store, matches[-1]["folder"], bundle, _naive_utc(now_utc), reason)
 
 
@@ -182,7 +190,7 @@ def fallback_for_publication(store: OpsStore) -> Dict[str, Any]:
 
 
 def bundle_live_at(store: OpsStore, moment_utc: pd.Timestamp) -> Optional[Dict[str, Any]]:
-    """The bundle that was in service at a moment, from the activation history."""
+    """The writer's intended bundle at a moment. Upload and serving may have diverged."""
     live = None
     for entry in store.read_lines(HISTORY):
         if pd.Timestamp(entry["activated_at_utc"]).tz_localize(None) <= moment_utc:
@@ -196,24 +204,31 @@ def _build_and_check(store: OpsStore, snapshot: Snapshot, *, model_version: str,
                      recipe: Optional[str], now_utc: pd.Timestamp, evaluation: Optional[Dict[str, Any]] = None, area: str = "bundles",
                      policy: Optional[Dict[str, Any]] = None) -> tuple:
     """Build a bundle into the store under a temporary name, verify it, then give it its final name."""
-    staging = store.path(area, f".staging-{pd.Timestamp(now_utc):%Y%m%dT%H%M%S}")
-    if staging.exists():
-        shutil.rmtree(staging)
-    provenance = {"snapshot_id": snapshot.snapshot_id, "snapshot_content_hash": snapshot.content_hash}
-    if trained is not None and trained.trees is not None and carry_from is None:
-        provenance["trained_as_of"] = str(release_cutoff(snapshot))
-    build_bundle(snapshot.cases, staging, model_version=model_version, recipe=recipe, trained=trained, carry_from=carry_from, evaluation=evaluation,
-                 retrieved_at=snapshot.retrieved_local, provenance=provenance,
-                 created_at_utc=iso(pd.Timestamp(now_utc).tz_localize("UTC")), policy=policy)
-    bundle = load_bundle(staging)
-    release_check(Predictor(bundle))
-    folder = bundle.bundle_id.replace("+", "_")
-    final = store.path(area, folder)
-    if final.exists():
-        shutil.rmtree(staging)                       # the same data and model were built before: keep the first copy
-    else:
-        staging.rename(final)
-    return folder, load_bundle(final, bundle.manifest_sha256)
+    parent = store.path(area)
+    if parent.is_symlink() or not parent.resolve().is_relative_to(store.root.resolve()):
+        raise BundleError("Invalid staging location")
+    parent.mkdir(parents=True, exist_ok=True)
+    # The old timestamp alone could collide with files left by another job.
+    with tempfile.TemporaryDirectory(dir=parent, prefix=f".staging-{pd.Timestamp(now_utc):%Y%m%dT%H%M%S}-") as work:
+        staging = Path(work) / "bundle"
+        provenance = {"snapshot_id": snapshot.snapshot_id, "snapshot_content_hash": snapshot.content_hash}
+        if trained is not None and trained.trees is not None and carry_from is None:
+            provenance["trained_as_of"] = str(release_cutoff(snapshot))
+        build_bundle(snapshot.cases, staging, model_version=model_version, recipe=recipe, trained=trained, carry_from=carry_from,
+                     evaluation=evaluation, retrieved_at=snapshot.retrieved_local, provenance=provenance,
+                     created_at_utc=iso(pd.Timestamp(now_utc).tz_localize("UTC")), policy=policy)
+        bundle = load_bundle(staging)
+        release_check(Predictor(bundle))
+        folder = bundle.bundle_id.replace("+", "_")
+        final = parent / folder
+        if (not folder or Path(folder).name != folder or "/" in folder or "\\" in folder
+                or final.is_symlink() or final.resolve().parent != parent.resolve()):
+            raise BundleError("Invalid bundle destination")
+        if not final.exists():
+            staging.rename(final)
+        # Identical reruns may reuse only the exact original manifest.
+        return folder, load_bundle(final, bundle.manifest_sha256)
+
 
 
 # ---------------------------------------------------------------------------
@@ -243,7 +258,7 @@ def _edit_policy(store: OpsStore, kind: str, service: str, reason: str, by: str,
 
 
 def limit_service(store: OpsStore, service: str, *, reason: str, by: str, now_utc: pd.Timestamp) -> Dict[str, Any]:
-    """Show counts instead of a forecast for one issue type, from the next bundle on."""
+    """Withhold the forecast for one issue type, starting with the next bundle."""
     return _edit_policy(store, "limited", service, reason, by, now_utc)
 
 
@@ -350,7 +365,8 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
             run["steps"].append({"step": "registry"})
             result["registry"] = events
 
-            # 2. forecasts for the newly seen cases, each from the bundle in service when it was opened
+            # 2. Case-level model diagnostics under the writer's historical
+            # choice. No statement about live delivery or the resident UI.
             opened_utc = local_to_utc(pd.to_datetime(new_rows["opened_at"])).dt.tz_localize(None) if len(new_rows) else pd.Series(dtype="datetime64[ns]")
             live = [bundle_live_at(store, moment) for moment in opened_utc]
             folders = pd.Series([entry["folder"] if entry else None for entry in live], dtype="object")
@@ -452,9 +468,13 @@ def daily(store: OpsStore, snapshot: Snapshot, *, salt: bytes, now_utc: pd.Times
             elif probe.get("data_age_hours") is not None:
                 # At this point the site still serves what the previous run published: about a day old. Much older means it stopped loading bundles.
                 facts["service_behind"] = {"value": float(probe["data_age_hours"]), "count": 1, "detail": f"the site is serving {probe.get('bundle_id')}"}
-            if probe.get("p95_ms") is not None:
+            if probe.get("latency_band") is not None:
+                facts["service_slow"] = {"band": probe["latency_band"]}
+            elif probe.get("p95_ms") is not None:
                 facts["service_slow"] = {"value": probe["p95_ms"], "count": int(probe.get("prediction_requests", 0))}
-            if probe.get("error_share") is not None:
+            if probe.get("error_band") is not None:
+                facts["service_errors"] = {"band": probe["error_band"]}
+            elif probe.get("error_share") is not None:
                 facts["service_errors"] = {"value": probe["error_share"], "count": int(probe.get("api_requests", 0))}
 
         if probe and probe.get("degraded"):
@@ -522,10 +542,10 @@ SERVICE_LIMIT = 0.10                # P5
 
 def replay_forecasts(snapshot: Snapshot, window_cases: pd.DataFrame, *, trained: Optional[FittedModel], recipe: Optional[str], scratch: Path,
                      with_curves: bool = False, ignore_support: bool = False) -> pd.DataFrame:
-    """Forecast past requests as a model would have: each from the state published before it arrived.
+    """Reconstruct historical features under the assumed publication clock.
 
-    One bundle is built per data cutoff, as of that cutoff. These are
-    replays and are labelled as such wherever they are stored or shown.
+    One bundle is built per assumed data cutoff from a later snapshot.
+    This is an approximation, never proof of observed availability.
     """
     from b311.features import information_cutoff
     cutoffs = information_cutoff(pd.to_datetime(window_cases["opened_at"]))
@@ -560,13 +580,13 @@ def _window_metrics(frame: pd.DataFrame, labels: pd.DataFrame) -> Dict[str, Any]
 def train_candidate(store: OpsStore, snapshot: Snapshot, *, name: str, recipe: str, now_utc: pd.Timestamp, trigger: str = "manual",
                     fit: Optional[Callable[[str, pd.DataFrame, pd.Timestamp], tuple]] = None, data_checks_passed: bool = True,
                     policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Train a challenger, compare it with the champion and a simple baseline on fresh mature requests, and write a report.
+    """Rehearse a challenger comparison in a bound synthetic store.
 
-    The challenger is fitted as of the start of the comparison window, so
-    the window is unseen by it. Nothing is promoted here. The report ends
-    with a recommendation, and promotion needs ``approve_promotion``.
-    If training fails the service is untouched.
+    A historical selection can span multiple bundles. This rehearses the
+    comparison and recovery logic only. It cannot establish operational
+    superiority or authorize a deployment.
     """
+    training_guard.require_training(store, snapshot)
     from b311.training import fit_recipe
     from b311.features import information_cutoff
     promotion.candidate_name(name)
@@ -650,9 +670,9 @@ def train_candidate(store: OpsStore, snapshot: Snapshot, *, name: str, recipe: s
             candidate_manifest_sha256=candidate_manifest, bundle_error=bundle_error,
             training={"for_comparison": info_then, "for_release": info_now}, same_recipe_as_champion=same_recipe,
             recommendation="verify_budget" if all(gates.values()) and same_recipe else ("shadow_first" if all(gates.values()) else "reject"),
-            notes=["The champion is scored on forecasts it logged in service. The challenger and the baseline are replays of the same requests.",
+            notes=["This is a rehearsal. The recorded model log follows writer selections. Both alternatives use historical replays.",
                    "A change of recipe also needs eight weeks in shadow and a 2% gain before promotion (evaluation plan, section 7)."] if not same_recipe else
-                  ["The champion is scored on forecasts it logged in service. The challenger and the baseline are replays of the same requests."],
+                  ["Rehearsal only. The model log follows writer selections and cannot establish which answers reached visitors."],
         )
         store.write_json(f"{folder}/report.json", promotion.review_record(report))
         run["result"] = {"recommendation": report["recommendation"], "gates": gates}
@@ -667,6 +687,7 @@ def release_cutoff(snapshot: Snapshot) -> pd.Timestamp:
 def approve_promotion(store: OpsStore, name: str, *, approved_by: str, now_utc: pd.Timestamp, override_reason: Optional[str] = None,
                       post_check: Optional[Callable[[], bool]] = None, budget: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Promote only the candidate whose checks and serving measurements were reviewed."""
+    training_guard.require_review(store)
     name = promotion.candidate_name(name)
     now_utc = _naive_utc(now_utc)
     with store.run("promotion", "manual", respect_pause=False) as run:
@@ -701,6 +722,8 @@ def approve_promotion(store: OpsStore, name: str, *, approved_by: str, now_utc: 
         if age < pd.Timedelta(0) or age > pd.Timedelta(hours=STALE_AFTER_HOURS):
             raise RuntimeError("Refresh and review the stale or future-dated candidate before activation")
         promotion.require_budget(budget, bundle)
+        if not callable(post_check):
+            raise RuntimeError("An independent post-activation check is required")
         release_check(Predictor(bundle))
         target = store.path("bundles", folder)
         if not target.exists():

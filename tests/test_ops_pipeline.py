@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from b311.asof import as_of
 from b311.bundle import BundleError
-from b311.ops import pipeline, predictions as prediction_log, quality, scoring
+from b311.ops import pipeline, predictions as prediction_log, quality, scoring, training_guard
 from b311.ops.pipeline import Snapshot, active_pointer, bootstrap, daily, load_active, read_registry, record_rejected_refresh, rollback
 from b311.ops.store import OpsStore, Paused
 from tests.test_adapters import new_row
@@ -294,7 +294,7 @@ def long_run(tmp_path_factory):
     heartbeat = [new_row(f"BCS-{95000 + d:08d}", stamp(T("2026-08-01 08:29:30") + pd.Timedelta(days=d)), service_name="Other", case_topic="Other")
                  for d in range(140)]
     world = cases_from(tmp, history_rows(days=140) + quick_rows(140) + heartbeat)
-    store = OpsStore(tmp / "store")
+    store = training_guard.synthetic_store(tmp / "store", snapshots=[snapshot_on(world, d) for d in (45, 46)])
     bootstrap(store, snapshot_on(world, 0), salt=SALT, now_utc=noon_utc(0), model_version="counting-v1", recipe="service_curve_daily")
     for day in range(1, 46):
         daily(store, snapshot_on(world, day), salt=SALT, now_utc=noon_utc(day), trigger="simulation")
@@ -310,14 +310,14 @@ class TestCandidates:
     def test_too_few_matured_requests_means_no_training(self, long_run, monkeypatch):
         world, store = long_run
         monkeypatch.setattr(pipeline, "MIN_WINDOW_REQUESTS", 10**6)
-        report = pipeline.train_candidate(store, snapshot_on(world, 45), name="too-early", recipe="service_curve_daily", now_utc=noon_utc(45), trigger="simulation")
+        report = pipeline.train_candidate(store, training_guard.synthetic_snapshot(store, "snap-45"), name="too-early", recipe="service_curve_daily", now_utc=noon_utc(45), trigger="simulation")
         assert report["status"] == "not_trained" and report["recommendation"] == "wait" and "are needed" in report["reason"]
 
     def test_a_worse_candidate_is_rejected_and_nothing_changes(self, long_run):
         world, store = long_run
         before = active_pointer(store)
         # One curve for everything, where the two services close at very different speeds.
-        report = pipeline.train_candidate(store, snapshot_on(world, 45), name="one-curve", recipe="overall_curve", now_utc=noon_utc(45), trigger="simulation")
+        report = pipeline.train_candidate(store, training_guard.synthetic_snapshot(store, "snap-45"), name="one-curve", recipe="overall_curve", now_utc=noon_utc(45), trigger="simulation")
         assert report["recommendation"] == "reject" and report["status"] == "awaiting_approval"
         assert not report["gates"]["P3_not_worse_than_champion_by_more_than_1pct"] and not report["gates"]["P3_not_worse_than_simple_baseline"]
         m = report["metrics"]
@@ -339,14 +339,14 @@ class TestCandidates:
         def broken(recipe, cases, cutoff):
             raise MemoryError("out of memory while fitting")
         with pytest.raises(MemoryError):
-            pipeline.train_candidate(store, snapshot_on(world, 45), name="crashes", recipe="service_curve_daily", now_utc=noon_utc(45), fit=broken)
+            pipeline.train_candidate(store, training_guard.synthetic_snapshot(store, "snap-45"), name="crashes", recipe="service_curve_daily", now_utc=noon_utc(45), fit=broken)
         assert active_pointer(store) == before
         assert store.runs("candidate_training")[0]["status"] == "failed"
 
     def test_a_good_candidate_waits_for_approval_then_is_promoted(self, long_run):
         world, store = long_run
         before = active_pointer(store)["current"]
-        report = pipeline.train_candidate(store, snapshot_on(world, 45), name="counting-v2", recipe="service_curve_daily", now_utc=noon_utc(45), trigger="simulation")
+        report = pipeline.train_candidate(store, training_guard.synthetic_snapshot(store, "snap-45"), name="counting-v2", recipe="service_curve_daily", now_utc=noon_utc(45), trigger="simulation")
         assert report["recommendation"] == "verify_budget" and all(report["gates"].values()) and report["same_recipe_as_champion"]
         assert active_pointer(store)["current"] == before, "a recommendation does not promote anything"
         with pytest.raises(RuntimeError):
@@ -381,7 +381,7 @@ class TestCandidates:
     def test_failed_check_after_promotion_brings_the_old_bundle_back(self, long_run):
         world, store = long_run
         before = active_pointer(store)["current"]
-        report = pipeline.train_candidate(store, snapshot_on(world, 46), name="counting-v3", recipe="service_curve_daily", now_utc=noon_utc(46), trigger="simulation")
+        report = pipeline.train_candidate(store, training_guard.synthetic_snapshot(store, "snap-46"), name="counting-v3", recipe="service_curve_daily", now_utc=noon_utc(46), trigger="simulation")
         def broken_probe():
             raise TimeoutError("the smoke test raised")
         outcome = pipeline.approve_promotion(store, "counting-v3", approved_by="Yash", now_utc=noon_utc(46) + pd.Timedelta(hours=2),
@@ -392,5 +392,5 @@ class TestCandidates:
 
     def test_a_different_recipe_is_never_recommended_for_direct_promotion(self, long_run):
         world, store = long_run
-        report = pipeline.train_candidate(store, snapshot_on(world, 46), name="slots-v1", recipe="curve_daily_time_slot", now_utc=noon_utc(46), trigger="simulation")
+        report = pipeline.train_candidate(store, training_guard.synthetic_snapshot(store, "snap-46"), name="slots-v1", recipe="curve_daily_time_slot", now_utc=noon_utc(46), trigger="simulation")
         assert report["recommendation"] in ("shadow_first", "reject") and not report["same_recipe_as_champion"]

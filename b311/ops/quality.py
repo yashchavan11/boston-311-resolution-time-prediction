@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from b311.ops import scoring
-from b311.ops.disclosure import safe_alert
+from b311.ops.disclosure import ERROR_RATE, LATENCY, safe_alert
 from b311.ops.store import OpsStore, iso
 
 CRITICAL, WARNING = "critical", "warning"
@@ -155,11 +155,18 @@ def drift_checks(forecasts: pd.DataFrame, data_end: pd.Timestamp) -> Dict[str, A
     return out
 
 
+_SERVICE_BANDS = {"service_slow": LATENCY, "service_errors": ERROR_RATE}
+
+
 def assessable_rules(facts: Dict[str, Any]) -> set[str]:
     """A missing, malformed or undersized measurement is not evidence of recovery."""
     result = set()
     for rule_id, fact in facts.items():
         if rule_id not in RULES or not isinstance(fact, dict):
+            continue
+        if "band" in fact:
+            if set(fact) == {"band"} and fact["band"] in _SERVICE_BANDS.get(rule_id, ()):
+                result.add(rule_id)
             continue
         value, count = fact.get("value"), fact.get("count", 0)
         if (isinstance(value, (int, float, np.number)) and not isinstance(value, bool) and np.isfinite(value)
@@ -176,6 +183,10 @@ def evaluate_rules(facts: Dict[str, Any]) -> List[Dict[str, Any]]:
         if rule_id not in measured:
             continue
         rule = RULES[rule_id]
+        if "band" in fact:
+            if fact["band"] == _SERVICE_BANDS[rule_id][1]:
+                alerts.append(safe_alert({"id": rule_id}))
+            continue
         value, count = fact["value"], fact.get("count", 0)
         breached = value < rule["threshold"] if rule_id == "coverage_drop" else value >= rule["threshold"]
         if rule_id in ("calibration_off", "calibration_drifting", "service_off", "forecast_drift", "missing_fields", "outcomes_rewritten", "service_slow",

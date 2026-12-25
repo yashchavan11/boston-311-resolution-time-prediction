@@ -3,8 +3,8 @@
     python benchmarks/service/rehearsal_facts.py --base http://127.0.0.1:7860 --check check.json --memory memory.txt
 
 ``check.json`` is what check_service.py printed. ``memory.txt`` is one line
-of ``docker stats`` (for example "102MiB / 512MiB"). Every check raises if
-it does not hold. Standard library only.
+of ``docker stats`` (for example "102MiB / 512MiB"). Uses the project's
+bounded read-only monitoring client.
 """
 
 from __future__ import annotations
@@ -13,10 +13,14 @@ import argparse
 import json
 import os
 import re
+import sys
 import time
 import urllib.error
 import urllib.parse
-import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from b311.ops.probe_http import read
 
 
 def main(argv=None) -> int:
@@ -32,11 +36,7 @@ def main(argv=None) -> int:
     token = os.environ.get("B311_ADMIN_TOKEN", "")
 
     def get(path, admin=False, origin=None):
-        headers = {"X-Admin-Token": token} if admin else {}
-        if origin:
-            headers["Origin"] = origin
-        with urllib.request.urlopen(urllib.request.Request(args.base + path, headers=headers), timeout=30) as response:
-            return json.loads(response.read().decode("utf-8")), dict(response.headers)
+        return read(args.base, path, token=token if admin else None, origin=origin, timeout=30)
 
     options, _ = get("/api/v1/options")
     by_status = {}
@@ -75,7 +75,7 @@ def main(argv=None) -> int:
         "example": {"forecast available": bool(answer["estimate"])},
         "horizons carrying the development-data label": [p["days"] for p in labelled],
         "model": {"recipe": model["recipe"], "version": model["model_version"], "data cutoff": model["data_cutoff_boston_time"],
-                  "accuracy section": (model.get("evaluation") or {}).get("summary", "")[:160]},
+                  "historical reference present": bool((model.get("historical_reference") or {}).get("summary"))},
         "floor enforced by the service": {"recipe": floor.get("released_recipe"), "limited": floor.get("limited_services"), "labelled": floor.get("labelled_horizons")},
         "freshness": fresh,
         "a page hosted elsewhere may read the public API": answer_headers.get("access-control-allow-origin"),
@@ -83,7 +83,6 @@ def main(argv=None) -> int:
         "operator page has the monitoring summary": board.get("monitoring") is not None, "monitoring read error": board.get("monitoring_error"),
         "open alerts": [a["id"] for a in ((board.get("monitoring") or {}).get("alerts") or {}).get("open", [])],
         "ready after seconds": check["ready_after_seconds"], "p95 ms": (check.get("timing") or {}).get("ms", {}).get("p95"), "memory MB": None if megabytes is None else round(megabytes),
-        "forwarded addresses seen by the service": {k: v for k, v in ((board.get("service") or {}).get("counters") or {}).items() if k.startswith("forwarded_addresses_")},
         "data age hours": check["ready"]["data_age_hours"],
     }
     print(json.dumps(facts, indent=1))
@@ -96,13 +95,13 @@ def main(argv=None) -> int:
     assert facts["a page hosted elsewhere may read the public API"] == "*" and facts["a page hosted elsewhere may read the operator's data"] is None
     assert megabytes is None or megabytes <= args.memory_limit_mb, f"{megabytes:.0f} MB in use, over the limit of {args.memory_limit_mb:.0f} MB"
     if args.accuracy_section:
-        assert str((model.get("evaluation") or {}).get("summary", "")).startswith("Accuracy was measured once"), "the methodology page has no accuracy section"
+        assert str((model.get("historical_reference") or {}).get("summary", "")).startswith("The original filing policy was checked once")
+        assert not model["evaluation"] and model["data_origin"] == "city"
     if args.private_summary:
         assert board.get("monitoring") is not None and board.get("monitoring_error") is None, "the operator page must show the summary read from private storage"
     line = (f"ready after {facts['ready after seconds']} s, 95 in 100 answers within {facts['p95 ms']} ms, memory {facts['memory MB']} MB; "
             f"issue types {facts['issue types']}; held back {held}; data {fresh['data_age_hours']} hours old; open alerts {facts['open alerts']}; "
-            f"operator page has the summary from private storage: {facts['operator page has the monitoring summary']}; "
-            f"addresses reported by the proxies in front: {facts['forwarded addresses seen by the service']}")
+            f"operator page has the summary from private storage: {facts['operator page has the monitoring summary']}")
     import _annotate
     _annotate.note(args.title, line)
     if os.environ.get("GITHUB_STEP_SUMMARY"):

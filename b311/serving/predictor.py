@@ -6,14 +6,13 @@ shown beside an estimate. Inputs are built by the same function that
 built the training data (``b311.features.build_features``) and the curve
 comes from the same model code that was evaluated (``b311.recipes``).
 
-``forecast`` works on a table of requests. The web API calls it with one
-row and the monitoring jobs call it with thousands, so the two cannot
-drift apart.
+``forecast`` supplies model curves for batches. The resident interface
+uses five-minute steps and a separate wording and abstention policy.
+The operational model log does not establish what a visitor was shown.
 """
 
 from __future__ import annotations
 
-import json
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -23,7 +22,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-from b311.bundle import Bundle, BundleError
+from b311.bundle import REQUIRED_FILES, Bundle, BundleError, invented_metadata
 from b311.clock import BOSTON_TZ
 from b311.config import HORIZON_DAYS
 from b311.evaluate import quantile_days
@@ -164,7 +163,13 @@ class Predictor:
     def options(self) -> Dict[str, Any]:
         return self.bundle.options
 
-    def predict(self, service: str, neighborhood: Optional[str] = None, at: Optional[pd.Timestamp] = None) -> Dict[str, Any]:
+    def predict(self, service: str, neighborhood: Optional[str] = None, at: Optional[pd.Timestamp] = None, *,
+                for_display: bool = False) -> Dict[str, Any]:
+        # The duration and frequency decisions were replayed on full-precision curves.
+        # Keep the historical internal API intact for existing callers.
+        def number(value, places):
+            return float(value) if for_display else round(float(value), places)
+
         if service not in self.services:
             raise UnknownOption("service", service)
         if neighborhood is not None and neighborhood not in self.neighborhoods:
@@ -209,12 +214,12 @@ class Predictor:
         horizon_notes = (self.bundle.options.get("release_policy") or {}).get("horizon_notes") or {}
         result["estimate"] = {
             # A horizon that has not been checked on reserved cases says so on the figure itself, not only in the notes.
-            "closed_within": [{"days": h, "probability": round(float(row[f"closed_within_{h}d"]), 3),
+            "closed_within": [{"days": h, "probability": number(row[f"closed_within_{h}d"], 3),
                                **({"validation": horizon_notes[str(h)]} if horizon_notes.get(str(h)) else {})} for h in horizons],
-            "typical_days": None if np.isnan(typical) else round(typical, 2),
+            "typical_days": None if np.isnan(typical) else number(typical, 2),
             "range_days": {
-                "low": None if np.isnan(low) else round(low, 2),
-                "high": None if np.isnan(high) else round(high, 2),
+                "low": None if np.isnan(low) else number(low, 2),
+                "high": None if np.isnan(high) else number(high, 2),
                 "meaning": "About 8 in 10 similar cases are closed between the low and the high value. "
                            f"No high value means more than 1 in 10 were still open after {longest} days.",
             },
@@ -228,7 +233,7 @@ class Predictor:
         if result["data_is_stale"]:
             result["notes"].append("The City's data behind this estimate is older than usual.")
         if neighborhood is None:
-            result["notes"].append("No neighborhood was given, so this is a citywide estimate for the issue type.")
+            result["notes"].append("This estimate was made without a selected neighborhood.")
         return result
 
 
@@ -250,9 +255,10 @@ def load_floor() -> Optional[Dict[str, Any]]:
     if (not isinstance(floor, dict) or set(floor) != required
             or type(floor["forecasts_released"]) is not bool
             or not isinstance(floor["basis"], str) or not floor["basis"].strip()
-            or (floor["forecasts_released"] and
-                (not isinstance(floor["released_recipe"], str) or not floor["released_recipe"].strip()))
+            or not ((isinstance(floor["released_recipe"], str) and floor["released_recipe"] in RECIPES)
+                    or (floor["released_recipe"] is None and not floor["forecasts_released"]))
             or not isinstance(floor["limited_services"], list)
+            or "Illegal Graffiti" not in floor["limited_services"]
             or any(not isinstance(s, str) or not s.strip() for s in floor["limited_services"])
             or type(floor["longest_horizon_days"]) is not int or floor["longest_horizon_days"] not in HORIZON_DAYS
             or not isinstance(floor["labelled_horizons"], list)
@@ -291,14 +297,49 @@ def check_floor(bundle: Bundle, floor: Optional[Dict[str, Any]]) -> None:
             raise BundleError(f"the {int(h)}-day figure must carry its label (not yet checked on reserved cases), and this bundle has none")
 
 
-def release_check(predictor: Predictor) -> Dict[str, Any]:
+def check_return_scope(current: Bundle, previous: Bundle, *, pending_holds=()) -> None:
+    """An emergency return must not broaden the current release or an operator hold."""
+    try:
+        actual = current.options.get("release_policy") or {}
+        proposed = previous.options.get("release_policy") or {}
+        held = set(pending_holds) | set(actual.get("limited_services") or {})
+        held.update(row["name"] for row in current.options["services"] if row.get("held_back_by_policy"))
+        labels = {int(day) for day, note in (actual.get("horizon_notes") or {}).items() if note}
+        longest = actual.get("longest_horizon_days", 30)
+        released = actual.get("forecasts_released", True)
+        if (type(released) is not bool or type(longest) is not int
+                or type(proposed.get("longest_horizon_days", 30)) is not int
+                or proposed.get("longest_horizon_days", 30) > longest
+                or (not released and proposed.get("forecasts_released", True) is not False)
+                or not held <= set(proposed.get("limited_services") or {})):
+            raise BundleError("An earlier bundle does not preserve current restrictions")
+        check_floor(previous, {"forecasts_released": released, "limited_services": sorted(held),
+                               "longest_horizon_days": longest, "labelled_horizons": sorted(labels)})
+    except (AttributeError, TypeError, KeyError, ValueError, OverflowError):
+        raise BundleError("The existing restrictions could not be verified") from None
+
+
+def is_invented_bundle(bundle: Bundle) -> bool:
+    """Only the marked fixture using the counting model may run in the isolated preview."""
+    manifest = bundle.manifest
+    files = manifest.get("files")
+    return (invented_metadata(manifest.get("model_version"), manifest.get("recipe"), manifest.get("provenance"))
+            and bundle.legacy is None and bundle.trees_text is None and manifest.get("trees") is None
+            and isinstance(files, dict)
+            and {*REQUIRED_FILES, "curves.json"} <= set(files) <= {*REQUIRED_FILES, "curves.json", "open_requests.json"})
+
+
+def release_check(predictor: Predictor, *, isolated_preview: bool = False) -> Dict[str, Any]:
     """What a bundle must pass before it serves anyone: every supported service returns a complete, valid forecast.
 
     Curves are checked for being probabilities that never decrease
     (inside ``forecast``). Used by the web service before it swaps bundles
     and by the daily job before it publishes one.
     """
-    check_floor(predictor.bundle, load_floor())
+    if isolated_preview is False:
+        check_floor(predictor.bundle, load_floor())
+    elif isolated_preview is not True or not is_invented_bundle(predictor.bundle):
+        raise BundleError("The isolated preview requires a verified invented bundle")
     supported = [s["name"] for s in predictor.bundle.options["services"] if s.get("status") == SUPPORTED]
     policy = predictor.bundle.options.get("release_policy") or {}
     if not supported and policy.get("forecasts_released") is False:

@@ -152,6 +152,7 @@ class TestServiceFollowsPublishedBundles:
         body = client.get("/admin/dashboard", headers={"X-Admin-Token": TOKEN}).json()
         assert body["bundle"]["bundle_id"] == pointer["bundle_id"] and body["service"]["ready"] is True
         assert body["monitoring"]["generated_at_utc"] == "2026-11-20T17:00:00Z" and "calibration_off" in body["alert_rules"]
-        assert body["service"]["counters"]["answer_supported"] == 1
+        assert "answer_supported" not in body["service"]["counters"]
+        assert client.app.state.metrics.snapshot()["counters"]["answer_supported"] == 1
         page = client.get("/ops")
         assert page.status_code == 200 and "Operator page" in page.text and "noindex" in page.text

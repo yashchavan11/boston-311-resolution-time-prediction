@@ -56,24 +56,17 @@
         { key: "action", label: "What to do" }], open);
     }
 
-    var s = byId("service"), latency = service.prediction_latency_ms_upper_bound || {}, counters = service.counters || {};
-    var requests = service.requests || {}, total = 0, errors = 0;
-    Object.keys(requests).forEach(function (k) { total += requests[k]; if (/ 5\d\d$/.test(k)) { errors += requests[k]; } });
+    var s = byId("service");
     fact(s, "Ready", service.ready ? "yes" : "NO");
     fact(s, "Up for", service.uptime_seconds === undefined ? null : (service.uptime_seconds / 3600).toFixed(1) + " hours (since the last restart)");
-    fact(s, "Requests since restart", total + " (" + errors + " server errors)");
-    fact(s, "Prediction time, upper bound", latency.p50 === null || latency.p50 === undefined ? "no estimate requested since the restart" :
-      "half within " + num(latency.p50, 0) + " ms, 95 in 100 within " + num(latency.p95, 0) + " ms");
-    fact(s, "Answers", "forecast " + (counters.answer_supported || 0) + ", held " + (counters.answer_limited || 0) + ", no number " +
-      (counters.answer_unsupported || 0) + ", data too old " + (counters.answer_unavailable || 0));
-    fact(s, "Rejected input", "unknown issue type " + (counters.unknown_service || 0) + ", unknown neighborhood " + (counters.unknown_neighborhood || 0) +
-      ", rate limited " + (counters.rate_limited || 0));
+    fact(s, "Prediction time, 95th percentile", service.latency_band || "Withheld until enough observations");
+    fact(s, "Server error rate", service.error_band || "Insufficient or withheld");
     fact(s, "Last bundle error", service.last_bundle_error || "none");
 
     var b = byId("bundle"), inService = m.in_service || {};
     fact(b, "Model version", bundle.model_version); fact(b, "Recipe", bundle.recipe); fact(b, "Bundle", bundle.bundle_id);
     fact(b, "City data current to", bundle.data_cutoff_boston_time ? bundle.data_cutoff_boston_time + " Boston time (" + num(bundle.data_age_hours, 1) + " hours old)" : null);
-    fact(b, "Put in service", inService.activated_at_utc);
+    fact(b, "Selected by the writer", inService.activated_at_utc);
     fact(b, "Trees trained through", inService.trained_as_of);
     fact(b, "Model age at last refresh", inService.model_age_days == null ? null : num(inService.model_age_days, 1) + " days");
     fact(b, "Previous bundle", m.previous_bundle ? m.previous_bundle.bundle_id : null);
@@ -98,7 +91,7 @@
       { key: "ece_band", label: "Calibration error" }, { key: "brier", label: "Brier score" }],
       q.by_horizon, "Scores remain withheld until the reporting checks pass.");
     var d = byId("drift"), drift = m.drift || {};
-    fact(d, "Coverage over the last week", drift.coverage_band);
+    fact(d, "Model support over the last week", drift.coverage_band);
     fact(d, "Forecast stability index", drift.forecast_stability_band);
     fact(d, "Change in service mix", drift.service_mix_band);
     fact(d, "Change within services", drift.within_service_change_band);

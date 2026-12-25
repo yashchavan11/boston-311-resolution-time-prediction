@@ -89,6 +89,52 @@ def _valid_age(value):
     return type(value) in (float, int) and 0 <= value < math.inf
 
 
+def _filing_catalog(data):
+    """An earlier API can serve the correct bundle and still lack the safe resident interface."""
+    if (not isinstance(data, dict) or data.get("resident_interface") != "filing-1" or data.get("synthetic") is not False
+            or data.get("features") != {"open_requests": "off", "lookup": "off", "open_requests_validated": None}):
+        return False
+    services, areas = data.get("services"), data.get("neighborhoods")
+    if (not isinstance(services, list) or not services or not isinstance(areas, list) or not areas
+            or not all(isinstance(n, str) and 0 < len(n) <= 80 and n.isprintable() for n in areas)):
+        return False
+    names, supported = set(), set()
+    for item in services:
+        if not isinstance(item, dict) or set(item) != {"name", "status", "horizons"}:
+            return False
+        name, status = item["name"], item["status"]
+        if (not isinstance(name, str) or not 0 < len(name) <= 120 or not name.isprintable() or name in names
+                or status not in ("supported", "limited", "unsupported", "unavailable")):
+            return False
+        names.add(name)
+        if status == "supported":
+            supported.add(name)
+        elif item["horizons"] != []:
+            return False
+    common = data.get("common_services")
+    return ("Illegal Graffiti" not in supported and isinstance(common, list)
+            and all(isinstance(s, str) and s in supported for s in common))
+
+
+def _resident_answer(body, requested, *, offered):
+    if (not isinstance(body, dict) or body.get("synthetic") is not False or body.get("diagnostic")
+            or any(body.get(field) is not None for field in ("what_happened_so_far", "evidence", "closure_kinds"))):
+        return False
+    request, answer, action = body.get("request"), body.get("answer"), body.get("next")
+    if (not isinstance(request, dict) or request.get("service") != requested or not isinstance(answer, dict)
+            or not isinstance(answer.get("headline"), str) or not answer["headline"].strip()
+            or not isinstance(action, dict) or action.get("url") != "https://www.boston.gov/departments/boston-311"
+            or not isinstance(action.get("label"), str) or not action["label"].strip()):
+        return False
+    if not offered:
+        return (answer.get("kind") == "no_estimate" and answer.get("shown") is answer.get("stated") is None
+                and body.get("status") != "supported" and body.get("estimate") is None
+                and isinstance(answer.get("details"), list)
+                and all(isinstance(block, dict) and block.get("type") in {"text", "link"} for block in answer["details"]))
+    return (answer.get("kind") == "new_request" and isinstance(body.get("estimate"), dict)
+            and (isinstance(answer.get("stated"), dict) != isinstance(answer.get("shown"), dict)))
+
+
 def _ready_problem(status, ready, expected, age_limit):
     if status != 200 or not isinstance(ready, dict) or ready.get("status") != "ready":
         return "The service did not return a successful readiness response."
@@ -162,6 +208,8 @@ def main(argv=None) -> int:
 
     # -- options ----------------------------------------------------------------------
     status, options = fetch(args.base, "/api/v1/options")
+    if status != 200 or not _filing_catalog(options):
+        return refuse("The service did not confirm the compatible filing interface with private features off.")
     services = options.get("services", []) if status == 200 else []
     neighborhoods = options.get("neighborhoods", []) if status == 200 else []
     by_status = {}
@@ -179,12 +227,15 @@ def main(argv=None) -> int:
         status, body = fetch(args.base, prediction_path(name, neighborhoods[0] if neighborhoods else None))
         if expected is not None and body.get("bundle_id") != expected:
             return refuse("The sample forecast did not come from the expected publication.")
+        if status != 200 or not _resident_answer(body, name, offered=True):
+            return refuse("The supported filing did not provide one resident answer and a safe next action.")
         points = (body.get("estimate") or {}).get("closed_within", []) if status == 200 else []
+        if not isinstance(points, list) or any(not isinstance(p, dict) or not _valid_age(p.get("probability")) for p in points):
+            return refuse("The filing curve was not a numeric probability sequence.")
         chances = [p["probability"] for p in points]
-        report["example"] = {"issue_type_status": "supported", "http": status, "model_version": body.get("model_version"),
-                             "data_cutoff_boston_time": body.get("data_cutoff_boston_time")}
+        report["example"] = {"issue_type_status": "supported", "http": status, "resident_answer": True}
         if status != 200 or body.get("status") != "supported" or not chances:
-            problems.append(f"a supported issue type did not get a forecast (HTTP {status}, status {body.get('status')})")
+            problems.append("A supported issue type did not get a forecast.")
         elif any(not 0.0 <= c <= 1.0 for c in chances) or any(b < a - 1e-9 for a, b in zip(chances, chances[1:])):
             problems.append("the forecast curve was invalid")
         for field in ("model_version", "data_cutoff_boston_time", "answered_at_boston_time"):
@@ -197,7 +248,7 @@ def main(argv=None) -> int:
             status, body = fetch(args.base, prediction_path(by_status[kind][0]))
             if expected is not None and body.get("bundle_id") != expected:
                 return refuse("The withheld response did not come from the expected publication.")
-            if status != 200 or body.get("estimate") is not None:
+            if status != 200 or not _resident_answer(body, by_status[kind][0], offered=False):
                 problems.append(f"withholding failed for status {kind} (HTTP {status})")
     status, body = fetch(args.base, prediction_path("no such issue type, typed by a test"))
     report["unknown_issue_type"] = {"http": status, "code": (body.get("error") or {}).get("code")}

@@ -153,7 +153,7 @@ class TestPredictor:
         r = predictor.predict("Pothole", None, NOW)
         probabilities = {e["days"]: e["probability"] for e in r["estimate"]["closed_within"]}
         assert probabilities[1] < 0.05 and 0.4 < probabilities[3] < 0.6 and 0.6 < probabilities[30] < 0.75
-        assert any("citywide" in n for n in r["notes"]) and r["estimate"]["range_days"]["high"] is None
+        assert any("without a selected neighborhood" in n for n in r["notes"]) and r["estimate"]["range_days"]["high"] is None
 
     def test_limited_and_unsupported_get_no_forecast(self, predictor):
         limited = predictor.predict("Rat Activity", "Roxbury", NOW)
@@ -237,7 +237,9 @@ class TestApi:
         direct = Predictor(load_bundle(bundle_dir)).predict("Pothole", "Dorchester", NOW)
         via_api = client.get("/api/v1/predictions", params={"service": "Pothole", "neighborhood": "Dorchester"}).json()
         assert via_api["estimate"]["closed_within"] == direct["estimate"]["closed_within"]
-        assert via_api["estimate"]["typical_days"] == direct["estimate"]["typical_days"]
+        assert via_api["estimate"]["typical_days"] is None, "A frequency-only service cannot show an unchecked duration"
+        assert via_api["answer"]["stated"] is not None and via_api["answer"]["shown"] is None
+        assert via_api["estimate"]["range_days"] == {"low": None, "high": None}
         assert via_api["closure_kinds"] is None and via_api["evidence"] is None
         assert direct["evidence"], "this older bundle must actually contain evidence"
 
@@ -330,7 +332,8 @@ class TestApi:
 
     def test_security_headers_and_pages(self, client):
         page = client.get("/")
-        assert page.status_code == 200 and "Independent project" in page.text and "boston.gov/departments/boston-311" in page.text
+        assert page.status_code == 200 and "An independent project, not the City of Boston" in page.text
+        assert "boston.gov/departments/boston-311" in page.text and "no-referrer" in page.text
         assert page.headers["x-content-type-options"] == "nosniff" and page.headers["x-frame-options"] == "DENY"
         assert "default-src 'self'" in page.headers["content-security-policy"] and page.headers["referrer-policy"] == "no-referrer"
         assert client.get("/methodology").status_code == 200 and client.get("/static/app.js").status_code == 200
@@ -383,7 +386,8 @@ class TestApi:
         from b311.ops.publish import UntrustedBundle
         made, state = [], {"fail": False, "reads": 0}
 
-        def stand_in(repository, release, token):
+        def stand_in(repository, release, token, *, require_private):
+            assert require_private is True
             made.append((repository, release, token))
 
             def read(name, limit):
@@ -431,8 +435,10 @@ class TestApi:
         text = " ".join(record.getMessage() for record in caplog.records)
         assert "route=/api/v1/predictions" in text and "Dorchester" not in text and "private" not in text and "testclient" not in text
         metrics = client.get("/admin/metrics", headers={"X-Admin-Token": TOKEN}).json()
-        assert metrics["counters"]["answer_supported"] == 1 and metrics["counters"]["unknown_service"] == 1
-        assert "private" not in json.dumps(metrics) and metrics["prediction_latency_ms_upper_bound"]["p95"] is not None
+        raw = client.app.state.metrics.snapshot()
+        assert raw["counters"]["answer_supported"] == 1 and raw["counters"]["unknown_service"] == 1
+        assert "private" not in json.dumps(metrics) and raw["prediction_latency_ms_upper_bound"]["p95"] is not None
+        assert "latency_band" not in metrics and "requests" not in metrics and not metrics["counters"]
 
 
 class TestStartAndReload:
@@ -460,7 +466,12 @@ class TestStartAndReload:
         assert failed.status_code == 409 and failed.json()["error"]["code"] == "reload_failed"
         assert client.get("/readyz").json()["bundle_id"] == first
         assert client.get("/api/v1/predictions", params={"service": "Pothole"}).status_code == 200
+        # Preserve the failed publication for inspection. The builder must
+        # never silently remove a nonempty destination, even a damaged one.
+        damaged = tmp_path / "quarantined"
+        live.rename(damaged)
         build_bundle(world, live, model_version="slots-test", recipe="curve_daily_time_slot", as_of_time=CUTOFF + pd.Timedelta(days=1))
+        assert (damaged / "state.json").read_text() == "{}"
         swapped = client.post("/admin/reload", headers={"X-Admin-Token": TOKEN})
         assert swapped.status_code == 200 and swapped.json()["status"] == "loaded" and not swapped.json()["unchanged"]
         second = client.get("/readyz").json()["bundle_id"]

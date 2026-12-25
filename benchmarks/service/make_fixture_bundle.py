@@ -43,7 +43,8 @@ def main(argv=None) -> int:
     cases = two_system_world(args.work or args.out.parent / f"{args.out.name}-raw", new_start=str(first_new_day), new_days=140)
     model, info = fit_recipe(args.recipe, cases, now, n_rounds=args.rounds)
     manifest = build_bundle(cases, args.out, model_version="fixture-synthetic-data", trained=model, as_of_time=now,
-                            provenance={"trained_as_of": info["trained_as_of"], "training": info}, policy=holdout.release_policy(),
+                            provenance={"trained_as_of": info["trained_as_of"], "training": info, "example_history": True},
+                            policy=holdout.release_policy(),
                             evaluation={"summary": "Synthetic data. This bundle exists to test the service and says nothing about Boston.", "tables": [], "known_limits": []})
     size = sum(p.stat().st_size for p in args.out.iterdir())
     print(json.dumps({"bundle": str(args.out), "recipe": manifest["recipe"], "data_cutoff": str(manifest["data_cutoff"]), "megabytes": round(size / 1e6, 2),

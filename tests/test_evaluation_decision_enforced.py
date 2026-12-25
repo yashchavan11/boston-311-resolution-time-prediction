@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from b311 import holdout
 from b311.bundle import BundleError, load_bundle
-from b311.ops import pipeline, predictions as prediction_log, scoring
+from b311.ops import pipeline, predictions as prediction_log, scoring, training_guard
 from b311.ops.pipeline import active_pointer, bootstrap, daily, load_active
 from b311.ops.publish import publish
 from b311.ops.store import OpsStore
@@ -86,7 +86,7 @@ def run(tmp_path_factory, floor):
     tmp = tmp_path_factory.mktemp("enforced")
     heartbeat = [new_row(f"BCS-{95000 + d:08d}", stamp(T("2026-08-01 08:29:30") + pd.Timedelta(days=d)), service_name="Other", case_topic="Other") for d in range(140)]
     world = cases_from(tmp, history_rows(days=140) + history_rows(days=140, per_day=12, service=HELD, neighborhood="Roxbury", id_base=50000) + heartbeat)
-    store = OpsStore(tmp / "store")
+    store = training_guard.synthetic_store(tmp / "store", snapshots=[snapshot_on(world, d) for d in (45, 46)])
     bootstrap(store, snapshot_on(world, 0), salt=SALT, now_utc=noon_utc(0), model_version="counting-v1", recipe=RECIPE, policy=POLICY)
     first = load_active(store)
     for day in range(1, 46):
@@ -141,6 +141,8 @@ class TestTheServiceHoldsItBack:
             answer = client.get("/api/v1/predictions", params={"service": HELD}).json()
             assert answer["status"] == "limited" and answer["estimate"] is None and answer["what_happened_so_far"] is None, f"restart {restart}"
             assert answer["held_back_after_accuracy_check"] is True, "the page must not tell a resident this issue type is too new"
+            assert answer["answer"]["reason"] == "held_back" and answer["answer"]["stated"] is None
+            assert "accuracy check" in answer["answer"]["headline"]
             listed = {s["name"]: s["status"] for s in client.get("/api/v1/options").json()["services"]}
             assert listed[HELD] == "limited" and listed["Pothole"] == "supported"
 
@@ -155,7 +157,11 @@ class TestTheServiceHoldsItBack:
         assert all("validation" not in points[d] for d in (1, 3, 7, 14))
         assert points[30]["validation"] in answer["notes"]
         page = (Path(__file__).resolve().parents[1] / "b311" / "serving" / "static" / "app.js").read_text(encoding="utf-8")
-        assert "point.validation" in page and '"caveat"' in page, "the page shows the label under the 30-day bar"
+        rows = {row["label"]: row for block in answer["answer"]["details"] if block["type"] == "chances"
+                for row in block["rows"]}
+        assert rows["Within 30 days"]["note"] == points[30]["validation"]
+        assert all(row["note"] is None for name, row in rows.items() if name != "Within 30 days")
+        assert 'if (row.note)' in page and 'el("span", row.note, "note")' in page
 
     def test_a_published_bundle_without_the_restriction_is_refused_and_the_old_one_keeps_serving(self, run, tmp_path):
         world, store, _, _ = run
@@ -182,7 +188,7 @@ class TestRetrainingAndPromotion:
 
     def test_it_survives_retraining_promotion_the_next_refresh_and_a_rollback(self, run):
         world, store, _, _ = run
-        report = pipeline.train_candidate(store, snapshot_on(world, 45), name="counting-v2", recipe=RECIPE, now_utc=noon_utc(45), trigger="simulation")
+        report = pipeline.train_candidate(store, training_guard.synthetic_snapshot(store, "snap-45"), name="counting-v2", recipe=RECIPE, now_utc=noon_utc(45), trigger="simulation")
         assert report["status"] != "failed", report.get("reason")
         candidate = next(p for p in store.path("candidates", "counting-v2").iterdir() if p.is_dir() and (p / "manifest.json").exists())
         assert status_of(load_bundle(candidate))["status"] == "limited", "the retrained candidate holds it back too"
@@ -201,7 +207,7 @@ class TestRetrainingAndPromotion:
 
     def test_a_candidate_of_an_unevaluated_recipe_is_never_built_for_service(self, run):
         world, store, _, _ = run
-        report = pipeline.train_candidate(store, snapshot_on(world, 46), name="slots-v1", recipe="curve_daily_time_slot", now_utc=noon_utc(46), trigger="simulation")
+        report = pipeline.train_candidate(store, training_guard.synthetic_snapshot(store, "snap-46"), name="slots-v1", recipe="curve_daily_time_slot", now_utc=noon_utc(46), trigger="simulation")
         assert report["gates"]["P6_bundle_passes_release_check"] is False and report["candidate_bundle_id"] is None and report["recommendation"] == "reject"
         assert "release policy" in report["bundle_error"], "it can be compared on paper, but no bundle of it is built for service"
         with pytest.raises(RuntimeError) as refusal:        # even an approval against the report cannot serve it: there is nothing to serve

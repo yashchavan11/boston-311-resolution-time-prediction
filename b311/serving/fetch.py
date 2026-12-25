@@ -22,19 +22,21 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
+import stat
 import tempfile
 import threading
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Dict, Mapping, Optional
+from typing import Any, Callable, Dict, Iterable, Mapping, Optional
 
-from b311.ops.publish import FALLBACK, MAX_ARCHIVE_BYTES, POINTER, POINTER_FIELDS, UntrustedBundle, strict_json, unpack, verify_pointer
+from b311.bundle import sha256_file
+from b311.ops.publish import ALLOWED_FILES, FALLBACK, MAX_ARCHIVE_BYTES, POINTER, POINTER_FIELDS, UntrustedBundle, strict_json, unpack, verify_pointer
 
 Reader = Callable[[str, int], bytes]
 AUDIT_SECONDS = 6 * 60 * 60
 _MODEL_FIELDS = {"model_version", "recipe", "data_cutoff"}
+_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
 
 
 def http_reader(base_url: str, timeout: float = 30.0) -> Reader:
@@ -62,21 +64,31 @@ def private_release_reader(repository: str, release: str, token: str, timeout: f
     """
     from b311.github_releases import NoSuchFile, ReleaseStore, StorageError
     store = ReleaseStore(repository, release, token, timeout=timeout, opener=opener, plain_opener=plain_opener, sleep=sleep, user_agent="b311-service")
-    if require_private:
-        if repository.casefold().endswith("/boston-311-research") or not store.is_private():
-            raise UntrustedBundle("the private publication destination could not be verified")
-        initial = store.find()
-        if not initial:
-            raise UntrustedBundle("the requested release is missing")
+    if require_private and repository.casefold().endswith("/boston-311-research"):
+        raise UntrustedBundle("the research archive is not a publication destination")
+    initial = None
 
     def read(name: str, limit: int) -> bytes:
+        nonlocal initial
         try:
             if require_private:
+                # Recheck on every use, including after the service has
+                # been asleep. A temporary outage is handled by the reader
+                # retry loop. Constructing an unused dashboard never calls out.
+                if not store.is_private():
+                    raise UntrustedBundle("the private publication destination could not be verified")
+                if initial is None:
+                    initial = store.find()
+                if not initial:
+                    raise UntrustedBundle("the requested release is missing")
                 matches = [r["id"] for r in store.releases() if r.get("tag_name") == release]
                 files = [a for a in store.files() if a["name"] == name]
                 if matches != [initial["id"]] or len(files) != 1:
                     raise UntrustedBundle("the publication is ambiguous or changed")
-            return store.read(name, limit)
+            data = store.read(name, limit)
+            if require_private and (store.find() != initial or len(data) != files[0]["size"]):
+                raise UntrustedBundle("the release or file changed during download")
+            return data
         except NoSuchFile as missing:
             raise FileNotFoundError(str(missing)) from None
         except StorageError as refused:
@@ -117,11 +129,81 @@ def _pointer(reader: Reader, key: bytes, name: str) -> dict:
     return pointer
 
 
-def _download(reader, key, name, pointer, target, *, check_release):
+def _identity(path: Path, *, directory: bool):
+    """Use filesystem identity, never a name pattern, to recognize an owned path."""
+    info = path.lstat()
+    if (not info.st_ino or getattr(info, "st_file_attributes", 0) & _REPARSE_POINT
+            or (directory and not stat.S_ISDIR(info.st_mode))
+            or (not directory and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1))):
+        raise OSError("Cannot establish cache ownership")
+    if directory:
+        return info.st_dev, info.st_ino
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+class _Extraction:
+    """One private, newly created directory. Its in-memory record dies with the reader."""
+
+    def __init__(self, parent: Path):
+        self.pid = os.getpid()
+        self.parent = parent.resolve(strict=True)
+        self.parent_id = _identity(self.parent, directory=True)
+        self.folder = Path(tempfile.mkdtemp(dir=self.parent, prefix="bundle-"))
+        self.folder_id = _identity(self.folder, directory=True)
+        self.files = {}
+
+    def _owned(self):
+        return (self.pid == os.getpid() and self.parent.resolve(strict=True) == self.parent
+                and _identity(self.parent, directory=True) == self.parent_id
+                and _identity(self.folder, directory=True) == self.folder_id)
+
+    def record(self, manifest, pointer):
+        # Called directly after unpack validated this exact set against the
+        # signed manifest, before reader or service callbacks regain control.
+        hashes = {name: metadata["sha256"] for name, metadata in manifest["files"].items()}
+        hashes["manifest.json"] = pointer["manifest_sha256"]
+        if (not self._owned() or not hashes.keys() <= ALLOWED_FILES
+                or {p.name for p in self.folder.iterdir()} != hashes.keys()):
+            raise UntrustedBundle("unexpected cache contents")
+        self.files = {name: (_identity(self.folder / name, directory=False), digest) for name, digest in hashes.items()}
+
+    def unchanged(self, *, all_hashes):
+        if not self._owned() or {p.name for p in self.folder.iterdir()} != self.files.keys():
+            return False
+        for name, (identity, digest) in self.files.items():
+            path = self.folder / name
+            if _identity(path, directory=False) != identity:
+                return False
+            if (all_hashes or name == "manifest.json") and sha256_file(path) != digest:
+                return False
+        return True
+
+    def discard(self):
+        """Abandon uncertain entries in place. Never walk or recursively remove a cache."""
+        try:
+            # Validate all members before touching any of them. An extra file,
+            # edited member, link, renamed folder or process change vetoes cleanup.
+            if not self.unchanged(all_hashes=True):
+                return
+            for name, (identity, _) in self.files.items():
+                path = self.folder / name
+                if not self._owned() or _identity(path, directory=False) != identity:
+                    return
+                path.unlink()
+            if self._owned():
+                self.folder.rmdir()
+        except (OSError, RuntimeError):
+            # Cache reclamation must never report a valid activation as failed.
+            return
+
+
+def _download(reader, key, name, pointer, target, *, check_release, extraction=None):
     """Always read the named archive. Recheck the pointer before accepting it."""
     data = reader(pointer["archive"], MAX_ARCHIVE_BYTES)
     unpack(data, pointer, target)
     manifest = strict_json((target / "manifest.json").read_bytes())
+    if extraction is not None:
+        extraction.record(manifest, pointer)
     if (len(data) != pointer["archive_bytes"]
             or any(pointer[field] != manifest[field] for field in _MODEL_FIELDS if field in pointer)):
         raise UntrustedBundle("the archive metadata disagrees with its contents")
@@ -133,6 +215,10 @@ def _download(reader, key, name, pointer, target, *, check_release):
         release_check(Predictor(load_bundle(target, pointer["manifest_sha256"])))
     if _pointer(reader, key, name) != pointer:
         raise UntrustedBundle("the publication changed during verification")
+    # The final pointer read can block. Require the same local manifest and
+    # files before handing them to load_bundle, which rechecks member hashes.
+    if extraction is not None and not extraction.unchanged(all_hashes=False):
+        raise UntrustedBundle("the local cache changed during verification")
 
 
 def verify_active_release(expected_bundle_id: str, *, env: Optional[Mapping[str, str]] = None) -> bool:
@@ -161,18 +247,20 @@ def verify_active_release(expected_bundle_id: str, *, env: Optional[Mapping[str,
         return False
 
 
-def _fetch_pointer(reader, key, work_dir, current_id, name, pointer):
+def _fetch_pointer(reader, key, work_dir, current_id, name, pointer, *, owned=None):
     if pointer["bundle_id"] == current_id:
         with tempfile.TemporaryDirectory() as scratch:
             _download(reader, key, name, pointer, Path(scratch), check_release=True)
         return None
     Path(work_dir).mkdir(parents=True, exist_ok=True)
-    target = Path(tempfile.mkdtemp(dir=work_dir, prefix="bundle-"))
+    extraction = _Extraction(Path(work_dir))
     try:
-        _download(reader, key, name, pointer, target, check_release=False)
-        return target
+        _download(reader, key, name, pointer, extraction.folder, check_release=False, extraction=extraction)
+        if owned is not None:
+            owned[extraction.folder] = extraction
+        return extraction.folder
     except Exception:
-        shutil.rmtree(target, ignore_errors=True)
+        extraction.discard()
         raise
 
 
@@ -194,11 +282,17 @@ class Refresher:
     def __init__(self, reader: Reader, key: bytes, work_dir: Path, load: Callable[[Path], Dict[str, Any]], current_id: Callable[[], Optional[str]],
                  interval_seconds: float = 600.0, on_error: Optional[Callable[[str], None]] = None,
                  left_by_the_operator: Callable[[], Optional[str]] = lambda: None,
-                 on_verified: Optional[Callable[[str, str, Optional[str]], None]] = None):
+                 on_verified: Optional[Callable[[str, str, Optional[str]], None]] = None,
+                 protected_folders: Optional[Callable[[], Iterable[Path]]] = None):
         self.reader, self.key, self.work_dir, self.load, self.current_id = reader, key, Path(work_dir), load, current_id
         self.interval, self.on_error, self.left_by_the_operator = interval_seconds, on_error or (lambda _message: None), left_by_the_operator
         self.retry_seconds = 20.0
         self.on_verified = on_verified
+        self.protected_folders = protected_folders
+        self._session = None
+        self._owned: Dict[Path, _Extraction] = {}
+        self._recent = ()
+        self._fallback = None
         self._verified = None
         self._audit_at = 0.0
         self._checking = threading.Lock()
@@ -213,6 +307,44 @@ class Refresher:
         with self._checking:
             return self._check(background=threading.current_thread() is self.thread)
 
+    def _fetch(self, current, name, pointer):
+        if self.protected_folders is None or pointer["bundle_id"] == current:
+            return _fetch_pointer(self.reader, self.key, self.work_dir, current, name, pointer)
+        # The configured root may contain unrelated files, older sessions
+        # or another worker. Never scan it or adopt anyone else's children.
+        if self._session is None:
+            self.work_dir.mkdir(parents=True, exist_ok=True)
+            root = Path(tempfile.mkdtemp(dir=self.work_dir.resolve(strict=True), prefix="reader-"))
+            self._session = (root, os.getpid(), _identity(root, directory=True))
+        root, pid, identity = self._session
+        if os.getpid() != pid or root.resolve(strict=True) != root or _identity(root, directory=True) != identity:
+            raise UntrustedBundle("the reader cache changed")
+        return _fetch_pointer(self.reader, self.key, root, current, name, pointer, owned=self._owned)
+
+    def _retire(self, folder, *, rejected=False):
+        """Keep both live slots, the last two loads and the most recent fallback.
+
+        A service can promote, roll back and reload between separate polls.
+        A missing or inconsistent snapshot cannot authorize eviction.
+        """
+        if self.protected_folders is None:
+            return
+        try:
+            if not rejected:
+                self._recent = (folder, *self._recent[:1])
+            protected = {Path(p).resolve(strict=True) for p in self.protected_folders()}
+            if rejected:
+                candidates = [folder] if folder not in protected and folder in self._owned else []
+            elif folder not in protected or self.left_by_the_operator() is not None:
+                return
+            else:
+                keep = protected.union(self._recent, (self._fallback,))
+                candidates = [p for p in self._owned if p not in keep]
+            for old in candidates:
+                self._owned.pop(old).discard()
+        except Exception:  # noqa: BLE001 - an uncertain cache is left alone
+            return
+
     def _check(self, *, background: bool) -> bool:
         self.last_result["checked"] += 1
         try:
@@ -224,10 +356,10 @@ class Refresher:
                     and self.last_result["last_error"] is None and self.last_result["on_fallback"] is None
                     and self.left_by_the_operator() is None):
                 return False
-            folder = _fetch_pointer(self.reader, self.key, self.work_dir, current, POINTER, pointer)
+            folder = self._fetch(current, POINTER, pointer)
             if folder is not None:
                 if wanted == self.left_by_the_operator():
-                    shutil.rmtree(folder, ignore_errors=True)
+                    self._retire(folder, rejected=True)
                     return False
                 self._load(folder)
                 self.last_result["loaded"] += 1
@@ -237,6 +369,8 @@ class Refresher:
                 self.on_verified(wanted, pointer["manifest_sha256"], self.last_result["last_error"])
             self._verified, self._audit_at = pointer, time.monotonic() + AUDIT_SECONDS
             self.last_result.update(last_error=None, on_fallback=None, fallback_error=None)
+            if folder is not None:
+                self._retire(folder)
             return folder is not None
         except Exception as exc:  # noqa: BLE001 - whatever goes wrong, keep serving what we have
             problem = f"{type(exc).__name__}: {exc}"
@@ -244,7 +378,11 @@ class Refresher:
         if self.current_id() is None:
             # Nothing to keep serving. Use the bundle the job published for this case, under the same checks.
             try:
-                self._load(fetch_once(self.reader, self.key, self.work_dir, None, pointer_name=FALLBACK))
+                fallback = _pointer(self.reader, self.key, FALLBACK)
+                folder = self._fetch(None, FALLBACK, fallback)
+                self._load(folder)
+                self._fallback = folder
+                self._retire(folder)
                 self.last_result["loaded"] += 1
                 self.last_result.update(on_fallback={"since_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "the_newest_publication_failed_with": problem},
                                         fallback_error=None)
@@ -262,7 +400,7 @@ class Refresher:
             self.load(folder)
         except Exception:
             if self.current_id() == before:
-                shutil.rmtree(folder, ignore_errors=True)
+                self._retire(folder, rejected=True)
             raise
 
     def start(self) -> None:

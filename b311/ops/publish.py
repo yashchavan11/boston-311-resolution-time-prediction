@@ -43,6 +43,7 @@ import hashlib
 import hmac
 import io
 import json
+import math
 import tarfile
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -108,7 +109,13 @@ def strict_json(data: bytes) -> Any:
     def invalid(_):
         raise ValueError("nonfinite JSON number")
 
-    return json.loads(data.decode("utf-8"), object_pairs_hook=unique, parse_constant=invalid)
+    def finite(text):
+        value = float(text)
+        if not math.isfinite(value):
+            raise ValueError("nonfinite JSON number")
+        return value
+
+    return json.loads(data.decode("utf-8"), object_pairs_hook=unique, parse_constant=invalid, parse_float=finite)
 
 
 def publish(bundle_dir: Path, out_dir: Path, key: bytes, monitoring: Optional[Dict[str, Any]] = None, pointer_name: str = POINTER) -> Dict[str, Any]:

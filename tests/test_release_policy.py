@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from b311 import holdout
 from b311.adapters import adapt_new_system
-from b311.bundle import load_bundle
+from b311.bundle import BundleError, load_bundle
 from b311.ops import pipeline
 from b311.ops.store import OpsStore
 from b311.raw_schema import NEW_SYSTEM_COLUMNS
@@ -234,9 +234,21 @@ class TestTheOperator:
         pipeline.daily(store, snapshot_on(world, 0), salt=SALT, now_utc=noon_utc(0) + pd.Timedelta(hours=3), trigger="simulation", policy=pipeline.merged_policy(store, base))
         assert pipeline.active_pointer(store)["current"]["bundle_id"] == again
 
-        # And the edit can be rolled back.
-        pipeline.rollback(store, noon_utc(0) + pd.Timedelta(hours=4), "test")
-        assert pipeline.active_pointer(store)["current"]["bundle_id"] == first
+        # Returning the model must never implicitly lift a current hold.
+        with pytest.raises(BundleError, match="restrictions"):
+            pipeline.rollback(store, noon_utc(0) + pd.Timedelta(hours=4), "test")
+        assert pipeline.active_pointer(store) == pointer
+
+        # Explicitly restoring the operator edit can issue a new eligible
+        # bundle from the same snapshot without changing the evaluation.
+        at = noon_utc(0) + pd.Timedelta(hours=5)
+        pipeline.restore_service(store, "Pothole", reason="Reviewed fixture", by="Fixture", now_utc=at)
+        pipeline.daily(store, snapshot_on(world, 0), salt=SALT, now_utc=at, trigger="simulation",
+                       policy=pipeline.merged_policy(store, base), webhook_url="")
+        versions = pipeline.active_pointer(store)
+        assert versions["previous"]["bundle_id"] == again and versions["current"]["bundle_id"] != again
+        assert Predictor(pipeline.load_active(store)).services["Pothole"]["status"] == "supported"
+        assert len(store.read_json(pipeline.APPLIED)["snapshots"]) == 1
 
     def test_the_operator_cannot_release_forecasts_the_evaluation_withheld(self, tmp_path):
         store = OpsStore(tmp_path / "ops")

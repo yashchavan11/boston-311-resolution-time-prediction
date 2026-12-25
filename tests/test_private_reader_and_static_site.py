@@ -96,19 +96,43 @@ class TestTheStaticFrontEnd:
         assert done.returncode == 0, done.stderr
         site = tmp_path / "site"
         assert sorted(p.relative_to(site).as_posix() for p in site.rglob("*") if p.is_file()) == \
-            ["index.html", "methodology/index.html", "static/app.js", "static/config.js", "static/methodology.js", "static/styles.css"]
+            ["index.html", "methodology/index.html", "static/app.js", "static/config.js", "static/core.js", "static/methodology.js", "static/styles.css"]
         assert 'apiBase: "https://boston-311-api.onrender.com"' in (site / "static" / "config.js").read_text(encoding="utf-8")
         for page in (site / "index.html", site / "methodology" / "index.html"):
             text = page.read_text(encoding="utf-8")
             assert "connect-src 'self' https://boston-311-api.onrender.com;" in text and "script-src 'self'" in text
             assert text.index("Content-Security-Policy") < text.index("<script"), "the policy comes before any script"
-            assert "Not run by or affiliated with the City of Boston" in text.replace("\n", " ").replace("  ", " ") or "Independent project" in text
+            said = " ".join(text.split())
+            assert '<strong class="brand-note">An independent project, not the City of Boston.</strong>' in said
+            assert 'rel="noopener noreferrer"' in said and "boston.gov/departments/boston-311" in said
         assert not (site / "ops.html").exists() and not (site / "static" / "ops.js").exists(), "the operator page stays on the API's own address"
 
     def test_the_same_scripts_are_served_by_the_api_and_by_the_static_site(self, tmp_path):
         assert self.build(tmp_path, B311_API_HOST="boston-311-api.onrender.com").returncode == 0
-        for name in ("app.js", "methodology.js", "styles.css"):
+        for name in ("core.js", "app.js", "methodology.js", "styles.css"):
             assert (tmp_path / "site" / "static" / name).read_bytes() == (ROOT / "b311" / "serving" / "static" / name).read_bytes()
+
+    def test_static_tracker_works_without_a_model_and_only_a_validated_catalog_can_signal_ready(self, tmp_path):
+        from benchmarks.service.check_front_end import check_page
+
+        api = "https://example.org"
+        done = self.build(tmp_path, B311_API_BASE=api)
+        assert done.returncode == 0
+        page = (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
+        assert check_page(page, api)["direct tracker"] and not all(check_page(page, api).values())
+        starting = page.replace('data-state="loading"', 'data-state="waking"').replace(
+            'id="reported-status" class="status" aria-live="polite" aria-atomic="true"></div>',
+            'id="reported-status" class="status"><p>The estimate service is waking up.</p></div>')
+        ready = page.replace('data-state="loading"', 'data-state="ready" data-issue-types="25" data-resident-interface="filing-1"')
+        ready = ready.replace('id="planning-form" novalidate autocomplete="off" hidden', 'id="planning-form"')
+        assert all(check_page(starting, api, down=True).values())
+        assert all(check_page(ready, api).values())
+        for bad in (ready.replace("filing-1", "older"), ready.replace('id="reported-off"', 'id="reported-off" hidden'),
+                    ready.replace('id="sample-area" hidden', 'id="sample-area"'), ready.replace("example.org;", "example.org https://other.example;"),
+                    ready.replace('id="service-input"', 'id="service-input" disabled'), ready.replace("noopener", "other"),
+                    ready.replace('id="main"', 'id="other"'), ready.replace("https://311.boston.gov/", "https://other.example/")):
+            assert not all(check_page(bad, api).values())
+        assert not all(check_page(starting, api).values()) and not all(check_page(ready, api, down=True).values())
 
     @pytest.mark.parametrize("base", ['https://x.example"; alert(1); //', "https://x.example/path", "http://x.example", "javascript:alert(1)", "https://x.example y", ""])
     def test_anything_but_a_plain_https_address_is_refused(self, tmp_path, base):
@@ -119,30 +143,47 @@ class TestTheStaticFrontEnd:
         for name, script in (("index.html", "app.js"), ("methodology.html", "methodology.js")):
             text = (ROOT / "b311" / "serving" / "static" / name).read_text(encoding="utf-8")
             assert text.index("/static/config.js") < text.index(f"/static/{script}")
+        index = (ROOT / "b311" / "serving" / "static" / "index.html").read_text(encoding="utf-8")
+        assert index.index("/static/config.js") < index.index("/static/core.js") < index.index("/static/app.js"), "the page's logic is loaded before the script that uses it"
         assert "window.B311_CONFIG" in (ROOT / "b311" / "serving" / "static" / "app.js").read_text(encoding="utf-8")
 
 
 class TestThePageWaitsForASleepingService:
-    """The behaviour is exercised in a browser. These pin the pieces that must not be removed by accident."""
+    """The behaviour is exercised without a browser in tests/js/core.test.js. These pin the pieces that must not be removed by accident."""
 
-    SOURCE = (ROOT / "b311" / "serving" / "static" / "app.js").read_text(encoding="utf-8")
+    STATIC = ROOT / "b311" / "serving" / "static"
+    CORE = (STATIC / "core.js").read_text(encoding="utf-8")
+    PAGE = (STATIC / "app.js").read_text(encoding="utf-8")
 
     def test_every_request_has_a_time_limit_and_retries_have_an_end(self):
-        assert "ATTEMPT_MS = 15000" in self.SOURCE and "PATIENCE_MS = 100000" in self.SOURCE
-        assert "controller.abort()" in self.SOURCE and "elapsed > PATIENCE_MS" in self.SOURCE
+        assert "deps.attemptMs || 15000" in self.CORE and "deps.patienceMs || 100000" in self.CORE
+        assert "controller.abort()" in self.CORE and "waited > patienceMs" in self.CORE
 
     def test_the_states_a_visitor_can_meet_each_have_words(self):
-        for words in ("The estimate service is waking up", "You appear to be offline", "did not answer", "Too many requests from this connection", "Try again"):
-            assert words in self.SOURCE, words
+        for words in ("The estimate service is waking up", "You appear to be offline", "did not answer", "Too many requests came from this connection", "Try again",
+                      "The lookup is not available right now", "Check another request"):
+            assert words in self.PAGE, words
 
     def test_a_host_s_own_waiting_page_is_not_mistaken_for_an_answer(self):
-        assert '"not-json"' in self.SOURCE and "502" in self.SOURCE and "503" in self.SOURCE and "504" in self.SOURCE
+        assert '"not-json"' in self.CORE and "502" in self.CORE and "503" in self.CORE and "504" in self.CORE
 
-    def test_only_the_public_list_is_remembered_in_the_browser(self):
-        start = self.SOURCE.index("function remember(data)")
-        body = self.SOURCE[start:self.SOURCE.index("function loadOptions()")]
-        assert "name: s.name, status: s.status" in body and "neighborhoods" in body
-        assert self.SOURCE.count("localStorage.setItem") == 1, "nothing a visitor chooses is stored"
+    def test_fields_and_answers_are_cleared_on_page_restore(self):
+        both = self.PAGE + self.CORE
+        assert all(key not in both for key in ("localStorage", "sessionStorage", "document.cookie"))
+        assert 'addEventListener("pagehide", clearVisit)' in self.PAGE
+        assert 'addEventListener("pageshow"' in self.PAGE and "event.persisted" in self.PAGE
+        assert "lists.cancel(); extras.cancel();" in self.PAGE
+
+    def test_the_page_has_only_named_examples_and_no_reference_input(self):
+        assert 'return { method: "POST", path: "/lookups", body: { sample: question.sample, request_id: id } };' in self.CORE
+        assert "pushState" not in self.PAGE + self.CORE and "replaceState" not in self.PAGE + self.CORE
+        index = (self.STATIC / "index.html").read_text(encoding="utf-8")
+        assert 'id="reference-input"' not in index and 'id="sample-list"' in index
+        assert "question.reference" not in self.PAGE + self.CORE
+
+    def test_text_from_the_service_is_never_inserted_as_html(self):
+        for source in (self.PAGE, self.CORE):
+            assert "innerHTML" not in source and "outerHTML" not in source and "insertAdjacentHTML" not in source and "document.write" not in source
 
 
 class TestHiddenMeansHidden:

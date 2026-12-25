@@ -17,13 +17,16 @@ def published(*, at=NOW):
     cutoff = source.astimezone(gate.BOSTON).replace(tzinfo=None)
     key = "example+" + cutoff.strftime("%Y%m%dT%H%M") + "+deadbeef"
     expected = {"model_version": "example", "recipe": RECIPE, "bundle_id": key, "data_cutoff": str(cutoff)}
-    ready = {"status": "ready", "model_version": "example", "bundle_id": key, "data_age_hours": 4.,
+    expected["manifest_sha256"] = "deadbeef" * 8
+    serving = {"resident_interface": gate.INTERFACE, "serving_sha256": gate.serving_digest(), "data_origin": "city",
+               "manifest_sha256": expected["manifest_sha256"]}
+    ready = {"status": "ready", "model_version": "example", "bundle_id": key, "data_age_hours": 4., **serving,
              "data_cutoff_boston_time": cutoff.isoformat(), **dict.fromkeys(gate.SIGNALS, False)}
     floor = {"forecasts_released": True, "released_recipe": RECIPE, "longest_horizon_days": 30,
              "limited_services": ["Illegal Graffiti"], "labelled_horizons": [30]}
     policy = {"forecasts_released": True, "released_recipe": RECIPE, "longest_horizon_days": 30,
               "limited_services": {"Illegal Graffiti": None}, "horizon_notes": {"30": "pending"}}
-    model = {**expected, "data_cutoff_boston_time": cutoff.isoformat(),
+    model = {**expected, **serving, "data_cutoff_boston_time": cutoff.isoformat(),
              "enforced_floor": floor, "release_policy": policy,
              "provenance": {"snapshot_id": (source + timedelta(minutes=1)).strftime("%Y%m%dT%H%M%SZ")}}
     return expected, ready, model
@@ -50,7 +53,8 @@ def test_health_flag_must_be_explicitly_false(signal, wrong):
 
 
 @pytest.mark.parametrize("value", ["", "wrong", None])
-@pytest.mark.parametrize("field", ["model_version", "bundle_id", "data_cutoff_boston_time"])
+@pytest.mark.parametrize("field", ["model_version", "bundle_id", "data_cutoff_boston_time", "resident_interface",
+                                   "serving_sha256", "manifest_sha256", "data_origin"])
 def test_both_endpoints_must_agree_with_the_signed_choice(field, value):
     for target in [1, 2]:
         args = published()

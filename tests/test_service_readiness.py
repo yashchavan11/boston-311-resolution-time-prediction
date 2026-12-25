@@ -17,7 +17,7 @@ def check(tmp_path, monkeypatch):
     calls, messages = [], []
     monkeypatch.setattr(check_service, "_say", messages.append)
 
-    def run(status=200, response=ready, expected=True, extra=(), mismatch=None):
+    def run(status=200, response=ready, expected=True, extra=(), mismatch=None, catalog_override=None, answer_override=None):
         predictions = []
         def fake(base, path, **_):
             calls.append(path)
@@ -26,17 +26,24 @@ def check(tmp_path, monkeypatch):
             if path == "/healthz":
                 return 200, {"status": "alive"}
             if path == "/api/v1/options":
-                return 200, {"services": [{"name": "example", "status": "supported"}, {"name": "held", "status": "limited"}],
-                             "neighborhoods": ["place"]}
+                return 200, {"services": [{"name": "example", "status": "supported", "horizons": [1]},
+                                          {"name": "held", "status": "limited", "horizons": []}],
+                             "neighborhoods": ["place"], "synthetic": False, "resident_interface": "filing-1",
+                             "features": {"open_requests": "off", "lookup": "off", "open_requests_validated": None},
+                             "common_services": ["example"], **(catalog_override or {})}
             if "no%20such" in path:
                 return 422, {"error": {"code": "unknown"}}
             assert path.startswith("/api/v1/predictions?")
             predictions.append(path)
             served = "other" if len(predictions) == mismatch else "approved"
+            shared = {"synthetic": False, "next": {"label": "Report it", "url": "https://www.boston.gov/departments/boston-311"}}
             if "service=held" in path:
-                return 200, {"status": "limited", "estimate": None, "bundle_id": served}
+                return 200, {"status": "limited", "estimate": None, "bundle_id": served, **shared,
+                             "answer": {"kind": "no_estimate", "headline": "Held", "details": []}, "request": {"service": "held"}}
             return 200, {"status": "supported", "bundle_id": served, "model_version": "example", "data_cutoff_boston_time": "example",
-                         "answered_at_boston_time": "example", "estimate": {"closed_within": [{"probability": 0.75}]}}
+                         "answered_at_boston_time": "example", "estimate": {"closed_within": [{"probability": 0.75}]}, **shared,
+                         "request": {"service": "example"}, "answer": {"kind": "new_request", "headline": "Example", "stated": {}},
+                         **(answer_override or {})}
         monkeypatch.setattr(check_service, "fetch", fake)
         argv = ["--base", "synthetic", "--requests", "0", "--max-data-age-hours", "36"]
         if expected:
@@ -124,3 +131,26 @@ def test_expected_id_applies_to_sample_withheld_and_timed_answers(check, mismatc
     run, _, _, _, messages = check
     assert run(extra=["--requests", "1", "--concurrency", "1"], mismatch=mismatch) == 1
     assert "publication" in messages[-1]
+
+
+@pytest.mark.parametrize("change", [
+    {"resident_interface": None}, {"synthetic": True}, {"features": {"lookup": "synthetic"}},
+    {"common_services": ["held"]}, {"services": [{"name": "Illegal Graffiti", "status": "supported", "horizons": [1]}]},
+    {"services": [{"name": "example", "status": "supported", "horizons": [1], "evidence": "private text"}]},
+])
+def test_correct_bundle_but_incompatible_catalog_does_not_pass(check, change, capsys):
+    run, _, _, calls, messages = check
+    assert run(catalog_override=change) == 1 and calls[-1] == "/api/v1/options"
+    assert "interface" in messages[-1] and "private text" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("change", [
+    {"evidence": "private text"}, {"closure_kinds": {}}, {"what_happened_so_far": []},
+    {"answer": {}}, {"answer": {"headline": "private text", "kind": "new_request", "shown": {}, "stated": {}}},
+    {"request": {"service": "another issue"}}, {"next": {"label": "site", "url": "https://example.org"}},
+    {"diagnostic": True}, {"estimate": {"closed_within": [{"probability": False}]}},
+])
+def test_correct_bundle_but_unsafe_or_mismatched_resident_answer_fails(check, change, capsys):
+    run, _, _, _, messages = check
+    assert run(answer_override=change) == 1
+    assert "private text" not in capsys.readouterr().out + "".join(messages)

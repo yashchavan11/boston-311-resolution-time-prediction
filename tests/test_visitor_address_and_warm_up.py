@@ -121,13 +121,14 @@ class TestOneVisitorDoesNotLimitAnother:
         assert codes == [200, 200, 200, 429, 429]
         assert service.get(ASK, params=QUESTION, headers=visitor("2001:db8:1:3::1")).status_code == 200
 
-    def test_the_operator_sees_counts_of_what_arrived_and_no_address(self, bundle_dir):
+    def test_the_operator_sees_settings_without_individual_traffic_or_addresses(self, bundle_dir):
         service = staging_like(bundle_dir, client_address_header=EDGE)
         for address in ("203.0.113.7", "198.51.100.77", "203.0.113.7"):
             service.get(ASK, params=QUESTION, headers=visitor(address))
         service.get(ASK, params=QUESTION, headers={"X-Forwarded-For": "203.0.113.9, 10.1.2.3"})
         board = service.get("/admin/dashboard", headers={"X-Admin-Token": TOKEN}).json()["service"]
-        counters = board["counters"]
+        assert not board["counters"] and "requests" not in board
+        counters = service.app.state.metrics.snapshot()["counters"]
         assert counters["forwarded_addresses_3"] == 3 and counters["forwarded_addresses_2"] == 1
         assert counters["edge_address_is_forwarded_number_3_from_the_right"] == 3 and counters["counted_by_edge_address"] == 3
         assert counters["edge_address_absent"] == 1 and counters["counted_by_forwarded_address"] == 1

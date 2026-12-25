@@ -23,24 +23,31 @@ src="b311/serving/static"
 base="${B311_API_BASE:-}"
 if [ -z "$base" ] && [ -n "${B311_API_HOST:-}" ]; then base="https://${B311_API_HOST}"; fi
 
+# Reject control characters before line-oriented validation of the CSP origin.
+case "$base" in *[![:print:]]*) echo "Invalid API origin." >&2; exit 1;; esac
 # The address is written into a script file and a policy, so it must be a plain address and nothing else.
 if echo "$base" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?$'; then :
 elif [ "${B311_LOCAL_TEST:-}" = "1" ] && echo "$base" | grep -Eq '^http://(127\.0\.0\.1|localhost):[0-9]+$'; then :
 else
-  echo "Set B311_API_HOST (a host name) or B311_API_BASE (https://host). Got: '$base'" >&2
+  echo "Set B311_API_HOST (a host name) or B311_API_BASE (https://host)." >&2
   exit 1
 fi
 
 # The notice is written into a script file as well, so it may hold plain words and simple punctuation only.
 notice="${B311_SITE_NOTICE:-}"
+case "$notice" in *[![:print:]]*) echo "Invalid site notice." >&2; exit 1;; esac
 if [ -n "$notice" ] && ! echo "$notice" | grep -Eq "^[A-Za-z0-9 .,:()-]{1,200}$"; then
   echo "B311_SITE_NOTICE may hold letters, digits, spaces and . , : ( ) - only" >&2
   exit 1
 fi
 
-rm -rf "$out"
+# Never erase an existing checkout, recording, or other user-selected directory.
+if [ -L "$out" ] || { [ -e "$out" ] && { [ ! -d "$out" ] || [ -n "$(ls -A "$out")" ]; }; }; then
+  echo "Choose a new or empty directory for the static build." >&2
+  exit 1
+fi
 mkdir -p "$out/static" "$out/methodology"
-cp "$src/app.js" "$src/methodology.js" "$src/styles.css" "$out/static/"
+cp "$src/core.js" "$src/app.js" "$src/methodology.js" "$src/styles.css" "$out/static/"
 printf '/* Written by deploy/build_static_site.sh: where the estimate API lives. */\nwindow.B311_CONFIG = { apiBase: "%s", notice: "%s" };\n' "$base" "$notice" > "$out/static/config.js"
 
 robots=""

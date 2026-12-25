@@ -2,8 +2,10 @@
 
 This is the evaluation stream. It has nothing to do with people trying
 the web form: a visitor's click is not a 311 case and never gets a label.
-Here every case the City publishes gets one forecast, made with the
-bundle that was in service when the case was opened.
+Where a matching bundle is retained, the case gets a model diagnostic
+using the writer's last recorded selection at opening. A failed upload,
+a fallback or an operator rollback can change what was actually served.
+This log uses exact times and recorded area, unlike the resident default.
 
 How a forecast is labelled (``kind``)
 -------------------------------------
@@ -61,8 +63,9 @@ COLUMNS = ["match_key", "kind", "service", "neighborhood", "opened_at", "first_s
 
 
 def inputs_version() -> str:
-    """A short hash of the list of model inputs: changes whenever an input is added, removed or renamed."""
-    return sha256_bytes(",".join(feature_names()).encode("utf-8"))[:12]
+    """Identify changes in feature meanings, model logic, timeline and display policy too."""
+    from b311.serving.identity import serving_digest
+    return sha256_bytes((",".join(feature_names()) + "\n" + serving_digest()).encode("utf-8"))
 
 
 def forecast_cases(new_cases: pd.DataFrame, bundle: Bundle, *, kind_if_open: str, snapshot_id: str, seen_at_utc: pd.Timestamp,
