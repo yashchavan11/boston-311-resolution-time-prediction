@@ -1,4 +1,11 @@
-# Release package
+# Release package status
+
+**The earlier package predates the current restrictions.** The prior API was suspended and the writer paused. Keep the repository, state, model releases and research material private. The project can be reviewed locally with invented examples. No release, live drill, credential change, external announcement or charge is authorized.
+
+The current [candidate](resident_integration.md) and [runbook](runbook.md) describe what can be tested and the remaining gates. A future release decision must identify the specific source and workflow revisions, permissions, approved model and display policy, verification receipts, independent review, cost and fallback. Never distribute the historical forecast object. A public listing decision is separate from a deployment decision.
+
+<details>
+<summary>Earlier release package retained for history. The requests, public storage and rollback steps below are superseded.</summary>
 
 > **Storage correction, 24 December 2026, review branch only.** The staged service is publicly reachable. The model must stay in verified private storage. Every current bundle contains internal counts. The previously proposed public model release and public-repository rehearsal instructions below are superseded. No production deployment is approved. The running service remains on 04cf983 until the owner approves a separate change.
 
@@ -180,3 +187,5 @@ Each step can be stopped or undone.
 - The steps for production describe an arrangement that staging did not follow. They are to be rewritten before use.
 - The raw City files of 22 December and the key behind the stored forecasts exist on one PC until the key is placed in the repository's secrets. Both should be backed up.
 - A duration benchmark comparable with the original study, and research on a next model, are separate work and do not change this release.
+
+</details>

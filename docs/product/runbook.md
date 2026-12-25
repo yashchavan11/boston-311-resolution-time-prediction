@@ -1,5 +1,22 @@
 # Operations runbook
 
+**Review status, December 24, 2026 Boston time.** The staging API is suspended. The staging writer is disabled, including issue-triggered recovery. The separate research collector is active. No production release is authorized. Do not start another pipeline, run a drill, manufacture a ping, restore access or re-enable either staging component without a separate owner decision.
+
+## Current review procedure
+
+| Question | Evidence and response |
+| --- | --- |
+| Did research run? | Check the existing private job’s date guard, source day, accepted publication, restore receipt and original watchdog step separately. Preserve a missed day as a gap. Never launch an evaluation to test a signal. |
+| Is a model in service? | The suspended API cannot be current. For a future authorized build, use [publication and activation checks](operator_evidence.md). A healthy fallback and a new writer selection each fall short of proving activation. |
+| Is an answer safe? | Follow [resident integration](resident_integration.md). An ordinary release cannot offer a ticket lookup. Keep the floor, pending 30-day notice and checked display policy. Do not expose counts or internal evidence. |
+| Can training or a promotion run? | The operational commands are locked. Only [invented rehearsals](training_safety.md) are available. The [review criteria](candidate_review.md) preserve the original thresholds. A daily recount does not fit new trees. |
+| Is something broken? | Stop further changes to the affected component. Preserve the existing pointers, receipts and prior versions. Review [storage recovery](rotation_recovery.md) and [monitoring](monitoring_safety.md). A return must preserve every active restriction. Real remediation, alert drills and service changes require approval. |
+
+The [intake policy](intake_safety.md) and [January safeguards](followup_checks.md) also remain in force. Keep the private repositories separate. Record dated evidence and verify the zero-cost limit before proposing an operational change. Neither an operator command nor a scheduled job authorizes contact with the City.
+
+<details>
+<summary>Earlier runbook retained for history only. Its schedule, commands and remedies are superseded.</summary>
+
 > **Review branch update, 24 December 2026.** The [candidate and rollback procedure](candidate_review.md), [monitoring disclosure rules](monitoring_safety.md), [intake policy](intake_safety.md) and [January check](followup_checks.md) supersede conflicting instructions below. Current bundles require verified private storage. The old public upload, raw output retention and backfill procedures are retired. No owner approval for deployment or activation is implied.
 
 How to run, check, change and undo things once the service is set up. Setting it up is in `deployment.md`.
@@ -181,3 +198,5 @@ Staging is run from the private repository `boston-311-state`. Its README has th
 - **The raw City files of 22 December 2026 exist on one PC.** They are what the final evaluation ran on, and the City's file changes daily. Back up `data\snapshots`.
 - **`data\ops\match_salt` on that PC** is the only copy of the key behind the stored forecasts until it is in the repository's secrets. Back it up too.
 - **GitHub retires old versions of its API.** The storage code names version 2026-03-10 and falls back to GitHub's default if that version is refused. If storage calls start failing with "410", the constant is in `b311/github_releases.py`.
+
+</details>

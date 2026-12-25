@@ -1,6 +1,6 @@
 # Monitoring a filing forecast
 
-The operational question is whether the bundle in service at filing predicted a qualifying **recorded closure**. Acknowledgments can count. A transfer does not. This check does not measure repairs, visitor satisfaction or the accuracy of the experimental already-open screen.
+This is a **model diagnostic** against qualifying recorded closure. An acknowledgment can count. A transfer is a competing exit. A case can close without a repair. The diagnostic follows the writer’s intended bundle, exact opening time and recorded neighborhood where available. It cannot prove which answer a person saw, measure actual repairs or validate the experimental open-request screen.
 
 ## Use two clocks
 
@@ -10,7 +10,7 @@ For an invented example, suppose the newest event is at 08:30 Boston time and th
 
 [Scoring](../../b311/ops/scoring.py) preserves the first observed closure after a later reopening or rewrite. It withholds labels when the registry is absent, a key is unmatched or ambiguous, the record disappeared, a timestamp or closure category is inconsistent, or an opening, exit or receipt lies beyond its relevant bound. An observable record with no closure gives a negative only after the full horizon. Missingness may be related to the outcome. Withholding a label prevents an invented negative and does not eliminate selection bias.
 
-The forecast log can contain cases still open when first seen and cases already closed then. The two groups are selected partly by speed of closure. Monitor their combined result when both use the real filing-time bundle. Replays stay separate. Duplicate live forecasts cannot supply extra evidence. The secondary conditional check includes transfers already recorded at first sight, since it conditions on no qualifying closure. The resident's question conditions on still being open and needs both causes of exit.
+Some filings were open when first seen and others had already closed. These groups differ systematically in speed. Keep them conceptually separate and retain both in the model diagnostic. The writer’s local selection can diverge from the host after a failed upload, rollback or fallback. Actual delivery needs independent evidence. Keep historical replays separate, and never duplicate or rewrite forecasts. The conditional diagnostic concerns the absence of a qualifying closure. The resident’s still-open question must also exclude prior competing exits.
 
 ## Read the evidence
 
@@ -22,10 +22,16 @@ The forecast log can contain cases still open when first seen and cases already 
 | Broader warning | The existing 0.05 calibration warning uses the largest absolute mean gap across the three primary horizons over the 28-day window. Service checks use the seven-day gap and the existing 200-request, 0.10 rule. |
 | Drift | Compare the most recent seven elapsed days with the preceding 28. Forecast PSI uses ten probability bins. The existing alert needs at least 500 forecasts in each period, 14 reference dates and PSI over 0.25. |
 | Service mix | Total variation is half the sum of absolute changes in service shares. It ranges from zero for an unchanged mix to one for disjoint mixes. Within-service movement compares average forecasts with at least 11 observations per service in both periods. Weights are the smaller of each service's two forecast shares. Shared mass measures how much overlap supports that comparison. Neither diagnostic proves a cause. |
-| Availability | Coverage is the share of logged requests receiving estimates. The existing warning needs at least 500 requests and coverage below 80%. It cannot detect filings missing entirely from the feed. |
+| Availability | The warning concerns raw model support below 80% on at least 500 logged requests. It cannot detect missing filings, establish coverage after the display restrictions, or infer visitor behavior. |
 | Freshness | Data age measures the feed. Model age uses the tree fit date when available. Refreshing counts cannot make a tree fit younger. Missing fit dates remain unknown. |
 
 Zero or insufficient evidence is shown as unavailable. It never implies perfect calibration or a successful recovery. For normal daily updates, pass the assessed rules to [alert reconciliation](../../b311/ops/quality.py). If a rate cannot be measured, the last alarm can stay open until fresh evidence is available. The absence of a new category or a job failure is handled as an event. Alerts do not authorize promotion, rollback or a change to the release floor.
+
+## Read serving and display signals separately
+
+The operator routes release broad latency and error bands. Do not infer a rate from a missing band. An observed 95th percentile beyond the largest timing bucket still breaches the 250 ms rule when the disclosure threshold is met. An unmeasured interval cannot clear a rate alarm. The bounded [probe](../../b311/ops/probe_http.py) refuses redirects. Its operator credentials are never added to ordinary requests.
+
+The [filing measurement](../../b311/ops/filing_measurement.py) is limited to a single invented cohort. It compares displayed durations and verbal deadlines, keeps missing decisions and unobserved labels uncertain, and tracks support separately from offering a number. It does not authorize collection, storage or repeated reporting of actual interactions. An operational shadow would need the reviewed deployment, coverage and disclosure history.
 
 ## Keep the disclosure boundary intact
 

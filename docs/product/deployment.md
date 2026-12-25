@@ -1,4 +1,14 @@
-# Setting it up
+# Deployment review
+
+**No activation or production deployment is approved.** The project is private. The earlier staging API is suspended and the staging writer is paused. A separately hosted static page can remain reachable. An unlisted URL and a no-index setting do not restrict access. Never return the earlier build to service to test a connection.
+
+- Check the [current runbook](runbook.md) first. The [integration candidate](resident_integration.md) requires a matching API, static page, reader and verification job. The current private review pin predates that candidate.
+- The existing collector is independent. A future cross-repository checkout needs owner-reviewed read access to the project at its approved revision. Keep credentials scoped to their respective task. No new reader is provisioned here.
+- Verify the latest encrypted state by independent restore and the two signed pointers by cold read. Require the [operational evidence](operator_evidence.md) before any real signal. Recheck host restrictions, cold and concurrent performance, visitor separation and the available free allowance. Do not buy capacity or expand retention.
+- No setup, deletion, account change, live test or rollback is authorized by this document. Earlier host assumptions may have changed.
+
+<details>
+<summary>Earlier deployment proposal, retained for historical review only. Do not execute its setup or removal steps.</summary>
 
 What runs where, and the steps only the owner can take. Nothing here costs money. No step asks for a payment method. The facts about GitHub, Render and Healthchecks.io were read on their own pages on 22 and 23 December 2026 and can change.
 
@@ -99,3 +109,5 @@ Get-Content data\ops\match_salt | Set-Clipboard
 | Stop the jobs | run the command `pause` with a reason, or disable the workflow in the Actions tab |
 | Remove what is public | delete the release `service-data` and the Render services |
 | Remove everything | also delete the private repository, the read-only token, the repository secrets and the Healthchecks.io check. This repository's code and history are unaffected |
+
+</details>
