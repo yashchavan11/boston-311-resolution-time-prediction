@@ -50,6 +50,18 @@ STAND_IN_SCRIPT = r'''/* Preview only: stands in for the estimate service by rep
   var recorded = null;
   var loading = __INVENTED_ANSWERS__.then(function (data) { recorded = data; return data; });
 
+  function recordedDay(service, reportedOn) {
+    if (!recorded || typeof service !== "string" || service.includes("|") ||
+        typeof reportedOn !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(reportedOn)) { return false; }
+    return Object.prototype.hasOwnProperty.call(recorded.open_requests, service + "|" + reportedOn);
+  }
+
+  // The recorder always includes midnight when it records a date's hours.
+  config.hasRecordedHours = function (service, reportedOn) {
+    return recordedDay(service, reportedOn) &&
+      Object.prototype.hasOwnProperty.call(recorded.open_requests, service + "|" + reportedOn + "|00");
+  };
+
   function later(value, ms) { return new Promise(function (resolve) { setTimeout(function () { resolve(value); }, ms); }); }
   function reply(status, body, retryAfter) { return { status: status, body: body, retryAfter: retryAfter || null }; }
   function copy(value) { return JSON.parse(JSON.stringify(value)); }
@@ -86,14 +98,20 @@ STAND_IN_SCRIPT = r'''/* Preview only: stands in for the estimate service by rep
       return body ? reply(200, copy(body)) : refused("unknown_service", "The issue type is not in the list.", "service");
     }
     if (path.indexOf("/open-requests") === 0) {
-      if (asked.reported_at && !/^[0-9]{2}:00$/.test(asked.reported_at)) {
+      if (!recordedDay(asked.service, asked.reported_on)) {
+        return refused("outside_preview", "Choose a saved issue and a date from " + recorded.earliest_day + " through " + recorded.today + ".");
+      }
+      if (asked.reported_at && !/^(?:[01][0-9]|2[0-3]):00$/.test(asked.reported_at)) {
         return refused("invalid_clock_time", "Use a whole hour in the saved preview.", "reported_at");
+      }
+      if (asked.reported_at && !config.hasRecordedHours(asked.service, asked.reported_on)) {
+        return refused("outside_preview", "The saved example for this issue and date uses the date alone.");
       }
       if (asked.reported_at && asked.reported_on === recorded.today && asked.reported_at > recorded.recorded_at_boston_time.slice(11, 16)) {
         return refused("invalid_clock_time", "'reported_at' must be a time of day such as 14:30, and not in the future.", "reported_at");
       }
       body = recorded.open_requests[asked.service + "|" + asked.reported_on + (asked.reported_at ? "|" + asked.reported_at.slice(0, 2) : "")];     // recorded by the hour
-      if (!body) { return refused("outside_preview", "This preview holds answers for requests reported in the two months before " + recorded.today + "."); }
+      if (!body) { return refused("outside_preview", "This hour was not recorded. Try the date alone.", "reported_at"); }
       body = copy(body);
       if (!body.error) { body.request_id = asked.request_id || null; }
       return reply(body.error ? 422 : 200, body);
@@ -108,7 +126,12 @@ STAND_IN_SCRIPT = r'''/* Preview only: stands in for the estimate service by rep
       return answer(request);
     }, function () { throw { kind: "network" }; });
   };
-  loading.then(function (data) { config.today = data.today; config.earliestDay = data.earliest_day; config.recorded = true; });
+  loading.then(function (data) {
+    config.today = data.today;
+    config.earliestDay = data.earliest_day;
+    config.recordedAtBostonTime = data.recorded_at_boston_time;
+    config.recorded = true;
+  });
 
 })();
 '''
@@ -152,21 +175,28 @@ def build(recorded, out: Path, *, portable: bool = False) -> int:
     for key in ("options", "samples", "model", "predictions", "lookups", "open_requests"):
         if not isinstance(recorded[key], dict) or not recorded[key]:
             raise SystemExit("An example is missing or malformed. Make a new recording.")
+    samples = recorded["samples"].get("samples")
+    if (not isinstance(samples, list)
+            or any(not isinstance(sample, dict) or sample.keys() != {"id", "issue", "shows"}
+                   or not isinstance(sample["id"], str) for sample in samples)
+            or any(not isinstance(item, dict) or set(item) != {"body", "status", "retry_after"}
+                   or item["status"] not in (200, 503) or not isinstance(item["body"], dict)
+                   for item in recorded["lookups"].values())
+            or any(not isinstance(key, str) or not isinstance(row, dict)
+                   for name in ("predictions", "open_requests") for key, row in recorded[name].items())):
+        raise SystemExit("An example is missing or malformed. Make a new recording.")
     if (recorded["options"].get("model_version") != "invented-city" or recorded["options"].get("synthetic") is not True
             or any(recorded[k].get("data_origin") != "example" for k in ("options", "model", "samples"))
             or recorded["samples"].get("synthetic") is not True or recorded["model"].get("model_version") != "invented-city"
-            or any(sample.keys() != {"id", "issue", "shows"} for sample in recorded["samples"]["samples"])
-            or set(recorded["lookups"]) != {sample["id"] for sample in recorded["samples"]["samples"]}
-            or any(row.get("synthetic") is not True or row.get("model_version") != "invented-city"
+            or set(recorded["lookups"]) != {sample["id"] for sample in samples}
+            or any(row.get("synthetic") is not True or row.get("model_version") != "invented-city" or row.get("data_origin") != "example"
                    for row in [*recorded["predictions"].values(), *recorded["open_requests"].values(),
                                *(item["body"] for item in recorded["lookups"].values() if item["status"] == 200)]
                    if "error" not in row)):
         raise SystemExit("the answers were not recorded on the invented city. A preview must never replay answers about real requests.")
 
     if (recorded["options"].get("features") != {"open_requests": "counted", "lookup": "synthetic", "open_requests_validated": False}
-            or len(recorded["samples"]["samples"]) != len(recorded["lookups"])
-            or any(set(item) != {"body", "status", "retry_after"} or item["status"] not in (200, 503)
-                   for item in recorded["lookups"].values())):
+            or len(samples) != len(recorded["lookups"])):
         raise SystemExit("The demo requires the invented examples and an experimental counting model.")
     # An allowlist of field names cannot detect a private value hidden in
     # an otherwise valid sentence or error. Generate every answer ourselves,

@@ -38,7 +38,11 @@ python -I -B benchmarks/service/check_warm_filing.py
 python -B -m b311.ops.simulate
 ```
 
-The first server offers invented statuses and a manual form. The second exercises the ordinary signed filing path using a five-round model on invented histories, with an October 2026 clock. Both bind to loopback only. The portable build verifies every field against a freshly generated fixture. It includes the prior 60 days and whole-hour answers for the last two dates. The portable transport never needs a network. The general official links leave the demo if followed.
+The first server offers invented statuses and a manual form. The second exercises the ordinary signed filing path using a five-round model on invented histories, with an October 2026 clock. Both bind to loopback only. The portable build verifies every field against a freshly generated fixture. It includes the prior 60 days, whole-hour answers for the last two dates, and the older dates where the specific service needs an hour to answer. The portable transport never needs a network. The general official links leave the demo if followed.
+
+The private example directory shows each of its 17 issues once. Expand **More examples** to see the other complaint types and **Missing or outdated reports** for seven status situations. Each icon is decorative and accompanied by readable text. Opening the current issue in either form lists all choices. Type to replace the selection, or use the clear button to remove it together with its answer. Escape dismisses the list without changing a committed selection. A pending request cannot supply a result after the field changes.
+
+The ordinary page includes local guidance for a missing, open, transferred, reopened or unresolved report. Opening those sections never sends the status to the server. The official contact details follow the [City's Boston 311 page](https://www.boston.gov/departments/boston-311).
 
 ## What the warm benchmark measures
 

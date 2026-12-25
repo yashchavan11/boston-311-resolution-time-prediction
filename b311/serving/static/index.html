@@ -26,7 +26,7 @@
     <section class="intro" aria-labelledby="page-question">
       <p id="site-notice" class="preview-note" role="note" hidden></p>
       <h1 id="page-question">Already filed a request?</h1>
-      <p class="lede" id="intro-text">The City’s tracker has the latest status. You can also estimate a wait here before you file.</p>
+      <p class="lede" id="intro-text">Use the City’s tracker for your case. For a new issue, you can check the likely wait before you file.</p>
       <svg viewBox="0 0 530 224" class="harbor" aria-hidden="true" focusable="false" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <pattern id="glass" width="8" height="10" patternUnits="userSpaceOnUse"><path d="M1 2h4v5H1z" fill="#e3f2de" opacity=".6"/></pattern>
@@ -87,15 +87,19 @@
           <div id="sample-area" hidden>
             <p class="hint">These requests are made up. This preview can’t check a real case.</p>
             <ul class="scenarios" id="sample-list" aria-label="Example requests"></ul>
-            <details id="samples" hidden>
-              <summary>More examples</summary>
-              <ul class="scenarios extra" id="other-samples"></ul>
-            </details>
             <div id="sample-error" class="hint" role="status" hidden></div>
           </div>
           <div id="no-number" hidden>
             <button id="no-number-button" type="button" class="primary" aria-expanded="false" aria-controls="describe-form">Enter an issue and date <span aria-hidden="true">→</span></button>
           </div>
+          <details id="samples" hidden>
+            <summary>More examples</summary>
+            <ul class="scenarios extra" id="other-samples" aria-label="More issue types"></ul>
+            <details id="status-examples" hidden>
+              <summary>Missing or outdated reports</summary>
+              <ul class="scenarios extra" id="special-samples" aria-label="Status examples"></ul>
+            </details>
+          </details>
           <form id="describe-form" novalidate autocomplete="off" hidden>
             <p class="hint">For a request that’s still open and hasn’t been closed and reopened. Use made-up details only.</p>
             <div class="field">
@@ -107,7 +111,7 @@
                        aria-controls="described-service-list" aria-describedby="described-service-hint described-service-error">
                 <ul id="described-service-list" role="listbox" aria-labelledby="described-service-label" hidden></ul>
               </div>
-              <span id="described-service-hint" class="sr-only">Start typing, then select an issue type using the arrow keys and Enter.</span>
+              <span id="described-service-hint" class="sr-only">Select the field to browse all issues. Type to filter. Use the arrow keys and Enter to choose.</span>
               <p id="described-service-feedback" role="status" class="sr-only"></p>
             </div>
             <div class="field">
@@ -130,8 +134,28 @@
             <button id="back-examples" type="button" class="link" hidden>Back to examples</button>
           </form>
           <div id="reported-off" class="unavailable">
-            <p>Recent reports can take time to appear. Keep your confirmation handy.</p>
+            <p>Have your confirmation number handy. Enter it only on the City’s site.</p>
             <a id="official-tracker" class="button" href="https://311.boston.gov/" rel="noopener noreferrer">Track your request with Boston 311 ↗</a>
+            <section class="status-help" aria-labelledby="meaning-title">
+              <h3 id="meaning-title">What does my status mean?</h3>
+              <details name="guidance">
+                <summary>I can’t find my report</summary>
+                <p>New reports can take time to appear. Check the number in your confirmation. If it still doesn’t appear, ask Boston 311 to confirm they received it.</p>
+              </details>
+              <details name="guidance">
+                <summary>It’s still open</summary>
+                <p>A new request estimate starts at filing. It can’t tell you how much time is left. If you need an update, ask 311 which team has your report and what happens next.</p>
+              </details>
+              <details name="guidance">
+                <summary>It was transferred or reopened</summary>
+                <p>Ask which team is handling the issue now and whether there’s a new tracking number. An earlier estimate may no longer apply.</p>
+              </details>
+              <details name="guidance">
+                <summary>It says closed, but the issue remains</summary>
+                <p>A closure can record an acknowledgment or a hand-off. Check the City’s closing note. If the problem remains, ask 311 whether to follow up on this report or file another.</p>
+              </details>
+              <p class="contact">For non-emergency help, call <strong>311</strong> or <strong>617-635-4500</strong> at any time.</p>
+            </section>
           </div>
         </div>
         <div id="reported-status" class="status" aria-live="polite" aria-atomic="true"></div>
@@ -140,7 +164,7 @@
       <section id="planning" class="flow" aria-labelledby="planning-title" hidden>
         <form id="planning-form" novalidate autocomplete="off" hidden>
           <h2 id="planning-title" tabindex="-1"><label id="service-label" for="service-input">What do you want to report?</label></h2>
-          <p id="service-hint" class="hint">Choose an issue type to see what we can estimate.</p>
+          <p id="service-hint" class="hint">Browse the list or type to search. Select an issue to see the estimate.</p>
           <p id="service-error" class="error" role="alert" hidden></p>
           <div class="combo">
             <input id="service-input" type="text" role="combobox" autocomplete="off" spellcheck="false" placeholder="Search issue types"

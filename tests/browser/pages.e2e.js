@@ -145,8 +145,26 @@ const CHECKS = [
   ["a desktop can reach all examples without horizontal scrolling", async (tab) => {
     await tab.send("Emulation.setDeviceMetricsOverride", {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false});
     const ok = await tab.evaluate(`${HELPERS} await until(() => document.querySelector("#other-samples button")); $("samples").open = true;
-      return !overflow() && document.querySelectorAll("#other-samples button").length > 10 && getComputedStyle(document.querySelector(".harbor")).display !== "none";`);
+      const buttons = Array.from(document.querySelectorAll("#sample-list button, #other-samples button"));
+      const labels = buttons.map(b => b.querySelector(".case-copy").firstChild.textContent);
+      const icons = buttons.map(b => b.querySelector(".case-icon[aria-hidden=true] svg path").getAttribute("d"));
+      return !overflow() && buttons.length === 17 && new Set(labels).size === 17 && new Set(icons).size === 17
+        && getComputedStyle(document.querySelector(".harbor")).display !== "none";`);
     expect(ok, "the desktop examples or illustration are missing");
+  }],
+  ["a committed selection can be replaced without deleting it", async (tab) => {
+    const ok = await tab.evaluate(`${HELPERS} location.hash = "#planning"; await wait(200);
+      chip("Missed Waste Pick-up").click(); await until(() => document.querySelector("#planning-result .headline"));
+      const input = $("service-input"); input.focus(); input.click();
+      const all = $("service-list").querySelectorAll("[role=option]");
+      const selected = input.selectionStart === 0 && input.selectionEnd === input.value.length;
+      if (all.length !== 17 || !selected || $("service-list").hidden) return false;
+      Array.from(all).find(item => item.textContent === "Street Light Outage").click();
+      await until(() => document.querySelector("#planning-result .answer")?.dataset.issue === "Street Light Outage");
+      document.querySelector("#planning .issue-toggle").click();
+      return input.value === "" && document.activeElement === input && !$("service-list").hidden
+        && !document.querySelector("#planning-result .answer") && !overflow();`);
+    expect(ok, "a chosen service constrained the next search or left an earlier answer");
   }],
   ["a late answer is never drawn against a newer question", async (tab) => {
     const seen = await tab.evaluate(`${HELPERS} location.hash = "#planning"; await wait(200); const seenAnswers = drawn($("planning-result"));

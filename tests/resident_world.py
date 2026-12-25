@@ -52,15 +52,27 @@ SERVICES = (
 )
 REASONS = {"resolved": "Resolved", "noted": "Noted", "moved": "Transitioned"}
 
+# Deliberately separate from the small contract fixture. These distributions
+# vary the stories in the private menu, and have no empirical interpretation.
+DEMO_SERVICES = (
+    ("Fallen Tree or Branches", 7, [(.72, "resolved", 2, 12 * DAYS), (.28, "open", 0, 0)], 110),
+    ("Construction Debris", 5, [(.57, "resolved", 6, 8 * DAYS), (.18, "moved", 2, 3 * DAYS), (.25, "open", 0, 0)], 110),
+    ("Overflowing Trash", 6, [(.80, "resolved", 1, 2 * DAYS), (.20, "open", 0, 0)], 110),
+    ("Park Groundskeeping", 5, [(.60, "resolved", 2 * DAYS, 16 * DAYS), (.15, "moved", 1, 20), (.25, "open", 0, 0)], 110),
+    ("Pruning Request", 8, [(.67, "resolved", 2 * DAYS, 21 * DAYS), (.33, "open", 0, 0)], 110),
+    ("Illegal Dumping or Disposal", 5, [(.70, "resolved", 3, 4 * DAYS), (.30, "open", 0, 0)], 110),
+    ("Improper Trash Storage", 6, [(.90, "resolved", 1, 11), (.10, "open", 0, 0)], 110),
+)
 
-def resident_rows(now: pd.Timestamp, seed: int = 311, *, established_graffiti: bool = False) -> List[dict]:
+
+def resident_rows(now: pd.Timestamp, seed: int = 311, *, established_graffiti: bool = False, demo_catalog: bool = False) -> List[dict]:
     """The raw rows, as the City's file would hold them, ending a few hours before ``now``."""
     rng = random.Random(seed)
     now = pd.Timestamp(now)
     newest = now - pd.Timedelta(hours=5)
     hours = list(range(24))
     rows, number = [], FIRST_NUMBER
-    for name, per_day, outcomes, history_days in SERVICES:
+    for name, per_day, outcomes, history_days in SERVICES + (DEMO_SERVICES if demo_catalog else ()):
         if established_graffiti and name == "Illegal Graffiti":
             history_days = 120  # In the demo the hold, rather than sample size, must decide.
         first_day = (now - pd.Timedelta(days=history_days)).normalize()
@@ -89,9 +101,10 @@ def resident_rows(now: pd.Timestamp, seed: int = 311, *, established_graffiti: b
     return rows
 
 
-def resident_cases(folder: Path, now: pd.Timestamp, seed: int = 311, *, established_graffiti: bool = False) -> pd.DataFrame:
+def resident_cases(folder: Path, now: pd.Timestamp, seed: int = 311, *, established_graffiti: bool = False, demo_catalog: bool = False) -> pd.DataFrame:
     folder = Path(folder); folder.mkdir(parents=True, exist_ok=True)
-    fixture = write_csv(folder / "invented.csv", NEW_SYSTEM_COLUMNS, resident_rows(now, seed, established_graffiti=established_graffiti))
+    rows = resident_rows(now, seed, established_graffiti=established_graffiti, demo_catalog=demo_catalog)
+    fixture = write_csv(folder / "invented.csv", NEW_SYSTEM_COLUMNS, rows)
     cases, _ = adapt_new_system(fixture, source_file="invented_resident_preview")
     cases.attrs["invented_resident_preview"] = True
     return cases

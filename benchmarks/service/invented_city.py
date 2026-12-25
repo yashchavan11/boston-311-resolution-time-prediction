@@ -40,7 +40,8 @@ sys.path.insert(0, str(ROOT))
 
 import pandas as pd
 
-from b311.serving.app import create_app
+from b311.clock import BOSTON_TZ
+from b311.serving.app import ERRORS, create_app
 from b311.serving.predictor import boston_now
 from tests.resident_world import resident_bundle, resident_cases
 
@@ -55,7 +56,7 @@ def build(work: Path, now: pd.Timestamp) -> Path:
     policy = {"forecasts_released": True, "released_recipe": "curve_daily_time_slot",
               "limited_services": {"Illegal Graffiti": None}, "longest_horizon_days": 30,
               "horizon_notes": {"30": "Development data only"}, "basis": "invented demonstration"}
-    cases = resident_cases(work / "raw", now, established_graffiti=True)
+    cases = resident_cases(work / "raw", now, established_graffiti=True, demo_catalog=True)
     resident_bundle(bundle, cases, now, policy=policy)
     return bundle
 
@@ -96,6 +97,33 @@ def generate(args) -> dict:
         return _generate(args, Path(scratch))
 
 
+def _manual_answer(client, service: str, day: str, hour: int | None = None) -> dict:
+    """Preserve the real service's answer, including refusal of non-unique DST hours."""
+    params = {"service": service, "reported_on": day}
+    if hour is not None:
+        params["reported_at"] = f"{hour:02d}:00"
+    reply = client.get("/api/v1/open-requests", params=params)
+    body = reply.json()
+    if hour is not None:
+        local = pd.Timestamp(day) + pd.Timedelta(hours=hour)
+        if pd.isna(local.tz_localize(BOSTON_TZ, ambiguous="NaT", nonexistent="NaT")):
+            code = "invalid_clock_time"
+            status, message = ERRORS[code]
+            if reply.status_code == status and body == {"error": {"code": code, "message": message, "field": "reported_at"}}:
+                return body
+            raise SystemExit("The demo's clock-change refusal was not verified.")
+    if (reply.status_code != 200 or not isinstance(body, dict) or "error" in body
+            or body.get("synthetic") is not True or body.get("data_origin") != "example"
+            or body.get("model_version") != "invented-city" or body.get("result") != "described" or "alternative" not in body
+            or not isinstance(body.get("request"), dict) or body["request"].get("issue") != service
+            or body["request"].get("reported_on") != day or not isinstance(body.get("answer"), dict)):
+        raise SystemExit("A manual answer could not be verified as an invented example.")
+    alternative = body.get("alternative")
+    if alternative is not None and (hour is not None or not isinstance(alternative, dict) or alternative.get("action") != "time"):
+        raise SystemExit("Unexpected follow-up in the invented recording.")
+    return body
+
+
 def _generate(args, work: Path) -> dict:
     from fastapi.testclient import TestClient
 
@@ -104,14 +132,20 @@ def _generate(args, work: Path) -> dict:
         raise SystemExit("Use Boston local time with whole seconds and no time zone suffix.")
     bundle = build(work, now)
 
-    client = TestClient(local_app(bundle, now=lambda: now, rate_limit_per_minute=10**9, lookup_rate_limit_per_minute=10**9))
+    app = local_app(bundle, now=lambda: now, rate_limit_per_minute=10**9, lookup_rate_limit_per_minute=10**9)
+    # Reuse the in-memory event loop for the many questions in a recording.
+    with TestClient(app) as client:
+        return _record_answers(client, now, args.neighborhoods)
+
+
+def _record_answers(client, now: pd.Timestamp, neighborhoods: bool) -> dict:
     options = client.get("/api/v1/options").json()
     samples = client.get("/api/v1/lookups/samples").json()
     recorded = {"recorded_at_boston_time": now.strftime("%Y-%m-%dT%H:%M:%S"), "today": now.strftime("%Y-%m-%d"),
                 "earliest_day": (now.normalize() - pd.Timedelta(days=max(DESCRIBED_DAYS_BACK))).strftime("%Y-%m-%d"), "options": options,
                 "samples": samples, "model": client.get("/api/v1/model").json(), "predictions": {}, "lookups": {}, "open_requests": {}}
     for entry in options["services"]:
-        for place in [""] + (options["neighborhoods"] if args.neighborhoods else []):
+        for place in [""] + (options["neighborhoods"] if neighborhoods else []):
             params = {"service": entry["name"], **({"neighborhood": place} if place else {})}
             recorded["predictions"][f"{entry['name']}|{place}"] = client.get("/api/v1/predictions", params=params).json()
     for sample in samples["samples"]:
@@ -119,11 +153,17 @@ def _generate(args, work: Path) -> dict:
         recorded["lookups"][sample["id"]] = {"status": reply.status_code, "body": reply.json(), "retry_after": reply.headers.get("retry-after")}
     days = [(now.normalize() - pd.Timedelta(days=back)).strftime("%Y-%m-%d") for back in DESCRIBED_DAYS_BACK]
     for entry in options["services"]:
+        service = entry["name"]
         for back, day in enumerate(days):
-            recorded["open_requests"][f"{entry['name']}|{day}"] = client.get("/api/v1/open-requests", params={"service": entry["name"], "reported_on": day}).json()
-            for hour in range(now.hour + 1 if back == 0 else 24 if back == 1 else 0):         # today and yesterday also by the hour, as the page asks for it then
-                recorded["open_requests"][f"{entry['name']}|{day}|{hour:02d}"] = client.get(
-                    "/api/v1/open-requests", params={"service": entry["name"], "reported_on": day, "reported_at": f"{hour:02d}:00"}).json()
+            item = f"{service}|{day}"
+            daily = _manual_answer(client, service, day)
+            recorded["open_requests"][item] = daily
+            # Keep the last two dates available by the hour. For older
+            # dates record hours only if the actual answer asks for them.
+            if back > 1 and (daily.get("alternative") or {}).get("action") != "time":
+                continue
+            for hour in range(now.hour + 1 if back == 0 else 24):
+                recorded["open_requests"][f"{item}|{hour:02d}"] = _manual_answer(client, service, day, hour)
     return recorded
 
 

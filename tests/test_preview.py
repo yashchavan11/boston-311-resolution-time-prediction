@@ -11,7 +11,9 @@ import json
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -22,6 +24,41 @@ sys.path.insert(0, str(ROOT / "deploy"))
 
 import build_preview
 import invented_city
+
+
+def check_manual_choices(data):
+    """All days, plus each available hour exactly where the form offers a time."""
+    clock = datetime.fromisoformat(data["recorded_at_boston_time"])
+    assert data["today"] == clock.date().isoformat()
+    assert data["earliest_day"] == (clock.date() - timedelta(days=60)).isoformat()
+    recorded = data["open_requests"]
+    expected, older_choices = set(), set()
+    for service in data["options"]["services"]:
+        name = service["name"]
+        for ago in range(61):
+            day = (clock.date() - timedelta(days=ago)).isoformat()
+            key = f"{name}|{day}"
+            expected.add(key)
+            daily = recorded[key]
+            assert daily["request"]["issue"] == name and daily["request"]["reported_on"] == day
+            assert daily["synthetic"] is True and daily["data_origin"] == "example"
+            needs_time = (daily["alternative"] or {}).get("action") == "time"
+            if ago > 1:
+                older_choices.add(needs_time)
+                if not needs_time:
+                    continue
+            for hour in range(clock.hour + 1 if ago == 0 else 24):
+                hour_key = f"{key}|{hour:02d}"
+                expected.add(hour_key)
+                body = recorded[hour_key]
+                if "error" in body:
+                    assert body["error"]["code"] == "invalid_clock_time"
+                    continue
+                assert body["synthetic"] is True and body["data_origin"] == "example"
+                assert body["request"]["issue"] == name and body["request"]["reported_on"] == day
+                assert body["alternative"] is None
+    assert older_choices == {True, False}
+    assert set(recorded) == expected
 
 
 @pytest.fixture(scope="module")
@@ -43,9 +80,8 @@ class TestWhatWasRecorded:
         data = json.loads(recorded.read_text(encoding="utf-8"))
         blocked = data["predictions"]["Illegal Graffiti|"]
         assert blocked["estimate"] is None and blocked["answer"]["reason"] == "held_back"
-        sample, = [s for s in data["samples"]["samples"] if s["issue"] == "Illegal Graffiti"]
-        case = data["lookups"][sample["id"]]["body"]
-        assert case["answer"]["reason"] == "held_back" and case["answer"]["stated"] is None
+        held = [data["lookups"][s["id"]]["body"]["answer"] for s in data["samples"]["samples"] if s["issue"] == "Illegal Graffiti"]
+        assert any(answer.get("reason") == "held_back" and answer["stated"] is None for answer in held)
         points = data["predictions"]["Needle Pickup|"]["estimate"]["closed_within"]
         assert [p["days"] for p in points if p.get("validation")] == [30]
 
@@ -55,7 +91,8 @@ class TestWhatWasRecorded:
         assert data["options"]["model_version"] == "invented-city" and data["options"]["features"] == {
             "open_requests": "counted", "lookup": "synthetic", "open_requests_validated": False}
         assert sorted(data["predictions"]) == sorted(f"{name}|" for name in names)
-        assert len(data["open_requests"]) == len(names) * (61 + 11 + 24) and data["today"] == "2026-12-10" and data["earliest_day"] == "2026-10-11", "61 days, and today and yesterday by the hour"
+        assert data["today"] == "2026-12-10"
+        check_manual_choices(data)
         for sample in data["samples"]["samples"]:
             assert sample["id"] in data["lookups"] and "reference" not in sample
         assert {entry["status"] for entry in data["lookups"].values()} == {200, 503}
@@ -157,6 +194,8 @@ def test_portable_has_no_fetch_and_every_displayed_choice_has_a_local_answer(tmp
     assert "fetch(" not in js and "__INVENTED_ANSWERS__" not in js
     data = json.loads(json.loads(js.split("Promise.resolve(JSON.parse(", 1)[1].split(")).then(function (data)", 1)[0]))
     assert data["options"]["synthetic"] is True and data["today"] == "2026-12-24"
+    check_manual_choices(data)
+    assert (out / "static" / "preview.js").stat().st_size < 16 * 1024 * 1024
     assert data["options"]["neighborhoods"]
     for service in data["options"]["services"]:
         for area in ["", *data["options"]["neighborhoods"]]:
@@ -172,7 +211,7 @@ def test_portable_has_no_fetch_and_every_displayed_choice_has_a_local_answer(tmp
         invented_city.main(["portable", str(out)])
 
 
-@pytest.mark.parametrize("change", ["unexpected", "nested", "flag", "partial", "text", "error", "source"])
+@pytest.mark.parametrize("change", ["unexpected", "nested", "flag", "partial", "text", "error", "source", "hour", "missing-hour"])
 def test_bad_or_mixed_recordings_do_not_create_a_preview(recorded, tmp_path, change):
     data = json.loads(recorded.read_text(encoding="utf-8"))
     if change == "unexpected":
@@ -187,9 +226,30 @@ def test_bad_or_mixed_recordings_do_not_create_a_preview(recorded, tmp_path, cha
         data["lookups"]["offline"]["body"]["error"]["message"] = "Unverified text"
     elif change == "source":
         data["model"]["data_origin"] = "city"
+    elif change in {"hour", "missing-hour"}:
+        rows = data["open_requests"]
+        yesterday = (datetime.fromisoformat(data["today"]).date() - timedelta(days=1)).isoformat()
+        key = next(k for k, row in rows.items() if k.count("|") == 1 and k.split("|")[1] < yesterday
+                   and (row["alternative"] or {}).get("action") == "time") + "|00"
+        if change == "hour":
+            rows[key]["data_origin"] = "city"
+        else:
+            del rows[key]
     else:
         data["predictions"].pop(next(iter(data["predictions"])))
     with pytest.raises(SystemExit):
+        build_preview.build(data, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("field", ["samples", "lookups", "open_requests"])
+def test_an_incomplete_recording_is_refused_before_replay(recorded, tmp_path, field):
+    data = json.loads(recorded.read_text(encoding="utf-8"))
+    if field == "samples":
+        data["samples"]["samples"] = [None]
+    else:
+        data[field][next(iter(data[field]))] = None
+    with pytest.raises(SystemExit, match="malformed"):
         build_preview.build(data, tmp_path / "out")
     assert not (tmp_path / "out").exists()
 
@@ -204,6 +264,37 @@ def test_recording_preserves_prior_file_and_refuses_naive_clock_mistakes(tmp_pat
         invented_city.main(["portable", str(tmp_path / "wrong"), "--now", "2026-12-10T10:00Z"])
 
 
-def test_invented_service_is_loopback_only():
+def _reply(status, body):
+    return SimpleNamespace(get=lambda *_args, **_kwargs: SimpleNamespace(status_code=status, json=lambda: body))
+
+
+@pytest.mark.parametrize(("day", "hour"), [("2026-03-08", 2), ("2026-11-01", 1)])
+def test_a_skipped_or_repeated_boston_hour_can_only_record_the_clock_refusal(day, hour):
+    from b311.serving.app import ERRORS
+
+    status, message = ERRORS["invalid_clock_time"]
+    body = {"error": {"code": "invalid_clock_time", "message": message, "field": "reported_at"}}
+    assert invented_city._manual_answer(_reply(status, body), "Pothole", day, hour) == body
+    for unexpected in (_reply(200, body), _reply(status, {"error": {**body["error"], "message": "Other"}})):
+        with pytest.raises(SystemExit, match="clock-change"):
+            invented_city._manual_answer(unexpected, "Pothole", day, hour)
+    with pytest.raises(SystemExit, match="manual answer"):
+        invented_city._manual_answer(_reply(status, body), "Pothole", day, hour + 1)
+
+
+@pytest.mark.parametrize("change", [
+    {"synthetic": False}, {"data_origin": "city"}, {"model_version": "unverified"},
+    {"result": "found"}, {"request": {"issue": "other"}}, {"alternative": {"action": "time"}},
+])
+def test_an_hour_never_uses_an_unverified_or_unresolved_answer(change):
+    day = "2026-12-24"
+    body = {"synthetic": True, "data_origin": "example", "model_version": "invented-city", "result": "described",
+            "request": {"issue": "Pothole", "reported_on": day}, "answer": {}, "alternative": None, **change}
+    with pytest.raises(SystemExit):
+        invented_city._manual_answer(_reply(200, body), "Pothole", day, 12)
+
+
+def test_invented_service_is_loopback_only(monkeypatch):
+    monkeypatch.setattr("uvicorn.run", lambda *_args, **_kwargs: pytest.fail("The guard must refuse before startup"))
     with pytest.raises(SystemExit, match="loopback"):
         invented_city.main(["serve", "--host", "0.0.0.0"])

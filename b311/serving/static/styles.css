@@ -435,12 +435,14 @@ body:where(.resident) {
 :where(.resident) .sample-arrow { font-size: 1.2rem; font-weight: 450; color: var(--muted); }
 :where(.resident) .case-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .9rem; background: var(--wash); color: var(--deep); }
 :where(.resident) .case-icon svg { width: 1.55rem; height: 1.55rem; }
-:where(.resident) [data-sample="pothole"] .case-icon { background: var(--usual-bg); }
-:where(.resident) [data-sample="delayed"] .case-icon { background: var(--longer-bg); }
-:where(.resident) [data-sample="reopened"] .case-icon { background: var(--closed-bg); }
+:where(.resident) .case-icon.mint { background: var(--usual-bg); }
+:where(.resident) .case-icon.gold { background: var(--longer-bg); color: #745118; }
+:where(.resident) .case-icon.sky { background: var(--closed-bg); color: #215877; }
+:where(.resident) .case-icon.lilac { background: #ede6f7; color: #5c467c; }
+:where(.resident) .case-icon.clay { background: var(--much-longer-bg); color: #8b4523; }
 :where(.resident) .case-copy { overflow-wrap: anywhere; line-height: 1.3; }
 :where(.resident) .case-copy small { display: block; margin-top: .13rem; font-size: .885rem; font-weight: 420; color: var(--muted); }
-:where(.resident) .extra button { grid-template-columns: minmax(0, 1fr) 1.25rem; min-height: 3.5rem; padding: .68rem .25rem; font-size: .95rem; }
+:where(.resident) .extra button { padding: .68rem .1rem; font-size: .97rem; }
 .resident summary { display: flex; align-items: center; gap: .5rem; cursor: pointer; padding: .65rem 0; min-height: 2.8rem; font-size: .95rem; font-weight: 620; color: var(--accent); list-style: none; }
 .resident summary::-webkit-details-marker { display: none; }
 .resident summary::before {
@@ -448,7 +450,8 @@ body:where(.resident) {
   transform: rotate(-45deg); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
 }
 .resident details[open] > summary::before { transform: rotate(45deg); }
-:where(.resident) #samples { border-top: 1px solid var(--line); }
+:where(.resident) #samples, :where(.resident) #status-examples { margin-top: .8rem; border-top: 1px solid var(--line); }
+:where(.resident) #samples summary { justify-content: center; }
 :where(.resident) #no-number { margin-top: .75rem; }
 .resident .primary, .resident a.button, .resident .actions button {
   width: 100%; padding: .87rem 1rem; min-height: 3.2rem; gap: .6rem; text-align: center;
@@ -465,9 +468,24 @@ body:where(.resident) {
 }
 .resident input::placeholder { color: var(--muted); opacity: 1; }
 .resident input[aria-invalid="true"] { border: 2px solid var(--error); }
+.resident .combo input { padding-right: 3.05rem; text-overflow: ellipsis; }
+.resident .issue-toggle {
+  position: absolute; top: .35rem; bottom: 0; right: 0; margin: auto 0; width: 3rem; height: 2.8rem;
+  min-height: 2.8rem; padding: 0; border: none; border-radius: .6rem; background: transparent;
+  color: var(--accent); font-size: 1.45rem; line-height: 1; font-weight: 470;
+}
+.resident .issue-toggle:hover { background: var(--wash); }
+.resident .issue-toggle:not(.clear-issue) span {
+  display: block; width: .5rem; height: .5rem; margin-top: -.23rem; transform: rotate(45deg);
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+}
+.resident [aria-expanded="true"] + .issue-toggle:not(.clear-issue) span { transform: rotate(225deg); margin-top: .23rem; }
+.resident .combo .current-issue { float: right; font-weight: 700; margin-inline-start: .25rem; }
+.resident .combo [aria-current="true"] { font-weight: 640; }
+.resident .combo [aria-current="true"][aria-selected="false"] { background: var(--usual-bg); }
 .resident .error { font-size: .94rem; font-weight: 530; }
 .resident .combo [role="listbox"] { border: 1px solid #82968c; border-radius: .75rem; max-height: min(16rem, 44svh); box-shadow: 0 .75rem 1.1rem rgb(15 48 39 / .17); }
-.resident .combo [role="option"] { padding: .79rem .85rem; min-height: 2.85rem; }
+.resident .combo [role="option"] { padding: .79rem .85rem; min-height: 2.85rem; overflow-wrap: anywhere; }
 :where(.resident) .submit-shortcut:not(:focus) { min-height: 0; }
 :where(.resident) .submit-shortcut:focus { position: static; width: auto; height: auto; clip: auto; min-height: 2.75rem; margin: .5rem 0; padding: .5rem 1rem; }
 :where(.resident) .chips ul, :where(.resident) .quick-dates { display: flex; flex-wrap: wrap; gap: .46rem; margin: 0; padding: 0; list-style: none; }
@@ -488,6 +506,14 @@ body:where(.resident) {
 .resident .actions { display: grid; gap: .55rem; }
 .resident .unavailable { padding: .5rem 0; }
 .resident .unavailable p { margin: 0 0 1rem; color: var(--muted); }
+.resident .status-help { margin-top: 1.5rem; }
+.resident .status-help h3 { margin: 0 0 .6rem; font-size: 1.05rem; font-weight: 670; letter-spacing: -.018em; }
+.resident .status-help details { border-top: 1px solid var(--line); }
+.resident .status-help details:last-of-type { border-bottom: 1px solid var(--line); }
+.resident .status-help summary { line-height: 1.35; padding-block: .8rem; }
+.resident .status-help p { font-size: .945rem; margin: 0 0 .9rem 1.45rem; }
+.resident .status-help p.contact { font-size: .91rem; margin: 1rem 0 .2rem; color: var(--muted); }
+.resident .status-help strong { color: var(--ink); white-space: nowrap; }
 :where(.resident) .answer { scroll-margin-top: 1rem; min-width: 0; }
 :where(.resident) .answer-top { position: relative; }
 :where(.resident) .eyebrow { margin: 0; font-size: 1rem; color: var(--muted); font-weight: 630; }
@@ -595,6 +621,10 @@ body:where(.resident) {
   }
   :where(.resident) .preview-note::before { background: #ffcb84; box-shadow: 0 0 0 4px #624824; }
   .resident input, .resident select { border-color: #a0baaf; }
+  :where(.resident) .case-icon.gold { color: #ffdf99; }
+  :where(.resident) .case-icon.sky { color: #c9e9ff; }
+  :where(.resident) .case-icon.clay { color: #ffceb1; }
+  :where(.resident) .case-icon.lilac { background: #473960; color: #e5d6ff; }
 }
 @media (forced-colors: active) {
   :where(.resident) .modes a[aria-current="page"] { border: 2px solid Highlight; }

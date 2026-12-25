@@ -32,6 +32,32 @@
     return !!(Array.isArray(places) && places.length && refinement && (refinement.offered || selected));
   }
 
+  // A selection is a value to replace. Only a new edit acts as a filter.
+  function issueChoices(all, text, selected) {
+    var query = text === selected ? "" : text.trim().toLowerCase();
+    var words = query.replace(/[^a-z0-9]+/g, "");
+    var aliases = {
+      "Missed Waste Pick-up": "missed trash garbage collection",
+      "Street Light Outage": "broken street lamp lights",
+      "Fallen Tree or Branches": "downed tree",
+      "Pruning Request": "tree trimming",
+      "Illegal Dumping or Disposal": "dumped garbage",
+      "Pothole": "hole in road",
+      "Litter & Debris": "litter and debris",
+      "Abandoned Vehicles": "abandoned car"
+    };
+    function rank(service) {
+      if (!query) { return 0; }
+      var name = service.name.toLowerCase();
+      if (name.startsWith(query)) { return 0; }
+      if (name.includes(query) || (words && name.replace(/[^a-z0-9]+/g, "").includes(words))) { return 1; }
+      return Object.hasOwn(aliases, service.name) && aliases[service.name].includes(query) ? 2 : -1;
+    }
+    return all.filter(function (service) { return rank(service) >= 0; }).sort(function (a, b) {
+      return rank(a) - rank(b) || a.name.localeCompare(b.name);
+    });
+  }
+
   function evidenceCopy(data, config) {
     var example = data ? data.data_origin === "example" : config.fixture === true || config.recorded === true;
     var banner = config.notice || "";
@@ -79,10 +105,76 @@
     return blocks;
   }
 
+  // Icons follow the actual issue, even when a small fixture substitutes a
+  // different service. The cards remain readable without the artwork.
+  function issueArt(name) {
+    var shapes = {
+      "Pothole": ["mint", "M7 3 3 21M17 3l4 18M12 3v4m0 10v4M6 12l3-2 4 1 3-1 2 3-4 2-4-1-3 1z"],
+      "Illegal Parking": ["gold", "M6 3h12q3 0 3 3v12q0 3-3 3H6q-3 0-3-3V6q0-3 3-3ZM10 17V7h3.5a3 3 0 1 1 0 6H10"],
+      "Street Light Outage": ["sky", "M4 21h8M8 21V7a4 4 0 0 1 8 0v1m-4 4a4 4 0 0 1 8 0zM16 15v2m-4-2-1 1m9-1 1 1"],
+      "Missed Waste Pick-up": ["sky", "M2 5h12v12H8m-4 0H2V5m12 4h4l4 5v3h-2m-4 0h-2M8 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0m12 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0M6 9l4 4m0-4-4 4"],
+      "Fallen Tree or Branches": ["mint", "M3 21h18M4 18l8-7M6 16v-5m3 2h5M9 10a3.5 3.5 0 0 1 3-6 4 4 0 0 1 7 3 4 4 0 0 1-1 8l-3 .2"],
+      "Construction Debris": ["clay", "M2.5 20h19M5 17l4-13h2l4 13H5Zm2-6h6m-5-3h4m4 5 2-2 3 4-2 2Z"],
+      "Sidewalk Repair": ["sky", "M8 3h8l5 18H3zM7 8h10m-12 6h14M12 3v5m0 6v7m-1-12-1 2 3 1-1 2"],
+      "Improper Trash Storage": ["clay", "M4 7h16M6 7l1 14h10l1-14m-9 0V4h6v3m-3 3v5m0 2.5v.2"],
+      "Overflowing Trash": ["gold", "M4 9h16M6 9l1.5 12h9L18 9M8 8 6 5l3-2 2 3 4-4 3 3-2 3m-6 5 .4 4m3.6-4-.4 4"],
+      "Litter & Debris": ["gold", "M2 19h20M6 16 4 8l4-1 3 8-5 1Zm-2-8-.5-3 3-.8L8 7m6 5 2-3 3 1 2 4-3 2-4-1zM13 5l2-1m5 2 1-2"],
+      "Park Groundskeeping": ["mint", "M4 10h12v5H4zm-2 5h16M5 15v5m10-5v5M9 9V6m11 14v-8m-4-5a4 4 0 1 1 4 5"],
+      "Pruning Request": ["mint", "M9 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm12 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM8 15 19 3M16 15 5 3"],
+      "Bridge Maintenance": ["sky", "M2 14h20M6 20V4m12 16V4M2 10l4-5q6 10 12 0l4 5M10 10v4m4-4v4M2 20h2m6 0h4m6 0h2"],
+      "Illegal Graffiti": ["lilac", "M10 10h9v10H9V10zm-1 0 2-4h6l2 4m-6-4V3h3v3m-6 7h8M7 4H4M7 6 3 8M7 2 4 1"],
+      "Needle Pickup": ["lilac", "M3 21l5-5m-2-2 4 4 8-8-4-4-8 8Zm6-10 8 8m-4-4 4-4m-2-2 4 4M9 11l2 2m1-5 2 2"],
+      "Abandoned Vehicles": ["clay", "M3 17V11l3-6h12l3 6v6H3Zm0-6h18M6 14h2m8 0h2M5 17v3m14-3v3M12 5v6"],
+      "Illegal Dumping or Disposal": ["clay", "M8 8 6 3l4 1 3-1-2 5M7 8h5m-4 0C2 12 1 20 6 20h7m-2-12 3 3m1 2h6v7h-6zm0 0 3 3 3-3"],
+      "pending": ["gold", "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 7v5l3 2"],
+      "missing": ["lilac", "M3 10a7 7 0 1 1 14 0 7 7 0 1 1-14 0m12 5 6 6M7 10h6"],
+      "unknown": ["sky", "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M9 9a3 3 0 1 1 4 3q-1 .5-1 2m0 3v.1"],
+      "removed": ["clay", "M14 3H5v18h14V8l-5-5v5h5M9 12l6 6m0-6-6 6"],
+      "old-file": ["gold", "M4 6h16v15H4zM8 3v5m8-5v5M4 11h16M9 16h6"],
+      "expired": ["clay", "M5 3h14M5 21h14M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4"],
+      "offline": ["sky", "M3 3l18 18M3 8q1.5-1.5 3-2m5-1q5-1 10 3M6 12q2-2 5-2m-2 6q3-2 6 0m-3 4h.1"]
+    };
+    return Object.hasOwn(shapes, name) ? shapes[name] : ["mint", "M5 4h14v16H5zM9 9h6m-6 4h6m-6 4h3"];
+  }
+
+  function exampleGroups(entries) {
+    var special = {
+      pending: ["Just submitted", "Waiting for the report to appear"],
+      missing: ["Report missing", "No matching request in the latest file"],
+      removed: ["No longer listed", "A previously listed report disappeared"],
+      unknown: ["Unclear status", "The status can’t be interpreted"],
+      "old-file": ["Delayed update", "The last update was 3 days ago"],
+      expired: ["Expired records", "Too old for an estimate"],
+      offline: ["Service unavailable", "The status check is offline"]
+    };
+    var main = ["pothole", "delayed", "reopened"], seen = new Set(), keys = new Set();
+    var featured = [], issues = [], exceptions = [];
+    function add(entry) {
+      if (!entry || typeof entry.id !== "string" || !/^[a-z]+(?:-[a-z]+)*$/.test(entry.id) ||
+          entry.id.length > 32 || keys.has(entry.id) || typeof entry.issue !== "string" || !entry.issue.trim() ||
+          typeof entry.shows !== "string" || !entry.shows.trim()) { return; }
+      keys.add(entry.id);
+      if (Object.hasOwn(special, entry.id)) {
+        exceptions.push({id: entry.id, icon: entry.id, title: special[entry.id][0], note: special[entry.id][1]});
+        return;
+      }
+      var key = entry.issue.trim().toLowerCase();
+      if (seen.has(key)) { return; }
+      seen.add(key);
+      var primary = main.includes(entry.id);
+      var note = entry.id === "reopened" ? "Closed and opened again" : entry.id === "delayed" ? "Still open after 2 days" : entry.shows;
+      (primary ? featured : issues).push({id: entry.id, icon: entry.issue, title: entry.issue, note: note});
+    }
+    main.forEach(function (id) { add(entries.find(function (e) { return e && e.id === id; })); });
+    entries.forEach(add);
+    issues.sort(function (a, b) { return a.title.localeCompare(b.title); });
+    return {featured: featured, issues: issues, exceptions: exceptions};
+  }
+
   // These helpers can be tested with invented text nodes without loading a page.
-  if (typeof window === "undefined" && typeof module === "object" && module.exports) {
-    module.exports = { describeAnswer: describeAnswer, canRefine: canRefine, evidenceCopy: evidenceCopy,
-                       filingEvidence: filingEvidence, filingDetails: filingDetails };
+  if (typeof document === "undefined" && typeof module === "object" && module.exports) {
+    module.exports = { describeAnswer: describeAnswer, canRefine: canRefine, issueChoices: issueChoices, evidenceCopy: evidenceCopy,
+                       filingEvidence: filingEvidence, filingDetails: filingDetails, issueArt: issueArt, exampleGroups: exampleGroups };
     return;
   }
 
@@ -104,6 +196,8 @@
   var sampleArea = document.getElementById("sample-area");
   var sampleList = document.getElementById("sample-list");
   var otherSamples = document.getElementById("other-samples");
+  var specialSamples = document.getElementById("special-samples");
+  var statuses = document.getElementById("status-examples");
   var sampleError = document.getElementById("sample-error");
   var backExamples = document.getElementById("back-examples");
   var title = document.getElementById("reported-title");
@@ -169,8 +263,8 @@
     lede.textContent = !reported ? (evidence.example
       ? "Explore a made-up estimate for a new request. A closed case doesn’t always mean the issue was fixed."
       : "See when the City might mark a new request closed. Closing the case doesn’t always mean the issue was fixed.")
-      : enabled ? "Compare your wait with similar 311 requests that were still open after the same amount of time."
-      : "The City’s tracker has the latest status. You can also estimate a wait here before you file.";
+      : enabled ? "Try an experimental comparison with made-up reports that were still open after the same wait."
+      : "Use the City’s tracker for your case. For a new issue, you can check the likely wait before you file.";
     notice.textContent = evidence.banner;
     notice.hidden = !evidence.banner;
     document.getElementById("footer-data").textContent = evidence.footer;
@@ -183,15 +277,23 @@
     var error = document.getElementById(prefix + "-error");
     var feedback = document.getElementById(prefix + "-feedback");
     var visible = [], active = -1, chosen = "";
+    var toggle = el("button", null, "issue-toggle");
+    toggle.type = "button";
+    toggle.setAttribute("aria-controls", list.id);
+    var symbol = el("span");
+    symbol.setAttribute("aria-hidden", "true");
+    toggle.appendChild(symbol);
+    input.parentNode.insertBefore(toggle, list);
+    function updateToggle() {
+      var populated = input.value.length > 0;
+      toggle.setAttribute("aria-label", populated ? "Clear issue and show all choices" : "Browse all issue types");
+      toggle.classList.toggle("clear-issue", populated);
+      symbol.textContent = populated ? "×" : "";
+    }
+    updateToggle();
 
     function matches(query) {
-      var q = query.trim().toLowerCase(), all = (options && options.services) || [];
-      var ranked = all.filter(function (s) { return !q || s.name.toLowerCase().indexOf(q) !== -1; });
-      ranked.sort(function (a, b) {
-        var as = a.name.toLowerCase().indexOf(q) === 0 ? 0 : 1, bs = b.name.toLowerCase().indexOf(q) === 0 ? 0 : 1;
-        return as !== bs ? as - bs : a.name.localeCompare(b.name);
-      });
-      return ranked;
+      return issueChoices((options && options.services) || [], query, chosen);
     }
     function setActive(i) {
       var items = list.querySelectorAll('[role="option"]');
@@ -201,6 +303,7 @@
       else { input.removeAttribute("aria-activedescendant"); }
     }
     function open() {
+      if (!options) { return; }
       visible = matches(input.value);
       clear(list);
       feedback.textContent = visible.length ? visible.length + (visible.length === 1 ? " issue type." : " issue types.") + " Use the arrow keys, then Enter." : "No matching issue type.";
@@ -213,12 +316,18 @@
         var option = el("li", service.name);
         option.id = prefix + "-option-" + i;
         option.setAttribute("role", "option"); option.setAttribute("aria-selected", "false");
+        if (service.name === chosen) {
+          option.setAttribute("aria-current", "true");
+          var check = el("span", "✓", "current-issue");
+          check.setAttribute("aria-hidden", "true"); option.appendChild(check);
+        }
         if (prefix === "service" && service.status !== "supported") { option.appendChild(el("span", "no estimate available", "tag")); }
         option.addEventListener("mousedown", function (event) { event.preventDefault(); });
         option.addEventListener("click", function () { choose(i); });
         list.appendChild(option);
       });
       list.hidden = false; input.setAttribute("aria-expanded", "true");
+      list.scrollTop = 0;
       setActive(-1);
     }
     function close() {
@@ -229,10 +338,14 @@
       set(visible[i].name); close();
       onChoose(chosen);
     }
-    function set(name) { chosen = name; input.value = name; fieldError(error, input, ""); }
+    function set(name) { chosen = name; input.value = name; input.scrollLeft = 0; updateToggle(); fieldError(error, input, ""); }
     // Enter also accepts a fully typed catalog match.
     function settle(announce) {
       var service = findService(input.value);
+      if (!service && input.value.trim()) {
+        var candidates = matches(input.value);
+        if (candidates.length === 1) { service = candidates[0]; }
+      }
       if (service) {
         var changed = service.name !== chosen;
         set(service.name); close();
@@ -242,26 +355,43 @@
       return false;
     }
     input.addEventListener("input", function () {
+      updateToggle();
       fieldError(error, input, "");
       if (chosen && input.value !== chosen) { chosen = ""; onEdit(); }      // the answer on the screen no longer matches this field
       open();
     });
-    input.addEventListener("click", function () { if (options && list.hidden) { open(); } });
+    function selectCommitted() {
+      if (chosen && input.value === chosen) { input.select(); }
+    }
+    input.addEventListener("focus", selectCommitted);
+    input.addEventListener("click", function () {
+      if (options && list.hidden) { selectCommitted(); open(); }
+    });
+    toggle.addEventListener("mousedown", function (event) { event.preventDefault(); });
+    toggle.addEventListener("click", function () {
+      var clearValue = !!input.value;
+      if (clearValue) { set(""); onEdit(); }
+      input.focus();
+      if (clearValue || list.hidden) { open(); } else { close(); }
+    });
     input.addEventListener("blur", function () {
       setTimeout(function () { if (document.activeElement !== input) { close(); } }, 120);
     });
     input.addEventListener("keydown", function (event) {
       var isOpen = !list.hidden;
+      if (event.isComposing) { return; }
       if (event.key === "ArrowDown") {
         event.preventDefault();
         if (!isOpen) { open(); }
         if (visible.length) { setActive(Math.min(active + 1, visible.length - 1)); }
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
-        if (isOpen && visible.length) { setActive(Math.max(active - 1, 0)); }
+        if (!isOpen) { open(); }
+        if (visible.length) { setActive(active === -1 ? visible.length - 1 : Math.max(active - 1, 0)); }
       } else if (event.key === "Home" && isOpen && visible.length) { event.preventDefault(); setActive(0);
       } else if (event.key === "End" && isOpen && visible.length) { event.preventDefault(); setActive(visible.length - 1);
       } else if (event.key === "Enter" && isOpen && active >= 0) { event.preventDefault(); choose(active);
+      } else if (event.key === "Enter" && isOpen && visible.length === 1 && input.value.trim()) { event.preventDefault(); choose(0);
       } else if (event.key === "Escape" && isOpen) { event.preventDefault(); close(); }
     });
     return {
@@ -269,14 +399,18 @@
       value: function () { return chosen; },
       set: set,
       settle: settle,
-      reset: function () { chosen = ""; input.value = ""; fieldError(error, input, ""); close(); },
+      reset: function () { set(""); close(); },
       fail: function (message) { fieldError(error, input, message); input.focus(); },
       close: close
     };
   }
 
   var planningCombo = combo("service", function (name) { askPlanning(name, ""); }, function () { forget("planning"); showShortcuts(true); });
-  var describedCombo = combo("described-service", function () { manualEdited(); }, manualEdited);
+  var describedCombo = combo("described-service", describeIssueChanged, describeIssueChanged);
+  function describeIssueChanged() {
+    manualEdited();
+    showTimeField();
+  }
   function manualEdited() {
     if (lastAsked.reported) { forget("reported"); reportedAsk.hidden = false; }
   }
@@ -314,9 +448,11 @@
     } else if (focus) { planningCombo.input.focus(); }
   }
   function resetReported() {
+    reportedOff.querySelectorAll("details[open]").forEach(function (item) { item.open = false; });
     describeForm.reset(); describedCombo.reset();
     fieldError(reportedOnError, reportedOn, "");
     samples.open = false;
+    statuses.open = false;
     showTimeField();
     setDescribeOpen(false);
     reportedAsk.hidden = false;
@@ -358,6 +494,7 @@
     var describeOn = features().open_requests === "counted" && !!(options && options.synthetic);
     var show = describeOn && (open || !examples);
     sampleArea.hidden = !examples || show;
+    samples.hidden = !examples || show || !(otherSamples.firstChild || specialSamples.firstChild);
     describeForm.hidden = !show;
     noNumber.hidden = show || !describeOn;
     noNumberButton.setAttribute("aria-expanded", String(show));
@@ -388,7 +525,7 @@
         reportedOn.min = CONFIG.earliestDay || relativeDate(730);
         if (CONFIG.recorded) {
           reportedAt.step = "3600";
-          document.getElementById("reported-at-hint").textContent = "This saved demo has whole hours for today and yesterday only.";
+          document.getElementById("reported-at-hint").textContent = "Use a whole hour, such as 9 AM. Leave it blank if you’re unsure.";
         }
         var listed = document.getElementById("common-list");
         clear(listed);
@@ -420,17 +557,13 @@
   }
 
   function icon(key) {
-    var paths = {
-      pothole: "M7 3 3 21M17 3l4 18M12 3v4m0 10v4M6 12l3-2 4 1 3-1 2 3-4 2-4-1-3 1z",
-      delayed: "M7 20V4h6a5 5 0 1 1 0 10H7M3 6v12a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3V6a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3z",
-      reopened: "M4 4v6h6M4 10a8 8 0 1 1 2 8M12 8v5l3 2"
-    };
-    var holder = el("span", null, "case-icon");
+    var art = issueArt(key);
+    var holder = el("span", null, "case-icon " + art[0]);
     var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     var path = document.createElementNS(svg.namespaceURI, "path");
     holder.setAttribute("aria-hidden", "true");
     svg.setAttribute("viewBox", "0 0 24 24");
-    path.setAttribute("d", paths[key]);
+    path.setAttribute("d", art[1]);
     path.setAttribute("stroke", "currentColor");
     path.setAttribute("stroke-width", "1.8");
     path.setAttribute("stroke-linecap", "round");
@@ -441,42 +574,45 @@
   }
 
   function loadSamples() {
-    clear(sampleList); clear(otherSamples);
-    sampleError.hidden = true;
-    var featured = { pothole: "Reported 2 days ago", delayed: "Still open after 2 days", reopened: "Closed and opened again" };
+    clear(sampleList); clear(otherSamples); clear(specialSamples);
+    samples.hidden = true; statuses.hidden = true; sampleError.hidden = true;
     function failed() {
       sampleError.className = "error";
       sampleError.hidden = false;
-      sampleError.textContent = "Examples are unavailable. You can still enter an issue and a date.";
+      sampleError.textContent = features().open_requests === "counted"
+        ? "Examples are unavailable. You can still enter an issue and a date."
+        : "Examples are unavailable. Try again later or check with Boston 311.";
     }
     extras.ask({ kind: "samples" }, {
       onWaiting: function () { sampleError.className = "hint"; sampleError.hidden = false; sampleError.textContent = "Getting examples…"; },
       onReply: function (reply) {
         if (reply.status !== 200 || !reply.body || reply.body.synthetic !== true || !Array.isArray(reply.body.samples)) { failed(); return; }
+        var groups = exampleGroups(reply.body.samples);
+        if (!groups.featured.length && !groups.issues.length) { failed(); return; }
         sampleError.hidden = true;
-        function add(sample, feature) {
-          if (!Core.validExample(sample.id)) { return; }
-          var item = el("li"), button = el("button");
-          button.type = "button"; button.dataset.sample = sample.id;
-          var copy = el("span", sample.issue, "case-copy");
-          if (feature) { button.appendChild(icon(sample.id)); }
-          copy.appendChild(el("small", feature || sample.shows));
-          button.appendChild(copy);
-          var arrow = el("span", "→", "sample-arrow");
-          arrow.setAttribute("aria-hidden", "true");
-          button.appendChild(arrow);
-          button.addEventListener("click", function () {
-            ask("reported", {kind: "lookup", sample: sample.id}, {eyebrow: sample.issue});
+        function fill(menu, entries) {
+          entries.forEach(function (sample) {
+            if (!Core.validExample(sample.id)) { return; }
+            var item = el("li"), button = el("button");
+            button.type = "button"; button.dataset.sample = sample.id;
+            var copy = el("span", sample.title, "case-copy");
+            button.appendChild(icon(sample.icon));
+            copy.appendChild(el("small", sample.note));
+            button.appendChild(copy);
+            var arrow = el("span", "→", "sample-arrow");
+            arrow.setAttribute("aria-hidden", "true");
+            button.appendChild(arrow);
+            button.addEventListener("click", function () {
+              ask("reported", {kind: "lookup", sample: sample.id}, {eyebrow: sample.title, origin: button});
+            });
+            item.appendChild(button); menu.appendChild(item);
           });
-          item.appendChild(button);
-          (feature ? sampleList : otherSamples).appendChild(item);
         }
-        Object.keys(featured).forEach(function (key) {
-          var sample = reply.body.samples.find(function (s) { return s.id === key; });
-          if (sample) { add(sample, featured[key]); }
-        });
-        reply.body.samples.filter(function (s) { return !Object.hasOwn(featured, s.id); }).forEach(function (s) { add(s); });
-        samples.hidden = !otherSamples.firstChild;
+        fill(sampleList, groups.featured);
+        fill(otherSamples, groups.issues);
+        fill(specialSamples, groups.exceptions);
+        statuses.hidden = !specialSamples.firstChild;
+        samples.hidden = sampleArea.hidden || !(otherSamples.firstChild || specialSamples.firstChild);
       },
       onFailed: failed
     });
@@ -554,9 +690,11 @@
       return;
     }
     if (reply.status === 503 && error.code === "lookup_unavailable") {
-      var extra = features().open_requests !== "off" ? [describeButton()] : [];
-      drawProblem(view, "The lookup is not available right now", ["This example shows a temporary outage. You can try entering the details instead."],
-                  function () { askAgain(view); }, extra.concat([officialLink("Track your request with Boston 311", TRACKER, true)]));
+      var manual = features().open_requests === "counted";
+      var extra = manual ? [describeButton()] : [];
+      var message = "This example shows a temporary outage. " + (manual ? "Enter an issue and date or try another example." : "Try another example.");
+      drawProblem(view, "The lookup is not available right now", [message], null,
+                  extra.concat([officialLink("Track your request with Boston 311", TRACKER, true)]));
       return;
     }
     if (reply.status === 404 && error.code === "not_enabled") {
@@ -597,7 +735,15 @@
     forget("reported"); resetReported();
     (sampleList.querySelector("button") || title).focus();
   });
-  function today() { return CONFIG.today || (options && options.today_boston) || Core.bostonToday(); }
+  function today() { return CONFIG.today || Core.bostonToday(); }
+  function refreshBounds() {
+    if (!options || CONFIG.recorded || reportedOn.max === today()) { return; }
+    reportedOn.max = today();
+    reportedOn.min = relativeDate(730);
+    showTimeField();
+  }
+  window.addEventListener("focus", refreshBounds);
+  reportedOn.addEventListener("focus", refreshBounds);
   function relativeDate(days) {
     var date = new Date(today() + "T12:00:00Z");
     date.setUTCDate(date.getUTCDate() - days);
@@ -605,8 +751,11 @@
   }
   function showTimeField() {
     var day = reportedOn.value;
-    var allowed = !!day && day <= today() && day >= (CONFIG.recorded ? relativeDate(1) : reportedOn.min);
+    var allowed = !!day && day <= today() && day >= reportedOn.min &&
+      (!CONFIG.recorded || (typeof CONFIG.hasRecordedHours === "function" && CONFIG.hasRecordedHours(describedCombo.value(), day)));
     reportedAtField.hidden = !allowed;
+    reportedAt.max = CONFIG.recorded && day === today() && CONFIG.recordedAtBostonTime
+      ? CONFIG.recordedAtBostonTime.slice(11, 13) + ":00" : "";
     if (!allowed) { reportedAt.value = ""; }
     fieldError(reportedAtError, reportedAt, "");
     document.querySelectorAll("[data-back]").forEach(function (button) {
@@ -620,13 +769,13 @@
     showTimeField();
   }
   document.querySelectorAll("[data-back]").forEach(function (button) {
-    button.addEventListener("click", function () { reportedOn.value = relativeDate(Number(button.dataset.back)); dateChanged(); });
+    button.addEventListener("click", function () { refreshBounds(); reportedOn.value = relativeDate(Number(button.dataset.back)); dateChanged(); });
   });
   reportedOn.addEventListener("input", dateChanged);
   reportedAt.addEventListener("input", function () { manualEdited(); fieldError(reportedAtError, reportedAt, ""); });
   describeForm.addEventListener("submit", function (event) {
     event.preventDefault();
-    describedCombo.close();
+    refreshBounds(); describedCombo.close();
     if (!describedCombo.settle(false)) { describedCombo.fail("Choose what you reported from the list."); return; }
     var day = reportedOn.value;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today() || day < reportedOn.min) {
@@ -635,8 +784,9 @@
       reportedOn.focus(); return;
     }
     var time = reportedAtField.hidden ? "" : reportedAt.value.slice(0, 5);
-    if (reportedAt.validity.badInput || (CONFIG.recorded && time && !time.endsWith(":00"))) {
-      fieldError(reportedAtError, reportedAt, CONFIG.recorded ? "Choose a whole hour in the saved demo." : "Enter a time or leave it blank.");
+    if (reportedAt.validity.badInput || reportedAt.validity.rangeOverflow || (CONFIG.recorded && time && !time.endsWith(":00"))) {
+      fieldError(reportedAtError, reportedAt, reportedAt.validity.rangeOverflow ? "Choose an hour no later than " + reportedAt.max + " Boston time."
+        : CONFIG.recorded ? "Choose a whole hour in the saved demo." : "Enter a time or leave it blank.");
       reportedAt.focus(); return;
     }
     ask("reported", { kind: "described", service: describedCombo.value(), reportedOn: day, reportedAt: time }, { eyebrow: describedCombo.value() });
@@ -672,7 +822,16 @@
   function appendStartOver(parent) {
     var holder = el("p", null, "again"), button = el("button", "Check another request", "link");
     button.type = "button";
-    button.addEventListener("click", function () { forget("reported"); lastAsked.reported = null; resetReported(); restoreForm("reported", true); });
+    button.addEventListener("click", function () {
+      var previous = lastAsked.reported;
+      var origin = previous && previous.context.origin;
+      forget("reported");
+      if (origin && origin.isConnected) {
+        reportedAsk.hidden = false; setDescribeOpen(false); origin.focus();
+      } else {
+        resetReported(); restoreForm("reported", true);
+      }
+    });
     holder.appendChild(button); parent.appendChild(holder);
   }
 
@@ -814,7 +973,7 @@
     lists.cancel(); extras.cancel();
     forget("reported"); forget("planning");
     resetReported(); resetPlanning();
-    clear(sampleList); clear(otherSamples);
+    clear(sampleList); clear(otherSamples); clear(specialSamples);
     options = null;
     reportedAsk.hidden = true;
     planningForm.hidden = true;
