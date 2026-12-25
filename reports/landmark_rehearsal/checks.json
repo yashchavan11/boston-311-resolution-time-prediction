@@ -1,0 +1,18 @@
+{
+  "scope": "invented_only",
+  "plan": "c8b7ffb402cda0855b438b9861a32fb08f4a29cc",
+  "implementation": "ddbefce4563e51aa44d14c0c26e45fafe7ce7948",
+  "observation_guard": "0399c9b7751019bba6b52f0d01105140d6f842cc",
+  "sha256_lf": {
+    "docs/product/landmark_rehearsal_plan.md": "1155cb64aed9838395a7ca8564be8d05488bd228d88cc36e8228468c4accedaf",
+    "benchmarks/new_modeling/lifecycle.py": "7f673874908432d8bfd6ece672ff9ded41d315cd8dbf8572758e0e0e79d35d3f",
+    "benchmarks/new_modeling/landmark_rehearsal.py": "251b92ddc9c8986d96137fd92586f5d592d297b6c762fb762ada25b360e2cbe0"
+  },
+  "checks": {
+    "null": "stop",
+    "weak": "stop",
+    "strong": "detected",
+    "shuffled_controls": "stop",
+    "real_study": "locked"
+  }
+}
