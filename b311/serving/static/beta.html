@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Boston 311 Wait Times · Independent beta</title>
+  <meta name="description" content="Find the City’s tracker, understand a Boston 311 status or see a likely wait before you file a new request.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23126451'/%3E%3Cpath d='M16 6v10l7 4' stroke='white' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./beta.css">
+  <script src="./beta.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the main content</a>
+  <header class="site-head">
+    <a class="identity" href="./" aria-label="Boston 311 Wait Times home">
+  <svg aria-hidden="true" viewBox="0 0 42 42" width="42" height="42" fill="none">
+    <path d="M4 20a17 17 0 1 1 32 8 17 17 0 0 1-15 9H5l4-6a17 17 0 0 1-5-11Z" fill="#126451"/>
+    <path d="M21 10v11l7 4M14 13l-2 3m16-3 2 3" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="21" cy="21" r="2.4" fill="#ffce87"/>
+  </svg>
+  <span>Boston 311 <span class="brand-accent">Wait Times</span></span>
+</a>
+    <a class="about-link" id="about-link" href="#about">How it works</a>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="journey">
+      <section class="intro" aria-labelledby="page-question">
+        <p class="independent">Independent beta</p>
+        <h1 id="page-question">Already filed a request?</h1>
+        <p class="lede" id="intro-text">Check the City’s latest update on your report. For a new issue, you can check the likely wait before you file.</p>
+      <svg viewBox="0 0 530 224" class="harbor" aria-hidden="true" focusable="false" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <pattern id="glass" width="8" height="10" patternUnits="userSpaceOnUse"><path d="M1 2h4v5H1z" fill="#e3f2de" opacity=".6"/></pattern>
+    <pattern id="oak" width="7" height="9" patternUnits="userSpaceOnUse"><path d="M1 1h3v5H1z" fill="#fff5d8" opacity=".62"/></pattern>
+    <path id="bird" d="M0 2q5-3 10 2Q14-1 20 0"/>
+  </defs>
+  <circle cx="360" cy="92" r="62" fill="#f7c778"/>
+  <g stroke="#315c56" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
+    <use href="#bird" x="36" y="60"/><use href="#bird" x="64" y="46"/><use href="#bird" x="357" y="15"/>
+    <use href="#bird" x="383" y="28"/><use href="#bird" x="477" y="59"/>
+  </g>
+  <path d="M5 167v-25h25v-18h14v11h13V95h8v-7h21v41h19v-17h30v24h31V83h15v-8h22v45h22v-14h27v19h18V92h23v19h28V69h16v-4h17v49h17v-8h29V83h10v-8h12v53h24V98h13v12h20v37h17v22z" fill="#c2d9ca"/>
+  <path d="M156 164V89h32v75zm112 0v-55h37v55zm174 0v-48h32v48z" fill="url(#glass)"/>
+  <path d="M120 165V83l27-12v94z" fill="#86b7ab"/><path d="M126 90v70m7-72v72m7-75v75" stroke="#e5f0dc" stroke-width="2"/>
+  <path d="M175 164V69l23-12 9 8v99z" fill="#457e77"/><path d="M180 77l18-10v97h-18z" fill="url(#glass)"/><path d="M198 57v107h9V65z" fill="#265c54"/>
+  <path d="M191 59V44m6 15V31" stroke="#376b64" stroke-width="2"/>
+  <path d="M212 165V85h7V60l5-8h14l8 14v99z" fill="#ef9766"/><path d="M224 58h15l4 8v95h-19z" fill="url(#oak)"/>
+  <path d="M260 164V89h43v75z" fill="#396f69"/><path d="M265 94h35v69h-35z" fill="url(#glass)"/>
+  <path d="M302 164V58h15V42h7v-6h15v6h7v122z" fill="#649789"/><path d="M322 43h19v121h-19z" fill="url(#glass)"/>
+  <path d="M326 36V20m8 16V27" stroke="#44776c" stroke-width="1.7"/>
+  <path d="M359 162V75h4V58h19v17h4v87z" fill="#eae2bb"/>
+  <path d="M360 59l12-26 13 26zm-3 17h31v4h-31z" fill="#1f554b"/>
+  <path d="M372 35V24m-8 60v64m6-64v64m6-64v64m6-64v64" stroke="#41766a" stroke-width="2.5"/>
+  <circle cx="372.5" cy="67" r="6.5" fill="#fff9e6" stroke="#315e52" stroke-width="1.5"/>
+  <path d="M373 63v4l3 2" stroke="#315e52" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M399 162v-39h11V95l18-13 15 13v67z" fill="#8eb9a7"/><path d="M414 96h24v65h-24z" fill="url(#glass)"/>
+  <path d="M31 163v-15h45v-12h22v-15h33v16h22v-21h24v24h37v-23h36v19h22v-8h17v-10h30v22h18v-23h21v22h35v-12h17v15h52v-13h18v22h26v13z" fill="#214f49"/>
+  <path d="M103 128h25v34h-25zm54-6h19v36h-19zm65 0h23v40h-23zm71 0h23v40h-23zm49 0h14v39h-14zm126 12h10v26h-10z" fill="url(#glass)"/>
+  <g fill="#ed946a">
+    <path d="M219 164v-20h4v-5h28v5h4v20zM380 164v-18l18-9 18 9v18zM431 164v-16l15-6 15 6v16z"/>
+  </g>
+  <path d="M226 148h23v16h-23zm158 0h29v16h-29zm50 4h22v12h-22z" fill="url(#oak)"/>
+  <g stroke="#f6f2de" stroke-width="1.45">
+    <path d="M77 71L19 152M77 80l-44 72m44-62-30 62m30-51-16 51m16-81 70 81M77 83l54 69M77 96l38 56M77 110l22 42"/>
+    <path d="M149 95l-38 57m38-47-24 47m24-35-11 35m11-57 59 57m-59-47 44 47m-44-35 29 35m-29-23 16 23"/>
+  </g>
+  <path d="M8 151h217v7H8zM70 166l5-106 2-9 3 9 5 106h-6l-2-38-2 38zM143 166l4-80 2-8 3 8 4 80h-5l-2-28-2 28z" fill="#f6f2de" stroke="#2c655c" stroke-width="2"/>
+  <path d="M8 165h502l-22 15H25z" fill="#215c55"/>
+  <path d="M4 172h516l-24 13h-66l27 9h-85l-3 7-66 2-20 9h-90l-26-9-64-4 16-7-67-6 13-6H16z" fill="#9dcebd"/>
+  <g stroke-linecap="round" stroke-width="3">
+    <path d="M52 177h120m16 1h17m110 2h43m31-2h69M138 191h48m12 0h7m88 6h48m-139 6h46m-24 15h45" stroke="#2f766d"/>
+    <path d="M78 184h29m20 0h8m120 0h38m49 3h49m-171 7h48m-47 11h30" stroke="#f6f3e9"/>
+    <path d="M320 174h42m7 7h28m-57 10h21" stroke="#ffe2a5"/>
+  </g>
+  <path d="M197 178h68l-12 11h-45z" fill="#184d46"/>
+  <path d="M210 178v-7h6v-8h26v8h14v7z" fill="#fdfbea"/><path d="M214 171h39m-34-4h4m4 0h4m4 0h4m-11-5v-11" stroke="#2b5951" stroke-width="2.2"/>
+  <path d="M228 151l12 4-12 3z" fill="#e36c45"/>
+</svg>
+      </section>
+      <div class="workbench">
+        <nav class="modes" id="modes" aria-label="Which describes you?" hidden>
+          <a id="mode-reported" href="#reported" aria-current="page">I already reported it</a>
+          <a id="mode-planning" href="#planning">I’m about to report it</a>
+        </nav>
+        <section id="reported" class="flow" aria-labelledby="reported-title">
+          <h2 id="reported-title" tabindex="-1">Check your status</h2>
+          <p class="hint">Have your confirmation number handy. Enter it only on the City’s site.</p>
+          <a id="official-tracker" class="primary" href="https://311.boston.gov/" rel="noopener noreferrer">Track with Boston&nbsp;311 <span aria-hidden="true">↗</span></a>
+          <section class="guidance" aria-labelledby="meaning-title">
+            <h3 id="meaning-title">What does my status mean?</h3>
+            <details name="guidance">
+              <summary>I can’t find my report</summary>
+              <p>New reports can take time to appear. Check the number in your confirmation. If it still doesn’t appear, ask Boston 311 to confirm they received it.</p>
+            </details>
+            <details name="guidance">
+              <summary>It’s still open</summary>
+              <p>An estimate for a new filing can’t tell you how much time is left. For an update, ask 311 which team has your report and what happens next.</p>
+            </details>
+            <details name="guidance">
+              <summary>It was transferred or reopened</summary>
+              <p>Ask which team is handling the issue now and whether there’s a new tracking number. An earlier estimate may no longer apply.</p>
+            </details>
+            <details name="guidance">
+              <summary>It says closed, but the issue remains</summary>
+              <p>Read the closing note. A team may have acknowledged your report or passed it on. Ask 311 whether to follow up on this report or file another.</p>
+            </details>
+          </section>
+          <p class="contact">For non-emergency help, call <strong>311</strong>.</p>
+          <noscript><p>To check a wait before filing, turn on JavaScript. You can also <a href="https://www.boston.gov/departments/boston-311" rel="noopener noreferrer">report directly to Boston 311</a>.</p></noscript>
+        </section>
+        <section id="planning" class="flow" aria-labelledby="planning-title" hidden>
+          <h2 id="planning-title" tabindex="-1"><label id="service-label" for="service-input">What do you want to report?</label></h2>
+          <p id="service-hint" class="hint">Choose an issue type. Your search stays on this page.</p>
+          <div class="picker" id="picker">
+            <div class="control">
+              <input id="service-input" type="text" role="combobox" placeholder="Search issue types"
+                     maxlength="120" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="search"
+                     aria-controls="service-list" aria-autocomplete="list" aria-expanded="false"
+                     aria-describedby="service-hint service-help">
+              <button type="button" id="issue-toggle" aria-label="Browse all issue types" aria-controls="service-list"><span aria-hidden="true"></span></button>
+            </div>
+            <span id="service-help" class="sr-only">Select the field to browse. Type to filter, use the arrow keys and Enter to choose, or Escape to close.</span>
+            <ul id="service-list" role="listbox" aria-labelledby="service-label" hidden></ul>
+          </div>
+          <p class="feedback" id="service-feedback" role="status" aria-atomic="true"></p>
+          <div id="shortcuts" class="shortcuts" hidden>
+            <h3>Common issues</h3>
+            <ul id="common-list"></ul>
+          </div>
+          <p id="availability" role="status" aria-atomic="true">Checking for current estimates…</p>
+          <button id="retry" type="button" class="text-button" hidden>Try again</button>
+          <div id="planning-result"></div>
+          <p id="result-update" class="sr-only" role="status" aria-atomic="true"></p>
+          <a id="official-filing" class="primary" href="https://www.boston.gov/departments/boston-311" rel="noopener noreferrer">Report with Boston&nbsp;311 <span aria-hidden="true">↗</span></a>
+        </section>
+      </div>
+    </div>
+    <details class="about" id="about">
+      <summary id="about-title">How these estimates work</summary>
+      <div class="about-body">
+        <section>
+          <h2>What the clock measures</h2>
+          <p>Time starts when you file. It ends when the City records a closure. The problem may still need work. Only Boston 311 can confirm what happened to an existing report.</p>
+        </section>
+        <section>
+          <h2>How to read the estimate</h2>
+          <p>A model uses patterns in Boston’s public 311 records, including issue type and filing time. A typical wait is the point by which we expect about half of similar requests to close. Other issues show the expected share closed by a day, three days or a week.</p>
+          <p>These estimates are approximate. We’re still checking their accuracy on new filings. You may see no estimate if we can’t give a reliable answer or the records need updating.</p>
+        </section>
+        <section>
+          <h2>What stays private</h2>
+          <p>The page downloads the same set of estimates for every visitor. Your search and choice stay in your browser. We don’t ask for a case number, address or contact details.</p>
+        </section>
+      </div>
+    </details>
+  </main>
+  <footer class="site-footer">
+    <p><strong>Independent of the City of Boston.</strong> This site can’t file or look up requests.</p>
+    <a href="https://www.boston.gov/departments/boston-311" rel="noopener noreferrer">Official Boston 311 <span aria-hidden="true">↗</span></a>
+  </footer>
+</body>
+</html>

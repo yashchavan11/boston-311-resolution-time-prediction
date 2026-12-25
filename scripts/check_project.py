@@ -1,0 +1,103 @@
+"""Offline checks for this distribution. Verify links, input boundaries and review pins."""
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import sys
+from urllib.parse import urlsplit
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PINS = {
+    "b311/release_floor.json": "178c034dc0fcc1489627a5380298bc627e24320bf1fc435df17c3a3d1f723d05",
+    "b311/serving/display_checks.json": "f17a34411a4d4c63e2e732f7bf2696e0536e10b5689faf6fd9ad1ee40028df5c",
+    "b311/open_method.py": "23c1d9a15e25927bdb507fed4f5b034e684fbe1f07e6e4b05ec81babe3bea37d",
+    "b311/open_screens.py": "7be9e1dd64f6c5c80bb8c9fcb747bf7671f629da569da7e083fb5dec4d8c1efb",
+    "benchmarks/invented.json": "ff528b24b0959249fc5c74dd3484ca0fc7b698c7a6a069d35c45b04824ea3a83",
+}
+TOP = {"README.md", ".dockerignore", ".gitattributes", ".gitignore", "Dockerfile", ".github/workflows/ci.yml"}
+TABLES = {"b311/mappings/" + name + ".csv" for name in ("channel", "neighborhood", "service_legacy_to_new")}
+TEXT = {".md", ".py", ".js", ".cjs", ".css", ".html", ".sh", ".svg"}
+BLOCKED = re.compile(
+    r"(?i)(?:-----BEGIN (?:EC |RSA |OPENSSH )?PRIVATE KEY|github_pat_[a-z0-9_]{30,}|gh[pousr]_[a-z0-9_]{28,}"
+    r"|(?:^|\b)BCS-[0-9]{6,}\b|[a-z]:[\\/]users[\\/]|https?://[^/\s]+@|https?://hc-ping\.com/)"
+)
+
+
+def require(ok, problem):
+    if not ok:
+        raise ValueError(problem)
+
+
+def inventory():
+    if (ROOT / ".git").exists():
+        listing = subprocess.run(["git", "--no-optional-locks", "ls-files", "-z"], cwd=ROOT, check=True,
+                                 capture_output=True, timeout=30).stdout.decode("utf-8")
+        return set(listing.rstrip("\0").split("\0"))
+    # Exported archives lack Git metadata. Review the distributed source roots.
+    return TOP.union(p.relative_to(ROOT).as_posix() for top in ("b311", "tests", "benchmarks", "deploy",
+                                                            "docs", "scripts", "requirements")
+                     for p in (ROOT / top).rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+
+
+def approve_path(path):
+    name = PurePosixPath(path)
+    require(len(name.parts) and not name.is_absolute() and ".." not in name.parts, "Invalid source path")
+    if path in TOP or path in TABLES or path in PINS or path in {"requirements/dev.txt", "requirements/serving.txt"}:
+        return
+    require(name.parts[0] in {"b311", "tests", "docs", "scripts", "deploy", "benchmarks"}
+            and name.suffix in TEXT and all(re.fullmatch("[a-zA-Z0-9_-][a-zA-Z0-9_.-]*", p) for p in name.parts),
+            "Unexpected source file or raw data. Review the file list privately.")
+
+
+def check():
+    paths = inventory()
+    require(TOP.union(PINS, TABLES) <= paths, "Required sources missing")
+    require(len({p.casefold() for p in paths}) == len(paths), "Ambiguous paths")
+    links = 0
+    for path in sorted(paths):
+        approve_path(path)
+        f = ROOT / path
+        require(f.is_file() and f.resolve().is_relative_to(ROOT) and not f.is_symlink() and f.stat().st_size < 512000,
+                "Unverified file or unexpected size")
+        raw = f.read_bytes().replace(b"\r\n", b"\n")
+        text = raw.decode("utf-8")
+        require("\x00" not in text and not BLOCKED.search(text), "Review private source boundaries")
+        if path in PINS:
+            require(hashlib.sha256(raw).hexdigest() == PINS[path], "Policy or demonstration fingerprint changed")
+        if path in TABLES:
+            keys = next(csv.reader(text.lstrip("\ufeff").splitlines()))
+            require(not set(keys).intersection({"case_id", "case_key", "description", "address", "open_date"}),
+                    "Unexpected mapping fields")
+        if path.endswith(".md"):
+            for link in re.findall(r"\]\(([^)\s]+)\)", text):
+                target = urlsplit(link)
+                if target.scheme:
+                    require(target.scheme == "https" or (target.scheme == "http" and target.hostname == "127.0.0.1"),
+                            "Unverified external link")
+                elif target.path:
+                    resolved = (f.parent / target.path).resolve()
+                    require(not target.netloc and resolved.is_relative_to(ROOT), "Link outside the project")
+                    rel = resolved.relative_to(ROOT).as_posix()
+                    require(rel in paths or any(item.startswith(rel + "/") for item in paths), "Broken link in " + path)
+                links += 1
+        if path.endswith(".svg"):
+            for node in ET.fromstring(text).iter():
+                require(node.tag.split("}")[-1] not in {"script", "foreignObject", "image"}, "Unsafe figure")
+                require(all(not k.lower().startswith("on") and (not k.endswith("href") or v.startswith("#"))
+                            for k, v in node.attrib.items()), "Unexpected SVG reference")
+    policy = json.loads((ROOT / "b311/serving/display_checks.json").read_bytes())
+    require(len(set(policy["typical_duration"])) == 5 and len(set(policy["share_sentence"])) == 17
+            and "Illegal Graffiti" not in policy["typical_duration"] + policy["share_sentence"], "Display gate changed")
+    print(f"Checked {len(paths)} distributed sources, {links} documentation links and {len(PINS)} review pins.")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 1:
+        raise SystemExit("This check accepts no arguments.")
+    check()

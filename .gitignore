@@ -1,83 +1,56 @@
-# Data files
-data/raw/*.csv
-data/raw/*.zip
-data/processed/*.parquet
-data/processed/*.csv
-
-# Model artifacts
-models/*.joblib
-models/*.pkl
-models/*.cbm
-models/*.pt
-models/*.json
-
-# Experiment tracking
-wandb/
-
-# Python
-__pycache__/
-*.pyc
-*.pyo
-*.egg-info/
-dist/
-build/
-*.egg
-
-# Testing
-.pytest_cache/
-
-# Jupyter
-.ipynb_checkpoints/
-
-# Environment
-.env
+# Local environments and editor state
 .venv/
 venv/
-env/
-
-# CatBoost
-catboost_info/
-
-# Claude Code
-.claude/
-
-# IDE
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
 .vscode/
 .idea/
-*.swp
-*.swo
-
-# OS
 .DS_Store
 Thumbs.db
 
-# Docs files 
-docs/project_audit_summary.md
-docs/research_paper_supporting_notes.md
-
-# LaTeX build/temp files in docs
-docs/*.aux
-docs/*.out
-docs/*.bbl
-docs/*.blg
-docs/*.log
-docs/*.fdb_latexmk
-docs/*.fls
-docs/*.synctex.gz
-docs/*.toc
-docs/*.lof
-docs/*.lot
-docs/*.nav
-docs/*.snm
-docs/*.vrb
-
-# Optional temporary docs workspace
-docs/.paper_tmp/
-
-# Keep directory structure
-!data/raw/.gitkeep
-!data/processed/.gitkeep
-!models/.gitkeep
-!figures/.gitkeep
-!results/.gitkeep
-!docs/.gitkeep
+# Keep local inputs, model files, operational state and credentials private
+data/
+bundles/
+outputs/
+reports/
+models/
+recordings/
+demo/
+build/
+dist/
+site/
+.env
+.env.*
+*.key
+*.pem
+*.gpg
+*.p12
+*.bin
+*.sqlite*
+*.log
+*.parquet
+*.feather
+*.csv
+!b311/mappings/*.csv
+!b311/reference/*.csv
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.pkl
+*.joblib
+*.onnx
+*.pt
+*.cbm
+*.jsonl
+*.ipynb
+match_salt
+verifier*
+**/ACTIVE.json
+**/FALLBACK.json
+**/answers.json
+catboost_info/

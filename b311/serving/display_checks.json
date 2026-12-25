@@ -1,0 +1,31 @@
+{
+ "about": "Reviewed filing wording. A service outside both lists receives no numerical answer. The daily process cannot change these lists.",
+ "basis": "See docs/model-card.md and docs/research.md. The development study used earlier filings from August through November 2026. It checked the accuracy of displayed durations and frequencies.",
+ "status": "Exploratory wording. Future reliability for visitors remains unverified. The separate prospective study cannot establish every display claim.",
+ "typical_duration": [
+  "Improper Trash Storage",
+  "Missed Waste Pick-up",
+  "Needle Pickup",
+  "Sticker Request",
+  "Trash Placed Out Early"
+ ],
+ "share_sentence": [
+  "Construction Debris",
+  "Dead Animal General",
+  "Domestic Animal Issue",
+  "Fallen Tree or Branches",
+  "Illegal Dumping or Disposal",
+  "Illegal Parking",
+  "Illegally Blocked Sidewalk",
+  "Litter & Debris",
+  "Other",
+  "Overflowing Trash",
+  "Park Groundskeeping",
+  "Pothole",
+  "Pruning Request",
+  "Sidewalk Repair",
+  "Street Light Outage",
+  "Utility Contractor Complaints",
+  "Wild Animal Issue"
+ ]
+}

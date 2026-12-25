@@ -1,0 +1,53 @@
+# Reproduce the engineering results
+
+This checkout is a runnable edition of the project. Its integrations use generated histories and local storage. It has no path to the original scoring attempts, case exports, private service credentials or live operator workflows. Apply the same access rules to Git history as to the original research repository. A clean file tree does not erase previous versions.
+
+## Environment
+
+Use CPython 3.11 in a fresh virtual environment. Node 22 or newer runs the browser-independent interface checks. Docker is optional. LightGBM may require an OpenMP runtime on the machine. The container installs the Linux runtime. The [development pins](../requirements/dev.txt) include the [serving pins](../requirements/serving.txt).
+
+```sh
+python -m venv .venv
+```
+
+On Windows use `.venv\Scripts\Activate.ps1` in PowerShell. On macOS or Linux use `source .venv/bin/activate` in Bash. Keep the working directory at the project root.
+
+```sh
+python -m pip install -r requirements/dev.txt
+python -m pip check
+node --version
+python -I -B scripts/check_project.py
+python -B -m pytest -q tests
+```
+
+The local verifier checks the tracked file inventory, documentation links, release-policy fingerprints, display membership and benchmark identity. The JavaScript suite runs inside pytest when Node is installed. Review skips before citing a result. To run it separately, use `node --test tests/js/*.test.js` in a shell that expands globs or a current Node release.
+
+## Choose the right demonstration
+
+| Question | Command | Expected result |
+| --- | --- | --- |
+| What does a resident see? | `python -I -B benchmarks/service/invented_city.py serve --port 8765` | A private, invented example directory, manual form and new-filing page |
+| How is a model loaded? | `python -I -B benchmarks/service/invented_release.py --port 8767` | A signed, locally fitted example on the ordinary filing-only API |
+| Can I use the examples without a server? | `python -I -B benchmarks/service/invented_city.py portable demo --now 2026-12-25T17:00` | A new directory with an offline `index.html` and local assets |
+| Do the offline answers match the allowed questions? | `node tests/js/saved_preview.cjs demo` | Synthetic requests checked with network access disabled |
+
+Use an unused loopback port. Each server stays in the foreground until stopped. Press Ctrl+C in its own terminal when finished. The portable builder refuses a nonempty destination. The recorded clock stays fixed. Ordinary question responses use only the time the service permits. The official City links leave the demonstration.
+
+## Recompute a chronological comparison
+
+```sh
+python -I -B benchmarks/compare.py --verify
+python -I -B benchmarks/compare.py
+```
+
+[The experiment](../benchmarks/compare.py) generates two source systems. The current system includes a late-arriving category, fast and slow cases, competing exits, a weekend effect and a service that changes speed. Dates, outcomes, locations and service frequencies come from a deterministic program. They are not a Boston sample.
+
+Four expanding fits cover eight test weeks. Each tree fit uses only earlier data. Counts and workload features update at the daily publication cutoff. Neighborhood is omitted at prediction. All arms forecast the same five-minute filing steps before scoring at the original filing times. The entire cohort has more than seven days of observation, including requests with early exits.
+
+Each run compares pooled counts, service counts, service and time-slot counts, joint hazard trees, and their equal-weight blend. The [reference output](../benchmarks/invented.json) includes all eligible and initially supported opportunity populations, calibration gaps and the paired difference against the time-slot control. It never lists individual requests. Four thousand resamples move all the requests from a week together. A second analysis moves pairs of weeks together. Four fortnight blocks provide a small demonstration of dependence. Do not treat them as a basis for precise statistical inference.
+
+The automated checks include truncating future records and comparing the earlier forecasts, rejecting duplicate and incomplete cohorts, verifying the noon boundary, comparing time-block resampling with direct enumeration of the drawn requests, and testing monotone curves. A changed dependency, compiler or floating-point backend can move the last decimal. Investigate the difference before accepting a new fingerprint.
+
+## What is deliberately unavailable
+
+The previous evaluation’s forecast archive, maturity checks and private locked data remain in the restricted research environment. Re-running a forecast against known cases would compromise the only historical evaluation. The [research summary](research.md) reports its results and limitations. The public-facing delivery checks cover the code and decision format. Forecast calibration on new residents remains a separate question.

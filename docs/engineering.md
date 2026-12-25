@@ -1,0 +1,72 @@
+# Architecture and operations
+
+A filing forecast has a small public input space. The resident chooses one service. The current Boston clock supplies the filing time. When optional geography is omitted, the private job can calculate the same rounded answer for every allowed service in each five-minute interval. That makes a fast static page possible while keeping the fitted model and case history private.
+
+```mermaid
+flowchart LR
+  A[Structured City export] --> B[Validate clock and schema]
+  B --> C[Count past outcomes]
+  D[Verified fitted trees] --> E[Combine closure curves]
+  C --> E
+  E --> F[Enforce holds and display rules]
+  F --> G[Publish four checked files]
+  G --> H[Select answer in the browser]
+  H --> I[Boston 311 follow-up]
+```
+
+## Two serving paths
+
+| Concern | Resident site | Review service |
+| --- | --- | --- |
+| Runtime | Browser and static host | [FastAPI](../b311/serving/app.py) and a signed model |
+| Input | Issue selection and current time | Service, clock and optional neighborhood |
+| Output | One approved phrase or a refusal | The same decision rules plus details and source metadata |
+| Privacy | A fixed download for every visitor | Loopback for the examples. No reference lookup on the signed service. |
+| Freshness | The response expires within 36 hours of the source, with conservative rounding | Separate liveness, readiness and freshness. Local API limits differ from the stricter static deadline. |
+| Failure | Clear the number. Keep the tracker and official filing link. | Refuse unknown, damaged or unverified inputs. A separate generated exercise tests recovery. |
+
+The ordinary filing path and the static page share the target and phrase vocabulary. Their delivery, coverage policies and available inputs differ. A demonstration of one cannot be used to certify the other.
+
+## From private state to public answers
+
+1. Check the immutable source revision, exact byte digest and explicit list of allowed code files before importing the model code. Verify the private repository identity. Restore the encrypted state on a temporary runner and confirm it is the latest stored version.
+2. Check the signed active announcement, archive digest, individual file fingerprints, fitted recipe, policy floor and operator restrictions. A successful download alone cannot authorize a release. A missing predecessor, changed input, active pause or critical quality failure stops publication.
+3. A recount refreshes the service curves and model inputs from the approved new-system projection. The job must preserve the fitted trees and their identity. It has no model-selection step. The historical evaluation and any real prospective study are separate.
+4. Compute the no-neighborhood decisions and compare selected grid positions with the ordinary model path. The reviewed list has five possible duration services and seventeen possible frequency services. The static policy adds minimum numerator and complement requirements, withholds Illegal Graffiti, and exposes no location-specific results.
+5. Verify the HTML, script, styles and canonical decision file against independent hashes. Only those four files can enter the delivery artifact. The publishing job has no private storage key, model, project checkout or raw input. A readback checks the content, release window and cache time.
+6. The [browser reader](../b311/serving/static/beta.js) rejects an invalid or over-age file. It recognizes a late response, a disallowed phrase, ambiguous time or a regression from a newer release it already observed. It cannot recall downloads or know what a new device has never seen. The [browser logic tests](../tests/js/beta.test.js) cover these cases.
+
+The restricted job, cloud credentials, approvals, release state and individual forecast records are intentionally absent from this checkout. The local demonstration exercises model and delivery behavior without production authority.
+
+## Container verification
+
+The [Dockerfile](../Dockerfile) has two stages. The default `example` constructs a temporary generated history and two signed local releases. The separate `runtime` stage contains the service and inference dependencies. It requires an explicitly mounted verified release and a separate read-only verifier at startup. Never include secrets or model directories in the image context.
+
+The [CI workflow](../.github/workflows/ci.yml) builds both stages, starts the demonstration as an unprivileged user with a read-only filesystem, one CPU and 512 MB, and runs a separate [HTTP probe](../benchmarks/service/check_public_contract.py) over container loopback. It does not publish a host port. The probe times 240 warmed answers with 20 workers and checks that at least 95% take at most 250 ms. This closed-loop test cannot establish internet latency or sustained capacity.
+
+```sh
+docker build --target example -t b311-example .
+docker run --rm -d --name b311-review --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m --cpus 1 --memory 512m b311-example
+docker exec -i b311-review python -I -B - < benchmarks/service/check_public_contract.py
+docker stop b311-review
+```
+
+These commands use Bash redirection. On PowerShell pipe `Get-Content -Raw benchmarks/service/check_public_contract.py` into `docker exec -i b311-review python -I -B -`. The probe is for the generated release only.
+
+## Monitoring and rollback
+
+| Signal | Response |
+| --- | --- |
+| Input cannot be verified or its structure changes | Withhold publication. Review the source version, projection and clock before processing another file. |
+| Hosted files differ from the reviewed build | Stop confirmation, check the deployment identity and cache, and withdraw if a privacy rule is at risk. |
+| The data age out | Remove numerical answers. Keep the tracker available. A green process check cannot correct stale data. |
+| A particular service drifts | Review mature outcomes, request mix, abstention and the evidence for its wording. Apply a hold if warranted. |
+| A deployment fails | Keep the latest fully verified release within its valid window. Rebuild a compatible version under current holds. Do not extend old clocks or relax restrictions. |
+
+An operating check can establish that an answer was available at a particular moment. It cannot measure who used it or when an issue was fixed. There is no real visitor accuracy claim. An alert path needs an independently observed alarm and recovery before it can be described as tested end to end.
+
+## Retraining and the winter extension
+
+Recounting updates counts. Retraining changes the learned model and needs separate authorization. When enough delayed outcomes are available, review data integrity, model age, the service mix, calibration gaps by horizon, coverage and unusually optimistic answers. Hold new training on a failed source check, changed support rule or incomplete outcome follow-up.
+
+Freeze a challenger protocol and input version before fitting. Evaluate the incumbent and strongest simple baseline on identical forward windows. Check service regressions, calibration and coverage alongside loss. A candidate needs independent evidence, a shadow period, review of the serving budget and a reversible owner decision. No automatic model promotion is enabled. The planned winter study is independent of this mechanism. A favorable comparison there can support a later shadow evaluation only.

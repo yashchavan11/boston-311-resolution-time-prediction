@@ -1,0 +1,11 @@
+source_system,raw,channel,confidence,note
+legacy,Citizens Connect App,online,medium,Mobile app. Labels for the same case differ between the March 2026 and December 2026 files for about half of all cases.
+legacy,Self Service,online,medium,Web form.
+legacy,Constituent Call,phone,medium,Call centre. Same caveat about relabelling.
+legacy,City Worker App,staff,medium,Filed by City field staff.
+legacy,Employee Generated,staff,low,Grew from 4% to over 50% of cases between file versions. Meaning unclear.
+legacy,Maximo Integration,other,medium,Created by a work-management integration.
+legacy,Twitter,other,medium,Social media.
+new_system,BOS311,online,high,BOS:311 app or web portal. The file does not separate app from web.
+new_system,Call,phone,high,Call centre.
+new_system,Email,other,high,One case observed.

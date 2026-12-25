@@ -1,0 +1,174 @@
+{
+  "all_filings": {
+    "blend_minus_time_slot": {
+      "difference": -0.012154,
+      "fortnight_interval": [
+        -0.01354,
+        -0.010846
+      ],
+      "weekly_interval": [
+        -0.013424,
+        -0.010956
+      ]
+    },
+    "models": {
+      "blend_slot_curve_joint_gbm": {
+        "brier_by_horizon": [
+          0.120582,
+          0.167934,
+          0.179291
+        ],
+        "mean_brier": 0.155935,
+        "mean_forecast_minus_observed": [
+          0.021948,
+          0.027812,
+          0.037116
+        ]
+      },
+      "curve_daily_time_slot": {
+        "brier_by_horizon": [
+          0.119767,
+          0.186458,
+          0.198044
+        ],
+        "mean_brier": 0.168089,
+        "mean_forecast_minus_observed": [
+          -0.006288,
+          0.005754,
+          0.012171
+        ]
+      },
+      "gbm_joint_flag": {
+        "brier_by_horizon": [
+          0.124375,
+          0.162889,
+          0.17439
+        ],
+        "mean_brier": 0.153885,
+        "mean_forecast_minus_observed": [
+          0.050183,
+          0.049869,
+          0.062061
+        ]
+      },
+      "overall_curve": {
+        "brier_by_horizon": [
+          0.218095,
+          0.249062,
+          0.227647
+        ],
+        "mean_brier": 0.231601,
+        "mean_forecast_minus_observed": [
+          -0.006051,
+          0.005742,
+          0.011452
+        ]
+      },
+      "service_curve_daily": {
+        "brier_by_horizon": [
+          0.121487,
+          0.18789,
+          0.199878
+        ],
+        "mean_brier": 0.169752,
+        "mean_forecast_minus_observed": [
+          -0.006914,
+          0.004586,
+          0.011731
+        ]
+      }
+    }
+  },
+  "cohort_size": 2768,
+  "horizons_days": [
+    1,
+    3,
+    7
+  ],
+  "initial_support_fraction": 0.971,
+  "initially_supported": {
+    "blend_minus_time_slot": {
+      "difference": -0.012789,
+      "fortnight_interval": [
+        -0.013967,
+        -0.01134
+      ],
+      "weekly_interval": [
+        -0.013851,
+        -0.011625
+      ]
+    },
+    "models": {
+      "blend_slot_curve_joint_gbm": {
+        "brier_by_horizon": [
+          0.115262,
+          0.165184,
+          0.17598
+        ],
+        "mean_brier": 0.152142,
+        "mean_forecast_minus_observed": [
+          0.029205,
+          0.027668,
+          0.032391
+        ]
+      },
+      "curve_daily_time_slot": {
+        "brier_by_horizon": [
+          0.114575,
+          0.184519,
+          0.195698
+        ],
+        "mean_brier": 0.164931,
+        "mean_forecast_minus_observed": [
+          -0.000529,
+          0.005217,
+          0.007708
+        ]
+      },
+      "gbm_joint_flag": {
+        "brier_by_horizon": [
+          0.118949,
+          0.159454,
+          0.170125
+        ],
+        "mean_brier": 0.149509,
+        "mean_forecast_minus_observed": [
+          0.058939,
+          0.050119,
+          0.057074
+        ]
+      },
+      "overall_curve": {
+        "brier_by_horizon": [
+          0.216123,
+          0.249001,
+          0.226243
+        ],
+        "mean_brier": 0.230456,
+        "mean_forecast_minus_observed": [
+          -0.000714,
+          0.004913,
+          0.007105
+        ]
+      },
+      "service_curve_daily": {
+        "brier_by_horizon": [
+          0.116441,
+          0.185993,
+          0.19757
+        ],
+        "mean_brier": 0.166668,
+        "mean_forecast_minus_observed": [
+          -0.001384,
+          0.003896,
+          0.0072
+        ]
+      }
+    }
+  },
+  "refit_every_days": 14,
+  "resamples": 4000,
+  "rounds": 40,
+  "scope": "Invented requests only. No estimates of Boston performance.",
+  "seed": 311
+}

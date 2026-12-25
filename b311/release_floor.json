@@ -1,0 +1,12 @@
+{
+ "basis": "final evaluation, run 1, completed 2026-12-23T02:39:34Z",
+ "forecasts_released": true,
+ "released_recipe": "blend_slot_curve_joint_gbm",
+ "limited_services": [
+  "Illegal Graffiti"
+ ],
+ "longest_horizon_days": 30,
+ "labelled_horizons": [
+  30
+ ]
+}

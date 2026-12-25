@@ -1,0 +1,49 @@
+source_system,raw,neighborhood,neighborhood_group,confidence,note
+new_system,Allston,Allston,Allston/Brighton,high,
+new_system,Brighton,Brighton,Allston/Brighton,high,
+new_system,Back Bay,Back Bay,Back Bay,high,
+new_system,Bay Village,Bay Village,Central Boston,high,Group membership is a judgment: the legacy system had no Bay Village label.
+new_system,Beacon Hill,Beacon Hill,Beacon Hill,high,
+new_system,Boston,Boston (unspecified),Unspecified,high,Catch-all value used by the City.
+new_system,Charlestown,Charlestown,Charlestown,high,
+new_system,Chinatown,Chinatown,Central Boston,high,Group membership is a judgment: the legacy system had no Chinatown label.
+new_system,Dorchester,Dorchester,Dorchester,high,
+new_system,Downtown,Downtown,Central Boston,high,
+new_system,East Boston,East Boston,East Boston,high,
+new_system,Fenway,Fenway,Fenway/Longwood,high,
+new_system,Hyde Park,Hyde Park,Hyde Park,high,
+new_system,Jamaica Plain,Jamaica Plain,Jamaica Plain,high,
+new_system,Leather District,Leather District,Central Boston,high,Group membership is a judgment.
+new_system,Longwood,Longwood,Fenway/Longwood,high,
+new_system,Mattapan,Mattapan,Mattapan,high,
+new_system,Mission Hill,Mission Hill,Mission Hill,high,
+new_system,North End,North End,Central Boston,high,Group membership is a judgment: the legacy system had no North End label.
+new_system,Roslindale,Roslindale,Roslindale,high,
+new_system,Roxbury,Roxbury,Roxbury,high,
+new_system,South Boston,South Boston,South Boston/Waterfront,high,
+new_system,South Boston Waterfront,South Boston Waterfront,South Boston/Waterfront,high,
+new_system,South End,South End,South End,high,
+new_system,West End,West End,Central Boston,high,Group membership is a judgment: the legacy system had no West End label.
+new_system,West Roxbury,West Roxbury,West Roxbury,high,
+legacy,Allston,Allston,Allston/Brighton,medium,Legacy neighborhoods were typed in by call takers. Boundaries differ from the new geocoded map.
+legacy,Brighton,Brighton,Allston/Brighton,medium,
+legacy,Allston / Brighton,,Allston/Brighton,medium,Covers two neighborhoods of the new map. No fine value.
+legacy,Back Bay,Back Bay,Back Bay,medium,
+legacy,Beacon Hill,Beacon Hill,Beacon Hill,medium,
+legacy,Boston,Boston (unspecified),Unspecified,medium,Catch-all value.
+legacy,Charlestown,Charlestown,Charlestown,medium,
+legacy,Dorchester,Dorchester,Dorchester,medium,
+legacy,Downtown / Financial District,,Central Boston,low,Probably also holds cases the new map places in the North End West End Chinatown Leather District or Bay Village. Cannot be verified.
+legacy,East Boston,East Boston,East Boston,medium,
+legacy,Fenway / Kenmore / Audubon Circle / Longwood,,Fenway/Longwood,medium,Covers two neighborhoods of the new map.
+legacy,Greater Mattapan,Mattapan,Mattapan,medium,
+legacy,Mattapan,Mattapan,Mattapan,medium,
+legacy,Hyde Park,Hyde Park,Hyde Park,medium,
+legacy,Jamaica Plain,Jamaica Plain,Jamaica Plain,medium,
+legacy,Mission Hill,Mission Hill,Mission Hill,medium,
+legacy,Roslindale,Roslindale,Roslindale,medium,
+legacy,Roxbury,Roxbury,Roxbury,medium,
+legacy,South Boston,South Boston,South Boston/Waterfront,medium,
+legacy,South Boston / South Boston Waterfront,,South Boston/Waterfront,medium,Covers two neighborhoods of the new map.
+legacy,South End,South End,South End,medium,
+legacy,West Roxbury,West Roxbury,West Roxbury,medium,

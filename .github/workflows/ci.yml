@@ -1,0 +1,66 @@
+name: CI
+on:
+  push:
+    branches: [main, product/portfolio]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portfolio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Synthetic tests and benchmark
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      OMP_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+      - name: Install pinned packages
+        run: |
+          python -m pip install -r requirements/dev.txt
+          python -m pip check
+          node --version
+      - name: Check the project tree and the published evidence
+        run: python -I -B scripts/check_project.py
+      - name: Test fixture boundaries, model decisions, service and interface
+        run: python -B -m pytest -q -p no:cacheprovider tests
+      - name: Recompute both benchmark populations
+        run: python -I -B benchmarks/compare.py --verify
+
+  container:
+    name: Signed local release in Docker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build the example and the minimal runtime
+        run: |
+          docker build --target runtime -t b311-runtime .
+          docker build --target example -t b311-example .
+          docker run --rm --network none --read-only b311-runtime python -B -m b311.serving.app --help
+      - name: Check startup, correct answers, withholding and latency without external networking
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name b311-review --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+            --cpus 1 --memory 512m --cap-drop ALL --security-opt no-new-privileges b311-example
+          trap 'docker rm -f b311-review >/dev/null' EXIT
+          docker exec -i b311-review python -I -B - < benchmarks/service/check_public_contract.py
+          docker stats --no-stream --format '{{.MemUsage}}' b311-review
