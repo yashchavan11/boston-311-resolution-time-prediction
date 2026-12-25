@@ -5,16 +5,21 @@ round only what the page can use. A diagnostic never enters this path.
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 import hashlib
 import json
+import threading
 from pathlib import Path
 from typing import Any, Dict, Optional
+
+import pandas as pd
+from starlette.concurrency import run_in_threadpool
 
 from b311.ops.publish import strict_json
 from b311.serving import display, public
 from b311.serving.identity import data_origin
 from b311.serving.lookup import source_block
-from b311.serving.predictor import Predictor
+from b311.serving.predictor import SUPPORTED, TIME_STEP_MINUTES, Predictor, UnknownOption
 
 DISPLAY_CHECKS_FILE = Path(__file__).resolve().parent / "display_checks.json"
 # The approved service membership, independent of order or explanatory metadata.
@@ -97,3 +102,107 @@ def resident_projection(predictor: Predictor, raw: dict, moment, policy: dict) -
                 for key, value in estimate["range_days"].items():
                     estimate["range_days"][key] = None if value is None else round(value, 5)
     return result
+
+
+class UnstableClock(RuntimeError):
+    """The step or freshness boundary changed during both calculations."""
+
+
+class FilingTemplates:
+    """Bounded catalog projections for the five-minute forecasting grid.
+
+    Each key includes a requested catalog service, its five-minute step,
+    the verified model and freshness state. No raw query, address, exact
+    visit time, lookup, diagnostic or chosen neighborhood is cached. The
+    entire set of catalog choices is computed together for an eligible issue.
+    """
+
+    def __init__(self, policy, *, limit=1024):
+        if type(limit) is not int or limit <= 0:
+            raise ValueError("The template budget must be positive")
+        self.policy, self.limit = policy, limit
+        self._rows = 0
+        self._ready = OrderedDict()
+        self._lock = threading.Lock()
+        # No thread can hold the cache lock while building a table. A miss
+        # waits only in worker threads and never delays a ready cache hit.
+        self._building = tuple(threading.Lock() for _ in range(16))
+
+    def lookup(self, key):
+        with self._lock:
+            return self._ready.get(key)
+
+    def _prepare(self, predictor, key, moment):
+        with self._building[hash(key) % len(self._building)]:
+            known = self.lookup(key)
+            if known is not None:
+                return known
+            name = key[2]
+            source_is_expired = key[-1]
+            # Declined answers are identical for every place. An eligible
+            # service already needs all places to decide if the question
+            # would change the headline. Keep the checked results as well.
+            varies = (predictor.services[name]["status"] == SUPPORTED and not source_is_expired
+                      and new_request_form(self.policy, name) != display.NO_NUMBER)
+            options = [None, *predictor.neighborhoods] if varies else [None]
+            rows, headlines = {}, set()
+            supported = True
+            for place in options:
+                raw = predictor.predict(name, place, moment, for_display=True)
+                body = resident_projection(predictor, raw, moment, self.policy)
+                for field in ("request", "source", "data_age_hours", "answered_at_boston_time"):
+                    body.pop(field, None)
+                supported &= body["estimate"] is not None
+                headlines.add(body["answer"]["headline"])
+                # Store only the serialized public projection. A caller
+                # mutating any nested field cannot alter another response.
+                rows[place] = json.dumps(body, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+            entry = rows, supported and len(headlines) > 1, varies
+            if len(rows) <= self.limit:
+                with self._lock:
+                    while self._rows + len(rows) > self.limit:
+                        _, old = self._ready.popitem(last=False)
+                        self._rows -= len(old[0])
+                    self._ready[key] = entry
+                    self._rows += len(rows)
+            return entry
+
+    @staticmethod
+    def _context(model, canonical, moment):
+        source = source_block(model.data_cutoff, moment, example=data_origin(model) == "example")
+        # The service clock is a naive Boston wall time. Integer division
+        # locates the same five-minute cell without rebuilding a timestamp.
+        tick = (moment.value // (TIME_STEP_MINUTES * 60_000_000_000) if moment.tzinfo is None
+                else moment.floor(f"{TIME_STEP_MINUTES}min"))
+        key = (model.manifest_sha256, tick, canonical, source["is_future"], source["is_stale"], source["is_expired"])
+        return key, source
+
+    async def answer(self, predictor, name, place, moment, *, clock=None):
+        if name not in predictor.services:
+            raise UnknownOption("service", name)
+        if place is not None and place not in predictor.neighborhoods:
+            raise UnknownOption("neighborhood", place)
+        model = predictor.bundle
+        moment = pd.Timestamp(moment)
+        canonical = predictor.services[name]["name"]
+        key, source = self._context(model, canonical, moment)
+        for _ in range(2):
+            entry = self.lookup(key)
+            if entry is not None:
+                break
+            entry = await run_in_threadpool(self._prepare, predictor, key, moment)
+            # A sleeping service can cross a five-minute or expiry boundary.
+            # Recheck after every yield, including the final permitted retry.
+            moment = pd.Timestamp(clock()) if clock is not None else moment
+            latest, source = self._context(model, canonical, moment)
+            if latest == key:
+                break
+            key = latest
+        else:
+            raise UnstableClock("An answer for the current step is not ready")
+        rows, offered, varies = entry
+        template = json.loads(rows[place if varies else None])
+        stamp = moment.strftime("%Y-%m-%dT%H:%M:%S")
+        return {**template, "request": {"service": canonical, "neighborhood": place, "asked_at_boston_time": stamp},
+                "source": source, "data_age_hours": source["age_hours"], "answered_at_boston_time": stamp,
+                "refine": {"neighborhood": {"offered": offered, "chosen": place}}}

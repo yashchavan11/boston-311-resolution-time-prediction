@@ -61,6 +61,7 @@ from fastapi import FastAPI, Header, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import MutableHeaders
 
 from b311 import __version__
 from b311.bundle import BundleError, load_bundle
@@ -656,65 +657,91 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             return "*"
         return origin if origin in allowed_origins else None
 
-    @app.middleware("http")
-    async def observe(request: Request, call_next):
-        started = time.perf_counter()
-        origin = (request.headers.get("origin") or "").rstrip("/")
-        lookups = f"{API}/lookups"
-        # Do not parse a body, echo caller data or advertise a cross-origin
-        # capability for an unavailable route. The process mode is immutable.
-        path = request.url.path.rstrip("/")
-        if ((path in (lookups, lookups + "/samples") and lookup != "synthetic")
-                or (path == f"{API}/open-requests" and open_requests != "counted")):
-            return JSONResponse({"error": {"code": "not_enabled", "message": ERRORS["not_enabled"][1]}}, status_code=404,
-                                headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-                                         "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"})
-        if request.method == "OPTIONS" and request.url.path == lookups and origin and request.headers.get("access-control-request-method"):
-            # A cross-origin JSON request for an invented example is
-            # permitted only for an explicitly named demo origin.
-            headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Vary": "Origin"}
-            allow = lookup_origin(origin)
-            requested = {name.strip().lower() for name in request.headers.get("access-control-request-headers", "").split(",") if name.strip()}
-            if (allow and len(request.headers.getlist("origin")) == 1
-                    and request.headers.get("access-control-request-method") == "POST" and requested <= {"content-type"}):
-                headers.update({"Access-Control-Allow-Origin": allow, "Access-Control-Allow-Methods": "POST",
-                                "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "600"})
-            metrics.observe(f"{lookups} (preflight)", 204, (time.perf_counter() - started) * 1000)
-            return Response(status_code=204, headers=headers)
-        try:
-            response = await call_next(request)
-        except Exception:  # noqa: BLE001
-            metrics.observe("unhandled", 500, (time.perf_counter() - started) * 1000)
-            log.error("request failed before response validation")
-            response = JSONResponse({"error": {"code": "internal_error", "message": "Something went wrong on our side."}}, status_code=500)
-        route = request.scope.get("route")
-        template = getattr(route, "path", "static" if request.url.path.startswith("/static") else "other")
-        millis = (time.perf_counter() - started) * 1000
-        metrics.observe(template, response.status_code, millis)
-        log.info("route=%s status=%s ms=%.1f", template, response.status_code, millis)   # no query string, no address
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("Referrer-Policy", "no-referrer")
-        response.headers.setdefault("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
-        response.headers.setdefault("X-Frame-Options", "DENY")
-        if noindex:
-            response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
-        # Only read-only filing endpoints are eligible for wildcard CORS.
-        # Neither the preview POST nor the operator endpoints allow it.
-        operator_query = path == f"{API}/predictions" and "at" in request.query_params
-        if origin and not operator_query and request.url.path.startswith(API) and (
-                request.method in ("GET", "HEAD") or (request.method == "POST" and request.url.path == lookups)):
-            allow = lookup_origin(origin) if request.url.path.startswith((lookups, f"{API}/open-requests")) else allowed_origin(origin)
-            if allow:
-                response.headers["Access-Control-Allow-Origin"] = allow
-                if allow != "*":
-                    response.headers["Vary"] = "Origin"
-        if request.url.path.startswith(API) or request.url.path.startswith("/admin"):
-            response.headers.setdefault("Cache-Control", "no-store")
-        else:
-            # Pages and scripts are not versioned by name. "no-cache" lets a browser keep a copy but makes it ask
-            # whether the copy is current, so a new release never runs an old script against a new API.
-            response.headers.setdefault("Cache-Control", "no-cache")
-        return response
+    # Wrap only the response start. Passing receive and subsequent body
+    # events through avoids a separate stream and task group on every hit.
+    class ResponsePolicy:
+        def __init__(self, app):
+            self.inner = app
+
+        async def __call__(self, scope, receive, send):
+            if scope["type"] != "http":
+                return await self.inner(scope, receive, send)
+            request = Request(scope, receive=receive)
+            started = time.perf_counter()
+            origin = (request.headers.get("origin") or "").rstrip("/")
+            lookups = f"{API}/lookups"
+            # Do not parse a body, echo caller data or advertise a cross-origin
+            # capability for an unavailable route. The process mode is immutable.
+            path = request.url.path.rstrip("/")
+            if ((path in (lookups, lookups + "/samples") and lookup != "synthetic")
+                    or (path == f"{API}/open-requests" and open_requests != "counted")):
+                unavailable = JSONResponse(
+                    {"error": {"code": "not_enabled", "message": ERRORS["not_enabled"][1]}}, status_code=404,
+                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                             "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"},
+                )
+                return await unavailable(scope, receive, send)
+            if request.method == "OPTIONS" and request.url.path == lookups and origin and request.headers.get("access-control-request-method"):
+                # A cross-origin JSON request for an invented example is
+                # permitted only for an explicitly named demo origin.
+                headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Vary": "Origin"}
+                allow = lookup_origin(origin)
+                requested = {name.strip().lower() for name in request.headers.get("access-control-request-headers", "").split(",") if name.strip()}
+                if (allow and len(request.headers.getlist("origin")) == 1
+                        and request.headers.get("access-control-request-method") == "POST" and requested <= {"content-type"}):
+                    headers.update({"Access-Control-Allow-Origin": allow, "Access-Control-Allow-Methods": "POST",
+                                    "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "600"})
+                metrics.observe(f"{lookups} (preflight)", 204, (time.perf_counter() - started) * 1000)
+                return await Response(status_code=204, headers=headers)(scope, receive, send)
+            sent_headers = False
+
+            async def controlled(message):
+                nonlocal sent_headers
+                if message["type"] != "http.response.start":
+                    return await send(message)
+                sent_headers = True
+                headers = MutableHeaders(scope=message)
+                route = request.scope.get("route")
+                template = getattr(route, "path", "static" if request.url.path.startswith("/static") else "other")
+                millis = (time.perf_counter() - started) * 1000
+                metrics.observe(template, message["status"], millis)
+                log.info("route=%s status=%s ms=%.1f", template, message["status"], millis)   # no query string, no address
+                headers.setdefault("X-Content-Type-Options", "nosniff")
+                headers.setdefault("Referrer-Policy", "no-referrer")
+                headers.setdefault("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
+                headers.setdefault("X-Frame-Options", "DENY")
+                if noindex:
+                    headers.setdefault("X-Robots-Tag", "noindex, nofollow")
+                # Only read-only filing endpoints are eligible for wildcard CORS.
+                # Neither the preview POST nor the operator endpoints allow it.
+                operator_query = path == f"{API}/predictions" and "at" in request.query_params
+                if origin and not operator_query and request.url.path.startswith(API) and (
+                        request.method in ("GET", "HEAD") or (request.method == "POST" and request.url.path == lookups)):
+                    allow = lookup_origin(origin) if request.url.path.startswith((lookups, f"{API}/open-requests")) else allowed_origin(origin)
+                    if allow:
+                        headers["Access-Control-Allow-Origin"] = allow
+                        if allow != "*":
+                            headers["Vary"] = "Origin"
+                if request.url.path.startswith(API) or request.url.path.startswith("/admin"):
+                    headers.setdefault("Cache-Control", "no-store")
+                else:
+                    # Pages and scripts are not versioned by name. "no-cache" lets a browser keep a copy but makes it ask
+                    # whether the copy is current, so a new release never runs an old script against a new API.
+                    headers.setdefault("Cache-Control", "no-cache")
+                await send(message)
+
+            try:
+                await self.inner(scope, receive, controlled)
+            except Exception:
+                if sent_headers:
+                    # Do not send a second set of headers or log an upstream message.
+                    raise RuntimeError("An HTTP stream was interrupted") from None
+                log.error("request failed before response validation")
+                failure = JSONResponse({"error": {"code": "internal_error", "message": "Something went wrong on our side."}},
+                                       status_code=500)
+                await failure(scope, receive, controlled)
+
+    app.add_middleware(ResponsePolicy)
 
     def require_ready() -> Predictor:
         if service.predictor is None:
@@ -855,36 +882,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
                    and new_request_form(display_checks, name) != display.NO_NUMBER]
         return [name for count, name in sorted(counted, key=lambda pair: (-pair[0], pair[1]))[:COMMON_SERVICES] if count > 0]
 
-    matters_known: Dict[Any, bool] = {}
-    matters_lock = threading.Lock()
-
-    def neighborhood_matters(predictor: Predictor, name: str, moment: pd.Timestamp) -> bool:
-        """Whether naming a neighborhood would change the primary answer shown for this issue type right now.
-
-        The page offers the neighborhood only when it does. Asking a
-        question whose answer changes nothing on the screen is asking for
-        nothing. The table already holds the forecast for every
-        neighborhood, so this builds the displayed line for each and
-        compares them. The answer is the same for every request in a time
-        step, so it is worked out once per step and issue type and kept.
-        """
-        step = moment.floor(f"{TIME_STEP_MINUTES}min")
-        key = (predictor.bundle.manifest_sha256, step, name)
-        with matters_lock:
-            if key in matters_known:
-                return matters_known[key]
-            if len(matters_known) > 5000:                      # a few thousand answers at most are ever current
-                matters_known.clear()
-            lines, supported = set(), True
-            for place in [None] + list(predictor.neighborhoods):
-                possible = predictor.predict(name, place, step, for_display=True)
-                asked = filing.resident_projection(predictor, possible, moment, display_checks)
-                if asked["estimate"] is None:
-                    supported = False
-                    break
-                lines.add(asked["answer"]["headline"])
-            matters_known[key] = supported and len(lines) > 1
-            return matters_known[key]
+    templates = filing.FilingTemplates(display_checks)
 
     def stamped(body: Dict[str, Any], predictor: Predictor, current: pd.Timestamp, request_id: Optional[str]) -> Dict[str, Any]:
         """What every answer about a request carries, whichever route gave it."""
@@ -949,14 +947,23 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
                 metrics.count("time_refused")
                 raise error("time_needs_token", "at")
         try:
-            raw = await run_in_threadpool(predictor.predict, service_name, neighborhood or None, moment, for_display=not at)
+            if at:
+                raw = await run_in_threadpool(predictor.predict, service_name, neighborhood or None, moment)
+                result = filing.project(predictor, raw, moment)
+            else:
+                result = await templates.answer(predictor, service_name, neighborhood or None, moment, clock=now)
+        except filing.UnstableClock:
+            raise error("not_ready") from None
         except UnknownOption as exc:
             metrics.count(f"unknown_{exc.field}")            # counted, never recorded
             raise error(f"unknown_{exc.field}", exc.field)
-        result = (filing.project(predictor, raw, moment) if at else
-                  filing.resident_projection(predictor, raw, moment, display_checks))
+        # A publication can change while the first answer is still being
+        # prepared. A fresh request must observe any restriction it added.
+        if service.predictor is not predictor:
+            raise error("not_ready")
         result["synthetic"] = invented(predictor)
         if at:
+            current = now()
             # This authenticated diagnostic asks the current bundle about
             # a chosen moment. It is neither a logged forecast nor a new
             # resident answer. Always keep group histories out of this view.
@@ -966,12 +973,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             metrics.count("operator_diagnostic")
             return result
         metrics.count(f"answer_{result['status']}")
-        # In a worker thread, like everything here that may have to compute a whole table of answers: the service must keep
-        # answering its health checks and other visitors meanwhile.
-        offered = result["estimate"] is not None and await run_in_threadpool(neighborhood_matters, predictor, service_name, moment)
-        result["refine"] = {"neighborhood": {"offered": bool(offered), "chosen": neighborhood or None}}
         result["next"] = {"label": "Report it to Boston 311", "url": OFFICIAL_311_URL}       # the one next action. This site never files a request
-        result["answered_at_boston_time"] = current.strftime("%Y-%m-%dT%H:%M:%S")
         result["disclaimer"] = DISCLAIMER
         return result
 

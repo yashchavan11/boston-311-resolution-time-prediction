@@ -34,10 +34,17 @@ node tests/js/saved_preview.cjs "$env:TEMP\Boston311-Invented"
 node --test tests/js/core.test.js tests/js/answer_accessibility.test.js tests/js/evidence.test.js
 python -I -B benchmarks/service/check_resident_preview.py --visitors 20
 python -I -B benchmarks/service/check_filing_measurement.py
+python -I -B benchmarks/service/check_warm_filing.py
 python -B -m b311.ops.simulate
 ```
 
 The first server offers invented statuses and a manual form. The second exercises the ordinary signed filing path using a five-round model on invented histories, with an October 2026 clock. Both bind to loopback only. The portable build verifies every field against a freshly generated fixture. It includes the prior 60 days and whole-hour answers for the last two dates. The portable transport never needs a network. The general official links leave the demo if followed.
+
+## What the warm benchmark measures
+
+The service computes a table of forecasts for each five-minute step. Checking whether an area could change the headline already requires evaluating all the allowed choices for an eligible service. The memory cache holds up to 1,024 serialized projections. It records a requested catalog service and five-minute step. It stores all eligible area variants together without identifying a visitor or the area they selected. Each response gets an independent copy. Every request still checks input, access, rate, model identity, freshness and time. An operator diagnostic and an open-request lookup use separate paths. A changed model during computation invalidates the answer. After waiting, the service checks the clock again and can retry once if a step or freshness boundary changed.
+
+The warm benchmark uses a shared start for each group of twenty requests. It includes queueing, application logic, serialization and response delivery to an in-memory ASGI client. It checks every response against its corresponding warm-up example. It omits network transport and initial table construction. Report those separately, alongside the CI container test and the load on the intended host. See the [Starlette middleware reference](https://starlette.dev/middleware/) for the request and response event interface.
 
 ## Evidence required before rollout
 
