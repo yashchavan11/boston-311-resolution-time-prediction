@@ -8,7 +8,7 @@
 # The files are the same ones the API serves (b311/serving/static). Two things are added: the
 # address of the API, and a content security policy that lets the page talk to that address only.
 #
-#   B311_API_HOST=boston-311-api.onrender.com sh deploy/build_static_site.sh        # writes ./site
+#   B311_API_HOST=api.example.org sh deploy/build_static_site.sh        # writes ./site
 #   B311_API_BASE=https://api.example.org sh deploy/build_static_site.sh out-folder
 #
 # For a staging copy, two more:
@@ -17,6 +17,18 @@
 #
 # The operator page is not included. It stays on the API's own address.
 set -eu
+
+# A managed site must use the exact source approved for the API. A test
+# build cannot opt a managed host into the loopback-only path.
+if [ "${RENDER+x}${RENDER_SERVICE_ID+x}${RENDER_GIT_COMMIT+x}${B311_APPROVED_PRODUCT_SHA+x}" != "" ]; then
+  case "${RENDER_GIT_COMMIT:-}" in
+    *[!0-9a-f]*|'') echo "Unverified build revision." >&2; exit 1;;
+  esac
+  if [ "${#RENDER_GIT_COMMIT}" -ne 40 ] || [ "$RENDER_GIT_COMMIT" != "${B311_APPROVED_PRODUCT_SHA:-}" ] || [ -n "${B311_LOCAL_TEST:-}" ]; then
+    echo "This site needs the approved revision and a managed API." >&2
+    exit 1
+  fi
+fi
 
 out="${1:-site}"
 src="b311/serving/static"

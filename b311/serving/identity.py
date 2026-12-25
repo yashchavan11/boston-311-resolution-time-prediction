@@ -10,8 +10,8 @@ from pathlib import Path
 INTERFACE = "filing-1"
 FILES = (
     "bundle.py", "clock.py", "config.py", "features.py", "models.py", "recipes.py", "target.py",
-    "open_screens.py", "release_floor.json", "ops/publish.py", "serving/app.py",
-    "serving/identity.py", "serving/display.py", "serving/display_checks.json", "serving/filing.py",
+    "open_screens.py", "release_floor.json", "ops/publish.py", "ops/source_evidence.py", "serving/app.py",
+    "serving/identity.py", "serving/deployment.py", "serving/display.py", "serving/display_checks.json", "serving/filing.py",
     "serving/fetch.py", "serving/lookup.py", "serving/predictor.py", "serving/public.py",
     "serving/static/app.js", "serving/static/core.js", "serving/static/index.html",
     "serving/static/methodology.html", "serving/static/methodology.js", "serving/static/styles.css",

@@ -16,10 +16,10 @@ Design rules
 Configuration (environment variables; secrets belong in the host's secret store)
 --------------------------------------------------------------------------------
 B311_BUNDLE_DIR          folder holding a bundle to start from (optional when a download address is set)
-B311_BUNDLE_URL          https address of the folder the scheduled job publishes to
-B311_BUNDLE_FOLDER       instead of an address: a local folder the job publishes to (same signature and hash checks)
-B311_BUNDLE_RELEASE      instead of an address: a release of the private repository below, read with the read-only token.
-                         For a staging copy whose bundle is not public (same signature and hash checks)
+B311_BUNDLE_FOLDER       a local folder for offline signature and integrity checks
+B311_BUNDLE_RELEASE      release of the private state repository, read with its read-only credential
+B311_REQUIRE_PRIVATE_RELEASE  mandatory on Render, requires an approved revision and verified source receipt
+B311_APPROVED_PRODUCT_SHA    exact reviewed commit, compared with Render's own revision
 B311_BUNDLE_KEY          the key the job signs bundles with (secret)
 B311_BUNDLE_CACHE        where downloaded bundles are unpacked (default: a temporary folder)
 B311_REFRESH_SECONDS     how often to look for a new bundle (default 600)
@@ -67,7 +67,7 @@ from b311 import __version__
 from b311.bundle import BundleError, load_bundle
 from b311.clock import BOSTON_TZ
 from b311.open_method import OpenMethod
-from b311.serving import display, filing, open_contract, public
+from b311.serving import deployment, display, filing, open_contract, public
 from b311.serving.filing import DISPLAY_CHECKS_FILE, new_request_form
 from b311.serving.identity import INTERFACE, data_origin, identity, serving_digest
 from b311.serving.fetch import Refresher, folder_reader, http_reader, private_release_reader
@@ -239,8 +239,10 @@ class Metrics:
 class Service:
     """Holds the current predictor and swaps it only for a bundle that passes its checks."""
 
-    def __init__(self, bundle_dir: Optional[Path], pinned_manifest_sha256: Optional[str] = None, *, isolated_preview=False):
+    def __init__(self, bundle_dir: Optional[Path], pinned_manifest_sha256: Optional[str] = None, *, isolated_preview=False, managed=False):
         self.isolated_preview = isolated_preview
+        self.managed = managed
+        self.confirmed_manifest = None
         self.bundle_dir = Path(bundle_dir) if bundle_dir else None
         self.pinned = pinned_manifest_sha256
         self.predictor: Optional[Predictor] = None
@@ -262,6 +264,8 @@ class Service:
                 release_check(candidate, isolated_preview=True)
             else:
                 release_check(candidate)
+                if self.managed and not deployment.verify_source(candidate.bundle):
+                    raise BundleError("A verified private source receipt is required")
         except BundleError:
             raise
         except Exception as exc:  # noqa: BLE001 - whatever is wrong with a bundle, it is a bad bundle
@@ -511,6 +515,17 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
     # A local signed fixture injects a complete, credential-free mapping.
     # Never clear or mutate the process environment, even temporarily.
     config = {} if isolated_preview else (os.environ if settings is None else dict(settings))
+    managed = deployment.hosted(config)
+    if settings is not None and (deployment.hosted(os.environ) or (isolated_preview and deployment.hosted(settings))):
+        raise RuntimeError("Local overrides are disabled on the managed service")
+    if managed:
+        deployment.require_configuration(config)
+        if any(x is not None for x in (bundle_dir, bundle_source, bundle_key, pinned_manifest_sha256,
+                                       admin_token, monitoring_file, trusted_proxy_hops, client_address_header,
+                                       open_requests, lookup)) or not start_refresher:
+            raise RuntimeError("The managed service requires its approved source and automatic reader")
+    if config.get("B311_BUNDLE_URL"):
+        raise RuntimeError("Public model distribution is not supported")
     bundle_dir = bundle_dir or (Path(config["B311_BUNDLE_DIR"]) if config.get("B311_BUNDLE_DIR") else None)
     admin_token = admin_token if admin_token is not None else config.get("B311_ADMIN_TOKEN")
     pinned = pinned_manifest_sha256 or config.get("B311_BUNDLE_SHA256") or None
@@ -546,7 +561,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
                     "Not affiliated with the City of Boston. Using this API never files a 311 request.",
         docs_url=f"{API}/docs", openapi_url=f"{API}/openapi.json", redoc_url=None,
     )
-    service = Service(bundle_dir, pinned, isolated_preview=isolated_preview)
+    service = Service(bundle_dir, pinned, isolated_preview=isolated_preview, managed=managed)
     serving_digest()  # Capture the loaded source identity before answering any requests.
     metrics = Metrics()
     limiter = RateLimiter(rate)
@@ -571,8 +586,6 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             raise RuntimeError("B311_BUNDLE_RELEASE needs B311_STATE_REPO and B311_STATE_READ_TOKEN")
         source = private_release_reader(config["B311_STATE_REPO"], config["B311_BUNDLE_RELEASE"], config["B311_STATE_READ_TOKEN"],
                                         require_private=True)
-    elif source is None and config.get("B311_BUNDLE_URL"):
-        source = http_reader(config["B311_BUNDLE_URL"])
     elif source is None and config.get("B311_BUNDLE_FOLDER"):
         source = folder_reader(Path(config["B311_BUNDLE_FOLDER"]))
     key = bundle_key if bundle_key is not None else config.get("B311_BUNDLE_KEY", "").encode("utf-8")
@@ -616,6 +629,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
                 current = service.predictor.bundle if service.predictor is not None else None
                 if current is None or current.bundle_id != bundle_id or current.manifest_sha256 != manifest:
                     raise BundleError("the serving bundle changed during verification")
+                service.confirmed_manifest = manifest
                 if service.last_error == earlier_error:
                     service.last_error = None
                 service.rolled_back_from = None  # a verified publication now matches the operator's choice
@@ -743,10 +757,18 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
 
     app.add_middleware(ResponsePolicy)
 
+    def usable():
+        with service.lock:
+            active = service.predictor
+            if managed and not deployment.active(active, service.confirmed_manifest, refresher, service.rolled_back_from):
+                return None
+            return active
+
     def require_ready() -> Predictor:
-        if service.predictor is None:
+        active = usable()
+        if active is None:
             raise error("not_ready")
-        return service.predictor
+        return active
 
     def is_admin(token: Optional[str]) -> bool:
         return bool(admin_token and token and hmac.compare_digest(token.encode(), admin_token.encode()))
@@ -765,7 +787,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
     @app.head("/readyz", include_in_schema=False)
     @app.get("/readyz", tags=["health"], summary="Is a verified bundle loaded, and how old is its data?")
     async def readyz() -> JSONResponse:
-        predictor = service.predictor
+        predictor = usable()
         if predictor is None:
             return JSONResponse({"status": "not_ready", "reason": "no verified bundle is loaded"}, status_code=503)
         age_hours = elapsed_hours(predictor.bundle.data_cutoff, now())
@@ -790,7 +812,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
         inside the job can say so. This answer can: any outside monitor that
         fetches it will see 503 once a day has been missed.
         """
-        predictor = service.predictor
+        predictor = usable()
         if predictor is None:
             return JSONResponse({"fresh": False, "reason": "no verified bundle is loaded", "limit_hours": fresh_within_hours}, status_code=503)
         age_hours = elapsed_hours(predictor.bundle.data_cutoff, now())
@@ -959,7 +981,7 @@ def create_app(bundle_dir: Optional[Path] = None, admin_token: Optional[str] = N
             raise error(f"unknown_{exc.field}", exc.field)
         # A publication can change while the first answer is still being
         # prepared. A fresh request must observe any restriction it added.
-        if service.predictor is not predictor:
+        if usable() is not predictor:
             raise error("not_ready")
         result["synthetic"] = invented(predictor)
         if at:
@@ -1254,7 +1276,7 @@ def main() -> int:
     import uvicorn
 
     parser = argparse.ArgumentParser(description="Run the Boston 311 closure estimate service.")
-    parser.add_argument("--bundle", type=Path, default=os.environ.get("B311_BUNDLE_DIR", "bundles/current"))
+    parser.add_argument("--bundle", type=Path, default=None if deployment.hosted(os.environ) else os.environ.get("B311_BUNDLE_DIR", "bundles/current"))
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
     args = parser.parse_args()

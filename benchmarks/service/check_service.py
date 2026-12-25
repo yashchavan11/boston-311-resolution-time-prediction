@@ -23,7 +23,6 @@ import math
 import random
 import re
 import sys
-import threading
 import time
 import urllib.error
 import urllib.parse
@@ -153,6 +152,76 @@ def _ready_problem(status, ready, expected, age_limit):
     return None
 
 
+def _timings(latencies):
+    """Release a quantile only when at least eleven observations sit on both sides.
+
+    The internal pass/fail gate can still evaluate smaller benchmark exercises.
+    Never expose a maximum or a single sparse tail.
+    """
+    ordered = sorted(latencies)
+    result = {}
+    for percentile in (50, 95, 99):
+        rank = (percentile * len(ordered) + 99) // 100
+        result[f"p{percentile}"] = round(ordered[rank - 1], 1) if 11 <= rank <= len(ordered) - 11 else None
+    return result
+
+
+def _timed(args, services, neighborhoods, expected):
+    """Time complete predictions, keep only the joint distribution across batches."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    rng = random.Random(args.seed)
+    choices = neighborhoods + [None]
+    offered = {entry["name"]: entry["status"] == "supported" for entry in services}
+    names = list(offered)
+    samples = []
+    batch_size = 50 if args.paced else args.requests
+
+    def one(plan):
+        name, area = plan
+        begun = time.perf_counter()
+        try:
+            status, answer = fetch(args.base, prediction_path(name, area))
+            took = (time.perf_counter() - begun) * 1000.0
+            if (status == 200 and _valid_age(took) and _resident_answer(answer, name, offered=offered[name])
+                    and (expected is None or answer.get("bundle_id") == expected)
+                    and (answer["request"].get("neighborhood") or None) == area):
+                return took
+        except Exception:
+            pass
+        return None
+
+    measured = 0.
+    with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
+        for offset in range(0, args.requests, batch_size):
+            if offset:
+                time.sleep(63)
+            if args.paced:
+                # Repeat readiness before each burst. Do not mix models or
+                # report a partial timing result if the observed state changes.
+                status, ready = fetch(args.base, "/readyz")
+                if _ready_problem(status, ready, expected, args.max_data_age_hours):
+                    return None
+            plan = [(rng.choice(names), rng.choice(choices)) for _ in range(min(batch_size, args.requests - offset))]
+            start = time.perf_counter()
+            batch = list(pool.map(one, plan))
+            measured += time.perf_counter() - start
+            if any(value is None for value in batch):
+                return None
+            samples.extend(batch)
+    if len(samples) != args.requests:
+        return None
+    if args.paced:
+        status, ready = fetch(args.base, "/readyz")
+        if _ready_problem(status, ready, expected, args.max_data_age_hours):
+            return None
+
+    p95 = sorted(samples)[(len(samples) * 95 + 99) // 100 - 1]
+    return {"requests_at_once": args.concurrency, "answered": len(samples) if len(samples) >= 11 else None,
+            "not_answered": 0, "seconds": round(measured, 1) if len(samples) >= 11 else None,
+            "ms": _timings(samples), "limit_p95_ms": args.p95_ms, "paced": args.paced}, p95 <= args.p95_ms
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", required=True, help="address of the service, for example http://127.0.0.1:7860")
@@ -163,6 +232,7 @@ def main(argv=None) -> int:
                         help="path of a published ACTIVE.json: wait (within --wait-ready-seconds) until the service has loaded the bundle it names, and fail if it has not")
     parser.add_argument("--requests", type=int, default=1000, help="number of estimates to ask for in the timing test; 0 skips it")
     parser.add_argument("--concurrency", type=int, default=20)
+    parser.add_argument("--paced", action="store_true", help="300 calls at five concurrent workers, in batches of 50, separated by 63 seconds")
     parser.add_argument("--p95-ms", type=float, default=250.0)
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args(argv)
@@ -179,6 +249,11 @@ def main(argv=None) -> int:
     if any(value is not None and not _valid_age(value) for value in
            (args.wait_ready_seconds, args.max_ready_seconds, args.max_data_age_hours)):
         return refuse("Readiness and age limits must be finite nonnegative numbers.")
+    if args.requests < 0 or not 1 <= args.concurrency <= 100 or not _valid_age(args.p95_ms):
+        return refuse("Invalid timing limits.")
+    if args.paced and (args.requests != 300 or args.concurrency != 5 or not args.expect_bundle_from
+                       or args.max_data_age_hours is None or args.max_data_age_hours > 36):
+        return refuse("Paced checks require the verified pointer, a fresh service and the reviewed request plan.")
     expected = None
     if args.expect_bundle_from is not None:
         try:
@@ -260,46 +335,17 @@ def main(argv=None) -> int:
 
     # -- answer time with several requests at once -----------------------------------------
     if args.requests > 0 and services:
-        rng = random.Random(args.seed)
-        names = [s["name"] for s in services]
-        choices = neighborhoods + [None]
-        per_worker = max(args.requests // args.concurrency, 1)
-        plans = [[(rng.choice(names), rng.choice(choices)) for _ in range(per_worker)] for _ in range(args.concurrency)]
-        latencies, failures = [], []
-        lock = threading.Lock()
-
-        def worker(plan):
-            for name, neighborhood in plan:
-                begun = time.perf_counter()
-                try:
-                    status, answer = fetch(args.base, prediction_path(name, neighborhood))
-                    if expected is not None and status == 200 and answer.get("bundle_id") != expected:
-                        status = "unexpected publication"
-                except Exception as error:  # noqa: BLE001
-                    status = f"{type(error).__name__}"
-                elapsed = (time.perf_counter() - begun) * 1000.0
-                with lock:
-                    (latencies if status == 200 else failures).append(elapsed if status == 200 else status)
-
-        threads = [threading.Thread(target=worker, args=(plan,)) for plan in plans]
-        wall = time.perf_counter()
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
-        wall = time.perf_counter() - wall
-        latencies.sort()
-
-        def at(q):
-            return round(latencies[min(len(latencies) - 1, int(q * len(latencies)))], 1) if latencies else None
-
-        report["timing"] = {"requests_at_once": args.concurrency, "answered": len(latencies), "not_answered": len(failures),
-                            "kinds_of_failure": sorted({str(f) for f in failures})[:5], "seconds": round(wall, 1),
-                            "ms": {"p50": at(0.50), "p95": at(0.95), "p99": at(0.99), "max": at(1.0)}, "limit_p95_ms": args.p95_ms}
-        if failures:
-            problems.append(f"{len(failures)} of {len(latencies) + len(failures)} timed requests were not answered: {report['timing']['kinds_of_failure']}")
-        if latencies and at(0.95) > args.p95_ms:
-            problems.append(f"95 in 100 answers took up to {at(0.95)} ms, over the limit of {args.p95_ms} ms")
+        if problems:
+            return refuse("The filing checks failed before timing.")
+        try:
+            timed = _timed(args, services, neighborhoods, expected or ready["bundle_id"])
+        except Exception:
+            timed = None
+        if timed is None:
+            return refuse("Not every timed request confirmed a safe answer on the expected publication.")
+        report["timing"], on_time = timed
+        if not on_time:
+            problems.append("The 95th percentile exceeded the configured latency budget.")
 
     report["problems"] = problems
     report["passed"] = not problems

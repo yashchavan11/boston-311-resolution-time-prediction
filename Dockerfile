@@ -1,10 +1,10 @@
 # The web service only. Training and the scheduled jobs never run in this image.
 #
 #   docker build -t b311-service .
-#   docker run --rm -p 7860:7860 -e B311_BUNDLE_URL=... -e B311_BUNDLE_KEY=... -e B311_ADMIN_TOKEN=... b311-service
+#   docker run --rm -p 127.0.0.1:7860:7860 -v "$PWD/fixture/bundle:/bundle:ro" -e B311_BUNDLE_DIR=/bundle b311-service
 #
 # The model is not baked in. The service downloads the bundle the daily job publishes, checks its
-# signature and hashes, and keeps serving the previous one if a check fails (b311/serving/fetch.py).
+# signature and hashes. Managed hosts also require the approved source revision and current pointer.
 FROM python:3.11-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
