@@ -43,14 +43,44 @@ For an ideal teacher, the change from using the fallback instead of keeping the 
 
 The correction helped relative to the old teacher. The comparison with availability remained uncertain. Against ordinary training the corrected student increased mean loss by about 0.034% relative. Its conditional expected loss increased by 0.00005342 in the same comparison. The proposed transfer claim fails.
 
+## 3. A direct text and image pipeline
+
+This separate [engineering experiment](ChannelPrototype/PROTOCOL.md) uses 24 fresh populations. Each training example is the first filing for a generated incident. A separate extraction check verified all attachment positions, excluded repeats, refused swapped pointers and tested backdated submissions. The vocabulary was fit on earlier, visible English phrases only. The image features summarize normalized grayscale variation and gradients in synthetic textures. A pooled, three-class LightGBM model predicts each at-risk interval. The common counting component, deadlines, training embargo and opportunity population match across all six fitted arms.
+
+In the selected scenario 22.02% of mature training observations had both inputs on average across training windows. In later test blocks 21.80% had both and 28.94% had neither. All test filings remain in the denominator. A missing channel can change which fallback is used, so these contrasts measure complete prediction policies.
+
+| Stable scenario | Mean Brier loss |
+| --- | ---: |
+| Structured context | 0.195378 |
+| Context and availability | 0.189805 |
+| Availability and text | 0.188619 |
+| Availability and pixels | 0.189456 |
+| Both channels, normalized | 0.188176 |
+| Both channels with additional style features | 0.188186 |
+
+| Normalized combined model minus comparator | Mean difference | Adjusted interval |
+| --- | ---: | ---: |
+| Availability alone | −0.00162922 | −0.00185166 to −0.00140679 |
+| Text arm | −0.00044334 | −0.00059530 to −0.00029138 |
+| Pixel arm | −0.00128022 | −0.00147306 to −0.00108739 |
+| Arm with additional style features under the designed shift | −0.00588934 | −0.00621010 to −0.00556858 |
+
+Beyond availability alone the relative reduction was 0.86%. Beyond the text arm it was 0.24%. A comparison with structured context alone would give 3.69% and conflate upload selection with content. The signed mean forecast minus observed closure rate was −0.47, +0.02 and +0.66 percentage points at the three deadlines. These averages can conceal errors within groups.
+
+Under a simultaneous change in language templates and the relationship between style and outcome, excluding raw capitalization, punctuation and brightness features lowered loss by 3.02% versus including them. Brightness and text length can also convey substantive information. This is a comparison between two feature sets under one designed shift. It cannot isolate the cause or guarantee general robustness.
+
+Against availability alone, content increased loss by 0.000287 in the null world and 0.000308 when only upload selection carried information. During a declared outage all outputs matched structured forecasts by construction. These negative controls show why a richer feature set needs validation even when it works on an informative simulator.
+
+This study tests direct use of generated content at prediction. It contains no public student arm. The teaching experiment used different seeds, inputs and a different learner. Comparing absolute scores between them cannot establish the value of changing the model family.
+
 ## Reading the intervals
 
-The unit of inference is an independently generated population. Within a population every method uses the same 3,584 later filings, including the same missing material and the same competing exits. The analysis uses paired differences and Student t intervals across seeds. Bonferroni adjustment gives individual confidence levels of 98.33% for the three first-study comparisons and 98.75% for the four follow-up comparisons. These estimate simulation uncertainty within each family. They cannot quantify real-world uncertainty.
+The unit of inference is an independently generated population. Within a population every method uses the same 3,584 later filings, including the same missing material and the same competing exits. The analysis uses paired differences and Student t intervals across seeds. Bonferroni adjustment gives individual confidence levels of 98.33% for the three first-study comparisons and 98.75% for the four comparisons in each subsequent study. These estimate simulation uncertainty within each family. They cannot quantify real-world uncertainty.
 
 ## Important assumptions
 
-- The language is a frozen system of symbols. The vision extractor uses the simulator's known patch widths and brightness levels to set thresholds. Its access to this deliberately simple design makes it an engineering check of cue recovery.
-- The public inputs are 24 simulated context cells. The learner is a regularized multinomial model blended with a common count curve. Neither the live trees nor Boston's service taxonomy enter the comparison.
+- The first two studies use abstract symbols and thresholds informed by the generator. The third uses invented English and normalized image statistics. None demonstrates understanding of actual resident language or field photography.
+- The public inputs are 24 simulated context cells. The first two studies use a regularized multinomial model. The third uses LightGBM. Each fitted arm shares its study's counting component. Neither the live trees nor Boston's service taxonomy enter the comparison.
 - All outcomes are mature. Transfer and closure end the risk set. Publication delays, omitted records, redactions, changed taxonomies and real incident linkage could all change performance.
 - The controls manipulate availability and the content relationship. The shuffle can exchange examples across an entire test block. It is diagnostic only.
 - Results support no permission, real-data integration, model promotion, shadow run or change to the winter study.
@@ -63,5 +93,8 @@ The raw JSON reports remain local and contain aggregate metrics by seed. The fol
 | --- | --- |
 | Original confirmation | `6bdcf2905ee9924f071297859476b78960d9e3104be9eaf7a751b307195a1afa` |
 | Follow-up confirmation | `96e814be3dd184c013eaec86b9d5b4aa62c863643f3ec669bd60c16496eb51e5` |
+| English and texture confirmation | `e498a7d81891019970f23c02b4da650c7602c9c814f98ffddf47c0932e3deb56` |
+| Independent attachment audit | `847945ffa19bb4f2682c4e9d5ac6f7266c096f22293df993ef4902f56eaa4400` |
 | Original source | `900153179c08de2d647e59215266fe4099df725a91cf3105a8f7af2152cccf52` |
 | Follow-up source | `02b3b656aeabd28c16dfa77700a8e4ba30bdad021997df9a9002d3d45afd3054` |
+| English and texture source | `26c3d365fa39d63b357d772055f3e272da1de05256529e2a5b6680889a2704b4` |

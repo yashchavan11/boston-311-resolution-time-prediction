@@ -12,16 +12,19 @@ The question matters when an internal model can see a richer filing than a publi
 | What happened when wording and image style shifted? | Content raised loss by 0.002101 relative to flags. |
 | Did accounting for the complete absence of both channels help a public student? | It reduced loss by 0.000019 relative to the original fallback rule. |
 | Did the improved student beat ordinary structured training? | No. Its mean loss was 0.194626, compared with 0.194559 for ordinary training. |
+| Can the internal pipeline use generated English and sensor patterns? | In a separate LightGBM study with the inputs available at prediction, loss fell 0.86% versus availability and 0.24% versus text. |
 
 The [results and limitations](RESULTS.md) separate each baseline, uncertainty interval, scenario and seed set. These figures measure this simulator. They cannot be used as evidence of Boston performance, image understanding, language understanding or a resident benefit.
 
 ## Reproduce the study
 
-Use the project environment with CPython 3.11.9, NumPy 1.26.4 and SciPy 1.17.1. Run from this folder. Each command uses an isolated interpreter. The checks require no credentials, downloads, datasets or accounts.
+Use the project environment with CPython 3.11.9, NumPy 1.26.4, SciPy 1.17.1, scikit-learn 1.6.1 and LightGBM 4.6.0. Run from this folder. Each command uses an isolated interpreter. The checks require no credentials, downloads, datasets or accounts.
 
 ```sh
 python -I -B ContentResearch/test_lab.py
 python -I -B TransferStudy/run_transfer.py test
+python -I -B ChannelPrototype/run_channels.py test
+python -I -B ChannelPrototype/audit_links.py test
 ```
 
 Run both measurement stages only in an unmeasured copy. Each writes its own local, ignored JSON report and refuses an existing destination. File hashes cover the frozen protocols, settings and source. Use the committed LF endings.
@@ -31,9 +34,12 @@ python -I -B ContentResearch/run_lab.py pilot
 python -I -B ContentResearch/run_lab.py confirm
 python -I -B TransferStudy/run_transfer.py pilot
 python -I -B TransferStudy/run_transfer.py confirm
+python -I -B ChannelPrototype/run_channels.py pilot
+python -I -B ChannelPrototype/audit_links.py verify
+python -I -B ChannelPrototype/run_channels.py confirm
 ```
 
-The first study uses 24 confirmation populations. The second uses 48 new ones. In each population, the same simulated filings appear in each arm. The pilot is excluded. The test adapter in [the project suite](../../tests/test_training_signals.py) runs both original test files in subprocesses to keep import paths and numerical settings isolated.
+The first study uses 24 confirmation populations, the second uses 48 and the engineering check uses another 24. In each population, the same simulated filings appear in each arm. Each study excludes its pilot. The [test adapter](../../tests/test_training_signals.py) runs the original suites in subprocesses to keep import paths and numerical settings isolated.
 
 ## Read the code in order
 
@@ -41,6 +47,7 @@ The first study uses 24 confirmation populations. The second uses 48 new ones. I
 2. [Training](ContentResearch/hazards.py) fits three competing-outcome hazards and builds an empirical comparator from mature filings. A transfer ends the opportunity for recorded closure.
 3. [Walk-forward comparison](ContentResearch/study.py) implements four later test blocks with an embargo, past teacher predictions, a missing-content fallback and a daily count component. A shuffle diagnoses sensitivity to pairing.
 4. [Follow-up protocol](TransferStudy/PROTOCOL.md) and [implementation](TransferStudy/transfer.py) isolate the role of informative absence. The learned student receives only structured context at prediction. A separate formula checks what the fallback would do to an ideal training target.
+5. [Channel prototype](ChannelPrototype/PROTOCOL.md) tests the direct internal case with invented English and noisy grayscale textures. The [extractors](ChannelPrototype/encoding.py) have no access to outcomes. The [linkage audit](ChannelPrototype/audit_links.py) independently checks original payload positions before measurement. It does not modify the frozen learners.
 
 ## Why use a teacher?
 
