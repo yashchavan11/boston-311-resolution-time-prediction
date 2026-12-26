@@ -1,0 +1,4 @@
+# The lab generates per-replicate aggregate evidence only on a local run.
+/ContentResearch/*.json
+/TransferStudy/*.json
+__pycache__/
