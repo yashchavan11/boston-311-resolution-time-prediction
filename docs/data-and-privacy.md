@@ -12,7 +12,13 @@ The filing forecast estimates how often an original City case reaches a qualifyi
 | Historical research | Approved structured service records from the City’s [Analyze Boston catalog](https://data.boston.gov/dataset/311-service-requests), with fixed historical cutoffs and explicit system mappings | Reviewed aggregate comparisons only |
 | Resident beta | A restricted snapshot of the current system and a verified fitted model | The page, styles, script and a short-lived grid of approved display categories |
 
-The project has no permission to process descriptions, attachments or photos. It does not scrape request pages, follow individual residents or retrieve a real ticket. Public availability alone does not establish permission for additional processing. No City endorsement is implied.
+This project uses no resident narratives or photographs for training. The [channel experiments](../benchmarks/training_signals/README.md) generate their own English, symbols and numerical textures. The City catalog supplies structured data. A link to an attachment does not establish permission to train on that attachment. Boston's [app terms](https://www.boston.gov/government/cabinets/innovation-and-technology/bos311-mobile-app-terms-service) restrict automated retrieval. No ticket scraping or individual lookup is enabled. No City endorsement is implied.
+
+## Why the source is private
+
+The Git history contains request-level records retained to verify a completed historical evaluation. A separate follow-up requires the saved predictions themselves. The winter study checks the exact project revision and fingerprints of the earlier evidence before a real attempt. The old predictions play no role as model features in the winter forecast.
+
+Routine edits create later commits while preserving the original revision. Removing the evidence from the older commit would change its identity and invalidate the current checks. A release of repository history would need a separate privacy review and a verified private way to retain the original evidence. The runnable examples use generated cases and exclude that archive.
 
 ## How time and source identity are handled
 

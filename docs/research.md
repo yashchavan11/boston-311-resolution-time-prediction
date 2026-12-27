@@ -33,9 +33,30 @@ The largest absolute average calibration gap across the three deadlines was 1.98
 
 An unrestricted reference bundle was briefly created before scoring and reported discarded. Independent evidence could not establish its deletion, absence of influence or a completed pre-run review. Treat this as one historical result with those limitations. The public example contains no reserved cases and cannot reproduce that result.
 
+## Comparing the models in days
+
+The original study processed 2,550,536 records from 2015–2024. Filtering left 1,823,856 selected closed cases. Its 99 features and GPU CatBoost result belong to that population. Historical feature review also found a rolling-statistic alignment error, same-day information leaking into some inputs and categories encoded using their own training outcomes. The clock and feature boundary needed independent checks even where the change in average error was small.
+
+A separate development replay asked a different question. How long did each request remain without a qualifying closure during the first seven or thirty days? A request still unresolved at the limit contributes the full cap. Every model was scored on the same filings at a given cap.
+
+| Development comparison, MAE in days | 7-day cap · 57,721 filings | 30-day cap · 42,751 filings |
+| --- | ---: | ---: |
+| Adapted closed-case CatBoost | 1.461 | 5.650 |
+| Regression trained on all cases with capped labels | 1.163 | 4.663 |
+| Daily service curve | 1.149 | 4.611 |
+| Survival ensemble | **1.103** | **4.539** |
+
+Against the adapted closed-case method the ensemble reduced seven-day capped MAE by about 24.5%. The paired weekly bootstrap estimated a 0.357-day improvement with a 95% interval of 0.310–0.403 days. Against the stronger regression that learned from all eligible filings, the improvement was only 0.060 days, with a 95% interval of 0.035–0.086. The training population explains much of the difference. The ensemble was selected on these development windows, so these figures are exploratory.
+
+The earlier 2.669-day MAE cannot be compared directly with these capped durations. The historical probability comparison above uses a separate metric and population.
+
 ## What stronger comparisons revealed
 
 The following development studies reused eight two-week windows from August 3 through November 22, 2026. They reconstructed the information available at filing. Each comparison used the same requests for both methods. The primary comparison included 45,827 initially supported filings. The separate eight-hour question had 50,328.
+
+### How much does the comparator change the answer?
+
+In the initial development comparison, primary Brier loss on the 45,827 initially supported filings was 0.116455 for service counts, 0.115925 for service and time-slot counts, 0.115121 after adding neighborhood and 0.114986 for the original blend. Against the neighborhood comparison the relative reduction was about 0.12%, with a paired interval including zero. Recency weighting narrowed the observed gap further. These comparisons predate the finer five-minute controls below. The one-time historical evaluation used a different period and a service-only benchmark.
 
 ### When do recorded closures happen?
 
@@ -65,6 +86,10 @@ Both studies resampled complete opening weeks 4,000 times, pairing the methods a
 The beta requires enough past closures and non-closures at each primary deadline before offering any number for a service. In a separate development replay the additional loss of numerical answers was bounded by **0 to 10 percentage points** across all seven-day-mature filings. This is an outward-rounded disclosure bound. It gives no point estimate or sampling interval.
 
 The comparison held ordinary service support, withheld categories and the display list fixed. It assumed a fresh scheduled update. The choice between a duration and a frequency can change with the forecast, while the presence of a fallback frequency depends on service eligibility. The replay measures only that eligibility change. It cannot establish the accuracy of the wording or the share of site visitors who receive an answer.
+
+## What could a private training signal add?
+
+In [three controlled simulations](../benchmarks/training_signals/RESULTS.md), a model receiving invented text and images at prediction time could exploit cues deliberately placed in the generator. A separate experiment tested a student that received only structured features at inference. A more informed teacher did not improve on ordinary student training. These studies use synthetic populations and separate endpoints. They do not change the historical Boston score or the live filing model.
 
 ## What can be reproduced now?
 

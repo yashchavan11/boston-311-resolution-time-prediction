@@ -1,81 +1,79 @@
 # Boston 311 Wait Times
 
-[**Open the live resident beta**](https://yashchavan11.github.io/boston-311-state/) · [Estimate a new filing](https://yashchavan11.github.io/boston-311-state/#planning) · [Use an offline example](#run-the-demo)
+[**Try the live estimator**](https://yashchavan11.github.io/boston-311-state/#planning) · [Run the demo locally](#run-the-demo) · [Review the model](docs/model-card.md)
 
-![Boston Harbor and the question “How long might my request stay open?”](docs/assets/harbor.svg)
+**If I report a pothole on Friday evening, how likely is Boston to close the case by Monday?** This independent project estimates when the City may record a request as closed. Residents can see a typical wait, a frequency in plain English or an explanation of why the evidence is too weak. A case can close before a repair is complete.
 
-**A resident tool for understanding when Boston may record a 311 case as closed.** Choose an issue before filing to see a typical wait, a frequency in plain English, or an explanation of why an estimate would be unreliable. If you already filed, follow the link to Boston 311 and use the status guide. The City may close a case before work is complete.
+![Boston Harbor at sunset with the question “How long might my request stay open?”](docs/assets/harbor.svg)
 
-[Read the evidence](docs/research.md) · [Explore the model](docs/model-card.md) · [See the architecture](docs/engineering.md) · [Check the deployment](docs/engineering.md#first-public-delivery) · [Review the safeguards](docs/data-and-privacy.md)
+I started with a regression model trained on closed cases. That left out many people still waiting. I rebuilt the forecast around closing, leaving the system for another reason and remaining open. A private batch job now produces the estimates for a static website. Visitors can explore issue types without submitting an address or ticket number.
 
-## The result
+## How well does it work?
 
-The filing model averages two estimates of the probability of recorded closure. One counts outcomes by service and filing time. A LightGBM model learns how the chance of closure and hand-off changes over a wait. The primary metric averages the **Brier score at one, three and seven days** on the same fully observed filings. Lower is better.
+On **11,905 initially supported historical filings** with seven days of follow-up, the model reduced mean Brier loss by **3.49%** against daily service-only counts. Brier loss measures squared probability error, averaged here across days 1, 3 and 7. Lower is better.
 
-| Historical test population | Pooled baseline | Service-only baseline | Combined model |
-| --- | ---: | ---: | ---: |
-| Initially supported, 11,905 filings | 0.185461 | 0.114464 | **0.110474** |
-| All 13,411 mature filings | 0.197257 | 0.123340 | **0.118193** |
+| Historical evaluation | Filings | Pooled counts | Service counts | Model |
+| --- | ---: | ---: | ---: | ---: |
+| Initially supported | 11,905 | 0.185461 | 0.114464 | **0.110474** |
+| All with seven days of follow-up | 13,411 | 0.197257 | 0.123340 | **0.118193** |
 
-On the first row, the model reduced loss by roughly **3.5%** against service-only counts. The paired difference was −0.003989, with a reported 95% interval of −0.007193 to −0.001303. A service-level accuracy check led to withholding Illegal Graffiti. There is no separate score for the restricted policy or the exact beta audience.
+The comparison changed when the baseline had more information. In development, adding filing time and neighborhood to the counts narrowed the model's lead to **0.12%**, with uncertainty spanning zero. A separate service-level check led to withholding Illegal Graffiti. The table predates that restriction. Accuracy for website visitors remains unmeasured.
 
-**A stronger baseline changed the conclusion.** In development, the margin over counts by service, time slot and neighborhood was only 0.12%. With recorded neighborhood, a new model of the hours ahead reduced *eight-hour* loss by 2.42% against a stronger simple comparison, but increased primary loss by 0.87%. With neighborhood omitted, as in the beta, eight-hour loss fell by 2.00% and primary loss rose by 1.01%. The eight-hour estimate stays experimental. The [research note](docs/research.md) covers the time splits, uncertainty, unsuccessful trials and limitations of the original evaluation.
+[See the paired intervals, duration comparison and limitations](docs/research.md) · [Review an experiment that improved eight-hour forecasts but missed the main goal](docs/research.md#when-do-recorded-closures-happen)
+
+## From filing to an answer
+
+1. **Reconstruct the past.** Align the two reporting systems, interpret Boston's clock and build workload features using only information available at the forecast cutoff.
+2. **Estimate competing outcomes.** A multiclass LightGBM model learns interval probabilities of closure, hand-off and continued waiting. The filing model averages its cumulative closure curve with partially pooled counts by service and time slot.
+3. **Choose what to show.** Five issue types can qualify for a typical duration, seventeen use frequencies and one is held back. Sparse or stale inputs can suppress additional answers.
+4. **Publish a small result.** The job verifies a signed model and computes approved phrases in five-minute slots. Only HTML, CSS, JavaScript and a decision file reach GitHub Pages. Estimates expire within 36 hours of the source cutoff. [Already filed? Check the official tracker.](https://311.boston.gov/)
+
+The public site uses batch inference. The [FastAPI service](docs/api.md) is a separate, runnable engineering example with a verified model bundle. The [deployment guide](docs/engineering.md) covers Docker, freshness, readback, failure handling and rollback.
 
 ## Run the demo
 
-**Try the filing screen with just Python 3.11.** From the repository root, run `python -I -B benchmarks/service/invented_beta.py --port 8768` and open [the local beta example](http://127.0.0.1:8768/#planning). Try *Missed Waste Pick-up*, *Pothole* and *Illegal Graffiti* for a duration, a frequency and a withheld answer. The reader uses invented answers. The City links open the real Boston 311 website.
+From the project root, use Python 3.11. The filing example runs locally with the standard library and invented decisions.
+
+```sh
+python -I -B benchmarks/service/invented_beta.py --port 8768
+```
+
+Open [the local filing screen](http://127.0.0.1:8768/#planning). Compare **Missed Waste Pick-up**, **Pothole** and **Illegal Graffiti** to see a duration, a frequency and a withheld estimate. Click the selected issue to switch. Stop the server with Ctrl+C.
 
 ### Explore the full resident prototype
 
-Use Python 3.11 and Node.js 22 or newer. The examples generate their own histories. They need no City download, account, access token or existing model.
+Follow the [environment instructions](docs/reproducing.md#environment) for the Python dependencies and Node.js. The local prototype includes invented existing requests, a manual path and an illustrated gallery. Try an open case and a reopened case. The [conditional wait method](docs/product/open_request_contract.md) uses the last reliable open status. The public site links to the City for existing requests.
 
 ```sh
-python -m venv .venv
-```
-
-Activate with `.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` in Bash. Then run these commands from the repository root.
-
-```sh
-python -m pip install -r requirements/dev.txt
-python -m pip check
 python -I -B benchmarks/service/invented_city.py serve --port 8765
 ```
 
-Open [the private preview](http://127.0.0.1:8765/). Try **Pothole**, a reopened street light, or one of the 14 additional issue types under **More examples**. Switch to **I’m about to report it**, select an issue and reopen the field to change it. All of these examples are invented. No real case lookup is offered.
-
-| To examine | Run |
-| --- | --- |
-| A signed five-round fit through the filing-only FastAPI service | `python -I -B benchmarks/service/invented_release.py --port 8767` |
-| Five methods in a chronological benchmark with paired intervals | `python -I -B benchmarks/compare.py --verify` |
-| Why an improving average can hide worsening service forecasts | `python -I -B benchmarks/monitor.py` |
-| The Python and JavaScript regression suites | `python -B -m pytest -q tests` |
-| An offline interactive example in a new directory | `python -I -B benchmarks/service/invented_city.py portable demo --now 2026-12-25T17:00` |
-
-The [generated benchmark](benchmarks/invented.json) checks software behavior. The historical figures above come from one previously completed evaluation. Its individual forecasts and outcomes remain private. [Reproduction details](docs/reproducing.md) explain what can be checked independently.
-
-## Delivery
-
-The [public beta](https://yashchavan11.github.io/boston-311-state/) uses **batch inference**. A private job verifies a signed model, applies the release restrictions and computes five-minute filing answers. Only a small vocabulary of rounded answers reaches the browser. The [reader](b311/serving/static/beta.js) selects locally. No case number or address is needed. If the data age out, numbers disappear and the official tracker remains available.
-
-The first public delivery on December 25, 2026 passed two independent checks of all four files. A desktop and mobile browser review confirmed the tracker destination, eligible duration, frequency and accuracy hold. This establishes delivery at observation time. The historical scores above do not establish accuracy among website visitors.
-
-The FastAPI path provides a separate deployment exercise with readiness, model integrity, policy enforcement and recovery checks. The Docker example uses ephemeral generated data.
+Open [the local prototype](http://127.0.0.1:8765/). To explore the experiment, monitoring and tests, stop the server and run these commands from the same environment.
 
 ```sh
-docker build -t b311-example .
-docker run --rm --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m -p 127.0.0.1:7860:7860 b311-example
+python -I -B scripts/check_project.py
+python -I -B benchmarks/compare.py --verify
+python -I -B benchmarks/monitor.py --verify
+python -B -m pytest -q tests
 ```
 
-Open [the filing example](http://127.0.0.1:7860/). See [deployment and recovery](docs/engineering.md) for the runtime boundary, operational checks and rollback procedure.
+The first benchmark compares five methods on generated histories. The second shows how a change in service mix can hide worsening forecasts. The checks are reproducible without Boston case files. The historical scores above come from a separate one-time evaluation.
 
-## Where to look
+## Explore the code
 
-- [Event definitions](b311/target.py) and [feature timing](b311/features.py) show what the system can know at filing.
-- [Training](b311/training.py), [estimators](b311/models.py) and [recipes](b311/recipes.py) implement the forecast.
-- [Filing decisions](b311/serving/filing.py) and [display rules](b311/serving/display.py) determine what a resident can see.
-- [API guide](docs/api.md) and [service tests](tests/test_invented_release.py) cover signed startup, response boundaries and recovery.
-- [Technical walkthrough](docs/technical-walkthrough.md) gives a worked conditional example and a short demonstration sequence.
-- [Monitoring exercise](docs/monitoring.md) separates an accuracy change from a shift in the mix of requests.
-- [Research extension](docs/research.md#what-can-be-reproduced-now) separates this project from the prospective winter comparison. March 2, 2027 is its earliest eligible evaluation date.
+| Question | Start here |
+| --- | --- |
+| What counts as closure? | [Event definitions](b311/target.py) · [Observation cutoffs](b311/asof.py) · [Features](b311/features.py) |
+| How does a model learn from still-open cases? | [Training](b311/training.py) · [Estimators](b311/models.py) · [Filing recipe](b311/recipes.py) |
+| Why does a resident sometimes get no number? | [Filing rules](b311/serving/filing.py) · [Display policy](b311/serving/display.py) · [Reader tests](tests/js/beta.test.js) |
+| How is a release verified? | [Bundle checks](b311/bundle.py) · [Container](Dockerfile) · [CI](.github/workflows/ci.yml) |
+| What if richer inputs exist only in training? | [Synthetic experiments with text, pixels and model distillation](benchmarks/training_signals/README.md) |
+| How do I reproduce the examples? | [Setup and commands](docs/reproducing.md) · [Technical walkthrough](docs/technical-walkthrough.md) · [Documentation index](docs/README.md) |
+
+## Data and research status
+
+The live beta launched in December 2026. A separate winter study has nine prespecified comparisons and an earliest evaluation date of March 2, 2027. No prospective result is claimed.
+
+This source edition excludes individual forecasts, private operational state and trained production weights. The repository stays private to protect the earlier evaluation records and preserve the exact revision needed by the prospective study. See [data sources and privacy](docs/data-and-privacy.md) for the boundary.
 
 Independent project by Yash Chavan. For official assistance, use [Boston 311](https://www.boston.gov/departments/boston-311).

@@ -56,7 +56,7 @@ class TestTheScoredWordsAreTheShownWords:
     @pytest.mark.parametrize("module,digest", [(open_screens, "7be9e1dd64f6c5c80bb8c9fcb747bf7671f629da569da7e083fb5dec4d8c1efb"),
                                                (open_method, "23c1d9a15e25927bdb507fed4f5b034e684fbe1f07e6e4b05ec81babe3bea37d")])
     def test_the_contract_and_the_method_are_exact_copies_of_what_was_scored(self, module, digest):
-        # benchmarks/request_signals/ on research/request-signals at f44cf1a. A new version means new copies and new hashes here, never an edit of a copy.
+        # The evaluated pair is versioned together. Changing either file requires a new review.
         copied = Path(module.__file__).read_bytes().replace(b"\r\n", b"\n")
         assert hashlib.sha256(copied).hexdigest() == digest and open_screens.VERSION == contract.VERSION == "0.4.2"
 

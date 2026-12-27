@@ -1,77 +1,17 @@
-"""What may be shown to a resident whose request is already open: the contract, as the product applies it.
+"""Apply version 0.4.2 of the already-open display contract.
 
-The contract is ``docs/product/open_request_contract.md`` on the branch
-``research/request-signals`` (version 0.4.2, 24 December 2026, commit
-f44cf1a). Its rules and its sentences also exist as code there, and that
-file is copied here unchanged as ``b311/open_screens.py``, next to the
-method that makes the numbers (``b311/open_method.py``). The sentences were
-scored by calling that file, so a resident reads exactly what was scored.
-When the contract changes: copy both files, and update the hashes that
-``tests/test_open_request_contract.py`` holds them to.
+The local examples use the same open_method and open_screens modules that
+were evaluated together on development data. Their fingerprints and version
+are verified in tests/test_open_request_contract.py. See the contract guide
+in docs/product/open_request_contract.md for the decision order.
 
-This file adds what the product needs around it: the shape of an answer
-(``b311.serving.display``), how to reach the City, the cases the contract
-leaves out by name, and marks by which answers can be counted.
+This adapter builds the response for an invented report, attaches a general
+City follow-up link and records the decision category for evaluation. The
+lookup layer handles closure, stale data and unsupported issues before the
+conditional estimator is used. No real case reference is sent to the City.
 
-The screen
-----------
-The owner decided its shape on 24 December 2026. Above the fold there is
-nothing but::
-
-    {Issue type} · {reference, if one was given}
-    {Status line}
-
-    {Primary answer}
-
-    {Weekly estimate, on one screen only}
-
-    [Track your request with Boston 311]
-
-    More details
-
-Which screen a request gets
----------------------------
-The rules are tried in order and the first that applies decides.
-
-1. The City's file records the request as closed        -> Closed
-2. The City's file is older than the freshness limit     -> No estimate: data out of date
-3. The issue type gets no forecast                       -> No estimate: issue type
-10. The City closed the request and opened it again      -> Reopened: that sentence, why there is no comparison, next steps
-4. Reported less than an hour ago                        -> Just filed: the answer for a new request, which is what this is
-5. Open for more than 30 days, and more than one in
-   five of the type still open this long                 -> Primary answer only
-6. At most one in five of the type still open this long  -> Unusually long wait: primary answer, an explanation, next steps
-7. Fewer than 100 earlier requests waited this long      -> Primary answer only
-8. The issue type is on record for less than six weeks   -> Primary answer only
-9. Otherwise                                             -> Primary answer and the weekly estimate
-
-Rules 1 to 3 are decided before any curve is read, by the code that knows
-the request's status and the state of the data (``b311.serving.lookup``).
-Rules 4 to 9 are decided by ``open_screens.choose``, called in ``answer``.
-
-A request that is known to be open is never given the estimate for a new
-request. Rule 4 is the only place where that estimate appears, and a request
-reported within the last hour is a new request.
-
-A request's age is counted to the moment its status is known for: now, when
-the resident says it is open, and the time of the City's file, when the file
-says so.
-
-One thing section 10 of the contract leaves out, tagged as rule 0 here: an
-open Illegal Graffiti request gets no estimate at any time of year and no
-primary answer where its wait touches the City's winter pause. Today the
-product gives that issue type no forecast at all (rule 3). The clause is
-written out so that it still holds on the day that changes.
-
-The method behind the numbers has been checked on past requests only, so
-``validated`` is False and every estimate says so beside it (``UNCHECKED``)
-until a check on requests that did not exist when it was chosen has passed.
-
-Where the product differs from the contract's text, and why
------------------------------------------------------------
-* The one button leads to the City's tracking page, never to the City's page
-  for one case. A link to one case would put the request number into an
-  address, which the owner's rules forbid until he decides otherwise.
+The public filing beta does not serve a conditional weekly forecast. The
+experimental method has not yet been validated on future requests.
 """
 
 from __future__ import annotations

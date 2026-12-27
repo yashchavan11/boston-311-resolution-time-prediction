@@ -22,6 +22,18 @@ PINS = {
     "b311/open_method.py": "23c1d9a15e25927bdb507fed4f5b034e684fbe1f07e6e4b05ec81babe3bea37d",
     "b311/open_screens.py": "7be9e1dd64f6c5c80bb8c9fcb747bf7671f629da569da7e083fb5dec4d8c1efb",
     "benchmarks/invented.json": "b9e91b1138c647d8179fe6a9a276aa1e7f5eab0b4b17a3d0c04c52c36f9a0273",
+    # Bind the redacted module notes as well as the code they describe.
+    "b311/clock.py": "a6df69139b062d83a6cbb2b5b6d7cc2438c768c68fb7150bcd6e4abc02370db7",
+    "b311/config.py": "b71fda3b3ca63f147cd54de2c417b65bbbec3e9c9ab3907a4160559873473047",
+    "b311/serving/remaining.py": "60cfa2ed0be54f4bd35a03c4846033757097cdf525a518a681b2f43526b18663",
+    "b311/serving/open_contract.py": "a17ff7b2ec8f189c098734179f1052315c04ab0f0c80dbf9b7d33587ca799bfd",
+    "b311/serving/display.py": "ac5810db267800f8400d860b531677b41d72b96359dee0511cebd952503f5c9a",
+    # Admit only these metadata files. Generated measurements stay outside Git.
+    "benchmarks/training_signals/.gitattributes": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
+    "benchmarks/training_signals/.gitignore": "a007414e35f099d279fef1a527209e4aedcd65995e64673dd6af7ea467de07ec",
+    "benchmarks/training_signals/ContentResearch/DESIGN.sha256": "14cc22799c0362d2e38ebcffdc16617735ffcc3b104d88f3eb5ca3e19499c244",
+    "benchmarks/training_signals/TransferStudy/DESIGN.sha256": "b4b91c45e4a5c9babb487339fb6fb355c79d3f18058c8b5ae05c1f9611604682",
+    "benchmarks/training_signals/ChannelPrototype/DESIGN.sha256": "0ea2d58311471c15392d33228f442023f3acf06e36d36722272f3af951df1dbf",
 }
 TOP = {"README.md", ".dockerignore", ".gitattributes", ".gitignore", "Dockerfile", ".github/workflows/ci.yml"}
 TABLES = {"b311/mappings/" + name + ".csv" for name in ("channel", "neighborhood", "service_legacy_to_new")}
@@ -50,12 +62,30 @@ def inventory():
 
 def approve_path(path):
     name = PurePosixPath(path)
-    require(len(name.parts) and not name.is_absolute() and ".." not in name.parts, "Invalid source path")
+    require(len(name.parts) and not name.is_absolute() and ".." not in name.parts
+            and path == name.as_posix() and "\\" not in path, "Invalid source path")
     if path in TOP or path in TABLES or path in PINS or path in {"requirements/dev.txt", "requirements/serving.txt"}:
         return
     require(name.parts[0] in {"b311", "tests", "docs", "scripts", "deploy", "benchmarks"}
             and name.suffix in TEXT and all(re.fullmatch("[a-zA-Z0-9_-][a-zA-Z0-9_.-]*", p) for p in name.parts),
             "Unexpected source file or raw data. Review the file list privately.")
+
+
+def heading_ids(text):
+    """The linked headings in this distribution use plain, unique labels."""
+    titles = re.findall(r"^#{1,6} +(.+)$", text, flags=re.MULTILINE)
+    return {re.sub(r"[^\w -]", "", title.strip().lower()).replace(" ", "-") for title in titles}
+
+
+def check_local_link(source, target, paths):
+    require(not target.netloc and not target.query, "Unexpected local link")
+    resolved = (source.parent / target.path).resolve() if target.path else source
+    require(resolved.is_relative_to(ROOT), "Link outside the project")
+    rel = resolved.relative_to(ROOT).as_posix()
+    require(rel in paths or any(item.startswith(rel + "/") for item in paths), "Broken documentation link")
+    if target.fragment:
+        require(rel in paths and resolved.suffix == ".md" and not resolved.is_symlink(), "Invalid heading target")
+        require(target.fragment in heading_ids(resolved.read_text(encoding="utf-8")), "Broken heading link")
 
 
 def check():
@@ -94,11 +124,8 @@ def check():
                 if target.scheme:
                     require(target.scheme == "https" or (target.scheme == "http" and target.hostname == "127.0.0.1"),
                             "Unverified external link")
-                elif target.path:
-                    resolved = (f.parent / target.path).resolve()
-                    require(not target.netloc and resolved.is_relative_to(ROOT), "Link outside the project")
-                    rel = resolved.relative_to(ROOT).as_posix()
-                    require(rel in paths or any(item.startswith(rel + "/") for item in paths), "Broken link in " + path)
+                else:
+                    check_local_link(f, target, paths)
                 links += 1
         if path.endswith(".svg"):
             for node in ET.fromstring(text).iter():

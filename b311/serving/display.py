@@ -12,8 +12,8 @@ turns the one into the other, for the questions the product answers:
 
 The shape of every answer
 -------------------------
-The owner decided the shape on 24 December 2026, and every builder returns
-it, so the page has one way to draw an answer::
+Every builder returns the same structure. This lets the page render a
+filing, an update and an abstention through one interface::
 
     {"kind": ..., "status_line": ..., "headline": ..., "sentences": [...],
      "steps": ..., "caveats": [...], "details": [...], "tone": ...,

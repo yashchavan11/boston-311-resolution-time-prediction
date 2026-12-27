@@ -1,65 +1,22 @@
-"""Timestamps: one clock for every source file.
+"""Interpret verified export timestamps and detect source clock changes.
 
-What the data showed (audit of snapshot 20261222T165551Z)
----------------------------------------------------------
-* Legacy files write ``2025-01-02 09:50:33.593`` with no zone. The closure
-  note of the same case reads "... 10:37:03 EST 2025" for a ``closed_dt`` of
-  ``10:37:03``, so the digits are Boston wall-clock time.
-* The new-system file writes ``2025-08-27 21:04:23.356+00``. The ``+00``
-  says UTC, but that label is wrong: read as written, requests peak at
-  08:00 and 3% arrive overnight, the same as the legacy system. Converted
-  from UTC to Boston time, the peak would fall at 04:00 with 26% of
-  requests before 6 am. So the digits are already Boston wall-clock time.
-* The City's own files have carried this mistake before: the 2015-2024
-  files as downloaded in March 2026 were 4 hours (summer) or 5 hours
-  (winter) early, exactly what applying a UTC-to-Eastern conversion to
-  local times produces. The files re-issued in September 2026 are correct.
+In this export family, the local clock digits agree with Boston service
+activity even when the text also carries a UTC-looking suffix. Older
+editions could shift those digits by four hours in summer or five in
+winter. The interpretation is specific to these verified inputs.
 
-Rule
-----
-Read the wall-clock digits, drop any offset label, and treat the result as
-``America/New_York`` local time. Durations are computed on the UTC timeline
-so that a case spanning a daylight-saving change is measured correctly.
+For an invented example, a local filing at noon on a January day is
+17:00 UTC. Keeping a local calendar helps model opening hours. Measuring
+elapsed time in UTC prevents a daylight-saving boundary from adding or
+losing an hour. For a repeated fall hour the first occurrence is used.
+Without an explicit offset, an event in that hour remains ambiguous.
 
-Known limit: when clocks go back, 01:00-01:59 happens twice and a bare
-wall-clock time cannot say which. Such times are read as the first
-occurrence, so an event in that one hour per year can be off by one hour.
-
-Independent evidence for the new system (added after review)
-------------------------------------------------------------
-The City's data dictionary for the new system shows ``+00`` in its
-examples and says nothing about a time zone, so the reading above is not
-documented by the City. Two checks that do not rely on hour-of-day
-profiles support it:
-
-* 1,332 legacy cases were closed with a note citing the new-system case
-  that replaced them. Legacy times are verified Boston time. The new
-  case's opening time *as written* falls within 10 minutes of the legacy
-  closing time in 92% of pairs (median 2.6 minutes before it) and never
-  after it. Read as UTC, the new case would have been opened four hours
-  earlier, in 37% of pairs before the legacy case it replaced existed.
-* Street light outages are reported when it is dark. As written, online
-  reports surge at 17:00 in November to January and at 20:00-21:00 in May
-  to July, following sunset in Boston. Read as UTC, the winter surge
-  would fall at noon.
-
-Guards against a silent change
-------------------------------
-If the City ever corrects its export (real offsets, or true UTC), reading
-the digits as wall-clock time would silently shift every time by four or
-five hours. Three checks therefore stop a build instead:
-
-* the offset label on each timestamp column must be exactly the one this
-  code was verified against (none for legacy, ``+00`` for the new system);
-* the opening times of a file must look like local time. The file's
-  hour-of-day profile is slid against a verified reference profile and the
-  best-fitting shift must be within two hours, with no more than 12% of
-  requests before 6 am (``check_clock_profile``). A first version of this
-  check looked only at the overnight share and the busiest hour, and let a
-  four-hour shift through. Every verified file is estimated at a shift of
-  0, every March 2026 copy at -4;
-* in legacy files, the close time must equal the time printed in the
-  closure note (``check_note_agreement``).
+The comparison of overlapping source systems and the seasonal timing of
+nighttime reports supported the local interpretation. It can stop being
+correct if the publisher changes format. Validate each source's expected
+suffix, the full hourly arrival profile and the overnight share before
+using it. The alternative UTC interpretation supports sensitivity checks.
+See docs/model-card.md for the timing assumptions and limitations.
 """
 
 from __future__ import annotations
@@ -77,16 +34,9 @@ TRUE_UTC = "utc"                   # digits are UTC and are converted to Boston 
 # The offset labels each source family carried when its clock was verified.
 EXPECTED_OFFSET_LABELS = {"legacy": frozenset(), "new_system": frozenset({"+00"})}
 
-# The profile check. Share of requests opened in each hour of the day (0-23), averaged over the two
-# files that were live when the clock was verified (legacy 2026 and the new system, snapshot
-# 20261222T165551Z). A file's own hourly shares are slid against this reference hour by hour, and
-# the slide that fits best is the estimated shift of its clock.
-#
-# Verified files (2011-2026, both systems) fit best at a shift of 0 or 1 hour. The March 2026
-# files, known to be 4-5 hours early, fit best at -4. A file is refused when the estimated
-# shift is 3 hours or more, in either direction. Three is chosen because the errors that can
-# actually happen (local time taken for UTC, or the reverse) are 4 or 5 hours, while real
-# reporting habits moved the busiest hour by at most 2 hours over 15 years.
+# The reference profile summarizes filing volume across Boston hours.
+# This guard compares shapes across clock shifts. Checking a single
+# busiest hour can miss a time-zone error when the peaks are broad.
 REFERENCE_HOUR_SHARES = (
     0.0095, 0.0060, 0.0045, 0.0035, 0.0035, 0.0085, 0.0250, 0.0550, 0.0810, 0.0795, 0.0735, 0.0700,
     0.0705, 0.0655, 0.0630, 0.0625, 0.0650, 0.0615, 0.0560, 0.0430, 0.0335, 0.0270, 0.0200, 0.0140,

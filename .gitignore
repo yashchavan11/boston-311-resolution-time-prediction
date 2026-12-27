@@ -46,6 +46,13 @@ site/
 *.onnx
 *.pt
 *.cbm
+*.geojson
+*.ndjson
+*.tsv
+*.xlsx
+*.db
+*.dmp
+*.ipynb_checkpoints/
 *.jsonl
 *.ipynb
 match_salt

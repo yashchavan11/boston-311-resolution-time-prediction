@@ -1,25 +1,13 @@
-"""What happens next, for a request that is already open: from the method's numbers to the contract's answer.
+"""Combine the conditional wait estimator with the resident display rules.
 
-A resident whose request has been open for five days asks a different
-question from one who is about to report. The forecast for a new request is
-the wrong answer for them: the quick requests are already closed, so the
-ones still open are a slower kind. On development requests still open after
-five days, 13% were closed within seven more days, where a new request is
-told about 50%.
+A case known to be open needs a forecast conditional on its observed age.
+Use the last reliable status time, which can precede the browser clock.
+The filing estimate applies only to the just-filed path.
 
-Three things are kept apart on purpose:
-
-``b311.open_method``            counts, once a day, what earlier requests did after they had been open just as long, and reads
-                                the numbers for one request. Written and checked by the remaining-time research, copied unchanged
-``b311.open_screens``           which screen a request gets and every sentence on it. From the same research, copied unchanged
-``b311.serving.open_contract``  what stands around those words in the product
-
-This file joins them for one request, and decides one thing itself: the
-moment a request's age is counted to.
-
-The numbers are part of the bundle (``open_requests.json``). They hold
-curves for small groups of requests, so nothing here hands on a figure from
-which a small group could be told.
+The bundled curves stay behind the service boundary. Only the permitted
+phrasing and next action may be returned. The public beta sends existing
+requests to the official tracker. This module supports local experiments
+with invented reports. See docs/product/open_request_contract.md.
 """
 
 from __future__ import annotations

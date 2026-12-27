@@ -54,6 +54,12 @@ The independent client checked the first release at 08:14 Eastern. Its source cu
 
 Every update must match the last confirmed public fingerprint, revalidate input and holds, and verify delivery after release. An uncertain deployment requires review. A rejected build alone does not withdraw an already accessible site. The [official Boston tracker](https://311.boston.gov/) remains the destination for a real reference number.
 
+## Observed automatic update
+
+On December 26, 2026, Boston's new-system catalog entry advanced at 1:13 p.m. Eastern. The research collector verified its encrypted copy at 2:25 p.m. A separate scheduled website job verified a new public delivery at 6:01 p.m. The source cutoff shown to residents was 11:22 a.m. These clocks answer different questions. A new catalog timestamp alone cannot establish that a visitor received fresh decisions.
+
+The public build replaced the decision file while preserving the approved HTML, CSS and JavaScript. All 23 service choices passed both boundaries of their five-minute intervals, a total of 8,096 service and time-slot combinations. The accuracy hold stayed in place and estimates disappeared at expiry. This is a tested release event. It does not measure traffic or guarantee when the next scheduled job will start.
+
 ## Container verification
 
 The [Dockerfile](../Dockerfile) has two stages. The default `example` constructs a temporary generated history and two signed local releases. The separate `runtime` stage contains the service and inference dependencies. It requires an explicitly mounted verified release and a separate read-only verifier at startup. Never include secrets or model directories in the image context.
@@ -68,6 +74,8 @@ docker stop b311-review
 ```
 
 These commands use Bash redirection. On PowerShell pipe `Get-Content -Raw benchmarks/service/check_public_contract.py` into `docker exec -i b311-review python -I -B -`. The probe is for the generated release only.
+
+One earlier Linux CI run measured **50 ms at the 95th percentile** on those 240 warmed requests with 20 workers, one CPU and a 512 MiB memory limit. This is a loopback result on a generated fixture. Reruns vary with the host. It does not measure the latency of GitHub Pages.
 
 ## Monitoring and rollback
 
