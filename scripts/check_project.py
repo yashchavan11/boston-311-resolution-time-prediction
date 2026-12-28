@@ -42,7 +42,8 @@ TABLES = {"b311/mappings/" + name + ".csv" for name in ("channel", "neighborhood
 COMPANION = {"b311/resident_lab/" + name for name in (
     "__init__.py", "answers.py", "conditional.py", "ensemble.py", "http_site.py",
     "inputs.py", "installed.py", "panel.html", "predict.py", "resident.css", "resident.js",
-    "service.py", "sources.py",
+    "service.py", "sources.py", "domain.py", "examples.py", "language.py",
+    "encoder.py", "portable.py",
 )}
 TEXT = {".md", ".py", ".js", ".cjs", ".css", ".html", ".sh", ".svg"}
 BLOCKED = re.compile(

@@ -16,7 +16,7 @@ from b311.target import BIN_EDGES_DAYS
 from .conditional import historical_gate
 from .ensemble import PRIMARY, check, probabilities
 from .inputs import TextState, bands, clock_features, predict_experts, waiting_features
-from .sources import BOSTON, UTC
+from .domain import BOSTON, UTC
 
 
 def day_kind(wall: pd.Timestamp) -> int:

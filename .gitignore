@@ -66,3 +66,11 @@ verifier*
 **/FALLBACK.json
 **/answers.json
 catboost_info/
+*.sealed
+*.secret
+*.ed25519
+*.whl
+*.bundle
+*.p8
+.gcloud/
+.config/gcloud/

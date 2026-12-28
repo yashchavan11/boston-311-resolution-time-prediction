@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 import re
 
-from .sources import BOSTON, HELD_SERVICES, Observation, Refused, UTC, check_date, date_field, local_instant
+from .domain import BOSTON, HELD_SERVICES, Observation, Refused, UTC, check_date, date_field, local_instant
 from .conditional import frequency
 
 HISTORY_END = datetime(2026, 11, 23, tzinfo=BOSTON).astimezone(UTC)

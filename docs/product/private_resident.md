@@ -61,6 +61,10 @@ The script reports mean squared probability error, or Brier loss, first for all 
 
 ## Privacy and evidence
 
+The new [portable model loader](../../b311/resident_lab/portable.py) is for an isolated Linux trial with named fictional requests. It verifies an independently pinned package and signature before decrypting. It accepts only the reviewed numeric arrays and metadata. The [offline packaging routine](../../deploy/guide/package.py) never participates in web requests. The private installation and the prospective study keep their separate evidence, access controls and clocks. The trial has no operational reader for real tickets.
+
+The CPU port uses the same full BERT weights, token limits, pooling, structured trees and display decisions. The [port tests](../../tests/test_guide_port.py) exercise the arithmetic contract and rejection behavior without private assets. Authorization for serving real reports is separate from successful execution of examples.
+
 - The [single-report reader](../../b311/resident_lab/sources.py) accepts a confirmation number and a Boston filing date. Each explicit check issues at most one GET to the [Boston Open311 request service](https://311.boston.gov/open311/docs). There is no listing, retry, attachment fetch or redirect. The City receives the reference and network address. A reference alone does not prove ownership.
 - The reader checks the declared date locally and compares the response's identity and Boston filing date before using status or wording. A mistaken number can still cause a response to arrive in memory before rejection. The original evaluation and winter study filing dates are excluded.
 - Description use requires an additional choice for a recent eligible report. The text worker runs locally. Neither the public page nor the offline walkthrough gets a case feed. The [loopback server](../../b311/resident_lab/http_site.py) permits only named resources and same-origin form submissions. It has no case logs, persistent user state or analytics. A browser, device or the City may have its own logs.
