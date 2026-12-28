@@ -61,6 +61,8 @@ The script reports mean squared probability error, or Brier loss, first for all 
 
 ## Privacy and evidence
 
+[Review the Linux trial and its verification boundaries](private_trial.md) before using a hosted environment.
+
 The new [portable model loader](../../b311/resident_lab/portable.py) is for an isolated Linux trial with named fictional requests. It verifies an independently pinned package and signature before decrypting. It accepts only the reviewed numeric arrays and metadata. The [offline packaging routine](../../deploy/guide/package.py) never participates in web requests. The private installation and the prospective study keep their separate evidence, access controls and clocks. The trial has no operational reader for real tickets.
 
 The CPU port uses the same full BERT weights, token limits, pooling, structured trees and display decisions. The [port tests](../../tests/test_guide_port.py) exercise the arithmetic contract and rejection behavior without private assets. Authorization for serving real reports is separate from successful execution of examples.

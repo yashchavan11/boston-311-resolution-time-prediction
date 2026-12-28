@@ -1,0 +1,38 @@
+# Linux trial for invented reports
+
+This is a separate, generated-input deployment candidate. It uses the same full BERT encoder, fitted corrections, conditional comparison and abstention rules as the private guide. The original static website continues to handle the pre-filing question. The frozen studies have separate source and observation rules.
+
+## Runtime contract
+
+| Request | Expected behavior |
+| --- | --- |
+| GET /readyz or /healthz | HTTP 200 only after loading and testing the signed model and encoder. Otherwise the revision cannot start or responds with HTTP 503. |
+| POST /v1/example | One short JSON object with an allowlisted scenario name such as `{"example":"road"}`. Returns a rounded answer for the invented report or the reason a number is withheld. |
+| Unknown path, query string, invalid shape, duplicate field, narrative, identifier, image or extra option | Refuse before inference. |
+| Busy process | Refuse excess work and retain the existing slot until computation finishes. |
+| Model failure or failed startup | Never replace the model with a fixed illustrative answer. |
+
+[Trial](../../b311/resident_lab/trial.py) · [Input vocabulary](../../b311/resident_lab/examples.py) · [CPU encoder](../../b311/resident_lab/encoder.py) · [Transport verification](../../b311/resident_lab/portable.py) · [Source and image tests](../../tests/test_guide_trial.py)
+
+The trial must require an authenticated Cloud Run invoker, including inherited project access checks. No public sharing, raw report intake or external model service is included. Keep the original localhost application behind its own protections.
+
+## Build boundary
+
+The [image assembler](../../deploy/guide/image.py) starts with a separately verified Linux amd64 Python 3.12 base. Its four added layers contain approved CPU packages, the public BERT asset set, named application files, and the encrypted fitted parameters. Only the last layer is specific to the protected fit. The [Linux wheel lock](../../deploy/guide/linux.lock) specifies exact CPU builds and SHA-256 checks. Obtain torch from the official CPU wheel index. Verify the base digest and wheel payloads before assembly. The release image runs as a non-root user, with model downloads disabled.
+
+The packaging operation happens offline. An independent pin covers every fitted array and ordered feature and service mapping. Verify provenance, numeric types, shape limits and the permitted purpose before sealing the release. Keep the signing material separate. Pin the public verifier and sealed-file digest in the deployment configuration, and mount a numeric version of a narrowly scoped decryption secret. Never upload the project checkout, any ticket or evaluation history, the Windows installation, any signing key or a CLI configuration. Do not use the repository root as a cloud build context. The older root Dockerfile continues to serve its separate filing rehearsal.
+
+This repository intentionally contains no model assets, production secret, cloud project identifiers or authenticated push script. The owner-operated assembly and deployment checks use a separate private work area. Review the data and artifact permissions before running a release in any new environment.
+
+## Check, monitor and reverse
+
+Run the generated tests from the pinned development environment.
+
+```sh
+python -B -m pytest -q tests/test_guide_port.py tests/test_guide_trial.py tests/test_local_resident.py
+python -I -B scripts/check_project.py
+```
+
+For a private trial, start with request billing, minimum zero, maximum one, concurrency one and a single worker. Verify the effective CPU, memory, timeout, startup probe, invoker policy, service identity and secret version. Use operational event classes and durations without inputs, predictions, identifiers, upstream responses or stack traces. Review managed service traces and log routing independently. A spend cap applies to the eligible Cloud Run product across its project and may overshoot. Monitor whole-project usage separately.
+
+Check cold and warm readiness, response parity on invented inputs, the written no-lookup boundary, input refusals and transient failure behavior. Record the active image digest privately. If a revision fails, stop its traffic and restore only an earlier verified revision with its matching authorized artifacts. With no such revision, keep the trial unavailable and leave the independent filing tool untouched. A successful deployment establishes software behavior. It does not establish prospective performance or permission to serve real reports.

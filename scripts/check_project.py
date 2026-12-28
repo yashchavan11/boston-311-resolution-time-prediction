@@ -43,7 +43,7 @@ COMPANION = {"b311/resident_lab/" + name for name in (
     "__init__.py", "answers.py", "conditional.py", "ensemble.py", "http_site.py",
     "inputs.py", "installed.py", "panel.html", "predict.py", "resident.css", "resident.js",
     "service.py", "sources.py", "domain.py", "examples.py", "language.py",
-    "encoder.py", "portable.py",
+    "encoder.py", "portable.py", "trial.py",
 )}
 TEXT = {".md", ".py", ".js", ".cjs", ".css", ".html", ".sh", ".svg"}
 BLOCKED = re.compile(
@@ -72,7 +72,8 @@ def approve_path(path):
     name = PurePosixPath(path)
     require(len(name.parts) and not name.is_absolute() and ".." not in name.parts
             and path == name.as_posix() and "\\" not in path, "Invalid source path")
-    if path in TOP or path in TABLES or path in PINS or path in {"requirements/dev.txt", "requirements/serving.txt"}:
+    if path in TOP or path in TABLES or path in PINS or path in {
+            "requirements/dev.txt", "requirements/serving.txt", "deploy/guide/linux.lock"}:
         return
     require(name.parts[0] in {"b311", "tests", "docs", "scripts", "deploy", "benchmarks"}
             and name.suffix in TEXT and all(re.fullmatch("[a-zA-Z0-9_-][a-zA-Z0-9_.-]*", p) for p in name.parts),
