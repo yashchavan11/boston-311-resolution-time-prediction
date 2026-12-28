@@ -22,7 +22,10 @@ SOURCE = tuple("b311/" + name + ".py" for name in (
     "__init__", "asof", "clock", "closure", "config", "features", "models", "target",
 )) + tuple("b311/resident_lab/" + name + ".py" for name in (
     "__init__", "domain", "examples", "answers", "conditional", "inputs", "ensemble",
-    "encoder", "language", "portable", "predict", "trial",
+    "encoder", "language", "portable", "predict", "trial", "gallery",
+))
+WEB = ("guide.css", "guide.js", "index.html") + tuple("art/" + k + ".png" for k in (
+    "bin", "graffiti", "overflow", "park", "prune", "road", "rubbish", "sidewalk", "sign", "street", "tree",
 ))
 FLAGS = {
     "PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": "/tmp",
@@ -154,10 +157,14 @@ def verify_layer(path, diffid, expected_names=None):
 
 
 def reviewed_sources(root, sha_by_name):
-    require(root.resolve() == root and set(sha_by_name) == set(SOURCE) | {"deploy/guide/start.py"})
+    public = {"deploy/guide/web/" + f for f in WEB}
+    require(root.resolve() == root and set(sha_by_name) == set(SOURCE) | {"deploy/guide/start.py"} | public)
     for name in SOURCE:
         yield "opt/guide/src/" + name, root / name, sha_by_name[name]
     yield "opt/guide/start.py", root / "deploy/guide/start.py", sha_by_name["deploy/guide/start.py"]
+    for f in WEB:
+        name = "deploy/guide/web/" + f
+        yield "opt/guide/web/" + f, root / name, sha_by_name[name]
 
 
 def store_file(blobs, path, kind):

@@ -43,8 +43,21 @@ COMPANION = {"b311/resident_lab/" + name for name in (
     "__init__.py", "answers.py", "conditional.py", "ensemble.py", "http_site.py",
     "inputs.py", "installed.py", "panel.html", "predict.py", "resident.css", "resident.js",
     "service.py", "sources.py", "domain.py", "examples.py", "language.py",
-    "encoder.py", "portable.py", "trial.py",
+    "encoder.py", "portable.py", "trial.py", "gallery.py",
 )}
+SCENES = {
+    "deploy/guide/web/art/bin.png": "123c9574d47edbbb782bb1936c3baa6d41d3c8059d2421b449df70c4217c0d55",
+    "deploy/guide/web/art/graffiti.png": "287394c025e45aea455938885ccb986ad86b47fba386803e4e479cc271ab8ebc",
+    "deploy/guide/web/art/overflow.png": "310c5bf22abbc9c3b2ebe3e8bcac911d7cdeb672155d1e97e47763020d6f3375",
+    "deploy/guide/web/art/park.png": "334c5ca9dd7cd2978af93335c8432301dfb5155d1a40cbd474f8fe8a9784245c",
+    "deploy/guide/web/art/prune.png": "feb64e90ee84baf6174209409cdfdd542e4dcf0f9e6f000beab5436daf83f407",
+    "deploy/guide/web/art/road.png": "e472ab11f21d29c8baee785c24ae8e73db1140e05f72ede48cfe5f386809196f",
+    "deploy/guide/web/art/rubbish.png": "00e67c43efeaa0e7782875fcd83f9dbfcdf162d3a6f2343f4df93c8e0ea010fd",
+    "deploy/guide/web/art/sidewalk.png": "0ac831ebfcacf933e0c9cfbd0c994ee9a2c18518d4181603837ce28bb3d29cb1",
+    "deploy/guide/web/art/sign.png": "62ef64a079feb524cb6a0447ef841769174ffb9fa32ce6413838d21c77b71dab",
+    "deploy/guide/web/art/street.png": "02df3b798cf14dd08a65bfa329d29f048ff258cd587207b2110f8ed53e12d84d",
+    "deploy/guide/web/art/tree.png": "106e24fb0eb39f07d735717325cc4bd15e7dbe7397317f1759983c33a10a2475",
+}
 TEXT = {".md", ".py", ".js", ".cjs", ".css", ".html", ".sh", ".svg"}
 BLOCKED = re.compile(
     r"(?i)(?:-----BEGIN (?:EC |RSA |OPENSSH )?PRIVATE KEY|github_pat_[a-z0-9_]{30,}|gh[pousr]_[a-z0-9_]{28,}"
@@ -72,7 +85,7 @@ def approve_path(path):
     name = PurePosixPath(path)
     require(len(name.parts) and not name.is_absolute() and ".." not in name.parts
             and path == name.as_posix() and "\\" not in path, "Invalid source path")
-    if path in TOP or path in TABLES or path in PINS or path in {
+    if path in TOP or path in TABLES or path in PINS or path in SCENES or path in {
             "requirements/dev.txt", "requirements/serving.txt", "deploy/guide/linux.lock"}:
         return
     require(name.parts[0] in {"b311", "tests", "docs", "scripts", "deploy", "benchmarks"}
@@ -99,7 +112,10 @@ def check_local_link(source, target, paths):
 
 def check():
     paths = inventory()
-    require(TOP.union(PINS, TABLES) <= paths, "Required sources missing")
+    require(TOP.union(PINS, TABLES, SCENES) <= paths, "Required sources missing")
+    require({p for p in paths if p.startswith("deploy/guide/web/")} ==
+            set(SCENES) | {"deploy/guide/web/" + x for x in ("guide.css", "guide.js", "index.html")},
+            "Unexpected trial assets")
     require(len({p.casefold() for p in paths}) == len(paths), "Ambiguous paths")
     require({p.relative_to(ROOT).as_posix() for p in (ROOT / "b311/serving/static").rglob("*")}
             == {name for name in paths if name.startswith("b311/serving/static/")},
@@ -120,6 +136,10 @@ def check():
         f = ROOT / path
         require(f.is_file() and f.resolve().is_relative_to(ROOT) and not f.is_symlink() and f.stat().st_size < 512000,
                 "Unverified file or unexpected size")
+        if path in SCENES:
+            require(hashlib.sha256(f.read_bytes()).hexdigest() == SCENES[path],
+                    "Unreviewed illustration or metadata")
+            continue
         raw = f.read_bytes().replace(b"\r\n", b"\n")
         text = raw.decode("utf-8")
         require("\x00" not in text and not BLOCKED.search(text), "Review private source boundaries")

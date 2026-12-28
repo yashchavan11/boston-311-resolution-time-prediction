@@ -61,6 +61,8 @@ The first benchmark compares five methods on generated histories. The second sho
 
 ### Try the reported-request guide
 
+For the full model’s private, generated-input serving path, see the [Linux trial](docs/product/private_trial.md). It uses a separate server, verified parameters and an illustrated interface. Access to the public filing estimator is independent of the trial.
+
 The [offline walkthrough](docs/product/private_resident.md) shows how the answer changes as a report ages. Try a pothole at 30 minutes, a streetlight at 12 hours and a reopened request. This command uses invented examples and illustrative numbers. It can’t retrieve a real ticket.
 
 ```sh

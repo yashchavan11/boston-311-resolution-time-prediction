@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Boston 311 wait times · Request guide</title>
+<link rel="stylesheet" href="./guide.css">
+<script src="./guide.js" defer></script>
+</head>
+<body><div class="frame">
+<header class="top"><div class="brand"><svg aria-hidden="true" viewBox="0 0 34 34"><path fill="var(--dark)" d="M17 1C8.1 1 1 8 1 16.6c0 4 1.5 7.5 4 10.4l-2 6 8.4-2.1A16 16 0 1 0 17 1Z"/><circle cx="17" cy="16.4" r="10" stroke="var(--light)" stroke-width="1.5" fill="none"/><path d="M17 10v7l5 2.5" stroke="var(--light)" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="17" cy="16.8" r="2.2" fill="var(--circle)"/></svg><span>Boston 311 <b>Wait Times</b></span></div><div class="tag">Model demo</div></header>
+<main>
+<div class="layout">
+<section class="story" aria-labelledby="question"><div class="eyebrow">Independent guide</div>
+<h1 id="question">What happens next?</h1><p class="intro" id="intro">Try an invented report to see what the wait means and when to follow up.</p>
+<div class="picture" id="picture" aria-hidden="true"></div></section>
+<section class="surround" aria-label="Try an example">
+<div role="group" class="switch" aria-label="Where are you in the process?">
+<button type="button" id="reported" aria-pressed="true">I already reported it</button>
+<button type="button" id="planning" aria-pressed="false">Before I file</button></div>
+<div class="card">
+<div id="case-area">
+<div class="subject" id="request-label">Sample report</div>
+<button type="button" id="choose" aria-haspopup="dialog" aria-controls="selector" aria-describedby="request-label">
+<span id="icon" aria-hidden="true" class="symbol"></span><span id="issue"></span><span class="change">Change</span></button>
+<div id="waiting" class="waiting" tabindex="-1" aria-busy="true">
+<h2 id="progress">Checking the example…</h2>
+<p id="explain">The model may take a moment to start.</p>
+<button id="retry" class="try" hidden type="button">Try this example again</button>
+</div>
+<div id="announce" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+<section hidden id="result" tabindex="-1" aria-labelledby="headline" aria-describedby="issue summary caution next-action">
+<div id="fresh">
+<div class="between"><span id="state" class="pill"></span><span id="asof" class="status"></span></div>
+<h2 id="headline"></h2><p id="summary" class="body"></p><p id="caution" class="caution"></p>
+</div>
+
+<a class="next" id="next-action" rel="noreferrer noopener" target="_blank"><span id="next"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M3 13 13 3M4 3h9v9"/></svg></a>
+</section>
+<details id="extra" hidden><summary id="extra-name">How to read this estimate</summary><p id="detail"></p><dl id="timeline"></dl></details>
+</div>
+<section id="file-area" hidden aria-labelledby="before-title">
+<span class="pill">Live filing service</span>
+<h2 id="before-title" tabindex="-1">Check the wait before you file</h2>
+<p class="body">Choose your issue on the filing page to see a current estimate, when one is available.</p>
+<p class="caution">You won’t need a street address or ticket number.</p>
+<a class="next" rel="noopener noreferrer" target="_blank" href="https://yashchavan11.github.io/boston-311-state/#planning">See filing estimates ↗</a>
+</section>
+</div></section></div>
+<div class="review" id="official-help" hidden><p><b>Have a real report?</b> Check its status directly with the City.</p>
+<a class="shortcut" href="https://311.boston.gov/" rel="noopener noreferrer" target="_blank">Track a real report ↗</a></div>
+</main>
+<footer><span>Independent of the City of Boston. A closed report can still need work.</span><a href="https://www.boston.gov/departments/boston-311" target="_blank" rel="noopener noreferrer">Official Boston 311 ↗</a></footer>
+<dialog id="selector" aria-labelledby="select-title"><div class="between"><h2 id="select-title">Pick an example</h2><button class="quit" id="close" aria-label="Close examples" type="button">×</button></div><div id="options"></div></dialog>
+<noscript>This example needs JavaScript. The official Boston 311 link works without it.</noscript>
+</div>
+</body>
+</html>

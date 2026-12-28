@@ -7,6 +7,7 @@ This is a separate, generated-input deployment candidate. It uses the same full 
 | Request | Expected behavior |
 | --- | --- |
 | GET /readyz or /healthz | HTTP 200 only after loading and testing the signed model and encoder. Otherwise the revision cannot start or responds with HTTP 503. |
+| GET / | Illustrated demonstration. The browser sends the selected fictional scenario key to the same origin and has no ticket-number field. |
 | POST /v1/example | One short JSON object with an allowlisted scenario name such as `{"example":"road"}`. Returns a rounded answer for the invented report or the reason a number is withheld. |
 | Unknown path, query string, invalid shape, duplicate field, narrative, identifier, image or extra option | Refuse before inference. |
 | Busy process | Refuse excess work and retain the existing slot until computation finishes. |
@@ -15,6 +16,12 @@ This is a separate, generated-input deployment candidate. It uses the same full 
 [Trial](../../b311/resident_lab/trial.py) · [Input vocabulary](../../b311/resident_lab/examples.py) · [CPU encoder](../../b311/resident_lab/encoder.py) · [Transport verification](../../b311/resident_lab/portable.py) · [Source and image tests](../../tests/test_guide_trial.py)
 
 The trial must require an authenticated Cloud Run invoker, including inherited project access checks. No public sharing, raw report intake or external model service is included. Keep the original localhost application behind its own protections.
+
+## What a visitor can try
+
+Choose **Change** to move between ten situations. The artwork is original and generated from drawing primitives. The full model evaluates the named request on the server. When an estimate is available, the answer distinguishes the first week after filing from the next week after a status check. More dates and method details stay collapsed until the visitor asks for them. The before-filing choice leads to the existing filing site.
+
+The [browser client](../../deploy/guide/web/guide.js) clears old answers immediately, ignores superseded responses and keeps the official tracker available when the model cannot answer. Each diagram is [individually verified](../../b311/resident_lab/gallery.py) before serving. The [client checks](../../tests/js/guide_trial.test.js) exercise incorrect data sources, a network error, interrupted requests, keyboard-ready scenario selection and the image mapping.
 
 ## Build boundary
 

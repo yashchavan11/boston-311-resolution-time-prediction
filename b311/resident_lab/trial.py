@@ -19,6 +19,7 @@ from .answers import validate
 from .domain import Refused
 from .ensemble import check
 from .examples import EXAMPLES, example
+from .gallery import POLICY, assets
 
 
 MAX_REQUEST = 72
@@ -179,9 +180,10 @@ def measurement(event, seconds=0.):
 
 
 class Trial:
-    def __init__(self, initialize=load_deployed, metric=measurement):
+    def __init__(self, initialize=load_deployed, metric=measurement, *, reader=None):
         self.initialize = initialize
         self.metric = metric
+        self.pages = {} if reader is None else assets(reader)
         self.model = None
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.running = None
@@ -227,6 +229,9 @@ class Trial:
         ok = self.model is not None and not self.draining
         if method == "GET" and path in ("/readyz", "/healthz"):
             return await reply(send, 200 if ok else 503, READY if ok else UNAVAILABLE)
+        if method == "GET" and path in self.pages:
+            kind, content = self.pages[path]
+            return await send_bytes(send, 200, content, kind, csp=POLICY)
         if method != "POST" or path != "/v1/example":
             return await reply(send, 404, REJECTED)
         if not ok:
@@ -266,7 +271,8 @@ def main():
     port = int(os.environ.get("PORT", "8080"))
     check(1024 <= port <= 65535)
     sys.addaudithook(block_external_readers)
-    uvicorn.run(Trial(), host="127.0.0.1" if local else "0.0.0.0", port=port, workers=1, lifespan="on", http="h11", ws="none",
+    uvicorn.run(Trial(reader=Path("/opt/guide/web")), host="127.0.0.1" if local else "0.0.0.0",
+                port=port, workers=1, lifespan="on", http="h11", ws="none",
                 access_log=False, proxy_headers=False, server_header=False, log_level="critical",
                 timeout_keep_alive=3, timeout_graceful_shutdown=8, h11_max_incomplete_event_size=8192)
 
