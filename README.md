@@ -69,6 +69,8 @@ python -B -m b311.resident_lab.http_site --port 8769
 
 Open [the local walkthrough](http://127.0.0.1:8769/). The separate private installation can check a single user-entered report and use a local text model. Its weights, training inputs and live configuration stay outside this distribution. The [public site](https://yashchavan11.github.io/boston-311-state/) continues to use the City tracker for existing reports.
 
+Run `python -I -B benchmarks/after_filing.py` to [train an ensemble on a CPU](docs/product/private_resident.md#train-the-example). Compare stable and changing signals across eight time blocks. Keep an eye on the last two blocks, where the overall average can conceal a reversal.
+
 ## Explore the code
 
 | Question | Start here |

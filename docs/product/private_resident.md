@@ -44,6 +44,21 @@ For an older case, let F(t) be cumulative recorded closure by elapsed time t and
 
 The [conditional comparison](../../b311/resident_lab/conditional.py) accounts for competing exits and applies the historical recency adjustment. It requires both modeled survival and adequate earlier, still-open support. High or unsupported frequencies are withheld. The private reference uses a November 22, 2026 snapshot. A simulated daily publication clock supplies the time-of-day feature while the underlying workload stays fixed. The model has no live queue feed.
 
+## Train the example
+
+```sh
+python -I -B benchmarks/after_filing.py
+python -B -m pytest -q tests/test_after_filing.py
+```
+
+[The CPU experiment](../../benchmarks/after_filing.py) generates a warm-up history and eight two-week scoring blocks. The two reference probabilities are simulated. The 768-dimensional input carries a numerical signal invented for this demonstration. Running it requires no resident messages, pretrained encoder, API key or GPU.
+
+Each correction learns shared coefficients and service adjustments to the baseline log odds at each deadline. L2 regularization penalizes both. Sparse services share an adjustment. The compact SciPy implementation minimizes the same penalized objective used for the private PyTorch heads. The full study groups rows by service to avoid constructing the expanded design matrix. The offline walkthrough excludes those fitted parameters.
+
+The script reports mean squared probability error, or Brier loss, first for all scoring blocks and then for the final two. In the second scenario it keeps every outcome and structured input fixed and reverses one informative coordinate only in those final blocks. Earlier forecasts must be identical. The learned mixture is slow to react because each new weight depends on earlier, mature outcomes. The example illustrates why a rolling check matters even when average performance looks reasonable.
+
+[The tests](../../tests/test_after_filing.py) check the analytic gradient, pooling, absence of future-label leakage, unchanged structured predictions, one shared weight vector across deadlines and fallback for sparse history. These generated numbers are software checks. They cannot measure the usefulness of BERT in Boston.
+
 ## Privacy and evidence
 
 - The [single-report reader](../../b311/resident_lab/sources.py) accepts a confirmation number and a Boston filing date. Each explicit check issues at most one GET to the [Boston Open311 request service](https://311.boston.gov/open311/docs). There is no listing, retry, attachment fetch or redirect. The City receives the reference and network address. A reference alone does not prove ownership.
