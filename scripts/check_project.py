@@ -14,6 +14,9 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
+    "b311/mappings/channel.csv": "d7375ac4567ca08bb3563ebf2365cfd5f561bf2b17fb85e3e26514fa5413191e",
+    "b311/mappings/neighborhood.csv": "38ef90b68e993bbf55fd317ae50576fe7232ce9dbdb178c2fd210de95de62545",
+    "b311/mappings/service_legacy_to_new.csv": "a15fbff46a361d583284c0b39109685357b744029309d81d12884c0864a21a68",
     # These modules were checked for historical small cells in prose as well as behavior.
     "b311/asof.py": "985e9fee767185d4fb05d9d8755cc6a3c042af1723b0814b9829d0a169dde9f5",
     "b311/target.py": "ba51dc6b6d97cc5dcc3688741b06ff6b2c487c5268c48d7a960da94dc8f9d461",
@@ -71,15 +74,56 @@ def require(ok, problem):
         raise ValueError(problem)
 
 
+def index_entries(listing):
+    """Pin each reviewed path to a regular stage-zero blob."""
+    entries = {}
+    for line in listing.decode("utf-8").rstrip("\0").split("\0"):
+        meta, name = line.split("\t", 1)
+        mode, oid, stage = meta.split()
+        require(mode == "100644" and stage == "0" and name not in entries,
+                "Only unambiguous, non-executable source files are distributed")
+        require(re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", oid), "Invalid blob identifier")
+        approve_path(name)
+        entries[name] = oid
+    return entries
+
+
 def inventory():
     if (ROOT / ".git").exists():
-        listing = subprocess.run(["git", "--no-optional-locks", "ls-files", "-z"], cwd=ROOT, check=True,
-                                 capture_output=True, timeout=30).stdout.decode("utf-8")
-        return set(listing.rstrip("\0").split("\0"))
-    # Exported archives lack Git metadata. Review the distributed source roots.
-    return TOP.union(p.relative_to(ROOT).as_posix() for top in ("b311", "tests", "benchmarks", "deploy",
-                                                            "docs", "scripts", "requirements")
-                     for p in (ROOT / top).rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+        listing = subprocess.run(["git", "--no-optional-locks", "--no-replace-objects",
+                                  "ls-files", "--stage", "-z"], cwd=ROOT, check=True,
+                                 capture_output=True, timeout=30).stdout
+        return index_entries(listing)
+    # An extracted source distribution must also account for hidden, ignored
+    # and top-level names. Check the ZIP itself separately before extraction.
+    entries = {}
+    directories = set()
+    stack = [ROOT]
+    while stack:
+        parent = stack.pop()
+        for member in parent.iterdir():
+            name = member.relative_to(ROOT).as_posix()
+            require(not member.is_symlink() and member.resolve() == member, "Unexpected link")
+            if member.is_dir():
+                require(name.split("/")[0] in {"b311", "tests", "benchmarks", "deploy", "docs",
+                                               "scripts", "requirements", ".github"}, "Unexpected directory")
+                directories.add(name)
+                stack.append(member)
+            else:
+                require(member.is_file(), "Unexpected special file")
+                approve_path(name)
+                entries[name] = None
+    expected = {str(p) for name in entries for p in PurePosixPath(name).parents if str(p) != "."}
+    require(directories == expected, "Unexpected directory in the export")
+    return entries
+
+
+def verify_blob(raw, oid):
+    """Use Git's own object representation only to compare the staged and on-disk versions."""
+    if oid is not None:
+        data = b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
+        value = hashlib.new("sha1" if len(oid) == 40 else "sha256", data, usedforsecurity=False)
+        require(value.hexdigest() == oid, "Worktree bytes differ from the index. Review both versions.")
 
 
 def approve_path(path):
@@ -112,7 +156,9 @@ def check_local_link(source, target, paths):
 
 
 def check():
-    paths = inventory()
+    entries = inventory()
+    paths = set(entries)
+    reviewed = {}
     require(TOP.union(PINS, TABLES, SCENES) <= paths, "Required sources missing")
     require({p for p in paths if p.startswith("deploy/guide/web/")} ==
             set(SCENES) | {"deploy/guide/web/" + x for x in ("guide.css", "guide.js", "index.html")},
@@ -135,13 +181,17 @@ def check():
     for path in sorted(paths):
         approve_path(path)
         f = ROOT / path
-        require(f.is_file() and f.resolve().is_relative_to(ROOT) and not f.is_symlink() and f.stat().st_size < 512000,
+        require(f.is_file() and f.resolve() == f and not f.is_symlink() and f.stat().st_size < 512000,
                 "Unverified file or unexpected size")
+        data = f.read_bytes()
+        require(len(data) < 512000, "Source grew during review")
+        verify_blob(data, entries[path])
+        reviewed[path] = data
         if path in SCENES:
-            require(hashlib.sha256(f.read_bytes()).hexdigest() == SCENES[path],
+            require(hashlib.sha256(data).hexdigest() == SCENES[path],
                     "Unreviewed illustration or metadata")
             continue
-        raw = f.read_bytes().replace(b"\r\n", b"\n")
+        raw = data.replace(b"\r\n", b"\n")
         text = raw.decode("utf-8")
         require("\x00" not in text and not BLOCKED.search(text), "Review private source boundaries")
         if path in PINS:
@@ -164,10 +214,11 @@ def check():
                 require(node.tag.split("}")[-1] not in {"script", "foreignObject", "image"}, "Unsafe figure")
                 require(all(not k.lower().startswith("on") and (not k.endswith("href") or v.startswith("#"))
                             for k, v in node.attrib.items()), "Unexpected SVG reference")
-    policy = json.loads((ROOT / "b311/serving/display_checks.json").read_bytes())
+    policy = json.loads(reviewed["b311/serving/display_checks.json"])
     require(len(set(policy["typical_duration"])) == 5 and len(set(policy["share_sentence"])) == 17
             and "Illegal Graffiti" not in policy["typical_duration"] + policy["share_sentence"], "Display gate changed")
     print(f"Checked {len(paths)} distributed sources, {links} documentation links and {len(PINS)} review pins.")
+    return reviewed
 
 
 if __name__ == "__main__":

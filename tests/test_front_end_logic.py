@@ -18,8 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 
 
-@pytest.mark.skipif(NODE is None, reason="needs Node.js (any version with the built-in test runner, 20 or later)")
+@pytest.mark.skipif(NODE is None, reason="Full browser checks require Node.js 22 or later")
 def test_the_page_logic_passes_its_own_tests():
+    version = subprocess.check_output([NODE, "-p", "process.versions.node"], text=True, timeout=15).strip()
+    assert int(version.split(".", 1)[0]) >= 22, "Use Node.js 22 or later, as in CI"
     files = sorted(str(path) for path in (ROOT / "tests" / "js").glob("*.test.js"))
     assert files, "the page's tests are missing"
     done = subprocess.run([NODE, "--test", *files], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
