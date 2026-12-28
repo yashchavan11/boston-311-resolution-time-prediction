@@ -225,7 +225,7 @@ class Element {
   scrollIntoView() {}
 }
 
-function page(current = start) {
+function page(current = start, hash = "#planning") {
   const nodes = new Map();
   for (const [, tag, id, attrs] of html.matchAll(/<([\w-]+)[^>]*?\sid="([^"]+)"([^>]*)>/g)) {
     const el = new Element(tag);
@@ -242,7 +242,7 @@ function page(current = start) {
   document.getElementById = get;
   document.createElement = tag => Object.assign(new Element(tag), {ownerDocument: document});
   document.createElementNS = (_, tag) => new Element(tag);
-  window.location = {hash: "#planning"};
+  window.location = {hash};
   const calls = [], queue = [], timers = new Map();
   let monotonic = 0, timer = 0;
   const clock = class extends Date { static now() { return current; } };
@@ -381,6 +381,50 @@ test("a periodic file check also removes stale answers if the replacement cannot
   p.get("retry").fire("click");
   await p.reply(fixture(8));
   assert.match(p.answer(), /About 9 in 10/);
+});
+
+test("direct report, help and unknown bookmarks render a panel without waking the filing reader", async () => {
+  for (const fragment of ["", "#reported", "#about", "#unknown"]) {
+    const p = page(start, fragment);
+    assert.equal(p.get("reported").hidden, false);
+    assert.equal(p.get("planning").hidden, true);
+    assert.equal(p.get("mode-reported").attrs["aria-current"], "page");
+    if (fragment === "#about") { assert.equal(p.get("about").open, true); }
+    p.visibility(true);
+    p.visibility(false);
+    p.window.fire("focus");
+    p.advance(4 * STEP);
+    assert.equal(p.calls.length, 0);
+    p.window.location.hash = "#planning";
+    p.window.fire("hashchange");
+    assert.equal(p.calls.length, 1);
+    assert.equal(p.calls[0].path, "./decisions.json");
+    await p.reply(fixture(12));
+    p.choose("Pothole");
+    assert.ok(p.answer());
+    assert.equal(p.calls.length, 1);
+    p.window.location.hash = "#reported";
+    p.window.fire("hashchange");
+    p.advance(4 * STEP);
+    assert.equal(p.calls.length, 1);
+    assert.equal(p.answer(), "");
+  }
+});
+
+test("leaving the filing view cancels a pending body and restarting cannot revive it", async () => {
+  const p = page();
+  const late = await p.headersOnly();
+  p.window.location.hash = "#reported";
+  p.window.fire("hashchange");
+  assert.equal(p.calls[0].options.signal.aborted, true);
+  p.window.location.hash = "#planning";
+  p.window.fire("hashchange");
+  assert.equal(p.calls.length, 2);
+  await p.reply({});
+  await late();
+  p.choose("Pothole");
+  assert.equal(p.answer(), "");
+  assert.equal(p.get("retry").hidden, false);
 });
 
 test("following in-page guidance never embeds an issue in navigation or triggers a fetch", async () => {

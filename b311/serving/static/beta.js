@@ -191,6 +191,7 @@
   // visibility changes so that an older response cannot undo a hold.
   let newest = null, conflict = false;
   let rendered = null;
+  let view = "";
 
   function node(tag, text, css) {
     const item = document.createElement(tag);
@@ -459,10 +460,11 @@
 
   function mode(name, focus) {
     const filing = name === "planning";
-    if (filing !== !planning.hidden) {
+    const changed = name !== view;
+    if (changed) {
+      view = name;
       input.value = selected = "";
-      close();
-      erase();
+      stopFiling();
     }
     planning.hidden = !filing;
     byId("reported").hidden = filing;
@@ -473,6 +475,7 @@
     const other = byId(filing ? "mode-reported" : "mode-planning");
     active.setAttribute("aria-current", "page");
     other.removeAttribute("aria-current");
+    if (changed && filing) { refresh(); }
     render();
     if (focus) {
       byId(name + "-title").focus({preventScroll: true});
@@ -481,6 +484,9 @@
   }
 
   function navigate(focus) {
+    // A bookmark for the help section or an unknown fragment still needs
+    // a visible starting screen. Help within the guide preserves the view.
+    if (!view && window.location.hash !== "#planning") { mode("reported", false); }
     if (window.location.hash === "#about") {
       byId("about").open = true;
       if (focus) { byId("about-title").focus(); }
@@ -489,16 +495,20 @@
     }
   }
 
+  function filingVisible() {
+    return view === "planning" && !suspended && !document.hidden && !planning.hidden;
+  }
+
   function watchSlot() {
     window.clearTimeout(wake);
-    if (suspended || document.hidden) { return; }
+    if (!filingVisible()) { return; }
     // The expiration timer is independent of the periodic request. A pending
     // response cannot delay clearing an old number or advancing a slot.
     const {wait} = position();
     render();
     if (!wait) { return; }
     wake = window.setTimeout(() => {
-      if (suspended || document.hidden) { return; }
+      if (!filingVisible()) { return; }
       watchSlot();
       const {expired, badClock} = position();
       if ((expired || badClock) && !controller) { refresh(); }
@@ -510,13 +520,13 @@
     controller = null;
     loading = false;
     watchSlot();
-    if (!suspended && !document.hidden) {
+    if (filingVisible()) {
       sync = window.setTimeout(refresh, board && position().wait ? 3 * STEP : 60000);
     }
   }
 
   async function refresh() {
-    if (suspended || document.hidden) { return; }
+    if (!filingVisible()) { return; }
     const current = ++revision;
     if (controller) { controller.abort(); }
     window.clearTimeout(sync);
@@ -534,18 +544,18 @@
     loading = true;
     render();
     try {
-      // Same path for every visitor, independent of the active view and selection.
+      // All filing choices arrive together. No issue-specific request.
       const response = await fetch("./decisions.json", {
         cache: "no-store", credentials: "omit", redirect: "error", mode: "same-origin",
         referrerPolicy: "no-referrer", signal: request.signal
       });
-      if (current !== revision || suspended || document.hidden) { return; }
+      if (current !== revision || !filingVisible()) { return; }
       const local = Date.now(), tick = performance.now();
       const readings = responseClocks(response.headers.get("Date"), response.headers.get("Age"), local);
       if (response.status !== 200 || response.redirected || !readings ||
           Number(response.headers.get("Content-Length")) > MAX_TEXT) { throw new Error(); }
       const payload = parse(await response.text());
-      if (current !== revision || suspended || document.hidden) { return; }
+      if (current !== revision || !filingVisible()) { return; }
       // A delayed event loop can run a response callback before an overdue timeout.
       if (!payload || request.signal.aborted || performance.now() - started >= REQUEST_TIMEOUT ||
           !acceptRelease(payload)) { throw new Error(); }
@@ -559,16 +569,21 @@
     }
   }
 
-  function hide() {
-    suspended = true;
+  function stopFiling() {
     revision += 1;
     window.clearTimeout(wake);
     window.clearTimeout(sync);
     window.clearTimeout(timeout);
     if (controller) { controller.abort(); }
     controller = board = clock = null;
+    loading = true;
     close();
     erase();
+  }
+
+  function hide() {
+    suspended = true;
+    stopFiling();
   }
 
   function resume() {
@@ -590,7 +605,7 @@
     if (event.persisted) { hide(); navigate(false); resume(); }
   });
   window.addEventListener("focus", () => {
-    if (suspended || document.hidden) { return; }
+    if (!filingVisible()) { return; }
     watchSlot();
     const {badClock, expired} = position();
     if ((badClock || expired) && !controller) { refresh(); }
@@ -599,5 +614,4 @@
   input.value = "";
   setToggle();
   navigate(false);
-  refresh();
 })();

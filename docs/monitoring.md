@@ -33,3 +33,15 @@ First hold service shares fixed and change the losses, adding 0.012500. Then cha
 The demonstration flags a coverage drop of at least five points, a service gap of at least ten points in either direction, or total variation of at least 0.10 in service shares. Total variation is half the sum of absolute share changes. These illustrative rules trigger human review only. They do not establish live thresholds or justify retraining.
 
 The [tests](../tests/test_monitor.py) check missing services, maturity boundaries and a mix shift with unchanged accuracy. The whole metric panel is withheld for incomplete overlap, small nonzero cells or insufficient event counts or complements. These checks cover one disjoint invented panel. Repeated releases would need a separate disclosure review.
+
+## What the live service can establish
+
+Three independent checks answer different questions. The [deployed guide](product/cloud-guide.md) keeps visitor lookups out of the research pipeline.
+
+| Question | Available evidence | Response |
+| --- | --- | --- |
+| Can a visitor get a response? | Firebase revision and route checks, Cloud Run startup and request metrics, health probes and invented requests through the public address | Check each service separately. A shell that loads successfully can still have an unavailable model. Revert a failed release to verified images and static assets. |
+| Are the filing answers current? | Catalog version, source cutoff, sealed decision bytes, observed delivery and expiration | Suppress a stale or unverifiable table. Inspect the latest scheduled job and public readback before considering recovery. |
+| Does the model still give good probabilities? | Historical studies, generated checks of scoring logic and, later, separately authorized mature outcomes | Review calibration, service mix and coverage on the same eligible reports. Infrastructure health cannot establish predictive performance. |
+
+The scheduled filing job updates counts and display decisions. It leaves fitted parameters fixed. A future retraining decision needs time-ordered comparisons against the current model, agreement on the permitted input policy, a review of service-level behavior and a rollback candidate. The original [winter study](research.md) has its own pinned revision. It cannot evaluate the later opt-in language model.

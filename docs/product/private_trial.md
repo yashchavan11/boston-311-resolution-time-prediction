@@ -1,6 +1,6 @@
 # Linux trial for invented reports
 
-This is the authenticated worker behind the [public example guide](cloud-guide.md). It uses the same full BERT encoder, fitted corrections, conditional comparison and abstention rules as the private guide. The original static website continues to handle the pre-filing question. The frozen studies have separate source and observation rules.
+This document describes the original example-only Linux trial. Its authenticated worker ran full BERT, fitted corrections and a conditional comparison. The [current deployment](cloud-guide.md) builds on that trial with a distinct signed purpose and a bounded feature route. Its private input and release rules remain separate from the frozen studies.
 
 ## Runtime contract
 

@@ -1,6 +1,6 @@
 # Reviewing source before sharing it
 
-The [public guide](https://b311-demo-web-yqz5m2hfsq-uk.a.run.app/) and [filing site](https://yashchavan11.github.io/boston-311-state/#planning) can be visited without seeing the underlying repository. A review ZIP should contain just the approved source commit. Keep it private until the owner approves distribution.
+The [live guide](https://boston311waits.web.app/) can be visited without repository access. A review ZIP should contain just the approved source commit. Keep it private until the owner approves distribution.
 
 ## Build from an exact revision
 

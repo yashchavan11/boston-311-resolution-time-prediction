@@ -1,6 +1,6 @@
 # Reproduce the engineering results
 
-This checkout is a runnable edition of the project. Its integrations use generated histories and local storage. It has no path to the original scoring attempts, case exports, private service credentials or live operator workflows. Apply the same access rules to Git history as to the original research repository. A clean file tree does not erase previous versions.
+This checkout is a runnable edition of the project. The offline walkthrough and automated checks use generated histories. The production client connects to Boston only when a visitor explicitly requests a lookup. It has no path to the original scoring attempts, case exports, private service credentials or live operator workflows. Apply the same access rules to Git history as to the original research repository. A clean file tree does not erase previous versions.
 
 ## Environment
 
@@ -28,8 +28,9 @@ The local verifier checks the tracked file inventory, documentation links, relea
 
 | Question | Command | Expected result |
 | --- | --- | --- |
-| How do I try the deployed model? | [Open the guide](https://b311-demo-web-yqz5m2hfsq-uk.a.run.app/) and choose **Run this example** | A fresh inference on an invented report or a clear refusal |
-| Can I run the guide without the cloud? | `python -B -m b311.resident_lab.http_site --port 8769` | A [walkthrough](http://127.0.0.1:8769/) using fixed illustrative answers |
+| How do I try the deployed model? | [Open the guide](https://boston311waits.web.app/) and choose **Try an example** then **Run this example** | A fresh inference on an invented report or a clear refusal |
+| Can I rehearse both sections locally? | `python -I -B benchmarks/service/invented_guide.py --port 8771` | [Choose an invented report](http://127.0.0.1:8771/), review its status, change the consent setting and test an estimate. The walkthrough has no live City lookup or trained weights. |
+| How did the earlier private guide work? | `python -B -m b311.resident_lab.http_site --port 8769` | A [walkthrough](http://127.0.0.1:8769/) using fixed illustrative answers |
 | Does a visual correction survive missing follow-up? | `python -I -B benchmarks/visual_increment.py --verify` | Three design criteria passed and one failed in the [simulation](product/visual-increment.md) |
 | Can a change stay invisible to a drift monitor? | `python -I -B benchmarks/visual_alarm.py` | An analytical counterexample with identical observable distributions |
 | Can I check BERT parity separately? | [CPU instructions](product/cpu-parity.md) | A deterministic encoder comparison requiring a separate Linux environment and local pretrained files |
@@ -40,7 +41,7 @@ The local verifier checks the tracked file inventory, documentation links, relea
 | Do the offline answers match the allowed questions? | `node tests/js/saved_preview.cjs demo` | Synthetic requests checked with network access disabled |
 | Could the overall score hide a problem? | `python -I -B benchmarks/monitor.py --verify` | A [generated monitoring panel](monitoring.md) checks maturity, coverage, mix and service calibration |
 
-Use an unused loopback port. Each server stays in the foreground until stopped. Press Ctrl+C in its own terminal when finished. The portable builder refuses a nonempty destination. The recorded clock stays fixed. Ordinary question responses use only the time the service permits. The official City links leave the demonstration.
+Use an unused loopback port. Each server stays in the foreground until stopped. Press Ctrl+C in its own terminal when finished. The portable builder refuses a nonempty destination. The original prototype uses a fixed clock. The unified walkthrough generates report ages relative to the local session. Ordinary question responses use only the time the service permits. The official City links leave the demonstration.
 
 ## Recompute a chronological comparison
 

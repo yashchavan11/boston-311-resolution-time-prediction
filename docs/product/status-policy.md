@@ -21,7 +21,7 @@ Success contains a status and a UTC observation minute. The observation uses the
 | Transferred or reopened | Check which team is handling the request now. Any previous estimate may be out of date. |
 | Unavailable | Use [Boston's tracker](https://311.boston.gov/) to check directly. Do not infer whether a reference exists. |
 
-This interface never replaces a missing status with an estimate. The public example reader has a different contract. It accepts only its own fixed scenario labels. The private computer's optional City connection stays separate from both systems.
+The rehearsal withholds a prediction when the status cannot be verified. The [live guide](cloud-guide.md) uses a direct browser lookup, a visitor confirmation and a separate feature request. It does not rely on this simulated shared database. The local private computer has its own optional City connection.
 
 ## Shared accounting
 

@@ -4,7 +4,7 @@ The resident needs a trustworthy status, an idea of how much longer to wait and 
 
 ## Try the guide
 
-For actual inference on invented examples, use the [hosted guide](https://b311-demo-web-yqz5m2hfsq-uk.a.run.app/). The instructions below start the separate offline walkthrough.
+For current reports or real inference on invented examples, use the [hosted guide](https://boston311waits.web.app/). The instructions below start the separate offline walkthrough.
 
 Install the [development environment](../reproducing.md#environment) and run these commands from the repository root.
 
@@ -15,7 +15,7 @@ python -B -m b311.resident_lab.http_site --port 8769
 
 Open [the offline guide](http://127.0.0.1:8769/). Try **Pothole**, **Streetlight** and **More examples → Sidewalk**. The first two demonstrate different start times. A reopened case receives follow-up guidance. **Check another request** clears the result. Stop the guide with Ctrl+C.
 
-The walkthrough has ten invented examples. Its numerical answers are fixed illustrations. The command has no switch to enable real lookups. It starts on loopback with both outbound readers disabled. Only the private installation has the trained models and a manual launcher. The [public filing estimator](https://yashchavan11.github.io/boston-311-state/) remains a separate static site.
+This earlier walkthrough uses fixed answers for ten invented examples. The command starts on loopback with both outbound readers disabled. The owner’s private installation has a separate model and manual launcher. The unified [local rehearsal](../reproducing.md#choose-the-right-demonstration) demonstrates the current interface.
 
 ## Which question is answerable?
 
@@ -36,7 +36,7 @@ The [intake ensemble](../../b311/resident_lab/ensemble.py) predicts recorded clo
 
 Weights are nonnegative and sum to one. Each time block learns them from earlier predictions with fully observed seven-day labels. A penalty favors the original reference. Unsupported rows and the first evaluation block retain that reference in the experiment. In the guide, weak history can suppress a number altogether. A missing description maps the BERT correction to the availability-only correction. A service without a reviewed release remains withheld. Descriptions collected later may differ from what was present at filing.
 
-There are two reasons why words may be missing. If a person declines processing or leaves the manual description empty, the local guide uses its established structured reference. If someone opts in and a public description happens to be unavailable, the ensemble can use its trained missing-word behavior. An offline sensitivity check motivated this distinction. Its results do not establish how people who opt out will fare. The historical study also removed later copies of identical long descriptions. The guide deliberately keeps no cross-request text or fingerprint history, so it cannot reproduce that filter for a new lookup.
+There are two reasons why words may be missing. If a person declines processing or leaves the manual description empty, the local guide uses its established structured reference. If someone opts in and a public description happens to be unavailable, the ensemble can use its trained missing-word behavior. An offline sensitivity check motivated this distinction. Its results do not establish how people who opt out will fare. On the unified site, a direct lookup without any recognized terms defaults to structured features. The historical study also removed later copies of identical long descriptions. The guide deliberately keeps no cross-request text or fingerprint history, so it cannot reproduce that filter for a new lookup.
 
 For an older case, let F(t) be cumulative recorded closure by elapsed time t and S(t) the chance of no exit from the original queue. At age a the unadjusted conditional probability of closure within another week is
 
@@ -65,7 +65,7 @@ The script reports mean squared probability error, or Brier loss, first for all 
 
 [Review the Linux trial and its verification boundaries](private_trial.md) before using a hosted environment.
 
-The new [portable model loader](../../b311/resident_lab/portable.py) is for an isolated Linux trial with named fictional requests. It verifies an independently pinned package and signature before decrypting. It accepts only the reviewed numeric arrays and metadata. The [offline packaging routine](../../deploy/guide/package.py) never participates in web requests. The private installation and the prospective study keep their separate evidence, access controls and clocks. The trial has no operational reader for real tickets.
+The original Linux trial used the [portable model loader](../../b311/resident_lab/portable.py) with named fictional requests. It verifies an independently pinned package and signature before decrypting. It accepts only the reviewed numeric arrays and metadata. The [offline packaging routine](../../deploy/guide/package.py) never participates in web requests. The private installation and the prospective study keep their separate evidence, access controls and clocks. The [current reader](../../deploy/resident/app.py) receives a restricted feature request after the browser checks a report. The example-only trial had a separate approval and no live feature path.
 
 The CPU port uses the same full BERT weights, token limits, pooling, structured trees and display decisions. The [port tests](../../tests/test_guide_port.py) exercise the arithmetic contract and rejection behavior without private assets. Authorization for serving real reports is separate from successful execution of examples.
 

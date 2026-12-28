@@ -1,6 +1,6 @@
 # Architecture and operations
 
-A filing forecast has a small public input space. The resident chooses one service. The current Boston clock supplies the filing time. When optional geography is omitted, the private job can calculate the same rounded answer for every allowed service in each five-minute interval. That makes a fast static page possible while keeping the fitted model and case history private.
+A filing forecast has a small public input space. The resident chooses one service. The current Boston clock supplies the filing time. When optional geography is omitted, the private job can calculate the same rounded answer for every allowed service in each five-minute interval. The [unified guide](https://boston311waits.web.app/) retrieves these decisions through a same-origin relay, keeping model parameters and case histories private.
 
 ```mermaid
 flowchart LR
@@ -10,17 +10,18 @@ flowchart LR
   C --> E
   E --> F[Enforce holds and display rules]
   F --> G[Publish four checked files]
-  G --> H[Select answer in the browser]
+  G --> R[Verify decision file in the public reader]
+  R --> H[Select answer in the browser]
   H --> I[Boston 311 follow-up]
 ```
 
 ## Filing delivery and the local review API
 
-The table below covers the filing product and its local engineering example. A separate [illustrated deployment](product/cloud-guide.md) uses Cloud Run to evaluate invented reports with the full model. Its model worker requires authenticated invocation. The [runtime contract](product/private_trial.md) separates the caller, model package and private data. An outage in that demonstration cannot invalidate a separately published filing grid.
+The [resident guide](product/cloud-guide.md) combines a browser, Firebase Hosting and two Cloud Run services. Both questions use the public reader. Only the after-filing path calls the private model worker. The filing job publishes data independently. The browser needs a working relay to obtain that data.
 
 | Concern | Resident site | Review service |
 | --- | --- | --- |
-| Runtime | Browser and static host | [FastAPI](../b311/serving/app.py) and a signed model |
+| Runtime | Browser, static files and a checked relay | [FastAPI](../b311/serving/app.py) and a signed model |
 | Input | Issue selection and current time | Service, clock and optional neighborhood |
 | Output | One approved phrase or a refusal | The same decision rules plus details and source metadata |
 | Privacy | A fixed download for every visitor | Loopback for the examples. No reference lookup on the signed service. |
@@ -36,13 +37,17 @@ The ordinary filing path and the static page share the target and phrase vocabul
 3. A recount refreshes the service curves and model inputs from the approved new-system projection. The job must preserve the fitted trees and their identity. It has no model-selection step. The historical evaluation and any real prospective study are separate.
 4. Compute the no-neighborhood decisions and compare selected grid positions with the ordinary model path. The reviewed list has five possible duration services and seventeen possible frequency services. The static policy adds minimum numerator and complement requirements, withholds Illegal Graffiti, and exposes no location-specific results.
 5. Verify the HTML, script, styles and canonical decision file against independent hashes. Only those four files can enter the delivery artifact. The publishing job has no private storage key, model, project checkout or raw input. A readback checks the content, release window and cache time.
-6. The [browser reader](../b311/serving/static/beta.js) rejects an invalid or over-age file. It recognizes a late response, a disallowed phrase, ambiguous time or a regression from a newer release it already observed. It cannot recall downloads or know what a new device has never seen. The [browser logic tests](../tests/js/beta.test.js) cover these cases.
+6. When the filing screen is open, the [browser reader](../b311/serving/static/beta.js) retrieves all services together and rejects an invalid or over-age file. Leaving that screen cancels pending work. It recognizes a late response, a disallowed phrase, ambiguous time or a regression from a newer release it already observed. It cannot recall downloads or know what a new device has never seen. The [browser logic tests](../tests/js/beta.test.js) cover these cases.
 
 The restricted job, cloud credentials, approvals, release state and individual forecast records are intentionally absent from this checkout. The local demonstration exercises model and delivery behavior without production authority.
 
+## Moving existing bookmarks
+
+The private renewal pipeline still verifies the original four-file build. It substitutes a fixed notice, script and stylesheet in the delivery step, retaining the approved decision bytes and expiry. It verifies the final four hashes again. The script sends old bookmarks to the unified site and preserves only the three recognized section names. The browser on the new site switches sections in place. The protected model, original count, spending checks and filing schedule remain separate from this interface change.
+
 ## First public delivery
 
-The [resident beta](https://yashchavan11.github.io/boston-311-state/) first reached GitHub Pages on December 25, 2026. The source repository remained private. A read-only job verified the prior publication, exact code package, owner and release history before the first authorized recount. It issued no permission to publish. A separate owner action supplied the precise revision and run number.
+The original filing beta first reached GitHub Pages on December 25, 2026. The source repository remained private. A read-only job verified the prior publication, exact code package, owner and release history before the first authorized recount. It issued no permission to publish. A separate owner action supplied the precise revision and run number.
 
 The first release went through three distinct stages.
 
@@ -54,7 +59,7 @@ The first release went through three distinct stages.
 
 The independent client checked the first release at 08:14 Eastern. Its source cutoff was December 24 at 11:31 Eastern. Its exclusive end was December 25 at 23:30 Eastern. These times describe the initial release only. Check the source label on the currently served answer. An older copy’s lifetime cannot be extended by republishing it.
 
-Every update must match the last confirmed public fingerprint, revalidate input and holds, and verify delivery after release. An uncertain deployment requires review. A rejected build alone does not withdraw an already accessible site. The [official Boston tracker](https://311.boston.gov/) remains the destination for a real reference number.
+Every update must match the last confirmed public fingerprint, revalidate input and holds, and verify delivery after release. An uncertain deployment requires review. A rejected build alone does not withdraw an already accessible site. The [official Boston tracker](https://311.boston.gov/) remains available for case follow-up.
 
 ## Observed automatic update
 

@@ -4,19 +4,21 @@
 
 The filing forecast estimates how often an original City case reaches a qualifying recorded closure by an elapsed deadline. Some closures acknowledge a report without recording a repair. A hand-off can leave work in progress on another record. This project cannot tell whether a crew arrived, a problem was fixed or a new submission is warranted. [Boston 311](https://www.boston.gov/departments/boston-311) is the official channel for filing and follow-up.
 
-## Which data reach each product?
+## Where the data go
 
 | Setting | Inputs and purpose | What may leave it |
 | --- | --- | --- |
 | Local examples and CI | Programmatically generated event histories with invented dates, case states and outcomes | Tested synthetic screens and aggregate software checks |
 | Historical filing research | Approved structured service records from the City’s [Analyze Boston catalog](https://data.boston.gov/dataset/311-service-requests), with fixed historical cutoffs and explicit system mappings | Reviewed aggregate comparisons and a restricted serving model |
 | Separate offline research | Filtered descriptions and a separate image experiment using bounded historical observations obtained through the public developer interface | Reviewed aggregate evidence and a protected text-plus-structure model for the restricted worker |
-| Resident beta | A restricted snapshot of the current system and a verified fitted model | The page, styles, script and a short-lived grid of approved display categories |
-| Hosted example guide | Ten invented scenarios. One short example label per explicit action | A rounded answer or a reason for withholding it. No real report, entered narrative, photo or arbitrary request goes to the model |
+| Before filing | Structured snapshot and a verified model in a private batch | Rounded service-by-time decisions with a fixed expiration. The issue choice stays in the browser |
+| Report lookup | Boston receives one reference and the network address directly from the browser | The browser verifies the public record. It can show issue, filing time and status without exposing the raw record to our servers |
+| Confirmed estimate | Service index, five-minute filing slot, elapsed seconds, a contract version, consent flag and optional ordered word indices | A checked, rounded answer or an explanation of why the guide withheld it |
+| Hosted examples | One of ten fixed labels | A fitted response on a fictional case or a reason to withhold the estimate |
 
-The public **filing estimator** uses structured information. The [channel experiments](../benchmarks/training_signals/README.md) generate their own English, symbols and numerical textures. The separate historical description study used local inference and fitted corrections. Its [serving path](product/private_resident.md) contains neither a photo model nor an indicator for attachments. The public illustration gallery uses original artwork.
+The public **filing estimator** uses structured information. The [channel experiments](../benchmarks/training_signals/README.md) generate their own English, symbols and numerical textures. The separate historical description study used local inference and fitted corrections. Its [serving path](product/cloud-guide.md) contains neither a photo model nor an indicator for attachments. The public illustration gallery uses original artwork.
 
-Boston documents [Open311 reads](https://311.boston.gov/open311/docs) separately from its [digital service terms](https://www.boston.gov/government/cabinets/innovation-and-technology/terms-use-and-privacy-policy-city-boston-digital) and [mobile application terms](https://www.boston.gov/government/cabinets/innovation-and-technology/bos311-mobile-app-terms-service). Public access alone cannot establish rights to reuse an individual submission. The hosted guide has no public case lookup. A separate, owner-operated computer can check one reference with an explicit user action. It excludes protected filing dates and does not feed the study or the public reader. No City endorsement is implied.
+Boston documents [Open311 reads](https://311.boston.gov/open311/docs) separately from its [digital service terms](https://www.boston.gov/government/cabinets/innovation-and-technology/terms-use-and-privacy-policy-city-boston-digital) and [mobile application terms](https://www.boston.gov/government/cabinets/innovation-and-technology/bos311-mobile-app-terms-service). Public access alone cannot establish rights to reuse an individual submission. The public guide uses a visitor-initiated, single-reference read. It provides no bulk search, gallery of reports or redistribution of raw tickets. The model service never receives a City reference or downstream outcome. Operational checks are isolated from the winter study. No City endorsement is implied.
 
 ## Why the source is private
 
@@ -43,11 +45,13 @@ A held service can have abundant data. For example, Illegal Graffiti failed a se
 
 ## Browser behavior
 
-The [filing reader](../b311/serving/static/beta.js) downloads the same approved answer grid for every visitor. Selecting and filtering an issue takes place locally. There are no tracking pixels, analytics events, accounts or case-number fields. The public site does not request a neighborhood. General City links omit search input and use a no-referrer policy. The hosting provider still receives normal web requests and may retain access logs.
+**Filing.** The [filing reader](../b311/serving/static/beta.js) retrieves all choices from one endpoint while the filing section is visible. The request can reveal that the section was opened. Searching and selecting an issue happen locally. The application has no tracking pixels, analytics events, accounts or neighborhood input. An issue change, stale clock, suspended tab or failed verification invalidates the displayed answer.
 
-The browser invalidates an answer after an issue change, a stale or contradictory clock, a suspended tab or a failed verification. Expiry stops the page from showing a number. It cannot recall a previously downloaded copy.
+**Lookup.** The [client](../deploy/resident/lookup.js) never puts a reference in the guide's URL. It makes one direct request to the City when asked. The browser checks visibility, matches the returned reference and verifies the status, then discards the raw record. It never displays the address, description, media or City notes. Switching away clears the interface. The manual form does not contact Boston.
 
-The [illustrated demo](../deploy/reader/gateway.py) has a different delivery path. The reader checks a fixed input shape and accepted labels, then starts a fresh authenticated request to one private model service. It forwards no visitor credentials or browser headers. The public response omits internal service names and update fields. Standard connection metadata can reach the hosting provider. Service-specific exclusions minimize stored HTTP request logs in the default project sink. The application emits a small vocabulary of operational events and elapsed times, with no message body or forecast. Infrastructure, traces and audit records remain separate. These controls do not guarantee anonymity.
+**Forecast.** A matching visitor must confirm that the issue and time are correct and that the case has stayed open without a transfer or reopening. Before an early estimate, the visitor can separately opt in to using selected words. Filtering takes place locally. A service and fine-grained timing can identify a report when combined with outside records. The selected word indices can be translated back into words. Filtering cannot guarantee anonymity.
+
+**Operations.** The [reader](../deploy/resident/app.py) invokes a private worker using its own service identity. The application does not persist visitor inputs, lookups, predictions or outcomes. The two Cloud Run services exclude HTTP request logs from the default project sink. Boston and Google can process connection metadata and retain their own infrastructure records. The consent setting controls the guide's browser flow. The worker cannot independently prove that a visitor owns the report.
 
 ## What the data cannot establish
 

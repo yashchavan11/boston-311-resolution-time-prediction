@@ -1,10 +1,11 @@
 # Boston 311 engineering guide
 
-Start with the [live example guide](https://b311-demo-web-yqz5m2hfsq-uk.a.run.app/) or [filing estimator](https://yashchavan11.github.io/boston-311-state/#planning). This guide connects each answer to the model, the underlying evidence and the checks that can suppress it.
+Start with the [live guide](https://boston311waits.web.app/). The same page can check a report, estimate a new filing or run an invented example. Follow a prediction from the source data to the decision rules and the resident’s screen.
 
 | If you want to… | Read | Inspect or run |
 | --- | --- | --- |
-| Trace a real cloud inference on an invented case | [Hosted guide](product/cloud-guide.md) | [Public reader](../deploy/reader/gateway.py) and [private worker](../b311/resident_lab/trial.py) |
+| Trace a report from browser to model | [Hosted guide](product/cloud-guide.md) | [Lookup](../deploy/resident/lookup.js), [public reader](../deploy/resident/app.py) and [private worker](../deploy/resident/worker.py) |
+| Rehearse a successful match without a real report | [Local instructions](reproducing.md#choose-the-right-demonstration) | [Invented reports](../benchmarks/service/invented_guide.py) and [cross-service tests](../tests/test_live_forecast.py) |
 | Assess what description content added | [Historical intake comparisons](product/after-filing-study.md) | [Ensemble](../b311/resident_lab/ensemble.py) and [CPU parity](product/cpu-parity.md) |
 | Test how a photo correction can fail | [Missing labels and reversals](product/visual-increment.md) | [Synthetic comparison](../benchmarks/visual_increment.py) and [monitoring counterexample](../benchmarks/visual_alarm.py) |
 | Review a status-only design without a network | [Disconnected status rehearsal](product/status-policy.md) | [Shared transaction tests](../tests/test_status_policy.py) |

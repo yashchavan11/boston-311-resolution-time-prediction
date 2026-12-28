@@ -1,6 +1,6 @@
 # When does the report wording help?
 
-**The best supported gain for the hosted intake policy is 1.54% lower mean Brier loss against the existing intake model in historical development.** The reduction was 2.49% against the strongest simple service-and-clock comparison. The original 5% goal was missed. This is a retrospective result. The deployed examples demonstrate software behavior.
+**The historical intake ensemble reduced mean Brier loss by 1.54% against the existing intake model.** The reduction was 2.49% against the strongest simple service-and-clock comparison. The original 5% goal was missed. The [public guide](cloud-guide.md) uses the fitted model with an additional vocabulary restriction and visitor consent. The exact deployed policy has no measured improvement on a fresh cohort.
 
 ## Separate the questions
 
