@@ -37,6 +37,13 @@ PINS = {
 }
 TOP = {"README.md", ".dockerignore", ".gitattributes", ".gitignore", "Dockerfile", ".github/workflows/ci.yml"}
 TABLES = {"b311/mappings/" + name + ".csv" for name in ("channel", "neighborhood", "service_legacy_to_new")}
+# The loopback companion is reviewed source, outside both release images.
+# List exact file names so a local artifact cannot silently join the distribution.
+COMPANION = {"b311/resident_lab/" + name for name in (
+    "__init__.py", "answers.py", "conditional.py", "ensemble.py", "http_site.py",
+    "inputs.py", "installed.py", "panel.html", "predict.py", "resident.css", "resident.js",
+    "service.py", "sources.py",
+)}
 TEXT = {".md", ".py", ".js", ".cjs", ".css", ".html", ".sh", ".svg"}
 BLOCKED = re.compile(
     r"(?i)(?:-----BEGIN (?:EC |RSA |OPENSSH )?PRIVATE KEY|github_pat_[a-z0-9_]{30,}|gh[pousr]_[a-z0-9_]{28,}"
@@ -97,8 +104,10 @@ def check():
             "Unexpected browser file or directory. Keep local output separate.")
     context = [line for line in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
                if line and not line.startswith("#")]
+    require({path for path in paths if path.startswith("b311/resident_lab/")} == COMPANION,
+            "Unexpected private companion source")
     exact = {path for path in paths if path.startswith(("b311/", "requirements/"))
-             and not path.startswith("b311/serving/static/beta.")}
+             and not path.startswith("b311/serving/static/beta.") and path not in COMPANION}
     exact.update({"benchmarks/service/invented_release.py", "tests/__init__.py", "tests/synthetic.py",
                   "tests/worlds.py", "deploy/container_example.py"})
     require(context[:1] == ["**"] and len(context) == len(exact) + 1

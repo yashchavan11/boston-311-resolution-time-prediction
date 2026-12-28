@@ -59,6 +59,16 @@ python -B -m pytest -q tests
 
 The first benchmark compares five methods on generated histories. The second shows how a change in service mix can hide worsening forecasts. The checks are reproducible without Boston case files. The historical scores above come from a separate one-time evaluation.
 
+### Try the reported-request guide
+
+The [offline walkthrough](docs/product/private_resident.md) shows how the answer changes as a report ages. Try a pothole at 30 minutes, a streetlight at 12 hours and a reopened request. This command uses invented examples and illustrative numbers. It can’t retrieve a real ticket.
+
+```sh
+python -B -m b311.resident_lab.http_site --port 8769
+```
+
+Open [the local walkthrough](http://127.0.0.1:8769/). The separate private installation can check a single user-entered report and use a local text model. Its weights, training inputs and live configuration stay outside this distribution. The [public site](https://yashchavan11.github.io/boston-311-state/) continues to use the City tracker for existing reports.
+
 ## Explore the code
 
 | Question | Start here |
@@ -68,6 +78,7 @@ The first benchmark compares five methods on generated histories. The second sho
 | Why does a resident sometimes get no number? | [Filing rules](b311/serving/filing.py) · [Display policy](b311/serving/display.py) · [Reader tests](tests/js/beta.test.js) |
 | How is a release verified? | [Bundle checks](b311/bundle.py) · [Container](Dockerfile) · [CI](.github/workflows/ci.yml) |
 | What if richer inputs exist only in training? | [Synthetic experiments with text, pixels and model distillation](benchmarks/training_signals/README.md) |
+| Where does text help after filing? | [Time-ordered ensemble](b311/resident_lab/ensemble.py) · [Eligibility and timing](b311/resident_lab/answers.py) · [Boundary tests](tests/test_local_resident.py) |
 | How do I reproduce the examples? | [Setup and commands](docs/reproducing.md) · [Technical walkthrough](docs/technical-walkthrough.md) · [Documentation index](docs/README.md) |
 
 ## Data and research status

@@ -45,6 +45,11 @@ site/
 *.joblib
 *.onnx
 *.pt
+*.safetensors
+*.dpapi
+*.npz
+*.npy
+*.pth
 *.cbm
 *.geojson
 *.ndjson

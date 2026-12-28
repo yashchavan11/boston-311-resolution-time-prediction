@@ -53,7 +53,7 @@ test("durations are only the reviewed steps, with singular forms and no numeric 
 test("all approved frequencies have exact wording and horizon", () => {
   for (const [days, period] of [[1, "a day"], [3, "3 days"], [7, "a week"]]) {
     for (let i = 0; i <= 10; i++) {
-      const share = i === 0 ? "Very few" : i === 5 ? "About half" : i === 10 ? "Almost all" : "About " + i + " in 10";
+      const share = i === 0 ? "Very few" : i === 5 ? "About half of" : i === 10 ? "Almost all" : "About " + i + " in 10";
       assert.equal(words("f" + days + "-" + i), share + " requests like this are closed within " + period + ".");
     }
   }

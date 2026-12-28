@@ -39,7 +39,7 @@
     }
     const match = FREQUENCY.exec(token);
     if (!match) { return NONE; }
-    const prefix = {0: "Very few", 5: "About half", 10: "Almost all"}[match[2]] || "About " + match[2] + " in 10";
+    const prefix = {0: "Very few", 5: "About half of", 10: "Almost all"}[match[2]] || "About " + match[2] + " in 10";
     const when = {1: "a day", 3: "3 days", 7: "a week"}[match[1]];
     return prefix + " requests like this are closed within " + when + ".";
   }

@@ -1,0 +1,105 @@
+<section id="reported" class="flow" aria-labelledby="reported-title">
+  <h2 id="reported-title" tabindex="-1">Check my request</h2>
+  <div id="start-panel">
+    <p class="hint" id="source-line">Find your number in the confirmation from Boston 311.</p>
+    <p class="minor" id="date-notice" role="status" hidden></p>
+    <button id="try-example" type="button" hidden>Try a sample report ↓</button>
+    <nav class="entry" aria-label="How to check your request" id="entry-choices" hidden>
+      <button type="button" id="ref-choice" aria-pressed="true">Use my number</button>
+      <button type="button" id="self-choice" aria-pressed="false">Use details instead</button>
+    </nav>
+    <form id="lookup-form" autocomplete="off" hidden>
+      <label for="reference">Request number</label>
+      <div class="ref-input">
+        <svg viewBox="0 0 22 22" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 3 5 19M17 3l-4 16M3 8h17M2 14h17"/></svg>
+        <input id="reference" maxlength="32" type="text" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="characters" required placeholder="Your 311 number" aria-describedby="ref-help">
+      </div>
+      <p class="minor" id="ref-help">Include any letters and dashes from your confirmation.</p>
+      <div class="date-row">
+        <label for="reported-date">Date filed in Boston</label>
+        <button class="short-date" type="button" data-day="0">Today</button>
+        <button class="short-date" type="button" data-day="1">Yesterday</button>
+      </div>
+      <input type="date" id="reported-date" min="2011-01-01" required aria-describedby="date-help">
+      <p id="date-help" class="minor">The date helps confirm we have the right report.</p>
+      <label class="tick" for="permission">
+        <input type="checkbox" id="permission" required>
+        <span>This is my report or I have permission to check it.</span>
+      </label>
+      <label class="tick" for="continuous">
+        <input type="checkbox" id="continuous">
+        <span>It’s stayed open without a transfer.
+        <small>Check for an estimate. If unsure, leave this blank for status only.</small></span>
+      </label>
+      <label class="tick compact" id="use-text-label" for="use-text" hidden>
+        <input id="use-text" type="checkbox">
+        <span>Use the report description if it’s under an hour old.
+        <small>Optional. The text model runs on this computer. No pictures are downloaded.</small></span>
+      </label>
+      <button class="primary" type="submit">Check with Boston 311 <span aria-hidden="true">→</span></button>
+      <p class="data-note">Boston receives your number and network address. This tool doesn’t save your entry or the report.</p>
+    </form>
+
+    <form id="manual-form" autocomplete="off" hidden>
+      <label for="manual-issue">Issue type</label>
+      <select id="manual-issue" required><option value="">Choose a service</option></select>
+      <div class="when">
+        <div>
+          <label for="manual-date">Date filed</label>
+          <input id="manual-date" type="date" min="2011-01-01" required>
+        </div>
+        <div>
+          <label for="manual-time">Boston time</label>
+          <input id="manual-time" type="time" required>
+        </div>
+      </div>
+      <label for="manual-state">Status you can confirm now</label>
+      <select id="manual-state" required>
+        <option value="">Choose a status</option>
+        <option value="open">Still open, never closed or transferred</option>
+        <option value="closed">Closed</option>
+        <option value="transferred">Transferred</option>
+        <option value="reopened">Reopened</option>
+        <option value="unknown">I’m not sure</option>
+      </select>
+      <details class="word-entry" id="description-details">
+        <summary>Add a description for a new case <span>(optional)</span></summary>
+        <label for="short-text" class="sr-only">Describe the issue without personal details</label>
+        <p class="minor" id="text-help">For the first hour only. Leave out addresses, names, phone numbers and license plates.</p>
+        <textarea rows="3" maxlength="1200" id="short-text" spellcheck="false" autocomplete="off" aria-describedby="text-help" placeholder="For example, a streetlight is flickering"></textarea>
+      </details>
+      <button class="primary" type="submit">Understand my wait <span aria-hidden="true">→</span></button>
+      <p class="data-note">These details stay on your computer. This option does not check your status with the City.</p>
+    </form>
+    <section class="examples" id="fiction" hidden>
+      <div class="sample-head">
+        <h3>Try an example</h3>
+        <button type="button" id="sample-toggle" aria-expanded="false" aria-controls="sample-list">More examples</button>
+      </div>
+      <p class="minor">Invented reports. No number needed.</p>
+      <div id="sample-list"></div>
+    </section>
+  </div>
+  <p id="loading-case" role="status" aria-live="polite" hidden></p>
+  <div id="case-error" role="alert" tabindex="-1" hidden></div>
+  <section id="response" tabindex="-1" aria-labelledby="outcome" hidden>
+    <div class="result-bar"><span id="case-source"></span><span class="status-pill" id="case-state"></span></div>
+    <h3 id="outcome"></h3>
+    <p id="case-type"></p>
+    <div id="answer-value" hidden></div>
+    <p id="answer-detail"></p>
+    <div id="next-step"><strong>What to do next</strong><p id="case-guidance"></p></div>
+    <dl class="receipt" id="case-timeline"></dl>
+    <details id="how-result" hidden>
+      <summary>How to read this estimate</summary>
+      <p id="result-explainer"></p>
+      <p>Historical research reference through November 22, 2026. City workloads change. Closure does not guarantee a repair.</p>
+    </details>
+    <button type="button" id="case-again">Check another request</button>
+  </section>
+  <div class="city-links">
+    <a id="official-tracker" href="https://311.boston.gov/" rel="noopener noreferrer" target="_blank">City tracker <span aria-hidden="true">↗</span></a>
+    <a href="tel:+16176354500">Call Boston 311</a>
+  </div>
+  <noscript>Use Boston’s official tracker to check a report.</noscript>
+</section>
