@@ -13,24 +13,31 @@
 <main>
 <div class="layout">
 <section class="story" aria-labelledby="question"><div class="eyebrow">Independent guide</div>
-<h1 id="question">What happens next?</h1><p class="intro" id="intro">Try an invented report to see what the wait means and when to follow up.</p>
+<h1 id="question">What happens next?</h1><p class="intro" id="intro">Try an invented report to see what the wait means and how to follow up.</p>
 <div class="picture" id="picture" aria-hidden="true"></div></section>
-<section class="surround" aria-label="Try an example">
-<div role="group" class="switch" aria-label="Where are you in the process?">
+<section class="surround" aria-label="Request options">
+<noscript><p>This demo needs JavaScript. You can still <a href="https://yashchavan11.github.io/boston-311-state/#planning" rel="noreferrer noopener">open the filing site</a> or check a real report below.</p></noscript>
+<div role="group" id="switch" class="switch" aria-label="Where are you in the process?" hidden>
 <button type="button" id="reported" aria-pressed="true">I already reported it</button>
 <button type="button" id="planning" aria-pressed="false">Before I file</button></div>
 <div class="card">
-<div id="case-area">
+<div id="case-area" hidden>
 <div class="subject" id="request-label">Sample report</div>
 <button type="button" id="choose" aria-haspopup="dialog" aria-controls="selector" aria-describedby="request-label">
 <span id="icon" aria-hidden="true" class="symbol"></span><span id="issue"></span><span class="change">Change</span></button>
-<div id="waiting" class="waiting" tabindex="-1" aria-busy="true">
+<div id="start-area">
+<p class="caution" id="sample-time"></p>
+<p class="body" id="sample-description"></p>
+<button class="next" type="button" id="try-example">Run this example <span aria-hidden="true">→</span></button>
+<p class="caution" id="first-wait">The first check may take about 30 seconds.</p>
+</div>
+<div id="waiting" class="waiting" tabindex="-1" aria-busy="false" hidden>
 <h2 id="progress">Checking the example…</h2>
 <p id="explain">The model may take a moment to start.</p>
 <button id="retry" class="try" hidden type="button">Try this example again</button>
 </div>
 <div id="announce" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
-<section hidden id="result" tabindex="-1" aria-labelledby="headline" aria-describedby="issue summary caution next-action">
+<section hidden id="result" tabindex="-1" aria-labelledby="headline" aria-describedby="issue state summary caution next-action">
 <div id="fresh">
 <div class="between"><span id="state" class="pill"></span><span id="asof" class="status"></span></div>
 <h2 id="headline"></h2><p id="summary" class="body"></p><p id="caution" class="caution"></p>
@@ -47,13 +54,16 @@
 <p class="caution">You won’t need a street address or ticket number.</p>
 <a class="next" rel="noopener noreferrer" target="_blank" href="https://yashchavan11.github.io/boston-311-state/#planning">See filing estimates ↗</a>
 </section>
-</div></section></div>
-<div class="review" id="official-help" hidden><p><b>Have a real report?</b> Check its status directly with the City.</p>
-<a class="shortcut" href="https://311.boston.gov/" rel="noopener noreferrer" target="_blank">Track a real report ↗</a></div>
+</div>
+<div class="review" id="official-help">
+<a class="shortcut" href="https://311.boston.gov/" rel="noopener noreferrer" target="_blank">Track a real report with Boston 311 ↗</a></div>
+</section></div>
+<details class="privacy"><summary>How the demo works</summary>
+<p>The guide runs an example when you choose it. It sends an example label to a private model service. The pothole example uses the wording of an invented report. Other examples show a longer wait or why an estimate may be unavailable.</p>
+<p>You can’t enter a case number, photo or personal details here. The guide uses no analytics cookies. Google Cloud handles connection information to serve the page. The filing estimator and City tracker open separately.</p></details>
 </main>
 <footer><span>Independent of the City of Boston. A closed report can still need work.</span><a href="https://www.boston.gov/departments/boston-311" target="_blank" rel="noopener noreferrer">Official Boston 311 ↗</a></footer>
 <dialog id="selector" aria-labelledby="select-title"><div class="between"><h2 id="select-title">Pick an example</h2><button class="quit" id="close" aria-label="Close examples" type="button">×</button></div><div id="options"></div></dialog>
-<noscript>This example needs JavaScript. The official Boston 311 link works without it.</noscript>
 </div>
 </body>
 </html>

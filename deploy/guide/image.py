@@ -196,8 +196,18 @@ def base_file(folder, descriptor):
 
 def assemble(base, new, layers):
     """Build the final single-platform OCI layout. Never embed a signing or runtime key."""
+    return _layout(base, new, layers, FLAGS, ("libraries", "encoder", "service", "sealed parameters"))
+
+
+def assemble_reader(base, new, layers):
+    """Separate, model-free image. It includes only a web server, reader and illustrated assets."""
+    flags = {name: FLAGS[name] for name in ("PATH", "LANG", "HOME", "USER", "LOGNAME")}
+    return _layout(base, new, layers, flags, ("reader libraries", "example reader"))
+
+
+def _layout(base, new, layers, flags, titles):
     require(base.resolve() == base and new.parent.resolve() == new.parent and not new.exists())
-    require(len(layers) == 4)
+    require(len(layers) == len(titles))
     before = base / "blobs/sha256"
     require(file_sha(before / BASE) == BASE)
     manifest = json.loads((before / BASE).read_bytes())
@@ -210,9 +220,9 @@ def assemble(base, new, layers):
     for desc in manifest["layers"]:
         path = base_file(before, desc)
         require(store_file(out, path, "layer.v1.tar+gzip") == desc)
-    cfg["config"] = {"Env": [f"{k}={v}" for k, v in FLAGS.items()], "Entrypoint": COMMAND,
+    cfg["config"] = {"Env": [f"{k}={v}" for k, v in flags.items()], "Entrypoint": COMMAND,
                      "WorkingDir": "/opt/guide", "User": "10001:10001", "ExposedPorts": {"8080/tcp": {}}}
-    for (packed, diffid, allowed), title in zip(layers, ("libraries", "encoder", "service", "sealed parameters")):
+    for (packed, diffid, allowed), title in zip(layers, titles):
         verify_layer(packed, diffid, allowed)
         manifest["layers"].append(store_file(out, packed, "layer.v1.tar+gzip"))
         cfg["rootfs"]["diff_ids"].append("sha256:" + diffid)

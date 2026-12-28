@@ -21,8 +21,9 @@ class Element {
   setAttribute(k,v){this.attrs[k]=v;}
   addEventListener(name,listener){this.events[name]=listener;}
   focus(){this.focused=true;}
+  contains(value){return value===this || this.children.includes(value);}
   showModal(){this.open=true;}
-  close(){this.open=false;}
+  close(){this.open=false;this.events.close?.();}
   click(){this.events.click();}
 }
 function setup() {
@@ -51,7 +52,7 @@ function setup() {
     get("options").children[index].click();
     assert.equal(get("selector").open,false);
   }
-  return {get,pending,window,choose,timers};
+  return {get,pending,window,choose,timers,document};
 }
 
 function example(intake=false) {
@@ -62,6 +63,70 @@ function example(intake=false) {
     moment:intake?"intake":"remaining",method:intake?"adaptive":"incumbent",usedText:intake,
     opened,checked,start,until:new Date(Date.parse(start)+7*86400000).toISOString()};
 }
+
+test("visiting, switching views and restoring history never start the model",()=>{
+  const {get,pending,window}=setup();
+  assert.equal(get("issue").textContent,"Pothole");
+  assert.match(get("sample-description").textContent,/Deep hole/);
+  assert.ok(!get("start-area").hidden && !get("official-help").hidden);
+  get("planning").click();
+  get("reported").click();
+  window.events.pagehide();
+  window.events.pageshow({persisted:true});
+  assert.equal(pending.length,0);
+  get("try-example").click();
+  assert.deepEqual(JSON.parse(pending[0].opts.body),{example:"road"});
+  assert.equal(pending.length,1);
+  assert.ok(get("start-area").hidden && !get("waiting").hidden && !get("official-help").hidden);
+});
+
+test("the result replaces a cold-start announcement without stealing unrelated focus",async()=>{
+  const {get,pending,timers,document,choose}=setup();
+  get("try-example").click();
+  const [slow] = timers.values();
+  slow();
+  assert.match(get("explain").textContent,/City tracker/);
+  pending[0].respond(example(true));
+  await tick();
+  assert.equal(timers.size,0);
+  assert.ok(get("result").focused);
+  assert.equal(get("announce").textContent,"");
+  choose(0);
+  document.activeElement=get("official-help");
+  get("result").focused=false;
+  pending[1].respond(example());
+  await tick();
+  assert.equal(get("result").focused,false);
+  assert.ok(get("next-action").focused);
+  assert.match(get("announce").textContent,/About 2 in 10/);
+  assert.doesNotMatch(get("announce").textContent,/Checking|\.\./);
+});
+
+test("a response arriving under the picker is announced on dismissal",async()=>{
+  for (const ok of [true,false]) {
+    const {get,pending}=setup();
+    get("try-example").click();
+    get("choose").click();
+    if (ok) pending[0].respond(example(true));
+    else pending[0].reject(new Error("busy"));
+    await tick();
+    assert.equal(get("announce").textContent,"");
+    get("selector").close();
+    assert.match(get("announce").textContent,ok?/About 5 in 10/:/unavailable/);
+  }
+});
+
+test("an expired check leaves the City action available and no old prediction",async()=>{
+  const {get,pending,timers}=setup();
+  get("try-example").click();
+  const [,expire] = timers.values();
+  expire();
+  pending[0].respond(example(true));
+  await tick();
+  assert.ok(get("result").hidden && !get("official-help").hidden && !get("retry").hidden);
+  assert.equal(get("announce").textContent,"");
+  assert.equal(timers.size,0);
+});
 
 test("every case selector maps to its own available street scene",()=>{
   const {get,pending,choose}=setup();
@@ -80,6 +145,8 @@ test("every case selector maps to its own available street scene",()=>{
     assert.equal(opts.method,"POST");
     assert.equal(opts.cache,"no-store");
     assert.equal(opts.credentials,"omit");
+    assert.equal(opts.referrerPolicy,"strict-origin");
+    assert.equal(opts.mode,"same-origin");
     assert.deepEqual(JSON.parse(opts.body),{example:k});
   }
   assert.equal(seen.size,10);
@@ -91,6 +158,7 @@ test("every case selector maps to its own available street scene",()=>{
 
 test("switching samples never mixes responses, cards or clocks",async()=>{
   const {get,pending,choose}=setup();
+  choose(0);
   choose(1);
   assert.ok(pending[0].opts.signal.aborted);
   pending[1].respond(example(true));
@@ -113,6 +181,7 @@ test("switching samples never mixes responses, cards or clocks",async()=>{
 
 test("a missing answer, stale reply or wrong source can never become a forecast",async()=>{
   const {get,pending,window,choose}=setup();
+  choose(0);
   pending[0].reject(new Error("unavailable"));
   await tick();
   assert.ok(get("result").hidden && !get("official-help").hidden && !get("retry").hidden);
@@ -134,9 +203,10 @@ test("a missing answer, stale reply or wrong source can never become a forecast"
 
 test("terminal scenarios have a specific action and no old figure",async()=>{
   const {get,pending,choose}=setup();
+  choose(0);
   pending[0].respond(example());
   await tick();
-  assert.match(get("announce").textContent,/About 2 in 10/);
+  assert.match(get("headline").textContent,/About 2 in 10/);
   for(const [idx,reason] of [[3,"closed"],[4,"transferred"],[5,"reopened"],[8,"unknown"],[9,"first"]]){
     choose(idx);
     pending.at(-1).respond({...example(),status:reason==="first"?"open":reason,reason,until:null,

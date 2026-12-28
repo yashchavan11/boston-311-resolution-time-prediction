@@ -76,20 +76,20 @@ const info = {
     "The original wait estimate no longer applies. Ask which team is handling it now."],
   reopened: ["Reopened", "The request was reopened",
     "An earlier estimate no longer applies. Ask when the new review began."],
-  age: ["Open", "Ask for a progress update",
-    "Too few comparable cases stayed open this long for a reliable estimate."],
+  age: ["Open over 30 days", "Ask for a progress update",
+    "This guide covers waits of up to 30 days. Ask 311 when the team last reviewed the report."],
   unknown: ["Unconfirmed", "The status is unclear",
     "Check the original report before relying on a wait estimate."],
   first: ["Just filed", "It’s too early to estimate",
     "Give the City a few minutes to process the report. Keep your confirmation."],
   high: ["Open", "No reliable estimate",
-    "This comparison is too uncertain. Check for updates before filing again."]
+    "The estimate falls outside the range this guide can show reliably. Check for updates before filing again."]
 };
 const descriptions = {
   street: "One streetlight has gone dark by a crosswalk.",
-  road: "A deep hole has opened in the road near a crossing.",
+  road: "Deep hole in the road along a crossing.",
   rubbish: "Litter and broken glass are on the sidewalk.",
-  bin: "A trash cart was missed on pickup day.",
+  bin: "A trash bin was missed during the pickup.",
   park: "A park bench has a broken slat.",
   tree: "A fallen branch blocks the path.",
   sidewalk: "A slab of the sidewalk is raised.",
@@ -97,10 +97,11 @@ const descriptions = {
   sign: "A light fixture is damaged.",
   overflow: "The bin is overflowing."
 };
-let current = 0;
+let current = 1;
 let mode = "reported";
 let generation = 0;
 let pending = null;
+let deferred = "";
 
 function symbol(path) {
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
@@ -116,6 +117,7 @@ function symbol(path) {
 
 function erase() {
   generation++;
+  deferred="";
   if (pending) pending.abort();
   pending = null;
   el("extra").open = false;
@@ -137,6 +139,11 @@ function history(what, when) {
   const row = node("div");
   row.append(node("dt", what), node("dd", when));
   el("timeline").append(row);
+}
+
+function announce(text) {
+  if (el("selector").open) deferred=text;
+  else el("announce").textContent=text;
 }
 
 function format(value, short = false) {
@@ -198,35 +205,56 @@ function display(data, label, move) {
   el("next-action").href="https://311.boston.gov/";
   el("waiting").hidden=true;
   el("result").hidden=el("extra").hidden=false;
+  const tracking = el("official-help").contains(document.activeElement);
   el("official-help").hidden=true;
-  if (move && !el("selector").open) el("result").focus({preventScroll:true});
-  else if (!el("selector").open) el("announce").textContent=[
+  el("announce").replaceChildren();
+  if (tracking) el("next-action").focus({preventScroll:true});
+  const canFocus = move && !tracking && !el("selector").open &&
+    (!document.activeElement || document.activeElement === document.body ||
+     [el("waiting"),el("choose"),el("retry"),el("try-example")].includes(document.activeElement));
+  if (canFocus) el("result").focus({preventScroll:true});
+  else announce([
     el("issue").textContent, el("state").textContent, el("headline").textContent+" "+el("summary").textContent,
     el("caution").textContent, el("next").textContent
-  ].filter(Boolean).join(". ");
+  ].filter(Boolean).map(text=>/[.!?]$/.test(text)?text:text+".").join(" "));
 }
 
-async function ask(move=false) {
+function selectSample() {
   erase();
-  const ticket=generation, [label, name, , icon]=menu[current];
-  const request=new AbortController();
-  pending=request;
+  const [label, name, state, icon]=menu[current];
   art(label);
   el("issue").textContent=name;
   el("icon").replaceChildren(symbol(icon));
+  el("sample-time").textContent=state;
+  el("sample-description").textContent=descriptions[label];
+  el("waiting").hidden=true;
+  el("waiting").setAttribute("aria-busy","false");
+  el("start-area").hidden=false;
+  el("official-help").hidden=false;
+}
+
+async function ask(move=true) {
+  selectSample();
+  const ticket=generation, [label]=menu[current];
+  const request=new AbortController();
+  pending=request;
+  el("start-area").hidden=true;
   el("waiting").hidden=false;
-  el("official-help").hidden=true;
   el("waiting").setAttribute("aria-busy","true");
   el("progress").textContent="Checking the example…";
   el("announce").textContent="Checking the example…";
   el("explain").textContent="The model may take a moment to start.";
   el("retry").hidden=true;
-  const timer=window.setTimeout(()=>request.abort(),25000);
+  const slow=window.setTimeout(()=>{
+    if (ticket!==generation || mode!=="reported") return;
+    el("explain").textContent="The first check can take about 30 seconds while the model starts. You can still use the City tracker below.";
+  },4500);
+  const timer=window.setTimeout(()=>request.abort(),56000);
   try {
     const response=await fetch("./v1/example",{
       method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({example:label}),
       credentials:"omit",cache:"no-store",mode:"same-origin",redirect:"error",
-      referrerPolicy:"no-referrer",signal:request.signal
+      referrerPolicy:"strict-origin",signal:request.signal
     });
     if (!response.ok) throw new Error();
     const data=await response.json();
@@ -242,9 +270,13 @@ async function ask(move=false) {
     el("explain").textContent="Try again in a moment. For a real report, use the City tracker below.";
     el("waiting").setAttribute("aria-busy","false");
     el("retry").hidden=false;
-    if (!el("selector").open) el("waiting").focus({preventScroll:true});
+    if (!el("selector").open && (!document.activeElement || document.activeElement === document.body ||
+        [el("waiting"),el("choose"),el("retry"),el("try-example")].includes(document.activeElement)))
+      el("waiting").focus({preventScroll:true});
+    else announce(el("progress").textContent);
   } finally {
     window.clearTimeout(timer);
+    window.clearTimeout(slow);
     if (ticket===generation) {
       pending=null;
       el("waiting").setAttribute("aria-busy","false");
@@ -276,8 +308,15 @@ function openChoices() {
 }
 
 el("choose").addEventListener("click",openChoices);
+el("selector").addEventListener("close",()=>{
+  if (deferred && !el("selector").open) {
+    el("announce").textContent=deferred;
+    deferred="";
+  }
+});
 el("close").addEventListener("click",()=>el("selector").close());
 el("retry").addEventListener("click",()=>ask(true));
+el("try-example").addEventListener("click",()=>ask(true));
 for (const key of ["reported","planning"]) el(key).addEventListener("click",()=>{
   if (mode===key) return;
   mode=key;
@@ -287,15 +326,16 @@ for (const key of ["reported","planning"]) el(key).addEventListener("click",()=>
   el("planning").setAttribute("aria-pressed",String(!filed));
   el("case-area").hidden=!filed;
   el("file-area").hidden=filed;
-  el("official-help").hidden=filed;
+  el("official-help").hidden=false;
   el("question").textContent=filed?"What happens next?":"How long might it take?";
   el("intro").textContent=filed?"Try an invented report to see what the wait means and how to follow up.":"Start with the type of issue you want to report.";
-  if (filed) ask(true);
+  if (filed) selectSample();
   else {
     art("graffiti");
     el("before-title").focus({preventScroll:true});
   }
 });
 window.addEventListener("pagehide",()=>erase());
-window.addEventListener("pageshow", e=>{if(e.persisted && mode==="reported") ask();});
-ask();
+window.addEventListener("pageshow", e=>{if(e.persisted && mode==="reported") selectSample();});
+selectSample();
+el("case-area").hidden=el("switch").hidden=false;
