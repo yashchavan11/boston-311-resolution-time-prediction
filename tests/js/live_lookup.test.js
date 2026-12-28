@@ -70,6 +70,36 @@ test("age limits remain conservative down to a millisecond",()=>{
   }
 });
 
+test("confirmation, display and slow replies stop at each model or probability limit",()=>{
+  const check=Date.parse("2027-02-07T17:00:00Z");
+  const atAge=ms=>api.project(JSON.stringify(row({requested_datetime:iso(check-ms)})),ref,check,true);
+  for(const [last,first] of [[3599999,3600000],[86399999,86400000],
+                           [259200000,259200001],[2592000000,2592000001]]){
+    const pending=atAge(last-9999);
+    assert.equal(pending.reason,"eligible");
+    assert.equal(api.displayMillis(pending,check),10000);
+    const method=pending.age<3600?"language":"remaining";
+    const ready=api.verified({state:"ready",method,tenth:3},pending);
+    assert.equal(api.displayMillis(ready,check+9999),1);
+    assert.equal(api.displayMillis(ready,check+10000),0);
+    assert.equal(api.displayMillis(ready,check+51000),0);
+    assert.equal(api.displayMillis(atAge(last),check),1);
+    const later=atAge(first);
+    if(first===2592000001)assert.equal(later.reason,"old");
+    else assert.equal(api.displayMillis(later,check),90000);
+  }
+});
+
+test("a display cannot outlive its observation or precede retrieval",()=>{
+  const info={...project(),received:t+65000};
+  assert.equal(api.displayMillis(info,t+64999),0);
+  assert.equal(api.displayMillis(info,t+65000),25000);
+  assert.equal(api.displayMillis(info,t+90000),0);
+  assert.equal(api.displayMillis(info,NaN),0);
+  const closed=project({status:"closed",requested_datetime:iso(t-3599999)});
+  assert.equal(api.displayMillis(closed,t+1000),89000);
+});
+
 test("manual Boston clocks reject both daylight saving anomalies and future timestamps",()=>{
   assert.throws(()=>api.manual("Pothole","2026-11-01T01:30",t,""),/date/);
   assert.throws(()=>api.manual("Pothole","2026-03-08T02:30",t,""),/date/);

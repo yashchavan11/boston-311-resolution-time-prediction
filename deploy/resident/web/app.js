@@ -178,7 +178,7 @@
     $("explain-title").textContent=numerical?"How to read this estimate":"About this result";
     $("dates").replaceChildren();
     detail("Filed",clock(info.opened));
-    detail(example?"Example checked":manualReport?"Calculated":"Status as of",clock(at));
+    detail(example?"Example checked":manualReport?"Calculated":"Retrieved",clock(info.received??at));
     if(numerical){
       detail("Comparison ends",clock((early?info.opened:at)+604800000));
       detail("Historical records through","Nov 22, 2026");
@@ -202,13 +202,13 @@
   }
   function show(info){
     const example=route==="example";
-    const elapsed=Date.now()-info.checked;
-    if(!example&&(elapsed<0||elapsed>=90000)){issueError("expired");return;}
+    const available=example?0:policy.displayMillis(info,Date.now());
+    if(!example&&available<=0){issueError("expired");return;}
     const ticket=generation;
     describe(info);
     if(!example)stamp=window.setTimeout(()=>{
       if(ticket===generation){chooseRoute("lookup",false);issueError("expired");}
-    },90000-elapsed);
+    },available);
   }
   function current(id){
     return id===generation&&!document.hidden&&planning.hidden;
@@ -232,9 +232,9 @@
       return;
     }
     const currentTime=Date.now();
-    if(currentTime-info.checked>=75000||currentTime<info.checked||
-        (info.age<3600&&currentTime-info.opened>=3600000)||
-        currentTime-info.opened>2592000000){issueError("expired");return;}
+    if(currentTime-info.checked>=75000||policy.displayMillis(info,currentTime)<=0){
+      issueError("expired");return;
+    }
     const controller=new AbortController();
     active=controller;
     loading("Calculating your estimate…");

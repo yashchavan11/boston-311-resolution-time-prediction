@@ -129,6 +129,20 @@ function residentPolicy(config) {
     return make(item.service_name,opened,now,status,mayUseText,
       mayUseText===true&&status==="open"&&now-opened<3600000?item.description:null);
   }
+  function displayMillis(info,now){
+    // A slow model response may cross an eligibility or display-cap boundary.
+    // Preserve the original observation. Never reinterpret it at the next age.
+    if(!Number.isFinite(now)||!Number.isFinite(info.checked)||
+       now<info.checked||now<(info.received??info.checked))return 0;
+    const observationEnd=info.checked+90000;
+    if(!info.features)return Math.max(0,observationEnd-now);
+    if(!Number.isFinite(info.opened)||info.opened>info.checked)return 0;
+    const elapsed=info.checked-info.opened;
+    // Day three and day thirty include their exact final millisecond.
+    const end=elapsed<3600000?3600000:elapsed<86400000?86400000:
+      elapsed<=259200000?259200001:2592000001;
+    return Math.max(0,Math.min(observationEnd,info.opened+end)-now);
+  }
   function verified(item,info){
     require(info.reason==="eligible"&&item&&typeof item==="object"&&!Array.isArray(item));
     if(item.state==="limited"&&Object.keys(item).length===1)return {...info,reason:"limited"};
@@ -199,6 +213,6 @@ function residentPolicy(config) {
       catch(e){throw new Error(e.message==="restricted"?"restricted":"unavailable");}
     };
   }
-  return Object.freeze({canonical,project,manual,filtered,verified,makeReader,wall,limitedText});
+  return Object.freeze({canonical,project,manual,filtered,verified,displayMillis,makeReader,wall,limitedText});
 }
 if(typeof module==="object"&&module.exports)module.exports=residentPolicy;
