@@ -37,13 +37,14 @@ PINS = {
 }
 TOP = {"README.md", ".dockerignore", ".gitattributes", ".gitignore", "Dockerfile", ".github/workflows/ci.yml"}
 TABLES = {"b311/mappings/" + name + ".csv" for name in ("channel", "neighborhood", "service_legacy_to_new")}
-# The loopback companion is reviewed source, outside both release images.
+# The older filing container excludes this entire package. The isolated
+# example worker includes a reviewed subset and never includes a City client.
 # List exact file names so a local artifact cannot silently join the distribution.
 COMPANION = {"b311/resident_lab/" + name for name in (
     "__init__.py", "answers.py", "conditional.py", "ensemble.py", "http_site.py",
     "inputs.py", "installed.py", "panel.html", "predict.py", "resident.css", "resident.js",
     "service.py", "sources.py", "domain.py", "examples.py", "language.py",
-    "encoder.py", "portable.py", "trial.py", "gallery.py",
+    "encoder.py", "array_bert.py", "portable.py", "trial.py", "gallery.py",
 )}
 SCENES = {
     "deploy/guide/web/art/bin.png": "123c9574d47edbbb782bb1936c3baa6d41d3c8059d2421b449df70c4217c0d55",

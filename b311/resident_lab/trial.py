@@ -99,9 +99,20 @@ def ready_model(model):
     return model
 
 
+def engine():
+    """Only a release image may select the engine. Never switch on failure."""
+    mode = os.environ.get("GUIDE_ENCODER", "reference")
+    check(mode in ("reference", "array-fp32"))
+    if mode == "array-fp32":
+        from .array_bert import Encoder
+    else:
+        from .encoder import Encoder
+    return Encoder
+
+
 def load_deployed():
     """Local files and an operator-pinned, read-only secret version."""
-    from .encoder import Encoder
+    Encoder = engine()
     from .portable import from_mounts
 
     check(__debug__ and sys.flags.isolated and sys.dont_write_bytecode)
@@ -111,7 +122,14 @@ def load_deployed():
     model = from_mounts(Path("/opt/guide/model.sealed"), Path("/run/guide/key"),
                         os.environ["GUIDE_DIGEST"], os.environ["GUIDE_VERIFIER"],
                         Encoder(Path("/opt/guide/bert")))
-    return ready_model(model)
+    ready = ready_model(model)
+    check(type(ready.encoder) is Encoder)
+    if Encoder.__module__ == "b311.resident_lab.array_bert":
+        measurement("array_ready")
+    else:
+        check(Encoder.__module__ == "b311.resident_lab.encoder")
+        measurement("reference_ready")
+    return ready
 
 
 def block_external_readers(event, args):
@@ -175,7 +193,8 @@ async def reply(send, code, value):
 
 def measurement(event, seconds=0.):
     """Bounded operational signal. Never add request data, IDs or exception details."""
-    check(event in {"startup_ok", "startup_failure", "answered", "unavailable", "busy", "invalid"})
+    check(event in {"startup_ok", "startup_failure", "answered", "unavailable", "busy", "invalid",
+                    "array_ready", "reference_ready"})
     print(json.dumps({"event": event, "elapsed_ms": int(min(300., max(0., seconds)) * 1000.)}), flush=True)
 
 

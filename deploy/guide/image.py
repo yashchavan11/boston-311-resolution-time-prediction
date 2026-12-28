@@ -22,7 +22,7 @@ SOURCE = tuple("b311/" + name + ".py" for name in (
     "__init__", "asof", "clock", "closure", "config", "features", "models", "target",
 )) + tuple("b311/resident_lab/" + name + ".py" for name in (
     "__init__", "domain", "examples", "answers", "conditional", "inputs", "ensemble",
-    "encoder", "language", "portable", "predict", "trial", "gallery",
+    "encoder", "array_bert", "language", "portable", "predict", "trial", "gallery",
 ))
 WEB = ("guide.css", "guide.js", "index.html") + tuple("art/" + k + ".png" for k in (
     "bin", "graffiti", "overflow", "park", "prune", "road", "rubbish", "sidewalk", "sign", "street", "tree",
@@ -73,20 +73,45 @@ def lock_keys(lock):
     return hashes
 
 
-def cpu_packages(wheels: Path, lock: Path):
+ARRAY_LIBRARIES = frozenset((
+    "certifi", "cffi", "charset-normalizer", "click", "cryptography", "filelock", "fsspec", "h11",
+    "hf-xet", "huggingface-hub", "idna", "lightgbm", "numpy", "packaging", "pandas", "pycparser",
+    "python-dateutil", "pyyaml", "requests", "safetensors", "scipy", "threadpoolctl", "tokenizers",
+    "tqdm", "typing-extensions", "tzdata", "urllib3", "uvicorn",
+))
+
+
+def cpu_packages(wheels: Path, lock: Path, *, array=False):
     """Use exact wheel members, avoiding pip-generated launchers and local metadata."""
     allowed = lock_keys(lock)
+    require(type(array) is bool and ARRAY_LIBRARIES | {"torch"} <= set(allowed.values()))
+    native = set()
     require(wheels.is_dir() and wheels.resolve() == wheels and len(list(wheels.iterdir())) == len(allowed))
     for path in sorted(wheels.iterdir()):
         require(path.name.endswith(".whl"))
         name = allowed.pop(file_sha(path), None)
         require(name)
+        if array and name not in ARRAY_LIBRARIES and name != "torch":
+            continue
         with zipfile.ZipFile(path) as archive:
             for info in archive.infolist():
                 if info.is_dir():
                     continue
                 p = checked_path(info.filename)
                 require(not stat.S_ISLNK(info.external_attr >> 16) and info.file_size < 550_000_000)
+                if array and name == "torch":
+                    # LightGBM needs OpenMP. Reuse the same reviewed library
+                    # and license from the pinned wheel, without importing Torch.
+                    if str(p) == "torch/lib/libgomp.so.1":
+                        dest = "native/libgomp.so.1"
+                    elif str(p).endswith(".dist-info/licenses/LICENSE"):
+                        dest = "native/LICENSE"
+                    else:
+                        continue
+                    require(dest not in native and info.file_size > 0)
+                    native.add(dest)
+                    yield "opt/guide/python/" + dest, archive.open(info), info.file_size
+                    continue
                 if p.parts[0].endswith(".data"):
                     require(name == "sympy" and p.parts[1] == "data")
                     continue  # Sympy command-line manpage, not a Python module.
@@ -95,7 +120,7 @@ def cpu_packages(wheels: Path, lock: Path):
                 if name == "numpy" and p.parts[:3] == ("numpy", "core", "tests"):
                     continue  # The wheel contains pickled regression fixtures.
                 yield "opt/guide/python/" + str(p), archive.open(info), info.file_size
-    require(not allowed)
+    require(not allowed and (not array or native == {"native/libgomp.so.1", "native/LICENSE"}))
 
 
 def named_members(files):
@@ -203,6 +228,33 @@ def assemble_reader(base, new, layers):
     """Separate, model-free image. It includes only a web server, reader and illustrated assets."""
     flags = {name: FLAGS[name] for name in ("PATH", "LANG", "HOME", "USER", "LOGNAME")}
     return _layout(base, new, layers, flags, ("reader libraries", "example reader"))
+
+
+def assemble_array(base, new, layers):
+    """Select one explicit inference path without changing the secret or parameters."""
+    require(len(layers) == 4)
+    library = set()
+    for index, (packed, _, _) in enumerate(layers):
+        with tarfile.open(packed, "r|gz") as stream:
+            paths = {checked_path(m.name).as_posix() for m in stream}
+        if index == 0:
+            require(all(p.startswith("opt/guide/python/") for p in paths))
+            library = {p.removeprefix("opt/guide/python/") for p in paths}
+            require({"native/libgomp.so.1", "native/LICENSE", "tokenizers/__init__.py",
+                     "lightgbm/__init__.py", "safetensors/__init__.py", "scipy/__init__.py",
+                     "numpy/__init__.py", "pandas/__init__.py", "uvicorn/__init__.py"} <= library)
+            require(not any(p.startswith(("torch/", "transformers/", "triton/")) for p in library))
+        elif index == 1:
+            require(paths == {"opt/guide/bert/" + k for k in
+                              ("model.safetensors", "tokenizer.json", "tokenizer_config.json", "vocab.txt", "config.json")})
+        elif index == 2:
+            require(paths == {"opt/guide/src/" + k for k in SOURCE} |
+                    {"opt/guide/web/" + k for k in WEB} | {"opt/guide/start.py"})
+        else:
+            require(paths == {"opt/guide/model.sealed"})
+    flags = {k: v for k, v in FLAGS.items() if k != "TORCHINDUCTOR_CACHE_DIR"}
+    flags.update(GUIDE_ENCODER="array-fp32", LD_LIBRARY_PATH="/opt/guide/python/native:/usr/local/lib")
+    return _layout(base, new, layers, flags, ("array libraries", "encoder", "service", "sealed parameters"))
 
 
 def _layout(base, new, layers, flags, titles):
