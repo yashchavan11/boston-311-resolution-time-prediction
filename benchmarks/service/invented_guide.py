@@ -1,0 +1,156 @@
+"""Run the unified interface on loopback with generated records and fixed answers.
+
+No model artifact, credentials or City requests. Never accepts a real lookup.
+"""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timedelta
+from pathlib import Path
+import re
+import sys
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from b311.resident_lab.answers import iso
+from b311.resident_lab.examples import EXAMPLES, EXAMPLE_CLOCK, UTC
+from b311.resident_lab.trial import CHECKS
+from deploy.reader import filing, gateway as web
+from deploy.resident import app, assemble, protocol, worker
+
+
+def invented(label):
+    """Construct the contracted synthetic schema without a trained model."""
+    service, state, hours, _ = EXAMPLES[label]
+    reason, moment, tenth, text = CHECKS[label]
+    when = EXAMPLE_CLOCK if hours <= 72 else datetime(2026, 11, 10, 18, tzinfo=UTC)
+    filed = when - timedelta(hours=hours)
+    start = (filed if moment == "intake" else when) if moment else None
+    record = dict(source="example", status=state, service=service, opened=iso(filed), checked=iso(when),
+                  updated=None, elapsedMinutes=int((when - filed).total_seconds() // 60), reason=reason,
+                  start=iso(start) if start else None, until=iso(start + timedelta(days=7)) if start else None,
+                  tenth=tenth, method={"intake": "adaptive", "remaining": "incumbent"}.get(moment),
+                  moment=moment, usedText=text)
+    return web.serialize(record)
+
+
+class InventedBoard:
+    async def read(self):
+        now = datetime.now(UTC)
+        slot = now.replace(second=0, microsecond=0, minute=5*(now.minute//5))
+        start, end = slot - filing.STEP, slot + timedelta(hours=1)
+        values = {}
+        for name in filing.SERVICES:
+            answer = "x" if name == filing.HELD else "h5" if name in filing.DURATIONS else "f7-6"
+            values[name] = [answer] * ((end-start) // filing.STEP)
+        raw = protocol.compact({"schema": 1, "services": values, "start_utc": start.strftime(filing.CLOCK),
+                                "end_utc": end.strftime(filing.CLOCK),
+                                "source_utc": (start - filing.STEP).strftime(filing.CLOCK)})
+        filing._verified_grid(raw, None, now)
+        return raw
+
+    def close(self):
+        pass
+
+
+def response(features):
+    """Illustrative values kept identical across consent choices."""
+    if features.age >= 3600:
+        method = "remaining"
+    elif features.consent:
+        method = "language" if features.terms else "missing"
+    else:
+        method = "structured"
+    return protocol.compact(dict(state="ready", method=method, tenth=3 if features.age >= 3600 else 5))
+
+
+def replace_once(text, original, revised):
+    if text.count(original) != 1:
+        raise ValueError("The rehearsal must match the reviewed interface")
+    return text.replace(original, revised)
+
+
+def fixtures():
+    """Decorate a fresh client build and replace its City transport in memory."""
+    files = assemble.build()
+    html = files["index.html"].decode()
+    source, = re.findall(r'<input id="reference"[^>]+>', html)
+    choices = ("Recent pothole", "Streetlight out for 12 hours", "Closed park report", "Transferred fallen branch",
+               "Reopened sidewalk report", "Just reported", "Unrecognized service")
+    options = "".join(f'<option value="{n:06}">{label}</option>' for n, label in enumerate(choices, 1))
+    html = replace_once(html, source, '<select id="reference" aria-describedby="lookup-note" required>'
+                        '<option value="">Select an invented report</option>' + options + '</select>')
+    html = replace_once(html, '</header>', '</header><aside class="practice" role="note">'
+                        'Local walkthrough · Invented reports and fixed answers · No live predictions</aside>')
+    html = replace_once(html, 'Boston 311 report number', 'Invented report')
+    html = replace_once(html, 'Your browser sends the number directly to Boston.',
+                        'The response is generated in this browser. No City lookup takes place.')
+    html = replace_once(html, 'Use a report number', 'Choose an invented report')
+    html = replace_once(html, 'Check a real report', 'Choose an invented report')
+    html = replace_once(html, 'Use your own details', 'Use invented details')
+    html = replace_once(html, 'No City lookup. We’ll use the information you provide.',
+                        'Use fictional details only. These illustrative answers are fixed.')
+    html = replace_once(html, 'The model receives selected words, issue type and timing.',
+                        'The local test server receives filtered words, issue type and timing.')
+    html = replace_once(html, 'The model can read the selected words. It won’t receive the number or photos.',
+                        'Only the local test server receives the selected words.')
+    start = html.index('<div><h3>What gets sent</h3>')
+    end = html.index('</div>', start)
+    html = html[:start] + ('<div><h3>Local walkthrough</h3><p>This exercise simulates the public interface. '
+                            'The data and responses are invented. The model and City connections are disabled. '
+                            'Links to official services open separate websites.</p>') + html[end:]
+    files["index.html"] = html.encode()
+    files["resident.css"] += (b"\n.practice{max-width:65rem;margin:10px auto;padding:12px 16px;"
+                              b"color:#172b29;background:#ffe2a8;border-radius:12px;font:600 1rem/1.4 system-ui}"
+                              b"#erase-ref{display:none}#reference{width:100%;max-width:100%}\n")
+    files["lookup.js"] = replace_once(files["lookup.js"].decode(),
+                                      "https://311.boston.gov/open311/v2/requests/", "/disabled/").encode()
+    js = files["app.js"].decode()
+    stub = Path(__file__).with_suffix(".js").read_text(encoding="utf8")
+    js = replace_once(js, "const checkCity=policy.makeReader(fetch.bind(window),Date.now,performance.now.bind(performance));", stub)
+    js = replace_once(js, "Check your Boston 311 report and see how much longer it might stay open.",
+                      "Choose a generated report to explore the result screen.")
+    js = replace_once(js, "Explore ten invented reports using the same model and its safeguards.",
+                      "Explore ten examples with illustrative answers.")
+    js = replace_once(js, '$("method").textContent=method;',
+                      '$("method").textContent=info.reason==="match"?"Review the invented details before continuing.":'
+                      '"Illustration only. No City lookup or trained model was used.";')
+    files["app.js"] = js.encode()
+    return {("/" if f == "index.html" else "/"+f): (app.MEDIA[f], data) for f, data in files.items()}
+
+
+def walkthrough():
+    reader = app.Reader(fixtures(), invented, response, len(worker.WORDS), local=True, board=InventedBoard())
+
+    async def local(scope, receive, send):
+        async def confined(message):
+            if message["type"] == "http.response.start":
+                headers = [(k, v.replace(b" https://311.boston.gov/open311/v2/requests/", b""))
+                           for k, v in message["headers"]]
+                message = dict(message, headers=headers)
+            await send(message)
+        await reader(scope, receive, confined)
+
+    return local
+
+
+def main():
+    import uvicorn
+
+    options = argparse.ArgumentParser(description=__doc__)
+    options.add_argument("--port", default=8771, type=int)
+    args = options.parse_args()
+    if not (1024 <= args.port <= 65535 and sys.flags.isolated and sys.dont_write_bytecode):
+        options.error("Use python -I -B and a port between 1024 and 65535")
+    service = walkthrough()
+    print(f"Local rehearsal with invented answers at http://127.0.0.1:{args.port}/", flush=True)
+    try:
+        uvicorn.run(service, host="127.0.0.1", port=args.port, http="h11", lifespan="on", ws="none",
+                    workers=1, access_log=False, proxy_headers=False, server_header=False, log_level="error")
+    except KeyboardInterrupt:
+        return
+
+
+if __name__ == "__main__":
+    main()

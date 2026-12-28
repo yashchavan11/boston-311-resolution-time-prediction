@@ -35,9 +35,9 @@ def form(age=330, consent=False, terms=()):
     return [protocol.VERSION, protocol.SERVICES.index("Pothole"), (NOW - age) // 300, age, consent, list(terms)]
 
 
-async def wire(server, path, data=b"", *, origin=PUBLIC, host=PUBLIC, query=b"", extra=(), method="POST"):
+async def wire(server, path, data=b"", *, origin=PUBLIC, host=PUBLIC, query=b"", extra=(), method="POST", scheme=b"https"):
     headers = [(b"content-type", b"application/json"), (b"content-length", str(len(data)).encode()),
-               (b"host", host), (b"origin", b"https://" + origin), *extra]
+               (b"host", host), (b"origin", scheme + b"://" + origin), *extra]
     sent = []
     start = True
 
@@ -57,6 +57,52 @@ async def wire(server, path, data=b"", *, origin=PUBLIC, host=PUBLIC, query=b"",
     out = dict(sent[0]["headers"])
     assert b"no-store" in out[b"cache-control"] and b"set-cookie" not in out and b"access-control-allow-origin" not in out
     return sent[0]["status"], sent[1]["body"], out
+
+
+def test_offline_guide_stays_local_with_identical_protocol_and_invented_answers():
+    from benchmarks.service import invented_guide
+    from deploy.reader import filing
+
+    async def check():
+        server = invented_guide.walkthrough()
+        address = b"127.0.0.1:8771"
+        options = dict(host=address, origin=address, scheme=b"http")
+        try:
+            for asset in app.MEDIA:
+                path = "/" if asset == "index.html" else "/" + asset
+                status, raw, headers = await wire(server, path, method="GET", **options)
+                assert status == 200
+                assert b"connect-src 'self';" in headers[b"content-security-policy"]
+                assert b"open311/v2/requests/" not in headers[b"content-security-policy"] + raw
+                if asset == "index.html":
+                    assert b"Invented reports and fixed answers" in raw
+                    assert b'<select id="reference"' in raw and b'<input id="reference"' not in raw
+                if asset == "app.js":
+                    assert b"makeReader(fetch" not in raw and b"const checkCity=async" in raw
+            status, grid, _ = await wire(server, "/decisions.json", method="GET", **options)
+            assert status == 200 and set(json.loads(grid)["services"][filing.HELD]) == {"x"}
+            assert (await wire(server, "/v1/example", b'{"example":"road"}', **options))[0] == 200
+            with patch("time.time", return_value=NOW):
+                for age, consent, words, expected in ((1200, True, (2,), "language"),
+                                                      (1300, False, (), "structured"),
+                                                      (43000, False, (), "remaining")):
+                    body = protocol.compact(form(age, consent, words))
+                    status, raw, _ = await wire(server, "/v1/forecast", body, **options)
+                    assert status == 200 and json.loads(raw)["method"] == expected
+                    assert (await wire(server, "/v1/forecast", body))[0] == 400
+            assert (await wire(server, "/case", method="GET", **options))[0] == 404
+        finally:
+            async def end():
+                return {"type": "lifespan.shutdown"}
+
+            async def closed(message):
+                assert message["type"] == "lifespan.shutdown.complete"
+
+            await server({"type": "lifespan"}, end, closed)
+
+    with patch.object(gateway, "forward", side_effect=AssertionError("cloud transport")), \
+         patch.object(filing, "_download", side_effect=AssertionError("remote board")):
+        asyncio.run(check())
 
 
 def test_wire_preserves_approved_model_result_on_every_path(capsys):

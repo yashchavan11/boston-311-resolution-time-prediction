@@ -27,6 +27,19 @@ test("real pathway emits only selected categories, age, slot and explicitly perm
   assert.equal(project({service_name:"Needle Pickup"}).reason,"unsupported");
 });
 
+test("the offline dropdown exercises the same browser checks without a City fetch",async()=>{
+  const vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
+  const stub=fs.readFileSync(path.join(__dirname,"../../benchmarks/service/invented_guide.js"),"utf8");
+  const policy=factory({...config,services:[...config.services,"Street Light Outage"]});
+  const check=vm.runInNewContext(stub+"\ncheckCity",{policy,Date:class extends Date {static now(){return t;}}});
+  const expected=["eligible","eligible","closed","transferred","reopened","first","unsupported"];
+  for(const [i,reason] of expected.entries()){
+    const result=await check(policy.canonical(String(i+1).padStart(6,"0")),true,action());
+    assert.equal(result.reason,reason);
+  }
+  await assert.rejects(check(ref+"0",false,action()),/unavailable/);
+});
+
 test("issue date and visibility are verified locally before using a status",()=>{
   assert.throws(()=>project({requested_datetime:"2026-12-22T23:12:33Z"}),/restricted/);
   assert.throws(()=>project({requested_datetime:"2026-12-23T04:59:59Z"}),/restricted/);

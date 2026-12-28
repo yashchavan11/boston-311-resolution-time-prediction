@@ -1,6 +1,5 @@
 """Tests for the standalone reader with generated data and no network."""
 import asyncio
-from datetime import datetime, timedelta
 import hashlib
 import json
 from pathlib import Path
@@ -9,8 +8,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from b311.resident_lab.answers import iso
-from b311.resident_lab.examples import EXAMPLES, EXAMPLE_CLOCK, UTC
+from benchmarks.service.invented_guide import invented
+from b311.resident_lab.examples import EXAMPLES
 from b311.resident_lab.trial import CHECKS
 from deploy.reader import gateway as web
 from deploy.reader import package
@@ -20,21 +19,6 @@ HOST = b"b311-demo-web-fictional.us-east4.run.app"
 ORIGIN = b"https://" + HOST
 WORKER = "https://b311-guide-trial-fictional.us-east4.run.app"
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def invented(label):
-    """Construct the contracted synthetic schema without a trained model."""
-    service, state, hours, _ = EXAMPLES[label]
-    reason, moment, tenth, text = CHECKS[label]
-    when = EXAMPLE_CLOCK if hours <= 72 else datetime(2026, 11, 10, 18, tzinfo=UTC)
-    filed = when - timedelta(hours=hours)
-    start = (filed if moment == "intake" else when) if moment else None
-    record = dict(source="example", status=state, service=service, opened=iso(filed), checked=iso(when),
-                  updated=None, elapsedMinutes=int((when - filed).total_seconds() // 60), reason=reason,
-                  start=iso(start) if start else None, until=iso(start + timedelta(days=7)) if start else None,
-                  tenth=tenth, method={"intake": "adaptive", "remaining": "incumbent"}.get(moment),
-                  moment=moment, usedText=text)
-    return web.serialize(record)
 
 
 async def request(app, body=b'{"example":"road"}', *, method="POST", path="/v1/example",
