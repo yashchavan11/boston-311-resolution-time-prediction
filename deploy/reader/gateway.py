@@ -82,6 +82,13 @@ def minimize(label: str, raw: bytes) -> bytes:
 def invoke(audience: str, label: str) -> bytes:
     """Use Google's per-service identity endpoint. Do not follow redirects or use proxies."""
     require(label in PINS and re.fullmatch(MODEL, audience))
+    return forward(audience, "/v1/example", serialize({"example": label}))
+
+
+def forward(audience: str, path: str, body: bytes) -> bytes:
+    """The caller must have validated and reconstructed the small JSON payload."""
+    require(path in ("/v1/example", "/v1/forecast") and re.fullmatch(MODEL, audience))
+    require(type(body) is bytes and 0 < len(body) <= 1400)
     dest = urlsplit(audience).hostname
     meta = http.client.HTTPConnection("metadata.google.internal", timeout=2.)
     try:
@@ -97,7 +104,7 @@ def invoke(audience: str, label: str) -> bytes:
     # This host only comes from the operator's pinned service configuration.
     client = http.client.HTTPSConnection(dest, timeout=44.)
     try:
-        client.request("POST", "/v1/example", serialize({"example": label}),
+        client.request("POST", path, body,
                        {"Content-Type": "application/json", "Authorization": "Bearer " + token.decode("ascii")})
         response = client.getresponse()
         require(response.status == 200 and response.getheader("Content-Type") == JSON.decode("ascii"))
@@ -202,6 +209,40 @@ class Gateway:
         self.queued = 0
         self.draining = False
 
+    async def dispatch(self, label, worker, finish, receive, send, *, report=True):
+        """Share admission and a single bounded executor across inference paths."""
+        if self.queued >= 4 or not self.limit.allow():
+            return await send_reply(send, 429, BUSY)
+        start = time.monotonic()
+        future = self.pool.submit(worker, label)
+        self.queued += 1
+        work = asyncio.wrap_future(future)
+        work.add_done_callback(self.finished)
+        # Stop work that is still queued after a visitor changes their choice.
+        # A running thread retains its admission slot until its actual completion.
+        disconnect = asyncio.create_task(receive())
+        try:
+            done, _ = await asyncio.wait((work, disconnect), timeout=48., return_when=asyncio.FIRST_COMPLETED)
+            if disconnect in done:
+                future.cancel()
+                return
+            require(work in done)
+            result = finish(label, work.result())
+        except asyncio.CancelledError:
+            future.cancel()
+            raise
+        except Exception:
+            future.cancel()
+            if report:
+                self.metric("unavailable", time.monotonic() - start)
+            return await send_reply(send, 503, UNAVAILABLE)
+        finally:
+            disconnect.cancel()
+            await asyncio.gather(disconnect, return_exceptions=True)
+        if report:
+            self.metric("answered", time.monotonic() - start)
+        return await send_reply(send, 200, result)
+
     async def lifespan(self, receive, send):
         while True:
             event = await receive()
@@ -239,37 +280,7 @@ class Gateway:
             label = await asyncio.wait_for(read_choice(scope, receive, self.local), 2.)
         except (asyncio.TimeoutError, KeyError, ValueError, TypeError):
             return await send_reply(send, 400, REFUSED)
-        if self.queued >= 4 or not self.limit.allow():
-            # Avoid a per-rejection log stream under excess demand.
-            return await send_reply(send, 429, BUSY)
-        start = time.monotonic()
-        future = self.pool.submit(self.worker, label)
-        self.queued += 1
-        work = asyncio.wrap_future(future)
-        work.add_done_callback(self.finished)
-        # Once the complete body has been read, ASGI reports a disconnect.
-        # Cancel queued work when a visitor switches examples, but retain the
-        # slot for a request already running until the thread actually stops.
-        disconnect = asyncio.create_task(receive())
-        try:
-            done, _ = await asyncio.wait((work, disconnect), timeout=48., return_when=asyncio.FIRST_COMPLETED)
-            if disconnect in done:
-                future.cancel()
-                return
-            require(work in done)
-            result = minimize(label, work.result())
-        except asyncio.CancelledError:
-            future.cancel()
-            raise
-        except Exception:
-            future.cancel()
-            self.metric("unavailable", time.monotonic() - start)
-            return await send_reply(send, 503, UNAVAILABLE)
-        finally:
-            disconnect.cancel()
-            await asyncio.gather(disconnect, return_exceptions=True)
-        self.metric("answered", time.monotonic() - start)
-        return await send_reply(send, 200, result)
+        return await self.dispatch(label, self.worker, minimize, receive, send)
 
 
 def cloud_reader(directory: Path, pins: dict):

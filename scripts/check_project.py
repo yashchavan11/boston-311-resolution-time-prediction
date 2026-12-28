@@ -50,6 +50,19 @@ COMPANION = {"b311/resident_lab/" + name for name in (
     "encoder.py", "array_bert.py", "portable.py", "trial.py", "gallery.py",
 )}
 SCENES = {
+    "deploy/resident/art/animal.png": "164149cb5e3a71fda13d54bcdf94b3c4470d821d17676084ba0c47c9f4808e21",
+    "deploy/resident/art/blocked.png": "63ed7914c088da14be20c80f0bd620e0c68b64f823ab0988c0117444e8562f4d",
+    "deploy/resident/art/debris.png": "552594dc184a6171b9fdbf891577864719ffa8b6db2feb636718b6772d1d7ef0",
+    "deploy/resident/art/dog.png": "145505d9894bbc0c9385ceb8d5dab3e35e29a277cfd6e05991a8ed98d768d735",
+    "deploy/resident/art/dumping.png": "154162fbf296398368bb3aca5c86699de7c075bc68a6297926b60a9c26d34319",
+    "deploy/resident/art/early.png": "8b1cdbdd2399d36e74764e7fadd6e44ff6bd8d5d1337d8b64c7da47cc676f33d",
+    "deploy/resident/art/needle.png": "c2aca117ca75dc46655e648b9ad0924e0958abcf93ea6a93132b970ef6c19c77",
+    "deploy/resident/art/parking.png": "00993aa1717065b3cb565a57f26ac64294fcc5b4af78ca9d8bc151254c0b655a",
+    "deploy/resident/art/skyline.png": "71fca466b9fa31828ec119c9cae922ae9de2b6bb1ea9fd8c493cd76dc6d8b923",
+    "deploy/resident/art/sticker.png": "dcbc1343450eb70551671b852a7e7e17a1ae6d8011f6fa417e0c7d8e26d55c2c",
+    "deploy/resident/art/storage.png": "3784601977bac39408734d15ece32138c0e0f34231399f6f99832c417079770c",
+    "deploy/resident/art/utility.png": "f6facf8a76b163f3ca0a605ba7b5ba83b068ae6248d5b60ddda5e1405dd8d496",
+    "deploy/resident/art/wildlife.png": "f8107731abd5d09772cd27227d2484dc6e0a12ae17cce1ad340e7cb85392211d",
     "deploy/guide/web/art/bin.png": "123c9574d47edbbb782bb1936c3baa6d41d3c8059d2421b449df70c4217c0d55",
     "deploy/guide/web/art/graffiti.png": "287394c025e45aea455938885ccb986ad86b47fba386803e4e479cc271ab8ebc",
     "deploy/guide/web/art/overflow.png": "310c5bf22abbc9c3b2ebe3e8bcac911d7cdeb672155d1e97e47763020d6f3375",
@@ -160,7 +173,7 @@ def check():
     paths = set(entries)
     reviewed = {}
     require(TOP.union(PINS, TABLES, SCENES) <= paths, "Required sources missing")
-    require({p for p in paths if p.startswith("deploy/guide/web/")} ==
+    require({p for p in paths if p.startswith(("deploy/guide/web/", "deploy/resident/art/"))} ==
             set(SCENES) | {"deploy/guide/web/" + x for x in ("guide.css", "guide.js", "index.html")},
             "Unexpected trial assets")
     require(len({p.casefold() for p in paths}) == len(paths), "Ambiguous paths")

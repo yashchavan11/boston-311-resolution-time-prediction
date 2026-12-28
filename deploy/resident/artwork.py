@@ -1,0 +1,27 @@
+"""Original scene keys and 24-unit icon paths for every filing type."""
+
+ARTWORK = {
+    "Construction Debris": ("debris", "M3 13h18v8H3ZM12 13v8M4 8l12-5 2 5-12 5ZM8 7l2 4"),
+    "Dead Animal General": ("animal", "M3 21 15 9M6 18Q5 4 19 3q2 1 1 6l-5 2h4q-4 7-13 7ZM10 14v-4"),
+    "Domestic Animal Issue": ("dog", "M7 4q5-2 10 0l5 7-4 2-2-6m-9-3-5 7 4 2 2-6M6 13q-1 8 6 8t6-8M9 12v.5m6-.5v.5M10.5 16h3L12 17z"),
+    "Fallen Tree or Branches": ("tree", "M4 21 18 3M9 15 6 9m6 2 6-1m-3-3V3m-5 16h11M18 16l3 3-3 3"),
+    "Illegal Dumping or Disposal": ("dumping", "M5 12V7q0-2 3-2h8q3 0 3 2v5M6 15v-3C6 9 2 9 2 12v5q0 2 2 2h16q2 0 2-2v-5c0-3-4-3-4 0v3H6ZM6 19v2m12-2v2"),
+    "Illegal Graffiti": ("graffiti", "M5 10h11v11H5ZM6 10l1-4h7l1 4M9 6V3h3v3M16 5l3-2m-3 4h5m-4 2 3 2M5 16h11"),
+    "Illegal Parking": ("parking", "M6 3h12q3 0 3 3v12q0 3-3 3H6q-3 0-3-3V6q0-3 3-3ZM10 17V7h3.5a3 3 0 1 1 0 6H10"),
+    "Illegally Blocked Sidewalk": ("blocked", "M3 6h18v8H3ZM5 14 3 21m16-7 2 7M5 14l5-8m1 8 5-8m1 8 4-6"),
+    "Improper Trash Storage": ("storage", "M3 7h18M5 7l1 14h12l1-14M3 4l15-2M12 10v5m0 3v.1"),
+    "Litter & Debris": ("rubbish", "m4 15 1-5 6 1 2 5-5 4-4-5Zm9-9 4-3 4 4-4 3-4-4ZM3 22h18m-5-7 3-2 2 3-3 3Z"),
+    "Missed Waste Pick-up": ("bin", "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6"),
+    "Needle Pickup": ("needle", "M3 21l5-5M5 13l6 6M7 15l9-9 3 3-9 9M13 4l7 7M17 7l3-3M18 2l4 4M12 10l2 2m-5 1 2 2"),
+    "Other": ("skyline", "M2 20h20M3 17V9h5v8m3 0V5h5v12m3 0v-6h2v6M13.5 2v3"),
+    "Overflowing Trash": ("overflow", "M4 10h16M6 10l1 11h10l1-11M7 7 5 4l3-2 3 4m2 0 3-4 3 2-2 3m-7 7v4m4-4v4"),
+    "Park Groundskeeping": ("park", "M2 18h20M5 18v4m14-4v4M4 14h16V8H4v6Zm3 0v4m10-4v4M8 5V2m8 3V2"),
+    "Pothole": ("road", "M2 10l3-4 8-2 6 2 3 5-4 4-7 2-7-2-2-5Zm4 1 5 2 6-2M3 20l4-2m10 0 4 2"),
+    "Pruning Request": ("prune", "M12 2 6 10h3l-5 6h16l-5-6h3l-6-8Zm0 14v6M8 22h8"),
+    "Sidewalk Repair": ("sidewalk", "M4 21 8 3h8l4 18H4ZM6 12h12M9 18l4-3-3-3 4-4-3-2"),
+    "Sticker Request": ("sticker", "M6 3h12q3 0 3 3v7l-8 8H6q-3 0-3-3V6Q3 3 6 3ZM13 21v-5q0-3 3-3h5M9 7v5M6.5 9.5h5"),
+    "Street Light Outage": ("street", "M5 22V6q0-4 4-4h6M11 7a4 4 0 0 1 8 0H11Zm1 3-1 3m4-3v4m3-4 1 3M2 22h6"),
+    "Trash Placed Out Early": ("early", "M12 4C1 4 1 21 12 21C23 21 23 4 12 4ZM12 8v5l4 2M3 6l4-4m10 0 4 4"),
+    "Utility Contractor Complaints": ("utility", "M3 18l9-9Q11 3 17 3l-3 4 3 3 4-3q1 6-6 6l-9 9-3-1zM6 18v.1"),
+    "Wild Animal Issue": ("wildlife", "M4 9 3 4l6 2q3-1 6 0l6-2-1 5q4 5-1 8l-7 4-7-4Q0 14 4 9ZM5 12l2-2 4 3-2 2-4-3Zm14 0-2-2-4 3 2 2 4-3ZM11 18h2"),
+}
