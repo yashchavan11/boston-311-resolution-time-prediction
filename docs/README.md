@@ -1,9 +1,13 @@
 # Boston 311 engineering guide
 
-Start with the [live filing estimator](https://yashchavan11.github.io/boston-311-state/#planning). The site offers a resident one answer and a next step. This guide connects that answer to the model, the underlying evidence and the checks that can suppress it.
+Start with the [live example guide](https://b311-demo-web-yqz5m2hfsq-uk.a.run.app/) or [filing estimator](https://yashchavan11.github.io/boston-311-state/#planning). This guide connects each answer to the model, the underlying evidence and the checks that can suppress it.
 
 | If you want to… | Read | Inspect or run |
 | --- | --- | --- |
+| Trace a real cloud inference on an invented case | [Hosted guide](product/cloud-guide.md) | [Public reader](../deploy/reader/gateway.py) and [private worker](../b311/resident_lab/trial.py) |
+| Assess what description content added | [Historical intake comparisons](product/after-filing-study.md) | [Ensemble](../b311/resident_lab/ensemble.py) and [CPU parity](product/cpu-parity.md) |
+| Test how a photo correction can fail | [Missing labels and reversals](product/visual-increment.md) | [Synthetic comparison](../benchmarks/visual_increment.py) and [monitoring counterexample](../benchmarks/visual_alarm.py) |
+| Review a status-only design without a network | [Disconnected status rehearsal](product/status-policy.md) | [Shared transaction tests](../tests/test_status_policy.py) |
 | Understand the prediction | [Model card](model-card.md) | [Target](../b311/target.py), [competing-risk model](../b311/models.py) |
 | Audit a performance claim | [Research results and limitations](research.md) | [Paired benchmark on invented histories](../benchmarks/compare.py) |
 | Separate an old report from a new filing | [Conditional wait contract](product/open_request_contract.md) | [Invented resident prototype](../benchmarks/service/invented_city.py) |
@@ -12,7 +16,7 @@ Start with the [live filing estimator](https://yashchavan11.github.io/boston-311
 | Exercise model serving | [HTTP interface](api.md) | [Signed example service](../benchmarks/service/invented_release.py), [container check](../benchmarks/service/check_public_contract.py) |
 | Diagnose a change in accuracy | [Delayed outcomes and service mix](monitoring.md) | [Monitoring experiment](../benchmarks/monitor.py) |
 | Investigate richer inputs | [Synthetic research protocols](../benchmarks/training_signals/README.md) | [Measurements and negative controls](../benchmarks/training_signals/RESULTS.md) |
-| Check what can be distributed | [Data sources and privacy](data-and-privacy.md) | [Distribution checks](../scripts/check_project.py) |
+| Check what can be distributed | [Data sources and privacy](data-and-privacy.md) | [Distribution checks](../scripts/check_project.py) and [archive verification](source-verification.md) |
 
 ## Three useful starting points
 
@@ -25,7 +29,7 @@ Start with the [live filing estimator](https://yashchavan11.github.io/boston-311
 - [`b311/`](../b311/) contains shared event definitions, clock handling, feature construction, training and serving.
 - [`benchmarks/`](../benchmarks/) contains executable studies and synthetic examples. Production data never belongs in this directory.
 - [`tests/`](../tests/) exercises the models, privacy controls, client and API. [Continuous integration](../.github/workflows/ci.yml) also verifies a signed Docker example.
-- [`deploy/`](../deploy/) contains local example builds. The operational system has a separate access boundary.
+- [`deploy/`](../deploy/) contains isolated build routines, the public example reader and the disconnected status experiment. Cloud identities and release state stay outside this tree.
 - [`requirements/`](../requirements/) separates serving from development dependencies. [`scripts/`](../scripts/) contains the distribution verifier.
 
 [Back to the project](../README.md)

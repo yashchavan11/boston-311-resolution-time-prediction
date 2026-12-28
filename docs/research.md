@@ -89,6 +89,8 @@ The comparison held ordinary service support, withheld categories and the displa
 
 ## What could a private training signal add?
 
+The [historical after-filing study](product/after-filing-study.md) asks whether wording available to the predictor helps on eligible early reports. It includes matched availability and shuffled-language controls, paired intervals and an inconclusive image comparison. The [generated image study](product/visual-increment.md) isolates selective missing feedback and distribution change. Both address different questions from the original filing evaluation.
+
 In [three controlled simulations](../benchmarks/training_signals/RESULTS.md), a model receiving invented text and images at prediction time could exploit cues deliberately placed in the generator. A separate experiment tested a student that received only structured features at inference. A more informed teacher did not improve on ordinary student training. These studies use synthetic populations and separate endpoints. They do not change the historical Boston score or the live filing model.
 
 ## What can be reproduced now?

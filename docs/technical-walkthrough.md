@@ -4,7 +4,7 @@
 
 A resident is about to file a pothole report. They want to know when to check back. If a dependable middle time is unavailable, a calibrated statement such as “About 4 in 10 requests like this are closed within a week” can be more useful than a precise-looking date. That sentence is an illustrative example. A real case belongs in the [official tracker](https://311.boston.gov/).
 
-An already-open case poses another question. Suppose 70 of 100 invented cases closed within three days and ten were handed off. Of the 20 still open on day three, eight close over the following week. The conditional answer is 40%. Subtracting three days from the original median cannot recover it. The private preview shows this distinction. A genuine status integration would need separate permission and trustworthy observation timestamps.
+An already-open case poses another question. Suppose 70 of 100 invented cases closed within three days and ten were handed off. Of the 20 still open on day three, eight close over the following week. The conditional answer is 40%. Subtracting three days from the original median cannot recover it. The live examples show this distinction. A separate private computer supports one user-initiated lookup. Public case processing needs an independent release decision and trustworthy observation timestamps.
 
 ## Why not predict duration with ordinary regression?
 
@@ -33,6 +33,8 @@ A server can respond while serving an old fallback. A signed file can be intact 
 The public site moves the small current-time computation into a private batch. An immediate tracker link still works when there is no usable estimate. Signed artifacts, static delivery, freshness and eventual statistical accuracy are separate acceptance tests.
 
 ## Suggested evidence to show
+
+Start with the [live model](https://b311-demo-web-yqz5m2hfsq-uk.a.run.app/) while discussing the [architecture](product/cloud-guide.md). Run the pothole first. Show the streetlight next and explain the denominator change. Use the damaged light to explain a refusal. A static grid answers the before-filing question. A private worker runs the after-filing examples. The [study summary](product/after-filing-study.md) explains which evidence applies to each.
 
 1. Open the [resident beta](https://yashchavan11.github.io/boston-311-state/). Show the official tracker and try an issue under **I’m about to report it**. Explain the source time or the refusal to estimate. Then use the [separate invented prototype](../README.md#explore-the-full-resident-prototype) to show why a reopened case loses its original wait estimate while the tracker remains available.
 2. Walk through the [time cutoff](../b311/asof.py), [hazard estimators](../b311/models.py) and [coverage rules](../b311/release.py).

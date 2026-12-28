@@ -14,7 +14,9 @@ flowchart LR
   H --> I[Boston 311 follow-up]
 ```
 
-## Two serving paths
+## Filing delivery and the local review API
+
+The table below covers the filing product and its local engineering example. A separate [illustrated deployment](product/cloud-guide.md) uses Cloud Run to evaluate invented reports with the full model. Its model worker requires authenticated invocation. The [runtime contract](product/private_trial.md) separates the caller, model package and private data. An outage in that demonstration cannot invalidate a separately published filing grid.
 
 | Concern | Resident site | Review service |
 | --- | --- | --- |

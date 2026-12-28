@@ -4,6 +4,8 @@ The resident needs a trustworthy status, an idea of how much longer to wait and 
 
 ## Try the guide
 
+For actual inference on invented examples, use the [hosted guide](https://b311-demo-web-yqz5m2hfsq-uk.a.run.app/). The instructions below start the separate offline walkthrough.
+
 Install the [development environment](../reproducing.md#environment) and run these commands from the repository root.
 
 ```sh
@@ -70,5 +72,5 @@ The CPU port uses the same full BERT weights, token limits, pooling, structured 
 - The [single-report reader](../../b311/resident_lab/sources.py) accepts a confirmation number and a Boston filing date. Each explicit check issues at most one GET to the [Boston Open311 request service](https://311.boston.gov/open311/docs). There is no listing, retry, attachment fetch or redirect. The City receives the reference and network address. A reference alone does not prove ownership.
 - The reader checks the declared date locally and compares the response's identity and Boston filing date before using status or wording. A mistaken number can still cause a response to arrive in memory before rejection. The original evaluation and winter study filing dates are excluded.
 - Description use requires an additional choice for a recent eligible report. The text worker runs locally. Neither the public page nor the offline walkthrough gets a case feed. The [loopback server](../../b311/resident_lab/http_site.py) permits only named resources and same-origin form submissions. It has no case logs, persistent user state or analytics. A browser, device or the City may have its own logs.
-- The [tests](../../tests/test_local_resident.py) exercise transport with generated responses, time boundaries, consent, continuity, no-contact behavior, history requirements, feature shapes and future-label isolation. The private model package, upstream records, embeddings and fitted parameters are excluded from Git and Docker.
+- The [tests](../../tests/test_local_resident.py) exercise transport with generated responses, time boundaries, consent, continuity, no-contact behavior, history requirements, feature shapes and future-label isolation. Upstream records, embeddings and fitted parameters stay outside the distributed source and the local filing image. Only the restricted hosted worker receives the signed, encrypted inference package.
 - A historical improvement, a working lookup and a successful prospective study answer different questions. This local research path makes no claim of future accuracy or City endorsement. The frozen winter comparison does not evaluate this text model.

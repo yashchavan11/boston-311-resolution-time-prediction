@@ -60,6 +60,8 @@ In one development replay, 49.0% of 647 “under an hour” examples closed stri
 
 ## A request already open
 
+There are two implementations. The earlier synthetic prototype below illustrates the conditional curve. The [hosted example guide](product/cloud-guide.md) runs a separately fitted policy. That policy waits five minutes, uses a first-week-from-filing estimate for eligible early reports under one hour, and uses the conditional curve for longer waits through 30 days when the evidence permits. The [intake study](product/after-filing-study.md) covers the early question. A reopened or transferred report cannot use its prior uninterrupted wait.
+
 Let $a$ be elapsed days at the last known open status. For a counting curve with $S(a)>0$, the conditional chance of closing in the next week is
 
 $$

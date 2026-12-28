@@ -1,6 +1,6 @@
 # Linux trial for invented reports
 
-This is a separate, generated-input deployment candidate. It uses the same full BERT encoder, fitted corrections, conditional comparison and abstention rules as the private guide. The original static website continues to handle the pre-filing question. The frozen studies have separate source and observation rules.
+This is the authenticated worker behind the [public example guide](cloud-guide.md). It uses the same full BERT encoder, fitted corrections, conditional comparison and abstention rules as the private guide. The original static website continues to handle the pre-filing question. The frozen studies have separate source and observation rules.
 
 ## Runtime contract
 
@@ -15,7 +15,7 @@ This is a separate, generated-input deployment candidate. It uses the same full 
 
 [Trial](../../b311/resident_lab/trial.py) · [Input vocabulary](../../b311/resident_lab/examples.py) · [CPU encoder](../../b311/resident_lab/encoder.py) · [Transport verification](../../b311/resident_lab/portable.py) · [Source and image tests](../../tests/test_guide_trial.py)
 
-The trial must require an authenticated Cloud Run invoker, including inherited project access checks. No public sharing, raw report intake or external model service is included. Keep the original localhost application behind its own protections.
+The worker requires an authenticated Cloud Run invoker, including inherited project access checks. The separate reader identity has only the scoped invocation role. The model has no public invocation grant, raw report intake or external model service. The original localhost application keeps its own protections.
 
 ## What a visitor can try
 
@@ -29,14 +29,15 @@ The [image assembler](../../deploy/guide/image.py) starts with a separately veri
 
 The packaging operation happens offline. An independent pin covers every fitted array and ordered feature and service mapping. Verify provenance, numeric types, shape limits and the permitted purpose before sealing the release. Keep the signing material separate. Pin the public verifier and sealed-file digest in the deployment configuration, and mount a numeric version of a narrowly scoped decryption secret. Never upload the project checkout, any ticket or evaluation history, the Windows installation, any signing key or a CLI configuration. Do not use the repository root as a cloud build context. The older root Dockerfile continues to serve its separate filing rehearsal.
 
-This repository intentionally contains no model assets, production secret, cloud project identifiers or authenticated push script. The owner-operated assembly and deployment checks use a separate private work area. Review the data and artifact permissions before running a release in any new environment.
+The distributed source excludes model assets, production secrets, cloud project identifiers and authenticated push scripts. The owner-operated assembly and deployment checks use a separate private work area. Review the data and artifact permissions before running a release in any new environment.
 
 ## Check, monitor and reverse
 
-Run the generated tests from the pinned development environment.
+Run the generated tests from the pinned Python 3.11 development environment and Node.js 22 or later. They use synthetic arrays and test doubles. They cannot load the real deployment or verify its live settings. See [CPU parity](cpu-parity.md) for the separate Linux Python 3.12 environment, offline pretrained assets and reference comparison.
 
 ```sh
-python -B -m pytest -q tests/test_guide_port.py tests/test_guide_trial.py tests/test_local_resident.py
+python -B -m pytest -q tests/test_guide_port.py tests/test_guide_trial.py tests/test_local_resident.py tests/test_array_bert.py tests/test_demo_gateway.py
+node --test tests/js/guide_trial.test.js
 python -I -B scripts/check_project.py
 ```
 

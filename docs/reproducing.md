@@ -4,6 +4,8 @@ This checkout is a runnable edition of the project. Its integrations use generat
 
 ## Environment
 
+For an extracted [source ZIP](source-verification.md), verify the archive before extraction. Create your virtual environment outside that source folder and use `-B` and `-p no:cacheprovider` for a clean repeat of the tests. The archive check examines the complete extracted directory. In a Git checkout the verifier compares the worktree with the index. Review any mismatches before treating a build as reproducible.
+
 Use CPython 3.11 in a fresh virtual environment. Node 22 or newer runs the browser-independent interface checks. Docker is optional. LightGBM may require an OpenMP runtime on the machine. The container installs the Linux runtime. The [development pins](../requirements/dev.txt) include the [serving pins](../requirements/serving.txt).
 
 ```sh
@@ -26,6 +28,11 @@ The local verifier checks the tracked file inventory, documentation links, relea
 
 | Question | Command | Expected result |
 | --- | --- | --- |
+| How do I try the deployed model? | [Open the guide](https://b311-demo-web-yqz5m2hfsq-uk.a.run.app/) and choose **Run this example** | A fresh inference on an invented report or a clear refusal |
+| Can I run the guide without the cloud? | `python -B -m b311.resident_lab.http_site --port 8769` | A [walkthrough](http://127.0.0.1:8769/) using fixed illustrative answers |
+| Does a visual correction survive missing follow-up? | `python -I -B benchmarks/visual_increment.py --verify` | Three design criteria passed and one failed in the [simulation](product/visual-increment.md) |
+| Can a change stay invisible to a drift monitor? | `python -I -B benchmarks/visual_alarm.py` | An analytical counterexample with identical observable distributions |
+| Can I check BERT parity separately? | [CPU instructions](product/cpu-parity.md) | A deterministic encoder comparison requiring a separate Linux environment and local pretrained files |
 | How does the static reader work? | `python -I -B benchmarks/service/invented_beta.py --port 8768` | Open [the filing screen](http://127.0.0.1:8768/#planning) with invented answers. Only Python is required. |
 | What could an already-open service look like? | `python -I -B benchmarks/service/invented_city.py serve --port 8765` | A private, invented example directory, manual form and new-filing page |
 | How is a model loaded? | `python -I -B benchmarks/service/invented_release.py --port 8767` | A signed, locally fitted example on the ordinary filing-only API |
