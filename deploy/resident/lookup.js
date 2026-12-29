@@ -157,6 +157,34 @@ function residentPolicy(config) {
     require(services.includes(service),"unsupported");
     return make(service,manualTime(when,now),now,"open",!!description.trim(),description);
   }
+  // Each open example uses the same feature projection as a confirmed report.
+  // Deliberately use the current clock, with no reference or Boston lookup.
+  const samples=Object.freeze({
+    road:["Pothole","Pothole",1800,"Deep hole in the road along a crossing."],
+    street:["Street Light Outage","Streetlight out",43200,"A single street lamp went dark by a crosswalk."],
+    park:["Park Groundskeeping","Park upkeep",1800,"Broken glass by the benches at the park."],
+    tree:["Fallen Tree or Branches","Fallen branch",14400,"A fallen branch is blocking a sidewalk."],
+    sidewalk:["Sidewalk Repair","Broken sidewalk",1800,"Cracked concrete and an uneven curb."],
+    rubbish:["Litter & Debris","Litter",14400,"Litter and broken glass on a sidewalk."],
+    prune:["Pruning Request","Tree pruning",86400,"Branches hang low over the sidewalk."],
+    overflow:["Overflowing Trash","Overflowing bin",14400,"Waste is spilling from a full barrel."],
+    debris:["Construction Debris","Construction debris",1800,"Broken boards left on a sidewalk."],
+    bin:["Missed Waste Pick-up","Missed trash pickup",14400,"A trash bin was missed during the pickup."]
+  });
+  function sampleInfo(key){
+    require(Object.hasOwn(samples,key));
+    const [service,name,seconds,description]=samples[key];
+    require(services.includes(service));
+    return {service,name,seconds,description};
+  }
+  function sampleRequest(key,seconds,now,include){
+    const {service,description}=sampleInfo(key);
+    require([1800,14400,43200,86400,604800].includes(seconds)&&Number.isSafeInteger(now));
+    require(typeof include==="boolean"&&(!include||seconds<3600));
+    const record=make(service,now-seconds*1000,now,"open",include,description);
+    require(record.reason==="eligible"&&(!include||record.features[5].length>0));
+    return record;
+  }
   async function limitedText(response,max,signal) {
     require(response.status===200&&!response.redirected&&
       (response.headers.get("content-type")||"").split(";")[0].trim().toLowerCase()==="application/json");
@@ -213,6 +241,7 @@ function residentPolicy(config) {
       catch(e){throw new Error(e.message==="restricted"?"restricted":"unavailable");}
     };
   }
-  return Object.freeze({canonical,project,manual,filtered,verified,displayMillis,makeReader,wall,limitedText});
+  return Object.freeze({canonical,project,manual,filtered,verified,displayMillis,makeReader,wall,limitedText,
+    sampleKeys:Object.freeze(Object.keys(samples)),sampleInfo,sampleRequest});
 }
 if(typeof module==="object"&&module.exports)module.exports=residentPolicy;

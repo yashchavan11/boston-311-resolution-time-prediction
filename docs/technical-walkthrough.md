@@ -34,7 +34,7 @@ The filing question uses a verified decision table from a private batch. The aft
 
 ## Suggested evidence to show
 
-Open the [guide](https://boston311waits.web.app/) and choose **Try an example**. Use the pothole, streetlight and damaged light to demonstrate how the prediction window changes and why the model can decline to answer. Trace the [inference path](product/cloud-guide.md). Contrast the [historical intake evidence](product/after-filing-study.md) with the separate question of real visitor accuracy.
+Open the [guide](https://boston311waits.web.app/) and choose **Try an example**. Run the 30-minute pothole with and without wording. Compare the result with a four-hour wait to explain why the forecast window changes. Choose **Change** and **Why no estimate?** to review the damaged-light case. The [coverage audit](product/coverage.md) explains why successful calculations can still produce no number. Trace the [inference path](product/cloud-guide.md). Contrast the [historical intake evidence](product/after-filing-study.md) with the separate question of real visitor accuracy.
 
 1. Choose **Before I file** and switch issues without clearing the field. Show a withheld answer. Then use the [local walkthrough](../README.md#run-the-demo) to test a generated status lookup and reopened case without contacting Boston.
 2. Walk through the [time cutoff](../b311/asof.py), [hazard estimators](../b311/models.py) and [coverage rules](../b311/release.py).

@@ -427,6 +427,21 @@ test("leaving the filing view cancels a pending body and restarting cannot reviv
   assert.equal(p.get("retry").hidden, false);
 });
 
+test("Other remains an explicit City category with a broad-group warning, never a search fallback",async()=>{
+  const p=page();
+  await p.reply();
+  p.type("not an issue in the directory");
+  assert.equal(p.list.children.length,0);
+  assert.equal(p.answer(),"");
+  p.type("Other");
+  assert.match(p.list.children[0].textContent,/City catch-all/);
+  p.key("Enter");
+  assert.match(p.answer(),/Boston uses Other/);
+  assert.equal(p.calls.length,1);
+  p.choose("Pothole");
+  assert.doesNotMatch(p.answer(),/Boston uses Other/);
+});
+
 test("following in-page guidance never embeds an issue in navigation or triggers a fetch", async () => {
   const p = page();
   await p.reply();

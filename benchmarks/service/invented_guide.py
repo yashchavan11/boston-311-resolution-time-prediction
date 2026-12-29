@@ -93,8 +93,8 @@ def fixtures():
                         'Use fictional details only. These illustrative answers are fixed.')
     html = replace_once(html, 'The model receives selected words, issue type and timing.',
                         'The local test server receives filtered words, issue type and timing.')
-    html = replace_once(html, 'The model can read the selected words. It won’t receive the number or photos.',
-                        'Only the local test server receives the selected words.')
+    html = replace_once(html, 'Only selected words go to the model, after you confirm.',
+                        'Only selected words go to the local test server, after confirmation.')
     start = html.index('<div><h3>What gets sent</h3>')
     end = html.index('</div>', start)
     html = html[:start] + ('<div><h3>Local walkthrough</h3><p>This exercise simulates the public interface. '
@@ -111,8 +111,13 @@ def fixtures():
     js = replace_once(js, "const checkCity=policy.makeReader(fetch.bind(window),Date.now,performance.now.bind(performance));", stub)
     js = replace_once(js, "Check your Boston 311 report and see how much longer it might stay open.",
                       "Choose a generated report to explore the result screen.")
-    js = replace_once(js, "Explore ten invented reports using the same model and its safeguards.",
-                      "Explore ten examples with illustrative answers.")
+    js = replace_once(js, "Choose an issue and change the wait to see what the model predicts.",
+                      "Choose an issue and change the wait to see an illustrative answer.")
+    js = replace_once(js, "Only selected words go to the model when you confirm. No photos, address or City notes.",
+                      "Only the local test server receives the selected words.")
+    js = replace_once(js, "Only selected words go to the model. Leave out personal details.",
+                      "Only the local test server receives the selected words.")
+    js = replace_once(js, '$("basis").hidden=!numerical;', '$("basis").hidden=true;')
     js = replace_once(js, '$("method").textContent=method;',
                       '$("method").textContent=info.reason==="match"?"Review the invented details before continuing.":'
                       '"Illustration only. No City lookup or trained model was used.";')

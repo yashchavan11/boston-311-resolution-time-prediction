@@ -14,7 +14,7 @@ The filing forecast estimates how often an original City case reaches a qualifyi
 | Before filing | Structured snapshot and a verified model in a private batch | Rounded service-by-time decisions with a fixed expiration. The issue choice stays in the browser |
 | Report lookup | Boston receives one reference and the network address directly from the browser | The browser verifies the public record. It can show issue, filing time and status without exposing the raw record to our servers |
 | Confirmed estimate | Service index, five-minute filing slot, elapsed seconds, a contract version, consent flag and optional ordered word indices | A checked, rounded answer or an explanation of why the guide withheld it |
-| Hosted examples | One of ten fixed labels | A fitted response on a fictional case or a reason to withhold the estimate |
+| Hosted examples | Generated features for an open request, or an approved label for a status scenario | Fitted estimate or an explanation, without a reference or City request |
 
 The public **filing estimator** uses structured information. The [channel experiments](../benchmarks/training_signals/README.md) generate their own English, symbols and numerical textures. The separate historical description study used local inference and fitted corrections. Its [serving path](product/cloud-guide.md) contains neither a photo model nor an indicator for attachments. The public illustration gallery uses original artwork.
 
@@ -49,7 +49,7 @@ A held service can have abundant data. For example, Illegal Graffiti failed a se
 
 **Lookup.** The [client](../deploy/resident/lookup.js) never puts a reference in the guide's URL. It makes one direct request to the City when asked. The browser checks visibility, matches the returned reference and verifies the status, then discards the raw record. It never displays the address, description, media or City notes. Switching away clears the interface. The manual form does not contact Boston.
 
-**Forecast.** A matching visitor must confirm that the issue and time are correct and that the case has stayed open without a transfer or reopening. Before an early estimate, the visitor can separately opt in to using selected words. Filtering takes place locally. A service and fine-grained timing can identify a report when combined with outside records. The selected word indices can be translated back into words. Filtering cannot guarantee anonymity.
+**Forecast.** A matching visitor must confirm that the issue and time are correct and that the case has stayed open without a transfer or reopening. An unchecked description choice is visible at entry. On a verified match the visitor can still change it before requesting an estimate. When wording is ineligible the guide disables the control and explains why. Filtering takes place locally. A service and fine-grained timing can identify a report when combined with outside records. The selected word indices can be translated back into words. Filtering cannot guarantee anonymity.
 
 **Operations.** The [reader](../deploy/resident/app.py) invokes a private worker using its own service identity. The application does not persist visitor inputs, lookups, predictions or outcomes. The two Cloud Run services exclude HTTP request logs from the default project sink. Boston and Google can process connection metadata and retain their own infrastructure records. The consent setting controls the guide's browser flow. The worker cannot independently prove that a visitor owns the report.
 

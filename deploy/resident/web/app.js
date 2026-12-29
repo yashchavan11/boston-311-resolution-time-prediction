@@ -7,7 +7,12 @@
   const clock=ms=>new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",
     year:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}).format(ms);
   const form=$("lookup"),manual=$("manual"),ref=$("reference"),words=$("words");
-  const examples=cfg.examples;
+  // The status walkthroughs stay on the separately verified example route.
+  const casesWithoutNumbers=["park","tree","sidewalk","sign","overflow","prune","bin"];
+  const ageNames={1800:"30 minutes",14400:"4 hours",43200:"12 hours",86400:"1 day",604800:"1 week"};
+  const intakeHelp="Available for open reports filed 5–59 minutes ago.";
+  const laterHelp="After the first hour, the estimate uses how long similar reports stayed open.";
+  let exampleType="open",sampleAge=1800,manualTimer=0,entered=false;
   let route="lookup",sample="road",generation=0,active=null,waiting=null,stamp=0,deadline=0,slow=0,art="skyline";
   function node(tag,text="",cls=""){
     const element=document.createElement(tag);
@@ -62,8 +67,8 @@
     old:["Open","Ask for a progress update","This guide covers the first 30 days. Check the latest activity in Boston’s tracker."],
     age:["Open over 30 days","Ask for a progress update","This wait is outside the guide’s 30-day range. Contact 311 for an update."],
     unsupported:["Open","No estimate for this issue","We haven’t verified a reliable estimate for this type of report. Check for updates with 311."],
-    limited:["Open","No reliable estimate","There isn’t enough support for a number in this situation. Check for an update before filing again."],
-    high:["Open","No reliable estimate","We can’t show this estimate reliably. Check for an update before filing again."],
+    limited:["Open","No reliable estimate","There may be too few similar reports still open, or the estimate may be outside the range we can show reliably. Check Boston’s tracker for an update."],
+    high:["Open","A number could be misleading","Rounding this estimate would make closure sound certain. Check the report again later."],
     match:["Open","Is this your report?","Check the filing date and service before estimating."],
     busy:["Open","The estimate is unavailable","You can still review the latest activity in the City tracker. Try again later."]
   };
@@ -81,18 +86,21 @@
     generation++;
     if(active)active.abort();
     active=null;waiting=null;
-    for(const timer of [slow,deadline,stamp])window.clearTimeout(timer);
+    for(const timer of [slow,deadline,stamp,manualTimer])window.clearTimeout(timer);
     $("notice").hidden=$("result").hidden=$("progress").hidden=$("confirm").hidden=true;
-    words.checked=false;
-    $("word-option").hidden=$("word-note").hidden=true;
+    words.checked=false;words.disabled=true;
+    $("word-option").hidden=$("basis").hidden=true;
     $("explanation").open=false;
-    for(const key of ["result-service","state","checked","headline","summary","caveat","method","dates","announce","notice"])
+    for(const key of ["result-service","state","checked","headline","summary","caveat","method","dates","announce","notice","basis","word-note"])
       $(key).replaceChildren();
   }
   function empty(){
     form.reset();manual.reset();ref.value=$("details").value="";
-    $("manual-words").checked=words.checked=false;
-    $("word-option").hidden=$("word-note").hidden=$("erase-ref").hidden=$("manual-early").hidden=true;
+    entered=false;
+    $("lookup-words").checked=$("manual-words").checked=$("sample-words").checked=words.checked=false;
+    $("manual-words").disabled=true;
+    $("manual-help").textContent=intakeHelp;
+    $("word-option").hidden=$("erase-ref").hidden=true;
     $("manual-writing").hidden=true;
   }
   function panels(visible){
@@ -101,12 +109,33 @@
     $("example-area").hidden=route!=="example";
     $("sample-intro").hidden=!visible;
   }
+  function exampleEntry(key,type){
+    if(type==="guide"){
+      const entry=cfg.examples[key];
+      return key==="bin"?{...entry,state:"Rounding would mislead"}:entry;
+    }
+    const info=policy.sampleInfo(key);
+    return {...info,icon:cfg.artwork[info.service][1],state:"Open for "+ageNames[info.seconds]};
+  }
+  function sampleOptions(){
+    const enabled=exampleType==="open"&&sampleAge<3600;
+    $("sample-words").checked=false;
+    $("sample-words").disabled=!enabled;
+    $("sample-help").textContent=enabled?"Try it with or without selected words. Rounding can give the same answer.":laterHelp;
+  }
   function exampleView(){
-    const entry=examples[sample];
-    $("icon").replaceWith(Object.assign(symbol(entry.icon),{id:"icon"}));
+    const entry=exampleEntry(sample,exampleType),open=exampleType==="open";
+    const icon=symbol(entry.icon);icon.id="icon";
+    $("icon").replaceWith(icon);
     $("issue").textContent=entry.name;
+    $("example-kind").textContent=open?"Invented open report":"Example without an estimate";
     $("sample-time").textContent=entry.state;
+    $("sample-time").hidden=open;
     $("sample-description").textContent=entry.description;
+    $("example-controls").hidden=!open;
+    $("sample-age").value=String(sampleAge);
+    $("try-example").firstChild.nodeValue=open?"Run this example ":"See why ";
+    sampleOptions();
     scene(sample);
   }
   function chooseRoute(next,focus=true){
@@ -115,7 +144,9 @@
     panels(true);
     if(!planning.hidden){issueScene($("answer-subject")?.textContent);return;}
     $("page-question").textContent=next==="example"?"Try an example":"What happens next?";
-    $("intro-text").textContent=next==="example"?"Explore ten invented reports using the same model and its safeguards.":
+    $("intro-text").textContent=next==="example"?(exampleType==="open"?
+      "Choose an issue and change the wait to see what the model predicts.":
+      "See why a status update can be more useful than a number."):
       next==="manual"?"Estimate the wait without a report number. This won’t contact the City.":
       "Check your Boston 311 report and see how much longer it might stay open.";
     if(next==="example")exampleView();
@@ -124,6 +155,8 @@
   }
   function issueError(key){
     clear();panels(true);
+    if(route==="example")sampleOptions();
+    if(route==="manual")manualUpdate();
     $("notice").textContent=errors[key]||errors.unavailable;
     $("notice").hidden=false;
     if(route==="lookup")ref.focus({preventScroll:true});
@@ -136,9 +169,11 @@
     const manualReport=route==="manual",example=route==="example";
     const numerical=info.reason==="ready",early=info.age<3600;
     const at=info.checked;
-    $("result-service").textContent=example?"Invented example":manualReport?"Your details · "+info.service:
+    $("result-service").textContent=example?"Invented example · "+exampleEntry(sample,exampleType).name:manualReport?"Your details · "+info.service:
       info.service||"Boston 311 report";
-    $("checked").textContent=(example?"Example · ":manualReport?"Entered · ":"Retrieved · ")+clock(info.received||at);
+    $("result-service").classList.toggle("sr-only",example);
+    $("checked").hidden=example;
+    $("checked").textContent=example?"":(manualReport?"Entered · ":"Retrieved · ")+clock(info.received||at);
     let status,heading,summary,caution="",method;
     if(numerical){
       const hours=Math.floor(info.age/3600);
@@ -152,7 +187,7 @@
       method=({remaining:"This comparison uses earlier reports of the same type still open after a similar wait. It accounts for the filing weekday and other ways a case can leave the queue.",
         structured:"This estimate uses the type of issue, filing time and historical workload. No description was used.",
         language:"A language model combined filtered words with the issue type, filing time and historical workload.",
-        missing:"No usable words remained. The model used its missing-description estimate with issue and timing information."})[info.method];
+        missing:"No usable words remained after filtering. The model used its estimate for a missing description."})[info.method];
       method+=" The history is fixed. We can’t see today’s work queue. This isn’t a City deadline.";
     }else{
       [status,heading,summary]=messages[info.reason]||messages.unknown;
@@ -161,11 +196,11 @@
         heading=info.service;
         summary="Filed "+clock(info.opened)+" in Boston.";
         caution="Is this your report, still open without a transfer or reopening?";
-        method="Choosing Yes sends the issue type and timing to our model. Wording is optional for a recent request. Check with Boston if your report may have changed hands.";
+        method="Choosing Yes sends the issue type and timing to our model. Check with Boston if your report may have changed hands.";
       }
       if(manualReport&&info.reason==="closed")heading="You marked the report closed";
     }
-    if(example)method="Fictional report. "+examples[sample].description+" "+method;
+    if(example)method="Fictional report. "+exampleEntry(sample,exampleType).description+" "+method;
     if(manualReport)method="Based on the details you entered. No status was retrieved from Boston. "+method;
     $("state").textContent=status;
     $("state").classList.toggle("held",!numerical);
@@ -175,6 +210,9 @@
     $("caveat").hidden=!caution;
     $("caveat").textContent=caution;
     $("method").textContent=method;
+    $("basis").hidden=!numerical;
+    $("basis").textContent=numerical?({language:"Included selected description words",structured:"Used issue type and timing",
+      remaining:"Used issue type and time already open",missing:"No usable words remained after filtering"})[info.method]:"";
     $("explain-title").textContent=numerical?"How to read this estimate":"About this result";
     $("dates").replaceChildren();
     detail("Filed",clock(info.opened));
@@ -183,17 +221,23 @@
       detail("Comparison ends",clock((early?info.opened:at)+604800000));
       detail("Historical records through","Nov 22, 2026");
     }
-    $("another").hidden=example;
-    $("another").textContent=manualReport?"Start again":info.reason==="match"?"Wrong report? Try again":"Check another report";
+    $("another").hidden=false;
+    $("another").textContent=example?(exampleType==="open"?"Adjust this example":"Try an open report"):
+      manualReport?"Start again":info.reason==="match"?"Wrong report? Try again":"Check another report";
     $("confirm").hidden=info.reason!=="match";
     if(info.reason==="match"){
       $("result-service").textContent="Boston 311 report";
-      $("word-option").hidden=!(info.age<3600&&info.features[4]&&info.features[5].length>0);
+      const possible=info.age<3600&&info.features[4]&&info.features[5].length>0;
+      $("word-option").hidden=false;
+      words.disabled=!possible;
+      words.checked=possible&&info.preferWords===true;
+      $("word-note").textContent=possible?"Only selected words go to the model when you confirm. No photos, address or City notes.":
+        info.age>=3600?laterHelp:"There are no usable description words for this report. We’ll use the issue type and timing.";
     }
     $("result").hidden=false;
     $("progress").hidden=true;
     if(!example)issueScene(info.service);
-    const text=[$("result-service").textContent,status,$("checked").textContent,heading,summary,caution].filter(Boolean).join(" ");
+    const text=[$("result-service").textContent,status,$("checked").textContent,heading,summary,caution,$("basis").textContent].filter(Boolean).join(" ");
     $("announce").textContent=text;
     if(!$("selector").open&&[document.body,$("check"),$("confirm"),$("cancel"),$("try-example"),$("choose")].includes(document.activeElement)){
       $("announce").textContent="";
@@ -246,23 +290,27 @@
       if(controller.signal.aborted)throw new Error();
       show(policy.verified(reply,info));
     }catch{
-      if(current(id))show({...info,reason:"busy"});
+      if(current(id)){
+        if(route==="example")issueError("example");
+        else show({...info,reason:"busy"});
+      }
     }finally{
       if(current(id)){window.clearTimeout(slow);window.clearTimeout(deadline);active=null;}
     }
   }
-  function updateOptions(){
+  ref.addEventListener("input",()=>{
+    clear();
+    if(entered||!ref.value)$("lookup-words").checked=false;
+    try{policy.canonical(ref.value);entered=true;}catch{entered=false;}
     $("erase-ref").hidden=!ref.value;
-    $("word-note").hidden=!words.checked;
-  }
-  words.addEventListener("change",updateOptions);
-  ref.addEventListener("input",()=>{clear();updateOptions();});
+  });
   $("erase-ref").addEventListener("click",()=>chooseRoute("lookup"));
   form.addEventListener("submit",async event=>{
     event.preventDefault();
     if(active||document.hidden||!planning.hidden)return;
     let key;
     try{key=policy.canonical(ref.value);}catch{issueError("invalid");return;}
+    const preferWords=$("lookup-words").checked;
     clear();empty();panels(false);
     const id=generation,controller=new AbortController();
     active=controller;
@@ -274,6 +322,7 @@
       data=await checkCity(key,true,controller.signal);
       if(!current(id))return;
       if(controller.signal.aborted)throw new Error();
+      data.preferWords=preferWords;
     }catch(err){
       if(current(id))issueError(err.message==="cooldown"?"cooldown":"unavailable");
       return;
@@ -286,61 +335,101 @@
   $("confirm").addEventListener("click",()=>{
     if(!waiting||active||document.hidden)return;
     const data=waiting;
-    if(!words.checked||$("word-option").hidden){data.features[4]=false;data.features[5]=[];}
+    if(!words.checked||words.disabled||$("word-option").hidden){data.features[4]=false;data.features[5]=[];}
     clear();panels(false);compute(data,true);
   });
   for(const name of cfg.services)$("service").append(new Option(name,name));
   function manualUpdate(event){
-    if([$("service"),$("opened"),$("status")].includes(event.target)){
+    window.clearTimeout(manualTimer);
+    if(route!=="manual"||$("manual-area").hidden)return;
+    const now=Date.now();
+    $("opened").max=policy.wall(now);
+    if(event&&[$("service"),$("opened"),$("status")].includes(event.target)){
       $("details").value="";
       $("manual-words").checked=false;
     }
-    let recent=false;
+    let recent=false,help=intakeHelp;
     try{
-      const info=policy.manual($("service").value,$("opened").value,Date.now(),"");
-      recent=info.age>=300&&info.age<3600&&info.reason==="eligible"&&$("status").value==="open";
+      const info=policy.manual($("service").value,$("opened").value,now,"");
+      if($("status").value==="open"){
+        recent=info.reason==="eligible"&&info.age>=300&&info.age<3600;
+        if(recent)help="Only selected words go to the model. Leave out personal details.";
+        else if(info.age>=3600)help=laterHelp;
+        else if(info.age<300)help="Wording becomes available five minutes after filing.";
+        const change=info.opened+(info.age<300?300000:3600000);
+        if(change>now)manualTimer=window.setTimeout(()=>manualUpdate(),change-now+1);
+      }
     }catch{}
-    $("manual-early").hidden=!recent;
+    $("manual-help").textContent=help;
+    $("manual-words").disabled=!recent;
     if(!recent)$("manual-words").checked=false;
     $("manual-writing").hidden=!recent||!$("manual-words").checked;
     if($("manual-writing").hidden)$("details").value="";
-    issueScene($("service").value);
+    if(event?.target===$("service"))issueScene($("service").value);
   }
   manual.addEventListener("input",manualUpdate);
+  window.addEventListener("focus",()=>manualUpdate());
+  $("opened").addEventListener("focus",()=>manualUpdate());
   manual.addEventListener("submit",event=>{
     event.preventDefault();
     if(active||document.hidden||!planning.hidden)return;
     let data;
     try{
       if(!["open","unknown","reopened","transferred","closed"].includes($("status").value))throw new Error();
+      manualUpdate();
       data=policy.manual($("service").value,$("opened").value,Date.now(),
-        $("manual-writing").hidden||!$("manual-words").checked?"":$("details").value);
+        $("manual-writing").hidden||$("manual-words").disabled||!$("manual-words").checked?"":$("details").value);
       if($("status").value!=="open")data.reason=$("status").value;
     }catch(err){issueError(err.message==="unsupported"?"unsupported":"date");return;}
     clear();empty();panels(false);
     compute(data,true);
   });
   const selector=$("selector");
-  $("choose").addEventListener("click",()=>{
+  function displayOptions(type){
+    const open=type==="open";
+    $("offer-open").setAttribute("aria-pressed",String(open));
+    $("offer-guide").setAttribute("aria-pressed",String(!open));
+    $("options-note").textContent=open?"Pick an invented report. You can adjust the wait.":"These examples explain why the guide skips a number.";
     $("options").replaceChildren();
-    for(const [key,item] of Object.entries(examples)){
+    for(const key of open?policy.sampleKeys:casesWithoutNumbers){
+      const item=exampleEntry(key,type);
       const b=node("button","","sample");b.type="button";
-      b.setAttribute("aria-pressed",String(key===sample));
+      b.setAttribute("aria-pressed",String(type===exampleType&&key===sample));
       const name=node("span",item.name);name.append(node("small",item.state));
       b.append(symbol(item.icon),name);
       b.addEventListener("click",()=>{
-        selector.close();sample=key;
+        selector.close();sample=key;exampleType=type;sampleAge=item.seconds??1800;
         chooseRoute("example",false);
-        $("try-example").focus({preventScroll:true});
+        $(open?"sample-age":"try-example").focus({preventScroll:true});
       });
       $("options").append(b);
     }
+  }
+  $("offer-open").addEventListener("click",()=>displayOptions("open"));
+  $("offer-guide").addEventListener("click",()=>displayOptions("guide"));
+  $("choose").addEventListener("click",()=>{
+    displayOptions(exampleType);
     selector.showModal();
-    $("options").querySelector('[aria-pressed="true"]').focus();
+    $("options").querySelector('[aria-pressed="true"]')?.focus();
+  });
+  $("sample-age").addEventListener("change",()=>{
+    if(route!=="example"||exampleType!=="open"||active)return;
+    sampleAge=Number($("sample-age").value);
+    sampleOptions();
   });
   $("close").addEventListener("click",()=>selector.close());
   $("try-example").addEventListener("click",async()=>{
     if(active||route!=="example"||document.hidden)return;
+    if(exampleType==="open"){
+      let data;
+      try{
+        const use=$("sample-words").checked&&!$("sample-words").disabled;
+        data=policy.sampleRequest(sample,sampleAge,Date.now(),use);
+      }catch{issueError("example");return;}
+      clear();panels(false);
+      await compute(data,true);
+      return;
+    }
     clear();panels(false);
     const id=generation,controller=new AbortController();
     active=controller;
@@ -350,17 +439,26 @@
     try{
       const data=await post("/v1/example",{example:sample},controller.signal);
       if(!current(id))return;
-      if(controller.signal.aborted||data.source!=="example"||
-         ![...Object.keys(messages),"ready"].includes(data.reason))throw new Error();
-      const method=data.moment==="remaining"?"remaining":"language";
+      if(controller.signal.aborted||data.source!=="example"||!casesWithoutNumbers.includes(sample)||
+         !["closed","transferred","reopened","unknown","first","age","high"].includes(data.reason))throw new Error();
       show({service:null,opened:Date.parse(data.opened),checked:Date.parse(data.checked),
-        age:Math.floor((Date.parse(data.checked)-Date.parse(data.opened))/1000),reason:data.reason,tenth:data.tenth,method});
+        age:Math.floor((Date.parse(data.checked)-Date.parse(data.opened))/1000),reason:data.reason});
     }catch{if(current(id))issueError("example");}
     finally{if(current(id)){window.clearTimeout(slow);window.clearTimeout(deadline);active=null;}}
   });
-  $("manual-choice").addEventListener("click",()=>{chooseRoute("manual");$("opened").max=policy.wall(Date.now());});
-  $("example-choice").addEventListener("click",()=>chooseRoute("example"));
-  for(const x of ["back-example","back-manual","another"])$(x).addEventListener("click",()=>chooseRoute("lookup"));
+  $("manual-choice").addEventListener("click",()=>{chooseRoute("manual");manualUpdate();});
+  function startExamples(){
+    sample="road";sampleAge=1800;exampleType="open";
+    chooseRoute("example");
+  }
+  $("example-choice").addEventListener("click",startExamples);
+  for(const x of ["back-example","back-manual"])$(x).addEventListener("click",()=>chooseRoute("lookup"));
+  $("another").addEventListener("click",()=>{
+    if(route!=="example"){chooseRoute("lookup");return;}
+    if(exampleType==="guide"){startExamples();return;}
+    chooseRoute("example",false);
+    $("sample-age").focus();
+  });
   $("cancel").addEventListener("click",()=>chooseRoute(route));
   function reset(){
     if(selector.open)selector.close();

@@ -280,6 +280,9 @@
     article.append(subject, title);
     const context = node("div");
     context.id = "answer-context";
+    if (selected === "Other") {
+      context.append(node("p", "Boston uses Other for issues that don’t fit a listed category. This combines very different requests. Choose a specific issue if you can.", "category-note"));
+    }
     if (DURATION.test(token)) {
       context.append(node("p", token === "h0"
         ? "We expect about half to close in that time. Some requests take an hour or more."
@@ -364,6 +367,7 @@
         item.append(check);
       }
       if (name === HELD) { item.append(node("span", "No estimate", "tag")); }
+      if (name === "Other") { item.append(node("span", "City catch-all", "category-tag")); }
       item.addEventListener("mousedown", event => event.preventDefault());
       item.addEventListener("click", () => choose(name));
       list.append(item);

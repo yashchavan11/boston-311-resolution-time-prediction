@@ -8,9 +8,9 @@
 
 ## Use the guide
 
-- **Before I file** covers 23 issue types. Choose an issue to see a typical duration, a rounded frequency or why no estimate is available. Select the field again to switch issues.
+- **Before I file** covers 23 issue types. Choose an issue to see a typical duration, a rounded frequency or why no estimate is available. Select the field again to switch issues. Boston’s **Other** category combines unrelated issues, so a more specific category is preferable.
 - **I already reported it** checks one reference directly with Boston. Confirm the issue, filing time and uninterrupted open status before requesting an estimate. You can also enter details manually.
-- **Try an example** runs the fitted model on invented reports. Choose **Run this example**, then **Change** to switch among ten situations. The first response after inactivity can take several seconds.
+- **Try an example** starts with an invented open report. Change the wait, choose whether to include sample wording at 30 minutes and run the model. **Change** opens ten report types. **Why no estimate?** has seven separate cases that show when guidance is more useful. The first response after inactivity can take several seconds.
 
 | Try | Question | How the guide answers |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 | Streetlight out · open for 12 hours | Will it close in the next seven days? | Compares reports still open after a similar wait |
 | Damaged light · unclear status | Is a wait estimate meaningful? | Withholds a number and recommends checking the status |
 
-Your browser sends a reference only to Boston. For an eligible estimate, the model receives issue type and timing. In the first hour you can opt in to using filtered words. The application retains no case inputs, predictions or outcomes. Connection metadata and combinations of features can still be identifying. [Data handling and limitations](docs/data-and-privacy.md) · [Official Boston tracker](https://311.boston.gov/)
+Your browser sends a reference only to Boston. For an eligible estimate, the model receives issue type and timing. For eligible reports 5–59 minutes old you can choose to include selected words and review that choice before sending. The application retains no case inputs, predictions or outcomes. Connection metadata and combinations of features can still be identifying. [Data handling and limitations](docs/data-and-privacy.md) · [Official Boston tracker](https://311.boston.gov/)
 
 ## How well does it work?
 
@@ -31,7 +31,7 @@ The studies use mean Brier loss, the average squared error of probabilities at o
 | Still open at five minutes | Eight chronological development windows, about 57,100 eligible filings | Existing intake model → language ensemble | 0.1145363 → **0.1127702** | **1.54%** |
 | Same five-minute comparison | Same windows, same cases | Best simple service and time-of-day baseline → language ensemble | 0.1156517 → **0.1127702** | **2.49%** |
 
-These percentages have different denominators. The intake boost cannot be added to the filing result. The public guide limits the vocabulary and asks for consent. Its exact text pathway has no separate measured accuracy gain yet.
+These percentages have different denominators. The intake boost cannot be added to the filing result. The [coverage audit](docs/product/coverage.md) distinguishes the ability to give a number from the accuracy of that number. The public guide limits the vocabulary and asks for consent. Its exact text pathway has no separate measured accuracy gain yet.
 
 - **A stronger baseline changed the conclusion.** In a filing development comparison, counting by time and neighborhood as well as service narrowed the lead to 0.12%, with uncertainty spanning zero. A later service check led to withholding Illegal Graffiti. The historical table predates that rule.
 - **Language helped modestly.** The intake ensemble missed its 5% target. Its advantage over the existing intake model ranged from 0.66% to 2.69% in an adjusted interval resampling whole evaluation windows. Historical wording may have been edited after filing. A separate, age-aware challenger had an interval spanning zero, so the guide retained the existing waiting model.

@@ -45,8 +45,12 @@
               <button id="erase-ref" type="button" aria-label="Clear report number" hidden>×</button>
             </div>
             <p class="hint" id="lookup-note">Your browser sends the number directly to Boston.</p>
+            <div class="consent">
+              <label class="check"><input type="checkbox" id="lookup-words" aria-describedby="lookup-terms" autocomplete="off"><span>Use my report description <span class="muted">Optional</span></span></label>
+              <p class="small muted" id="lookup-terms">For open reports filed 5–59 minutes ago. Only selected words go to the model, after you confirm.</p>
+            </div>
             <button type="submit" class="next full" id="check">Check report <span aria-hidden="true">→</span></button>
-            <p class="small muted" id="consent-note">You’ll confirm the details before we estimate. We don’t save your report.</p>
+            <p class="small muted" id="consent-note">We don’t save your report.</p>
           </form>
           <div class="alternatives">
             <button class="link-button" id="manual-choice" type="button">Enter details instead</button>
@@ -71,8 +75,9 @@
               <option value="reopened">Reopened</option>
               <option value="unknown">I’m not sure</option>
             </select>
-            <div id="manual-early" hidden>
-              <label class="check"><input type="checkbox" id="manual-words"><span>Include filtered wording for this estimate. <span class="muted">Optional</span></span></label>
+            <div id="manual-early" class="consent">
+              <label class="check"><input type="checkbox" id="manual-words" aria-describedby="manual-help" disabled><span>Include a description <span class="muted">Optional</span></span></label>
+              <p class="small muted" id="manual-help">Available for open reports filed 5–59 minutes ago.</p>
               <div id="manual-writing" hidden>
               <label class="field-title" for="details">Describe the issue</label>
               <textarea id="details" maxlength="1200" rows="2" placeholder="Just the issue, without names or addresses" spellcheck="false" autocorrect="off" autocomplete="off"></textarea>
@@ -84,12 +89,26 @@
         </div>
         <div id="example-area" hidden>
           <button id="back-example" type="button" class="back">← Check a real report</button>
-          <p class="subject">Invented example</p>
+          <p class="subject" id="example-kind">Invented open report</p>
           <button id="choose" type="button" aria-haspopup="dialog" aria-controls="selector">
             <span id="icon" class="symbol"></span><span id="issue"></span><span class="change">Change</span>
           </button>
           <div id="sample-intro">
-            <p class="hint" id="sample-time"></p><p id="sample-description"></p>
+            <p class="hint" id="sample-time" hidden></p><p id="sample-description"></p>
+            <div id="example-controls">
+              <label class="field-title" for="sample-age">How long has it been open?</label>
+              <select id="sample-age">
+                <option value="1800">30 minutes</option>
+                <option value="14400">4 hours</option>
+                <option value="43200">12 hours</option>
+                <option value="86400">1 day</option>
+                <option value="604800">1 week</option>
+              </select>
+              <div class="consent">
+                <label class="check"><input type="checkbox" id="sample-words" aria-describedby="sample-help" autocomplete="off"><span>Use the sample description <span class="muted">Optional</span></span></label>
+                <p class="small muted" id="sample-help"></p>
+              </div>
+            </div>
             <button class="next full" type="button" id="try-example">Run this example <span aria-hidden="true">→</span></button>
           </div>
         </div>
@@ -102,8 +121,11 @@
           <p class="subject" id="result-service"></p>
           <div class="between"><span class="pill" id="state"></span><span class="asof" id="checked"></span></div>
           <h2 id="headline"></h2><p class="body" id="summary"></p><p class="hint" id="caveat"></p>
-          <label class="check" id="word-option" hidden><input id="words" type="checkbox"><span>Include filtered words from my report. <span class="muted">Optional</span></span></label>
-          <p class="small muted" id="word-note" hidden>The model can read the selected words. It won’t receive the number or photos.</p>
+          <p class="basis" id="basis" hidden></p>
+          <div class="consent" id="word-option" hidden>
+            <label class="check"><input id="words" type="checkbox" autocomplete="off" aria-describedby="word-note"><span>Use my report description <span class="muted">Optional</span></span></label>
+            <p class="small muted" id="word-note"></p>
+          </div>
           <button type="button" class="next full" id="confirm" hidden>Yes, estimate the wait</button>
           <button type="button" class="link-button again" id="another">Check another report</button>
           <details id="explanation"><summary id="explain-title">How to read this</summary>
@@ -146,11 +168,12 @@
     <div><h3>What the prediction means</h3>
     <p>We estimate when a report may be marked closed. The repair may still need attention. The City’s tracker is the official source.</p>
     <p>In the first hour, the model estimates closure within a week of filing for reports still open at five minutes. Later, it compares similar reports that had already waited as long as yours.</p>
-    <p>The after-filing model uses historical records through November 22, 2026. It can’t see today’s queue. If an issue, status or wait has too little support, we skip the number.</p></div>
+    <p>For open reports, we use historical patterns through November 22, 2026. We can’t see today’s queue. We skip the number when a comparison would be unreliable.</p></div>
     <div><h3>What gets sent</h3>
     <p>When you choose a lookup, your browser asks Boston directly. Boston receives the report number and connection information and returns its public record to your browser. We don’t display its description, photos, address or notes.</p>
-    <p>For a forecast, our model receives the issue type, a five-minute filing window and the wait in seconds. Together, they can narrow down when you filed. With permission, the model also receives selected words in order. Filtering can change the result. Please leave personal details out.</p>
-    <p>Switching away clears report details. Our app doesn’t save inputs, outcomes or predictions. Google hosts this site and processes connection data. Boston and Google may retain their own operational records. No lookup is used for retraining or the winter study.</p></div>
+    <p>After you confirm, the model gets the issue type, a five-minute filing window and the wait in seconds. These can narrow down when you filed. Manual entry skips the City lookup.</p>
+    <p>For open reports 5–59 minutes old, you can choose to include a description. Your browser sends only selected words, in order. Filtering can change the estimate. Leave personal details out. The model gets no report number, address, photos or City notes.</p>
+    <p>Switching away clears the details. We don’t save your report or prediction, or use them for training. Google hosts this guide. Boston and Google may keep their own connection records.</p></div>
   </div>
 </details>
 </main>
@@ -160,6 +183,11 @@
 </footer>
 <dialog id="selector" aria-labelledby="example-title">
   <div class="between"><h2 id="example-title">Pick an example</h2><button class="quit" type="button" aria-label="Close examples" id="close">×</button></div>
+  <div class="example-groups" role="group" aria-label="Example type">
+    <button type="button" id="offer-open" aria-pressed="true" aria-controls="options">Open reports</button>
+    <button type="button" id="offer-guide" aria-pressed="false" aria-controls="options">Why no estimate?</button>
+  </div>
+  <p id="options-note" class="hint" role="status"></p>
   <div id="options"></div>
 </dialog>
 </div>

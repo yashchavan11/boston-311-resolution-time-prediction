@@ -6,6 +6,7 @@ Start with the [live guide](https://boston311waits.web.app/). The same page can 
 | --- | --- | --- |
 | Trace a report from browser to model | [Hosted guide](product/cloud-guide.md) | [Lookup](../deploy/resident/lookup.js), [public reader](../deploy/resident/app.py) and [private worker](../deploy/resident/worker.py) |
 | Rehearse a successful match without a real report | [Local instructions](reproducing.md#choose-the-right-demonstration) | [Invented reports](../benchmarks/service/invented_guide.py) and [cross-service tests](../tests/test_live_forecast.py) |
+| Understand missing predictions | [Coverage and forecast limits](product/coverage.md) | [Browser routing](../deploy/resident/lookup.js) and [model checks](../b311/resident_lab/conditional.py) |
 | Assess what description content added | [Historical intake comparisons](product/after-filing-study.md) | [Ensemble](../b311/resident_lab/ensemble.py) and [CPU parity](product/cpu-parity.md) |
 | Test how a photo correction can fail | [Missing labels and reversals](product/visual-increment.md) | [Synthetic comparison](../benchmarks/visual_increment.py) and [monitoring counterexample](../benchmarks/visual_alarm.py) |
 | Review a status-only design without a network | [Disconnected status rehearsal](product/status-policy.md) | [Shared transaction tests](../tests/test_status_policy.py) |

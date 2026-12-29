@@ -9,11 +9,11 @@
 #reported,#planning{scroll-margin-top:8rem}
 #planning-title,.field-title{display:block;font:650 1.05rem/1.38 system-ui,sans-serif;letter-spacing:-.014em;color:var(--ink);margin:0 0 .6rem}
 label{cursor:pointer}
-input,textarea,select{font:inherit;font-size:1rem;color:var(--ink);min-width:0;width:100%;line-height:1.4;min-height:3.22rem;padding:.75rem .84rem;border-radius:.8rem;background-color:var(--card);border:1px solid color-mix(in srgb,var(--sub) 56%,var(--card))}
+input:not([type=checkbox]),textarea,select{font:inherit;font-size:1rem;color:var(--ink);min-width:0;width:100%;line-height:1.4;min-height:3.22rem;padding:.75rem .84rem;border-radius:.8rem;background-color:var(--card);border:1px solid color-mix(in srgb,var(--sub) 56%,var(--card))}
 input::placeholder,textarea::placeholder{color:var(--sub);opacity:.92}
 input:focus-visible,select:focus-visible,textarea:focus-visible,article:focus-visible,[tabindex="-1"]:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 textarea{resize:vertical}
-input[type=checkbox]{appearance:auto;flex:none;margin:.15em 0 0;width:1.16rem;height:1.16rem;min-height:0;accent-color:var(--dark)}
+input[type=checkbox]{appearance:auto;flex:none;margin:.08em 0 0;width:1.2rem;height:1.2rem;min-height:0;accent-color:var(--dark);cursor:pointer;padding:0}
 .input-wrap,.control,.picker{position:relative}
 .input-wrap input,.control input{padding-right:3rem}
 #erase-ref,#issue-toggle{display:grid;place-items:center;position:absolute;inset:.13rem .16rem .13rem auto;width:2.8rem;font-size:1.45rem;border-radius:.66rem;color:var(--dark)}
@@ -24,8 +24,15 @@ input[type=checkbox]{appearance:auto;flex:none;margin:.15em 0 0;width:1.16rem;he
 .hint{margin-top:.55rem}
 .small,.feedback,.stamp{font-size:.84rem}
 .check{display:flex;gap:.67rem;align-items:flex-start;font-size:.96rem;line-height:1.42;padding:.74rem .05rem;min-height:44px;margin-top:.4rem;text-wrap:pretty}
-#word-option{margin-top:0;border-top:1px solid var(--rule)}
-#word-note{margin-bottom:.5rem}
+.consent{margin:.5rem 0 1rem}
+.consent .check{padding:.65rem 0 .4rem;margin:0;font-weight:620}
+.consent .check>span>.muted{font-weight:440;font-size:.84rem;margin-left:.23rem}
+.consent p.small{margin:0 0 0 1.87rem;color:var(--sub);line-height:1.45;text-wrap:pretty}
+.check:has(input:disabled){cursor:default;color:var(--sub)}
+.check input:disabled{cursor:default}
+#word-option{padding-top:.15rem;border-top:1px solid var(--rule)}
+.basis{color:var(--dark);font-size:.89rem;line-height:1.45;font-weight:600;margin:.8rem 0 0}
+.basis:before{content:"✓";display:inline-block;margin-right:.42rem}
 #consent-note{margin:.6rem .15rem .9rem;text-align:center;text-wrap:balance}
 #check{margin-top:.48rem}
 .full{width:100%}
@@ -41,6 +48,10 @@ input[type=checkbox]{appearance:auto;flex:none;margin:.15em 0 0;width:1.16rem;he
 #manual-area,#example-area{padding-bottom:.78rem}
 #manual .field-title .muted{font-weight:440}
 #sample-intro .hint{margin:1rem 0 .32rem;font-weight:630}
+#sample-description{font-size:1rem;line-height:1.5;margin:.85rem 0}
+#example-controls .field-title{font-size:.94rem;margin:.9rem 0 .38rem}
+#example-area #choose{text-align:left}
+#example-kind{margin:.66rem 0 .55rem}
 #result{margin:0 0 .7rem;border-top:0;padding-top:0}
 #result-service{margin-bottom:.65rem}
 #example-area:not([hidden])~#result{border-top:1px solid var(--rule);padding-top:1rem}
@@ -68,6 +79,8 @@ input[type=checkbox]{appearance:auto;flex:none;margin:.15em 0 0;width:1.16rem;he
 #service-list li .current{margin-left:auto;color:var(--dark)}
 #service-list .tag{color:var(--warn);font-size:.75rem;margin-left:auto;min-width:4.2rem}
 #service-list .tag:before{display:none}
+#service-list .category-tag{margin-left:auto;font-size:.82rem;color:var(--sub);text-align:right}
+#answer-context .category-note{color:var(--ink);font-weight:520}
 .feedback:not(:empty),#availability:not(:empty){margin:.62rem 0}
 #shortcuts h3{margin:1.25rem 0 .6rem;font-size:.88rem;color:var(--sub);font-weight:610}
 #common-list{display:grid;grid-template-columns:1fr 1fr;gap:.55rem}
@@ -84,6 +97,16 @@ input[type=checkbox]{appearance:auto;flex:none;margin:.15em 0 0;width:1.16rem;he
 #about-title{min-height:2.9rem}
 #choose{min-height:3.6rem}
 #options .sample small{min-height:0}
+.example-groups{display:flex;gap:.55rem;margin:.55rem 0 .66rem;padding:0;border-bottom:1px solid var(--rule)}
+.example-groups button{min-height:2.85rem;flex:1 1 50%;border-bottom:3px solid transparent;border-radius:0;color:var(--sub);font-weight:640;font-size:.96rem;line-height:1.18;padding:.45rem .18rem}
+.example-groups button[aria-pressed=true]{color:var(--dark);border-bottom-color:currentColor}
+#selector{width:min(35rem,100% - 1.5rem);overscroll-behavior:contain}
+#options-note{margin:0 .1rem;font-size:.89rem}
+#options button.sample{min-width:0}
+#options .sample>span:last-child{min-width:0;overflow-wrap:anywhere}
+@media(max-width:560px){#selector{padding:1rem}#options{grid-template-columns:1fr}#options .sample{min-height:3.5rem}.example-groups button{font-size:.91rem}}
+@media(max-width:380px){#selector{padding:.86rem}.consent p.small{margin-left:0}.consent .check>span>.muted{margin-left:0;display:block}.example-groups{gap:.22rem}}
+@media(forced-colors:active){.example-groups button[aria-pressed=true]{border-bottom-color:Highlight}}
 @media(hover:hover){a:hover,.back:hover,.text-button:hover,.link-button:hover{ text-decoration:underline }#common-list button:hover{background:var(--soft);border-color:var(--dark)}.switch a:hover{text-decoration:none}}
 @media(max-width:895px){#about{max-width:34rem}#about .prose{grid-template-columns:1fr}.layout{margin-bottom:1rem}}
 @media(max-width:560px){.surround{padding:.68rem}.switch a{font-size:.92rem;padding:.4rem}.intro{max-width:100%}.field-title,#planning-title{font-size:1.02rem}.hint,.muted{font-size:.89rem}.check{font-size:.92rem;margin-top:.26rem}.top>a{font-size:.84rem}.external{font-size:.88rem;padding:.55rem 0 .1rem}.alternatives .link-button{font-size:.87rem}#common-list button{font-size:.87rem;min-height:5.4rem;padding:.6rem}#reference{font-size:1rem}#reference::placeholder{font-size:.9rem}}

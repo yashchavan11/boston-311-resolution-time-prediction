@@ -8,6 +8,7 @@ import subprocess
 import pytest
 
 from deploy.resident import app, assemble, package, protocol, worker
+from benchmarks.service.invented_guide import invented
 
 
 def test_verified_browser_inventory(tmp_path):
@@ -55,6 +56,15 @@ def test_separate_images_and_inputs():
     assert not any(name.endswith(("sources.py", "service.py", "http_site.py", "installed.py", "filing.py"))
                    for name in package.WORKER)
     assert len(set(assemble.EXAMPLES) & set(assemble.ARTWORK)) == 0
+
+
+@pytest.mark.skipif(not shutil.which("node"),reason="requires Node.js 22 or later")
+def test_unified_guide_consent_and_examples_never_send_real_references():
+    data = {"config": assemble.catalog(), "replies": {key: json.loads(invented(key)) for key in assemble.EXAMPLES}}
+    proc = subprocess.run([shutil.which("node"), "tests/js/unified_guide.cjs"],
+                          cwd=Path(__file__).resolve().parents[1], input=protocol.compact(data),
+                          capture_output=True, timeout=25)
+    assert proc.returncode == 0 and proc.stdout == b"pass", proc.stderr.decode()[:900]
 
 
 @pytest.mark.skipif(not shutil.which("node"),reason="requires Node.js 22 or later")

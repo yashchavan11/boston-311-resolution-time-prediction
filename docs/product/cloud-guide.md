@@ -41,7 +41,9 @@ The predicted event is a qualifying recorded closure. It cannot establish that a
 
 ### Try it without a reference
 
-Choose **Try an example**, then **Run this example**. A fixed label selects a [fictional report](../../b311/resident_lab/examples.py) inside the worker. The reader checks the answer against the expected fingerprint for that scenario. The ten checks exercise real inference and refusal behavior. The [local walkthrough](../../benchmarks/service/invented_guide.py) uses generated records and illustrative replies for an offline inspection of the same controls.
+Choose **Try an example**, set a wait and select **Run this example**. Each of the ten open reports uses the current clock and the same feature endpoint as a confirmed request. Wording starts off. At 30 minutes, toggle **Use the sample description** to compare the structured and language paths. Both outputs can round to the same value.
+
+Choose **Change** and **Why no estimate?** to see seven separate [fictional scenarios](../../b311/resident_lab/examples.py). The worker constructs these from known labels. The reader checks response fingerprints. The original ten fixed responses remain part of the release tests. The [local walkthrough](../../benchmarks/service/invented_guide.py) uses generated records and illustrative replies so it works without a private model. See the [coverage audit](coverage.md) for the difference between these examples and an estimate of real-world coverage.
 
 ## Release and isolation
 
@@ -62,7 +64,7 @@ Cloud Run's [instance settings](https://docs.cloud.google.com/run/docs/configuri
 
 ## What was verified
 
-- The final public address served the seven expected files, 23 filing choices and ten checked examples. Generated inputs exercised the structured, language, missing-wording and remaining-wait branches. Invalid payloads and anonymous calls to the private worker were rejected.
+- Release checks cover the seven expected files, 23 filing choices and ten fixed worker cases. Generated inputs exercised the structured, language, missing-wording and remaining-wait branches. Invalid payloads and anonymous calls to the private worker were rejected.
 - One command-line check against Boston’s Open311 endpoint verified the identifier, service, filing time, status handling and cross-origin response headers for a historical report. It retained only the pass result. Browser tests of the eligible lookup flow and live forecast tests used generated inputs. A current resident ticket was never submitted as an end-to-end test.
 - A separate rehearsal compared 424 generated inputs with the private implementation on matched features. Equal software decisions cannot establish accuracy for opted-in visitors. The [historical language study](after-filing-study.md) used a different text transformation.
 
