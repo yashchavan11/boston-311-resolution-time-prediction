@@ -177,13 +177,22 @@ function residentPolicy(config) {
     require(services.includes(service));
     return {service,name,seconds,description};
   }
+  const waits=Object.freeze([1800,14400,43200,86400,172800,604800]);
   function sampleRequest(key,seconds,now,include){
     const {service,description}=sampleInfo(key);
-    require([1800,14400,43200,86400,604800].includes(seconds)&&Number.isSafeInteger(now));
+    require(waits.includes(seconds)&&Number.isSafeInteger(now));
     require(typeof include==="boolean"&&(!include||seconds<3600));
     const record=make(service,now-seconds*1000,now,"open",include,description);
     require(record.reason==="eligible"&&(!include||record.features[5].length>0));
     return record;
+  }
+  function sampleWaits(key,now){
+    // An invented age must correspond to a permitted filing instant today.
+    // Reuse the same checks as submission, without making any requests.
+    return waits.filter(seconds=>{
+      try{return sampleRequest(key,seconds,now,false).reason==="eligible";}
+      catch{return false;}
+    });
   }
   async function limitedText(response,max,signal) {
     require(response.status===200&&!response.redirected&&
@@ -242,6 +251,6 @@ function residentPolicy(config) {
     };
   }
   return Object.freeze({canonical,project,manual,filtered,verified,displayMillis,makeReader,wall,limitedText,
-    sampleKeys:Object.freeze(Object.keys(samples)),sampleInfo,sampleRequest});
+    sampleKeys:Object.freeze(Object.keys(samples)),sampleInfo,sampleRequest,sampleWaits});
 }
 if(typeof module==="object"&&module.exports)module.exports=residentPolicy;

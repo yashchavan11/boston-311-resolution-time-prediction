@@ -9,7 +9,7 @@
   const form=$("lookup"),manual=$("manual"),ref=$("reference"),words=$("words");
   // The status walkthroughs stay on the separately verified example route.
   const casesWithoutNumbers=["park","tree","sidewalk","sign","overflow","prune","bin"];
-  const ageNames={1800:"30 minutes",14400:"4 hours",43200:"12 hours",86400:"1 day",604800:"1 week"};
+  const ageNames={1800:"30 minutes",14400:"4 hours",43200:"12 hours",86400:"1 day",172800:"2 days",604800:"1 week"};
   const intakeHelp="Available for open reports filed 5–59 minutes ago.";
   const laterHelp="After the first hour, the estimate uses how long similar reports stayed open.";
   let exampleType="open",sampleAge=1800,manualTimer=0,entered=false;
@@ -117,6 +117,20 @@
     const info=policy.sampleInfo(key);
     return {...info,icon:cfg.artwork[info.service][1],state:"Open for "+ageNames[info.seconds]};
   }
+  function refreshWaits(){
+    if(route!=="example"||exampleType!=="open"||$("sample-intro").hidden)return;
+    const choices=policy.sampleWaits(sample,Date.now());
+    const select=$("sample-age");
+    const current=Array.from(select.children,item=>Number(item.value));
+    if(choices.join()!==current.join()){
+      select.replaceChildren(...choices.map(seconds=>{
+        const item=node("option",ageNames[seconds]);
+        item.value=String(seconds);
+        return item;
+      }));
+    }
+    select.value=String(sampleAge);
+  }
   function sampleOptions(){
     const enabled=exampleType==="open"&&sampleAge<3600;
     $("sample-words").checked=false;
@@ -133,7 +147,7 @@
     $("sample-time").hidden=open;
     $("sample-description").textContent=entry.description;
     $("example-controls").hidden=!open;
-    $("sample-age").value=String(sampleAge);
+    refreshWaits();
     $("try-example").firstChild.nodeValue=open?"Run this example ":"See why ";
     sampleOptions();
     scene(sample);
@@ -368,7 +382,8 @@
     if(event?.target===$("service"))issueScene($("service").value);
   }
   manual.addEventListener("input",manualUpdate);
-  window.addEventListener("focus",()=>manualUpdate());
+  window.addEventListener("focus",()=>{manualUpdate();refreshWaits();});
+  $("sample-age").addEventListener("focus",refreshWaits);
   $("opened").addEventListener("focus",()=>manualUpdate());
   manual.addEventListener("submit",event=>{
     event.preventDefault();

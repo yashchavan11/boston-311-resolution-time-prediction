@@ -12,9 +12,9 @@ const {config,replies}=JSON.parse(fs.readFileSync(0,"utf8"));
 const clock=Date.parse("2027-04-12T16:00:00Z");
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function visit({age=1200,description="Deep hole on road",status="open",service="Pothole",delay=false}={}){
+function visit({age=1200,description="Deep hole on road",status="open",service="Pothole",delay=false,at=clock}={}){
   const calls=[],requests=[],handles=new Map(),nodes=new Map();
-  let now=clock,timer=0,complete;
+  let now=at,timer=0,complete;
   const timeout=(callback,wait)=>{handles.set(++timer,{at:now+wait,callback});return timer;};
   function advance(delta){
     now+=delta;
@@ -171,6 +171,23 @@ async function matching(){
 }
 
 async function boundaries(){
+  const before=Date.parse("2026-12-30T04:59:59.999Z");
+  const period=visit({at:before});
+  await period.get("example-choice").fire();
+  const available=()=>period.get("sample-age").children.map(el=>el.textContent);
+  assert.deepEqual(available(),["30 minutes","4 hours","12 hours","1 day","2 days"]);
+  period.advance(1);
+  await period.get("sample-age").fire("focus");
+  assert.equal(available().at(-1),"1 week");
+  assert.equal(period.get("sample-age").value,"1800");
+  const test=residentPolicy(config);
+  for(const key of test.sampleKeys){
+    assert.throws(()=>test.sampleRequest(key,604800,before,false),/restricted/);
+    assert.equal(test.sampleRequest(key,604800,before+1,false).reason,"eligible");
+    assert.equal(test.sampleRequest(key,172800,before,false).reason,"eligible");
+    assert.throws(()=>test.sampleRequest(key,172800,before,true));
+  }
+  assert.equal(period.calls.length,0);
   const p=visit(),el=p.get;
   await el("manual-choice").fire();
   el("service").value="Pothole";el("status").value="open";
