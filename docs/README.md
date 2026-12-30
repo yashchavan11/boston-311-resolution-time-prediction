@@ -11,6 +11,7 @@ Start with the [live guide](https://boston311waits.web.app/). The same page can 
 | Inspect the new open-report model | [Matched historical comparison](product/resident-model-review.md) | [MiniLM and remaining-time heads](../b311/resident_lab/mini_forecast.py) |
 | Decide when a new clock is needed | [Reopening and transfer study](product/episode_clocks.md) | [Synthetic episode benchmark](../benchmarks/episode_clocks.py) |
 | Assess what description content added | [Historical intake comparisons](product/after-filing-study.md) | [Ensemble](../b311/resident_lab/ensemble.py) and [CPU parity](product/cpu-parity.md) |
+| Separate photo content from availability | [Matched image protocol](product/photo-replay.md) | [Synthetic paired replay](../benchmarks/photo_replay.py) and [fixed reference](../benchmarks/photo_offset.py) |
 | Test how a photo correction can fail | [Missing labels and reversals](product/visual-increment.md) | [Synthetic comparison](../benchmarks/visual_increment.py) and [monitoring counterexample](../benchmarks/visual_alarm.py) |
 | Review a status-only design without a network | [Disconnected status rehearsal](product/status-policy.md) | [Shared transaction tests](../tests/test_status_policy.py) |
 | Understand the prediction | [Model card](model-card.md) | [Target](../b311/target.py), [competing-risk model](../b311/models.py) |

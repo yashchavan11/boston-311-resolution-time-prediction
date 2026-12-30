@@ -50,6 +50,18 @@ The diagnostic counts the first reason for withholding an answer. Frequent servi
 
 We also tested whether a large absolute number of older reports could justify an estimate despite a low surviving fraction. The [same-service diagnostic](../../benchmarks/late_support.py) used a precision check over tightly defined age bands. We could not verify the new comparisons across time with adequate support. The existing later-wait rules remain in force.
 
+## Could we support a historical comparison?
+
+This [offline test](../../benchmarks/wait_direction.py) asks whether a broad historical statement would be defensible when the existing weekly calculation gives no number. The masked group includes both missing support and perfectly valid calculations outside the display range. Neither refusal implies that closure is likely or unlikely.
+
+Use earlier same-service reports still in their original queue after a comparable wait. Require a full additional week of follow-up before the historical cutoff. This adapts [landmarking with competing events](https://onlinelibrary.wiley.com/doi/10.1002/sim.5665). A transfer counts as no recorded closure of the original case. It does not establish that a case remained open.
+
+Require at least 100 survivors throughout an hour-wide wait band, at least 11 certain closures and 11 certain nonclosures. Conservative [Wilson bounds](https://repository.upenn.edu/bitstreams/c3690c8b-efaf-485b-a984-39cfc22aae13/download) account for ambiguity at either end of that hour. Use them to screen historical frequencies. Require width at most 20 points and either an upper bound below 40% or a lower bound above 60%. The bounds rely on a binomial approximation. Past evidence alone cannot establish performance under changes in City operations.
+
+In the development replay, test both directions separately under two conditions, structured or optional wording. Require at least 500 evaluated observations and support in all 15 weeks. The lower confidence limit for agreement must exceed 60% under both week and window resampling with a four-comparison adjustment. Omitting any one window must also preserve that margin.
+
+Only the **higher closure** direction cleared the checks under both input conditions. A majority statement in one direction can be true even when a single constant guess would do as well. This does not establish individual discrimination, any Brier gain or a higher numerical answer rate. The exercise reuses the historical calendar. Any change to the live guide would require fresh evidence, comprehension checks and a separate release decision.
+
 ## Demonstrations and real traffic
 
 The original ten examples exercised software safeguards. Three displayed numbers. The updated picker separates ten open-report demonstrations from five situations where the guide should withhold an estimate. The open reports use the normal forecast route with a generated filing time. They can still be declined when the wait is changed. The alternative examples use fixed scenario labels and no real records.
