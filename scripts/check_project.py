@@ -44,7 +44,7 @@ TABLES = {"b311/mappings/" + name + ".csv" for name in ("channel", "neighborhood
 # example worker includes a reviewed subset and never includes a City client.
 # List exact file names so a local artifact cannot silently join the distribution.
 COMPANION = {"b311/resident_lab/" + name for name in (
-    "__init__.py", "answers.py", "conditional.py", "ensemble.py", "http_site.py",
+    "__init__.py", "answers.py", "conditional.py", "deadlines.py", "ensemble.py", "http_site.py",
     "inputs.py", "installed.py", "panel.html", "predict.py", "resident.css", "resident.js",
     "service.py", "sources.py", "domain.py", "examples.py", "language.py",
     "encoder.py", "array_bert.py", "portable.py", "trial.py", "gallery.py",
