@@ -6,6 +6,7 @@ Start with the [live guide](https://boston311waits.web.app/). The same page can 
 | --- | --- | --- |
 | Trace a report from browser to model | [Hosted guide](product/cloud-guide.md) | [Lookup](../deploy/resident/lookup.js), [public reader](../deploy/resident/app.py) and [private worker](../deploy/resident/worker.py) |
 | Rehearse a successful match without a real report | [Local instructions](reproducing.md#choose-the-right-demonstration) | [Invented reports](../benchmarks/service/invented_guide.py) and [cross-service tests](../tests/test_live_forecast.py) |
+| Audit a private daily refresh | [Signed recount and release checks](product/filing-batch.md) | [Generated batch](../benchmarks/service/filing_trial.py) and [next-day refresh](../benchmarks/service/filing_recount.py) |
 | Understand missing predictions | [Coverage and forecast limits](product/coverage.md) | [Browser routing](../deploy/resident/lookup.js) and [model checks](../b311/resident_lab/conditional.py) |
 | Test optional neighborhood and shorter deadlines | [Landmark experiment](product/landmark-replay.md) | [Generated history and replay](../benchmarks/landmark_replay.py) |
 | Inspect the new open-report model | [Matched historical comparison](product/resident-model-review.md) | [MiniLM and remaining-time heads](../b311/resident_lab/mini_forecast.py) |
