@@ -42,7 +42,7 @@ A separate experiment compared local CLIP image features with a richer language 
 
 The combined route scored 0.125310 against 0.122344 for language, a 2.42% increase in loss. The adjusted interval for improvement ranged from −7.35% to +0.69%. Correctly paired images did not clearly beat shuffled images. Input availability, selection and routing also differed. The result cannot establish that photos generally hurt prediction. A promising earlier exploratory mixture used image-related information and was selected after examining results. Its 3.57% gain over a simple comparator cannot be attributed to the text-only policy.
 
-The current intake policy excludes images and photo availability. The [visual increment experiment](visual-increment.md) tests missing feedback, late uploads, duplicate reports and distribution shift using generated tiles. The [input-monitoring counterexample](../../benchmarks/visual_alarm.py) explains why even an unchanged feature distribution can conceal a reversal.
+A [later matched study](photo-replay.md) expanded timing, tested availability separately and held the earlier image expert fixed while restricting where it could contribute. It found a modest signal on eligible opportunities but did not clear the checks for a resident display. The current intake policy excludes images and photo availability. The [visual increment experiment](visual-increment.md) tests missing feedback, late uploads, duplicate reports and distribution shift using generated tiles. The [input-monitoring counterexample](../../benchmarks/visual_alarm.py) explains why even an unchanged feature distribution can conceal a reversal.
 
 ## What evidence is still missing?
 

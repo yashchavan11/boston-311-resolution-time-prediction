@@ -53,6 +53,10 @@ Optional inputs can change both the probability and whether it is suitable for d
 - A transfer from the original queue and the remaining work in a successor queue are different events. A five-minute transfer-risk learner did not beat its earlier service control at seven days. Reliable successor links and reopening times were absent. The [episode simulation](episode_clocks.md) illustrates why reusing the original clock can mislead.
 - A historical timestamp and the latest public text cannot establish exactly what appeared at filing. Staff notes, after-work images, identities, addresses and precise locations are excluded from the forecast. The [visual weight experiment](../../benchmarks/visual_gate.py) treats later uploads as unavailable until their time arrives.
 
+## Does adding an image help?
+
+The [photo comparison](photo-replay.md) tested availability, image content, shuffled inputs and timing against the same earlier predictions. In a secondary MiniLM comparison, the visual blend lowered mean unrounded loss from 0.112700 to 0.112325 at five minutes and from 0.139436 to 0.139038 at later checks. A controlled diagnostic pointed to service eligibility as one reason the original, broader blend underperformed. The study did not establish a benefit after rounding or meet every coverage and calibration criterion. The guide keeps the existing structured model with optional wording and neighborhood.
+
 ## Review and verification
 
 The first implementation matched “tree” inside “street” in some issue labels. It also retained early training observations whose reference conditional denominator was undefined. We fixed word boundaries and ambiguous names, removed invalid training observations and repeated the affected fits in a separate namespace. Independent checks confirmed identical evaluation rows, labels and clock eligibility. Only corrected estimates appear here.

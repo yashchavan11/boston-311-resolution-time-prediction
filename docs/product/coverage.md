@@ -60,7 +60,7 @@ Require at least 100 survivors throughout an hour-wide wait band, at least 11 ce
 
 In the development replay, test both directions separately under two conditions, structured or optional wording. Require at least 500 evaluated observations and support in all 15 weeks. The lower confidence limit for agreement must exceed 60% under both week and window resampling with a four-comparison adjustment. Omitting any one window must also preserve that margin.
 
-Only the **higher closure** direction cleared the checks under both input conditions. A majority statement in one direction can be true even when a single constant guess would do as well. This does not establish individual discrimination, any Brier gain or a higher numerical answer rate. The exercise reuses the historical calendar. Any change to the live guide would require fresh evidence, comprehension checks and a separate release decision.
+Only the **higher closure** direction cleared the checks under both input conditions. On the opportunities that qualified, this direction beat a majority rule learned from earlier reports. A constant prediction of closure on that selected group would give the same classifications. The share of unanswered reports reached by the statement could not be released jointly with earlier comparisons. This does not establish individual discrimination, any Brier gain or a higher numerical answer rate. The exercise reuses the historical calendar. Any change to the live guide would require fresh evidence, comprehension checks and a separate release decision.
 
 ## Demonstrations and real traffic
 
