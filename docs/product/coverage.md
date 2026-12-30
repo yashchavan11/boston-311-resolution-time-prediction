@@ -5,13 +5,28 @@ A wait forecast needs a target, an observation time and a meaningful comparison 
 ## Four reasons a resident may see guidance
 
 1. **The status already answers the question or the starting point is uncertain.** Closed, transferred, reopened and unclear cases go to status guidance. Missing or conflicting City records cannot establish uninterrupted waiting.
-2. **The request falls outside the model.** The [browser](../../deploy/resident/lookup.js) checks the filing date, age and exact service. Numerical comparisons start at five minutes, use an intake model before one hour, then use the conditional model through 30 days. Only 30 exact services are in the [after-filing contract](../../deploy/resident/protocol.py).
+2. **The request falls outside the model.** The [browser](../../deploy/resident/lookup.js) checks the filing date, age and exact service. A confirmed open report can qualify immediately. The intake model applies before one hour, then the conditional model works through 30 days. Only 30 exact services are in the [after-filing contract](../../deploy/resident/protocol.py).
 3. **The remaining group is unusual or too small.** The [waiting model](../../b311/resident_lab/conditional.py) requires more than 20% estimated survival in the original queue, a modeled survivor count of at least 100 and an independently fitted eligibility mask for the wait band.
-4. **A computed probability falls outside the display policy.** The weekly forecast is rounded to tenths. The allowed range starts at 1 in 10. The upper bound is 9 in 10 before a day, 6 in 10 from one through three days and 3 in 10 after three days. A number outside the range is withheld. These are conservative product choices that require evidence before revision. They do not turn a high probability into a lower one.
+4. **A computed probability falls outside the display policy.** The weekly forecast is rounded to tenths. The allowed range starts at 1 in 10. The upper bound is 9 in 10 before a day, 6 in 10 from one through three days and 3 in 10 after three days. During the first hour, a weekly result above the ceiling can trigger an independently supported first-day estimate. The guide names the deadline and never reduces a number to fit the ceiling. A low result or insufficient history still leads to guidance.
 
 [Boston calls Other a category for requests without a listed match](https://www.boston.gov/departments/boston-311). It also appears under General in the [public service directory](https://311.boston.gov/open311/v2/services.json). The filing guide gives a broad comparison only for that explicit selection. It does not map a failed search to Other. After filing, generic Other is excluded by the [language eligibility rule](../../b311/resident_lab/language.py). Street Light Other is a distinct service.
 
-## A diagnostic using generated clocks
+## Which waits get an answer?
+
+The [current grid](../../benchmarks/service/reported_grid.py) runs the released, structured-only path with invented reports. It tests 30 services, seven weekdays and four filing times, or 840 questions per row. Every issue type has equal weight. The grid uses no real outcomes.
+
+| Age when checked | Weekly answer | First-day answer | Any number | Types with any answer (of 30) |
+| --- | ---: | ---: | ---: | ---: |
+| Just filed, 2, 5 or 30 minutes, each | 615 | 218 | 833 of 840 | 30 |
+| 1 or 4 hours, each | 784 | 0 | 784 of 840 | 28 |
+| 12 hours | 616 | 0 | 616 of 840 | 22 |
+| 1 day | 340 | 0 | 340 of 840 | 13 |
+| 7 days | 256 | 0 | 256 of 840 | 10 |
+| 30 days | 36 | 0 | 36 of 840 | 2 |
+
+The first-hour rate of 99.2% describes an equal-weight software test of listed services. A separate [historical comparison](resident-model-review.md) included unsupported requests, used a different distribution of filing times, and found approximately 73% numerical coverage on simulated first-hour checks without wording or location. Neither figure measures real visitor traffic or accuracy. The greatest remaining limitation is the sparse comparison group after a long wait.
+
+## Earlier weekly-only diagnostic
 
 The [audit](../../benchmarks/service/display_audit.py) supplied the fitted model with one structured, open report for every combination of 30 services, seven weekdays and four filing times on each day. It used invented Boston times at 02:05, 08:05, 14:05 and 20:05 on April 12–18, 2027, with wording off. Each of the eleven waits has 840 inputs. The model used the existing historical state. The requests, dates and issue mix are synthetic.
 
@@ -31,14 +46,14 @@ The [audit](../../benchmarks/service/display_audit.py) supplied the fitted model
 
 The diagnostic counts the first reason for withholding an answer. Frequent services and rare services have equal weight here. No request was retrieved, no outcome was used, and none of these percentages measures accuracy or visitor coverage. The change at one hour includes a change of target. A user should never pretend to have waited longer to get an estimate.
 
-**Change worth testing.** At 30 minutes, the model computed all 840 weekly probabilities. Of the 225 that rounded above the ceiling, 218 had a one-day output inside the same numerical range, 64 had a three-day output inside it, and 218 had at least one of the two. This is a check on the range only. The live guide does not switch deadlines automatically.
+**What changed.** The earlier audit found 218 weekly refusals at 30 minutes whose one-day probabilities were in display range. That observation justified a separate validation study. The [new study](resident-model-review.md) checked whether the earlier deadline itself gave useful, calibrated answers on the additional cases.
 
-For a follow-up, fix the order of the proposed deadlines before scoring. Use only historical inputs available at the decision time. Evaluate the chosen deadline on later, fully observed periods, including the newly answered subset. Report service-level coverage, calibration, probability loss against the same-deadline baseline and the frequency of misleading extremes. A one-day forecast must be labeled as such. Keep the weekly target and its performance separate.
+We also tested whether a large absolute number of older reports could justify an estimate despite a low surviving fraction. The [same-service diagnostic](../../benchmarks/late_support.py) used a precision check over tightly defined age bands. We could not verify the new comparisons across time with adequate support. The existing later-wait rules remain in force.
 
 ## Demonstrations and real traffic
 
-The original ten examples exercised software safeguards. Three displayed numbers. The updated picker separates ten open-report demonstrations from seven situations where the guide should withhold an estimate. The open reports use the normal forecast route with a generated filing time. They can still be declined when the wait is changed. The alternative examples use fixed scenario labels and no real records.
+The original ten examples exercised software safeguards. Three displayed numbers. The updated picker separates ten open-report demonstrations from five situations where the guide should withhold an estimate. The open reports use the normal forecast route with a generated filing time. They can still be declined when the wait is changed. The alternative examples use fixed scenario labels and no real records.
 
-A separate local check evaluated each default example across seven weekdays and 24 clock hours. The 1,680 default runs and 672 extra opt-in runs on eligible examples returned numbers. In 238 of the 672 matched pairs, enabling wording changed the displayed tenth. These examples were chosen for demonstration, so the result cannot predict how often wording helps visitors.
+A separate fitted-model run checked each of the ten examples across seven weekdays and all 24 clock hours. All 1,680 defaults, 1,680 wording opt-ins and 840 combined wording and neighborhood examples returned numbers. In 673 of the 1,680 matched pairs, wording changed the displayed value or deadline. The missed-pickup example starts at two minutes. Its original four-hour setting could legitimately withhold an estimate with wording. These examples were chosen for demonstration and cannot estimate the improvement for visitors.
 
-The [unit tests](../../tests/test_display_audit.py) verify the diagnostic with a synthetic model. Repeating the fitted run requires the protected model. The [client tests](../../tests/js/unified_guide.cjs) use the real catalog and in-memory responses to check user choices, timing boundaries, cancellation and payloads. The [historical study](after-filing-study.md) covers a different evaluation question.
+The [earlier tests](../../tests/test_display_audit.py) and [current test](../../tests/test_reported_grid.py) verify the two versions with artificial models. Repeating the fitted run requires the protected model. The [client tests](../../tests/js/unified_guide.cjs) use the real catalog and in-memory responses to check user choices, timing boundaries, cancellation and payloads. The [historical study](after-filing-study.md) covers a different evaluation question.

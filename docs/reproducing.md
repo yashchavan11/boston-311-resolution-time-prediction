@@ -33,6 +33,9 @@ The local verifier checks the tracked file inventory, documentation links, relea
 | How did the earlier private guide work? | `python -B -m b311.resident_lab.http_site --port 8769` | A [walkthrough](http://127.0.0.1:8769/) using fixed illustrative answers |
 | Does a visual correction survive missing follow-up? | `python -I -B benchmarks/visual_increment.py --verify` | Three design criteria passed and one failed in the [simulation](product/visual-increment.md) |
 | Can a change stay invisible to a drift monitor? | `python -I -B benchmarks/visual_alarm.py` | An analytical counterexample with identical observable distributions |
+| Can I train both language heads? | `python -I -B benchmarks/mini_training.py` | Two chronological training exercises using synthetic numerical signals and the same forecast math as the MiniLM worker. No pretrained files or real reports are involved. |
+| How does neighborhood availability affect the result? | `python -I -B benchmarks/landmark_replay.py` | [Optional area, gate and paired uncertainty checks](product/landmark-replay.md) |
+| Can a reopening reset the clock? | `python -I -B benchmarks/episode_clocks.py` | [Three artificial mechanisms](product/episode_clocks.md) that can favor different clocks |
 | Can I check BERT parity separately? | [CPU instructions](product/cpu-parity.md) | A deterministic encoder comparison requiring a separate Linux environment and local pretrained files |
 | How does the static reader work? | `python -I -B benchmarks/service/invented_beta.py --port 8768` | Open [the filing screen](http://127.0.0.1:8768/#planning) with invented answers. Only Python is required. |
 | What could an already-open service look like? | `python -I -B benchmarks/service/invented_city.py serve --port 8765` | A private, invented example directory, manual form and new-filing page |

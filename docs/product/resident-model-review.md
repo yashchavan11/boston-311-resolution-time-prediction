@@ -1,6 +1,6 @@
 # Expanding forecasts for open reports
 
-**Development evidence.** This chapter describes a separately tested model candidate. The [live guide](cloud-guide.md) has its own release record. All comparisons here reuse a historical development calendar. They cannot establish how the new model will perform for future visitors.
+**Development evidence for the December 29 release.** The [live guide](cloud-guide.md) uses the selected MiniLM procedure. Its package and routing checks have a separate record. All comparisons here reuse a historical development calendar. They cannot establish how the new model will perform for future visitors.
 
 ## Why three forecast paths?
 
@@ -12,7 +12,7 @@
 
 A report that has already waited a week has outlasted many of its peers. To predict its next week, use earlier requests still open at a similar age. Removing a cutoff from the website alone would not teach a filing model to answer this question.
 
-The previous language study measured five-minute survivors and the deployed selector stopped using words at one hour. We separately tested requests known open immediately, two minutes after filing and five minutes after filing. Each fit used its own at-risk cohort. The candidate starts at the first observed open status. A separate conditional head can use wording through 30 days. The service must still have enough relevant historical evidence.
+The previous language study measured five-minute survivors and the deployed selector stopped using words at one hour. We separately tested requests known open immediately, two minutes after filing and five minutes after filing. Each fit used its own at-risk cohort. The guide starts at the first observed open status. A separate conditional head can use wording through 30 days. The service must still have enough relevant historical evidence.
 
 ## What changed in the statistical comparison?
 
@@ -31,15 +31,19 @@ Each row below compares the new method against the named control on the same opp
 | Same intake, filtered BERT policy | 0.113215 | 0.112700 | 0.46% | 0.29% to 0.68% |
 | Later check, incumbent conditional model | 0.140669 | 0.139436 | 0.88% | 0.19% to 1.47% |
 
-The intake alternative assumes eligible descriptions and known broad areas can be supplied. The old BERT route never received area. The matched MiniLM option without geography scored 0.112880. Adding the category reduced that loss by a further 0.16%. A missing or unrecognized neighborhood preserves the no-area forecast. The feature changes the tree's category input only. It does not provide current neighborhood workload. The historical Open311 projection did not reliably provide the same neighborhood label as the training table, so the candidate offers a voluntary selection.
+The intake alternative assumes eligible descriptions and known broad areas can be supplied. The old BERT route never received area. The matched MiniLM option without geography scored 0.112880. Adding the category reduced that loss by a further 0.16%. A missing or unrecognized neighborhood preserves the no-area forecast. The feature changes the tree's category input only. It does not provide current neighborhood workload. The historical Open311 projection did not reliably provide the same neighborhood label as the training table, so the guide offers a voluntary selection.
 
-These follow-up comparisons are exploratory. The initial study reserved 20 primary comparisons, including negative controls and the visual modality. It used 20,000 paired resamples of weeks and windows and adjusted both-sided error across that family. In that stricter test, the estimated 0.60% improvement from using filtered BERT after an hour remained uncertain. A smaller model performed better in the direct diagnostics. The 5% research target remains unmet in the headline comparison.
+These follow-up comparisons are exploratory. The initial study reserved 20 primary comparisons, including negative controls and the visual modality. It used 20,000 paired resamples of weeks and windows and adjusted the two-sided error across that family. In that stricter test, the estimated 0.60% improvement from using filtered BERT after an hour remained uncertain. A smaller model performed better in the direct diagnostics. The 5% research target remains unmet in the headline comparison.
 
 ### Better coverage and a different question
 
-The candidate preserves an admissible weekly result. When that result is above the numerical ceiling, an eligible first-hour report can receive a 24-hour estimate from filing. An unsupported service or a probability rounded to zero does not qualify. The shorter estimate has a separate minimum for older mature reports surviving the entire first hour, including adequate counts for both outcomes. A one-day answer never contributes to measured seven-day accuracy.
+The guide preserves an admissible weekly result. When that result is above the numerical ceiling, an eligible first-hour report can receive a 24-hour estimate from filing. An unsupported service or a probability rounded to zero does not qualify. The shorter estimate has a separate minimum for older mature reports surviving the entire first hour, including adequate counts for both outcomes. A one-day answer never contributes to measured seven-day accuracy.
 
-For the no-word comparison, a seeded check assigned to each filing between five and 59 minutes increased the share receiving numbers from approximately **50% to 73%**. Among the newly answered opportunities the shorter probability improved Brier loss by **3.21%** over an earlier same-service rate for the same elapsed wait and deadline. The displayed frequency was 0.61 percentage points low on average. This gain does not describe all requests. These checking times were simulated. No visitor coverage, behavior, uptake or repair outcomes were recorded.
+For the no-word comparison, offering the 24-hour fallback at a seeded check between five and 59 minutes increased the share receiving numbers from approximately **50% to 73%**. Among the newly answered opportunities the shorter probability improved Brier loss by **3.21%** over an earlier same-service rate for the same elapsed wait and deadline. The displayed frequency was 0.61 percentage points low on average. This gain does not describe all requests. These checking times were simulated. No visitor coverage, behavior, uptake or repair outcomes were recorded.
+
+### The role of selection
+
+Optional inputs can change both the probability and whether it is suitable for display. On these simulated first-hour checks the structured choice yielded a number about 73% of the time. With both optional inputs available the figure was about 69%. The richer model improved the matched probabilities but did not answer the most questions. A visitor who leaves a field empty gets the matching fallback. The guide does not try different inputs automatically until one yields a number.
 
 ## What did not work?
 
@@ -53,4 +57,4 @@ For the no-word comparison, a seeded check assigned to each filing between five 
 
 The first implementation matched “tree” inside “street” in some issue labels. It also retained early training observations whose reference conditional denominator was undefined. We fixed word boundaries and ambiguous names, removed invalid training observations and repeated the affected fits in a separate namespace. Independent checks confirmed identical evaluation rows, labels and clock eligibility. Only corrected estimates appear here.
 
-The [generated landmark experiment](landmark-replay.md) and [tests](../../tests/test_mini_forecast.py) exercise the numerical routines without resident data. The fitted release uses protected aggregate arrays and a separately authenticated purpose. The source repository contains neither the training records nor the fitted model. The synthetic exercise checks implementation and the historical replay compares methods. Only a separate future evaluation could measure performance after release.
+The [two-clock training example](../../benchmarks/mini_training.py) reconstructs the service-specific regularized heads and time-ordered mixture weights using invented numbers. It checks them against the actual serving calculation, including exact structural fallback when words are absent. The [generated landmark experiment](landmark-replay.md) and [tests](../../tests/test_mini_forecast.py) exercise the numerical routines without resident data. The fitted release uses protected aggregate arrays and a separately authenticated purpose. The source repository contains neither the training records nor the fitted model. The synthetic exercise checks implementation and the historical replay compares methods. Only separate future data could establish performance after release.

@@ -1,6 +1,6 @@
-# When does the report wording help?
+# Earlier BERT study of report wording
 
-**The historical intake ensemble reduced mean Brier loss by 1.54% against the existing intake model.** The reduction was 2.49% against the strongest simple service-and-clock comparison. The original 5% goal was missed. The [public guide](cloud-guide.md) uses the fitted model with an additional vocabulary restriction and visitor consent. The exact deployed policy has no measured improvement on a fresh cohort.
+**The historical intake ensemble reduced mean Brier loss by 1.54% against the existing intake model.** The reduction was 2.49% against the strongest simple service-and-clock comparison. The original 5% goal was missed. The first public version added a vocabulary restriction and visitor consent. The [newer MiniLM study](resident-model-review.md) replays the browser filter, compares the encoders on the same cases and covers both clocks. Neither has a fresh prospective accuracy measurement.
 
 ## Separate the questions
 

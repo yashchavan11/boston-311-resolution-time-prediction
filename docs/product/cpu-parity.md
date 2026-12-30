@@ -1,5 +1,7 @@
 # Full BERT on a server that sleeps
 
+This is the earlier BERT study. The current reader uses the [MiniLM worker](../../b311/resident_lab/mini.py) for optional words. Older browser requests still use the original contract. On 196 invented phrases, the six-layer MiniLM CPU path matched all reference token IDs. The largest absolute difference between corresponding embedding coordinates was below 0.0000002 against the full-precision framework reference. Its minimum cosine similarity with the half-precision research encoder was above 0.99999. These are implementation checks. See the [matched forecast results](resident-model-review.md) for statistical evidence.
+
 A resident may be the first visitor after hours of inactivity. The original model worker took about 30 seconds to start on the hosting platform. This engineering study asks whether a smaller software environment can preserve the original model's answers while starting sooner.
 
 ## What stays fixed

@@ -34,7 +34,7 @@ Start with the [live guide](https://boston311waits.web.app/). The same page can 
 - [`b311/`](../b311/) contains shared event definitions, clock handling, feature construction, training and serving.
 - [`benchmarks/`](../benchmarks/) contains executable studies and synthetic examples. Production data never belongs in this directory.
 - [`tests/`](../tests/) exercises the models, privacy controls, client and API. [Continuous integration](../.github/workflows/ci.yml) also verifies a signed Docker example.
-- [`deploy/`](../deploy/) contains isolated build routines, the public example reader and the disconnected status experiment. Cloud identities and release state stay outside this tree.
+- [`deploy/`](../deploy/) contains isolated build routines, the public reader and the separate authenticated forecast worker. Cloud identities and release state stay outside this tree.
 - [`requirements/`](../requirements/) separates serving from development dependencies. [`scripts/`](../scripts/) contains the distribution verifier.
 
 [Back to the project](../README.md)

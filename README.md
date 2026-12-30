@@ -1,76 +1,67 @@
 # Boston 311 Wait Times
 
-[**Open the wait guide**](https://boston311waits.web.app/) · [Before I file](https://boston311waits.web.app/#planning) · [Model card](docs/model-card.md) · [Deployment](docs/product/cloud-guide.md) · [Reproduce the work](docs/reproducing.md)
+[**Try an example**](https://boston311waits.web.app/#reported) · [Before I file](https://boston311waits.web.app/#planning) · [Model card](docs/model-card.md) · [Architecture](docs/product/cloud-guide.md) · [Reproduce the work](docs/reproducing.md)
 
-**How much longer might my 311 report stay open?** This independent guide estimates when Boston may mark a report closed. It explains when the evidence is too weak to give a number and points residents to the official next step. A closed case can still need a repair.
+**How much longer might a Boston 311 report stay open?** This independent guide estimates when the City may mark a case closed. A recorded closure can still leave a repair unfinished. The guide explains when the available history cannot support a number and links to [Boston’s official tracker](https://311.boston.gov/).
 
 ![Boston Harbor at sunset with the question “How long might my request stay open?”](docs/assets/harbor.svg)
 
-## Use the guide
+## Try it in a minute
 
-- **Before I file** covers 23 issue types. Choose an issue to see a typical duration, a rounded frequency or why no estimate is available. Select the field again to switch issues. Boston’s **Other** category combines unrelated issues, so a more specific category is preferable.
-- **I already reported it** checks one reference directly with Boston. Confirm the issue, filing time and uninterrupted open status before requesting an estimate. You can also enter details manually.
-- **Try an example** starts with an invented open report. Change the wait, choose whether to include sample wording at 30 minutes and run the model. **Change** opens ten report types. **Why no estimate?** has seven separate cases that show when guidance is more useful. The first response after inactivity can take several seconds.
+1. Open [I already reported it](https://boston311waits.web.app/#reported) and choose **Try an example**. No case number is needed.
+2. Choose a pothole open for two minutes. Optionally select a neighborhood and include the invented description. The model estimates closure by a deadline measured from filing.
+3. Choose **Adjust this example**, change the wait to four hours, opt in to the words again and rerun. The model now compares reports still open after a similar wait and forecasts the following week.
 
-| Try | Question | How the guide answers |
-| --- | --- | --- |
-| Pothole · filed 30 minutes ago | Will it close in the first week after filing? | Uses the five-minute forecast for comparable reports still open then |
-| Streetlight out · open for 12 hours | Will it close in the next seven days? | Compares reports still open after a similar wait |
-| Damaged light · unclear status | Is a wait estimate meaningful? | Withholds a number and recommends checking the status |
+[Before I file](https://boston311waits.web.app/#planning) covers 23 issue types. Choose a specific issue when possible. **Other** is a broad City category. The after-filing service supports 30 exact labels, and its ten open-report examples run the fitted model. A long wait, unsupported service or uncertain timeline can still lead to guidance without a number.
 
-Your browser sends a reference only to Boston. For an eligible estimate, the model receives issue type and timing. For eligible reports 5–59 minutes old you can choose to include selected words and review that choice before sending. The application retains no case inputs, predictions or outcomes. Connection metadata and combinations of features can still be identifying. [Data handling and limitations](docs/data-and-privacy.md) · [Official Boston tracker](https://311.boston.gov/)
+For a real lookup, the browser sends the reference directly to Boston. Confirm the report before asking for a forecast. The service receives the issue and timing, plus optional filtered words through day 30 and a neighborhood only when selected in the first hour. The application does not store report inputs, predictions or outcomes. Those features and connection metadata can still be identifying. [Data flow and limitations](docs/data-and-privacy.md)
 
 ## How well does it work?
 
-The studies use mean Brier loss, the average squared error of probabilities at one, three and seven days. Lower is better. A model that gives an event an 80% chance incurs a loss of 0.04 if it happens and 0.64 otherwise.
+The target is a qualifying administrative closure. A competing exit, such as transfer out of the original queue, is a separate event. A report still open at a fully observed deadline is a negative example at that deadline. The model can also learn from partial follow-up in earlier intervals.
 
-| Question | Evidence | Comparison | Mean Brier loss | Relative reduction |
-| --- | --- | --- | --- | ---: |
-| At filing | One historical evaluation, 11,905 initially supported filings | Daily counts by service → filing model | 0.114464 → **0.110474** | **3.49%** |
-| At filing | All 13,411 filings with seven-day follow-up | Daily counts by service → filing model | 0.123340 → **0.118193** | **4.17%** |
-| Still open at five minutes | Eight chronological development windows, about 57,100 eligible filings | Existing intake model → language ensemble | 0.1145363 → **0.1127702** | **1.54%** |
-| Same five-minute comparison | Same windows, same cases | Best simple service and time-of-day baseline → language ensemble | 0.1156517 → **0.1127702** | **2.49%** |
+**Brier loss** is the mean squared error of a probability. Lower is better. The filing and intake comparisons average one-, three- and seven-day losses. The later comparison uses the next seven days.
 
-These percentages have different denominators. The intake boost cannot be added to the filing result. The [coverage audit](docs/product/coverage.md) distinguishes the ability to give a number from the accuracy of that number. The public guide limits the vocabulary and asks for consent. Its exact text pathway has no separate measured accuracy gain yet.
+| Question and evaluation | Reference | Reference → model | Loss reduction |
+| --- | --- | ---: | ---: |
+| At filing, historical evaluation of 11,905 initially supported cases | Daily service counts | 0.114464 → **0.110474** | **3.49%** |
+| At filing, all 13,411 cases with full follow-up | Daily service counts | 0.123340 → **0.118193** | **4.17%** |
+| Still open at five minutes, chronological development replay | Best simple service and time-of-day model | 0.115652 → **0.112700** | **2.55%** |
+| Same intake cases, optional inputs available | Earlier structured forecast | 0.114536 → **0.112700** | **1.60%** |
+| Same intake cases, optional inputs available | Earlier filtered BERT route | 0.113215 → **0.112700** | **0.46%** |
+| Already waiting, simulated check ages in development | Original conditional curve | 0.140669 → **0.139436** | **0.88%** |
 
-- **A stronger baseline changed the conclusion.** In a filing development comparison, counting by time and neighborhood as well as service narrowed the lead to 0.12%, with uncertainty spanning zero. A later service check led to withholding Illegal Graffiti. The historical table predates that rule.
-- **Language helped modestly.** The intake ensemble missed its 5% target. Its advantage over the existing intake model ranged from 0.66% to 2.69% in an adjusted interval resampling whole evaluation windows. Historical wording may have been edited after filing. A separate, age-aware challenger had an interval spanning zero, so the guide retained the existing waiting model.
-- **Photos did not earn a forecasting role.** The live model uses no photo or photo-presence feature. A [generated picture experiment](docs/product/visual-increment.md) shows why an apparently useful signal can fail when outcomes disappear or the relationship changes.
+The intake alternative includes MiniLM and the optional neighborhood category where available. It beat each listed reference in all eight chronological windows. Against the structured model, the exploratory 95% interval for loss reduction was 1.09% to 2.18% when resampling windows. The 5% research target remains unmet. Earlier descriptions could have changed since filing, and actual visitor uptake is unknown. These are separate comparisons on different populations. The gains cannot be added together.
 
-[Historical study and stronger baselines](docs/research.md) · [Reported-request study and uncertainty](docs/product/after-filing-study.md) · [Data and privacy](docs/data-and-privacy.md)
+**Answering more questions.** When a week is too broad, the guide can show a supported 24-hour estimate from filing. On checks simulated between five and 59 minutes, the structured path increased its answer rate from about **50% to 73%**. That measures reach. On the new answers, comparing the same case and deadline with a service-history rate matched to the elapsed wait reduced Brier loss by **3.21%**. The displayed probability averaged 0.61 percentage points below the observed closure rate. Coverage drops with longer waits.
+
+[Historical filing evaluation](docs/research.md) · [Current model and intervals](docs/product/resident-model-review.md) · [Earlier language study](docs/product/after-filing-study.md) · [Who gets an answer?](docs/product/coverage.md)
 
 ## From filing to an answer
 
-My first duration model trained on closed requests. That excluded many of the people still waiting. I rebuilt the target around three possible transitions in each time interval. A report can close, leave the original queue through a competing event or remain open. A request still open at the observation cutoff contributes the time we can verify.
-
-1. **Reconstruct available information.** Align the City's two reporting systems and Boston's local clock. Build workload and closure history from information available before the prediction cutoff.
-2. **Forecast competing outcomes.** Blend LightGBM interval probabilities with partially pooled counts. For eligible early reports, combine this reference with time-of-day estimates and regularized corrections using frozen BERT embeddings. Fit ensemble weights only on earlier forecasts whose labels have matured.
-3. **Decide whether to answer.** The filing policy allows five issue types to qualify for typical durations, seventeen for frequencies and one for neither. Sparse support, stale inputs and unreliable comparisons can suppress more answers.
-
-## One website, two prediction questions
-
-Firebase Hosting serves one page. A public Cloud Run service handles requests to the same address. The filing calculation runs in a private batch. The after-filing model runs on demand in a separate Cloud Run service that requires authenticated invocation.
+An early model learned only from closed cases. That excluded many of the people still waiting. The current pipeline treats each interval as a choice between closure, a competing exit and continued waiting. It rebuilds workload and history as they were known at each prediction cutoff.
 
 | | Before filing | After filing |
 | --- | --- | --- |
-| Inputs | Issue choice stays in the browser. The current Boston clock selects a five-minute slot | The browser checks one public record or accepts manually supplied details. Only eligible requests proceed |
-| Model | LightGBM and partially pooled counts generate an expiring table of rounded answers | Structured inputs by default. Optional filtered BERT features at intake. Conditional closure curves for longer waits |
-| Controls | Check source time, publication history, evidence and freshness | Match the returned reference in the browser, confirm status, bound the inputs, reject late answers and withhold weak estimates |
-| Verification | Signed package, checked publication and independent readback | Pinned container images, encrypted parameters, scoped identities, parity checks and aggregate health metrics |
+| Estimate | Typical duration or frequency from filing | First day or week from filing, then a conditional week from the check |
+| Model | LightGBM interval hazards blended with partially pooled counts | Structured priors plus optional frozen MiniLM and regularized service-specific corrections |
+| Delivery | Private batch publishes expiring rounded decisions. The choice stays in the browser | A public reader validates structured inputs and calls a private Cloud Run worker |
+| Safeguards | Verify source, cutoff, publication freshness and service support | Verify status, feature version, deadline and evidence, then withhold uncertain answers |
+| Verification | Signed artifact, controlled publication and independent readback | Pinned images, encrypted coefficients, CPU parity, release smoke tests and aggregate monitoring |
 
-Filing estimates work without starting BERT. Neither path uses live photos. Visitor lookups are separate from training and evaluation.
+Firebase Hosting serves the page. Both Cloud Run services can scale to zero. The filing path can answer while the language model is idle. The system keeps the old browser contract compatible during a rollout. Photos, staff notes, case numbers and addresses do not enter prediction. Real visits never feed training or scoring.
 
-[System walkthrough](docs/technical-walkthrough.md) · [Service boundaries and measurements](docs/product/cloud-guide.md) · [Filing pipeline](docs/engineering.md) · [FastAPI example](docs/api.md)
+[Technical walkthrough](docs/technical-walkthrough.md) · [Serving and rollback](docs/product/cloud-guide.md) · [Filing pipeline](docs/engineering.md) · [Monitoring](docs/monitoring.md) · [FastAPI example](docs/api.md)
 
 ## Run the demo
 
-Use the [development environment](docs/reproducing.md#environment) and start the unified walkthrough from the project root.
+Use the [development environment](docs/reproducing.md#environment) and start the offline walkthrough from the project root.
 
 ```sh
 python -I -B benchmarks/service/invented_guide.py --port 8771
 ```
 
-Open [the local guide](http://127.0.0.1:8771/). Select **Recent pothole** and check the filing details. Try **Reopened sidewalk report** to see why a number disappears. The walkthrough uses generated records and fixed illustrative answers. It requires no cloud account, City connection or model weights. Use the [hosted guide](https://boston311waits.web.app/) for actual model inference.
+Open [the local guide](http://127.0.0.1:8771/). Select **Recent pothole** and check the filing details. Try **Reopened sidewalk report** to see why a number disappears. This earlier interface uses generated records and fixed illustrative answers. It requires no cloud account, City connection or model weights. Use the [hosted guide](https://boston311waits.web.app/) for actual model inference.
 
 ### Explore the full resident prototype
 
@@ -87,11 +78,14 @@ python -B -m pytest -q -p no:cacheprovider tests
 python -I -B benchmarks/compare.py --verify
 python -I -B benchmarks/monitor.py --verify
 python -I -B benchmarks/after_filing.py
+python -I -B benchmarks/mini_training.py
+python -I -B benchmarks/landmark_replay.py
+python -I -B benchmarks/episode_clocks.py
 python -I -B benchmarks/visual_increment.py --verify
 python -I -B benchmarks/visual_alarm.py
 ```
 
-The first two benchmarks compare five methods and show how a change in service mix can hide worsening forecasts. The later experiments study the effect of an extra input. One deliberately reports a failed research criterion even when all software checks pass. Reproducing the historical evidence would require restricted material.
+The first two benchmarks compare five methods and show how a change in service mix can hide worsening forecasts. The later experiments test language, waiting times, episode changes and visual inputs. One deliberately reports a failed research criterion even when all software checks pass. Reproducing the historical evidence would require restricted material.
 
 ## Explore the code
 
@@ -99,8 +93,8 @@ The first two benchmarks compare five methods and show how a change in service m
 | --- | --- |
 | What counts as closure? | [Event definitions](b311/target.py) · [Observation cutoffs](b311/asof.py) · [Features](b311/features.py) |
 | How does the model learn from still-open cases? | [Training](b311/training.py) · [Estimators](b311/models.py) · [Filing recipe](b311/recipes.py) |
-| How does the guide use text? | [Time-ordered ensemble](b311/resident_lab/ensemble.py) · [Eligibility and timing](deploy/resident/lookup.js) · [CPU equivalence](docs/product/cpu-parity.md) |
-| Why might a resident get no number? | [Filing rules](b311/serving/filing.py) · [Display policy](b311/serving/display.py) · [Lookup logic tests](tests/js/live_lookup.test.js) |
+| How does the guide use text? | [MiniLM](b311/resident_lab/mini.py) · [Forecast heads](b311/resident_lab/mini_forecast.py) · [Time-ordered ensemble](b311/resident_lab/ensemble.py) |
+| Why might a resident get no number? | [Filing rules](b311/serving/filing.py) · [Deadline selector](b311/resident_lab/deadlines.py) · [Lookup logic tests](tests/js/live_lookup.test.js) |
 | How is the service isolated? | [Reader](deploy/resident/app.py) · [Inference worker](deploy/resident/worker.py) · [Container assembly](deploy/resident/package.py) |
 | How do we catch regressions? | [Delayed performance monitoring](docs/monitoring.md) · [Reader–worker contract tests](tests/test_live_forecast.py) · [CI](.github/workflows/ci.yml) |
 | How can I check the distributed files? | [Source verification](docs/source-verification.md) · [Documentation map](docs/README.md) |

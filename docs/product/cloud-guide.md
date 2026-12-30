@@ -2,7 +2,7 @@
 
 [Check a report](https://boston311waits.web.app/#reported) · [Before I file](https://boston311waits.web.app/#planning) · [Official Boston tracker](https://311.boston.gov/)
 
-The same page handles both questions. Filing estimates come from a verified batch. A report that is already open needs a status check, a filing clock and a model appropriate to its age. The site keeps these paths separate so a cold BERT worker cannot delay a filing estimate.
+The December 29, 2026 beta uses one web address. Filing answers come from a verified batch. An open report needs a status check, its filing clock and a comparison appropriate to its age. An on-demand model can start from zero without delaying the separate filing table.
 
 ```mermaid
 flowchart TD
@@ -13,8 +13,8 @@ flowchart TD
   Reader -->|Verify and briefly cache| Grid[Expiring filing decisions]
   Browser -->|Confirmed features or a fixed example| Reader
   Reader -->|Authenticated invocation| Model[Private Cloud Run worker]
-  Model --> Early[Structured model with optional BERT]
-  Model --> Later[Conditional closure curve]
+  Model --> Early[First hour · structured features, optional words and neighborhood]
+  Model --> Later[Longer wait · conditional curve and optional words]
   Model --> Refusal[No supported number]
   Model -->|Checked reply| Reader
   Reader -->|One answer or a next step| Browser
@@ -24,26 +24,26 @@ flowchart TD
 
 1. **Check the report.** On an explicit lookup, the [browser](../../deploy/resident/lookup.js) requests the single reference from Boston. It matches the returned reference and checks timestamps, visibility and status. It discards the raw record after extracting the information it needs. Boston receives the reference and the network address. A reference never belongs in the guide’s own URL.
 2. **Confirm the match.** Before a forecast, the page shows the service and filing time. The visitor must confirm that the report stayed open without transfer or reopening. The [manual form](../../deploy/resident/web/index.html) offers a path without contacting Boston. Its status is self-reported.
-3. **Choose the inputs.** An eligible recent report uses structured features by default. If the visitor opts in, the browser can also send a sequence of word indices from a 660-term vocabulary. The indices encode words in order. They can reveal information. If the lookup yields no usable words, it offers the structured path. Addresses, case numbers, photos, notes and the raw narrative are excluded from the forecast payload.
+3. **Choose the inputs.** Service and time are the default. For an eligible open request up to 30 days old, a visitor can opt in to sending terms from a 660-word vocabulary. The sequence is meaningful and can reveal information. For a recent request the visitor can also select one of 25 neighborhoods, independently of the wording choice. A blank remains blank. The case number, address, coordinates, notes, raw description, images and the presence of an attachment stay out of the forecast request.
 4. **Run the model.** The [reader](../../deploy/resident/app.py) checks the origin, body, version, service, filing slot, age and consent. It starts a new request to one [authenticated service](https://docs.cloud.google.com/run/docs/authenticating/service-to-service). The [worker](../../deploy/resident/worker.py) independently checks the [feature contract](../../deploy/resident/protocol.py), signed parameters and support. It can answer, abstain or report an unavailable estimate.
 5. **Expire the answer.** The [client](../../deploy/resident/web/app.js) checks the response shape and method. It rejects a superseded result and checks elapsed time before and after inference. An answer lasts at most 90 seconds from the observation and expires sooner if an age limit changes. Retrieval time does not establish when a caseworker last updated the case.
 
-### Which week?
+### When does the comparison end?
 
 | State | What the guide estimates |
 | --- | --- |
-| Under five minutes | Too early for an after-filing number |
-| Five minutes to under one hour | Closure by seven days **from filing**, among comparable reports still open at five minutes |
-| One hour through 30 days | Closure in the seven days **after the check**, given a similar uninterrupted wait |
+| Open, before one hour | Closure by seven days **from filing**, or a separately supported answer by the end of the first 24 hours if a week is too broad |
+| Still open at exactly one hour | The comparison changes to the following week, based on the time already spent waiting |
+| Over one hour through 30 days | Closure in the week **after the check**, given a similar uninterrupted wait |
 | Closed, transferred, reopened, unclear or unsupported | Status guidance or a next step without a forecast |
 
 The predicted event is a qualifying recorded closure. It cannot establish that a crew arrived or completed a repair. The after-filing model uses a fixed historical workload through November 22, 2026. It cannot see today's work queue. The prediction service accepts only eligible filings from December 23, 2026 onward. The completed holdout remains excluded. The separate winter study never consumes traffic or outcomes from the site.
 
 ### Try it without a reference
 
-Choose **Try an example**, set a wait and select **Run this example**. Each of the ten open reports uses the current clock and the same feature endpoint as a confirmed request. Wording starts off. At 30 minutes, toggle **Use the sample description** to compare the structured and language paths. Both outputs can round to the same value.
+Choose **Try an example**, select a wait and run the model. Each of the ten open reports uses the same feature endpoint as a confirmed request. Use the two-minute example with a neighborhood and selected words. Switch to a four-hour wait and opt in again. The area selector disappears when that feature is unavailable. Both estimates may round to the same number.
 
-Choose **Change** and **Why no estimate?** to see seven separate [fictional scenarios](../../b311/resident_lab/examples.py). The worker constructs these from known labels. The reader checks response fingerprints. The original ten fixed responses remain part of the release tests. The [local walkthrough](../../benchmarks/service/invented_guide.py) uses generated records and illustrative replies so it works without a private model. See the [coverage audit](coverage.md) for the difference between these examples and an estimate of real-world coverage.
+Choose **Change** and **Why no estimate?** to see five distinct [fictional scenarios](../../b311/resident_lab/examples.py) with a next step. The original ten fixed fingerprints remain a compatibility test. The [offline walkthrough](../../benchmarks/service/invented_guide.py) demonstrates the earlier interface with generated records and fixed replies. Use [the public examples](https://boston311waits.web.app/#reported) for the fitted model.
 
 ## Release and isolation
 
@@ -58,7 +58,7 @@ The seven browser files are assembled [from a fixed inventory](../../deploy/resi
 | Artifacts | Verified frontend, feature contract and response checks | Signed release purpose, encrypted parameters, frozen encoder and pinned secret version |
 | Failure behavior | Bounded queue, time limits and no automatic request retries | Refuse concurrent computation and fail readiness on model errors |
 
-The [container builder](../../deploy/resident/package.py) verifies the inherited layers and enumerates the material for each image. The reader has no private model key. A tagged revision is checked before switching normal traffic. The answer expiry and filing navigation corrections changed browser assets and their hash inventory in the reader layer. The worker image stayed identical. The prior image and static version remain available for rollback.
+The [container builder](../../deploy/resident/package.py) checks the inherited layers and enumerates each image's contents. The reader has no model, model key or City-record client. The private worker verifies the earlier release and an independently authorized [encrypted set of coefficients](../../deploy/resident/protected_heads.py). The new contract binds the encoder revision and file digests, category order, word list, service decisions, supported clocks and one-day permissions. Older tabs can continue using their original contract until reload. The reader rejects disabled features before dispatch. Both old revisions and the earlier hosting version remain available for rollback.
 
 Cloud Run's [instance settings](https://docs.cloud.google.com/run/docs/configuring/max-instances) limit scaling. A local admission counter resets with a process. It cannot enforce a global request or monetary limit. The project uses a service-specific gross spend cap for Cloud Run and separate project alerts. Other services and delayed enforcement can add cost.
 
@@ -66,7 +66,13 @@ Cloud Run's [instance settings](https://docs.cloud.google.com/run/docs/configuri
 
 - Release checks cover the seven expected files, 23 filing choices and ten fixed worker cases. Generated inputs exercised the structured, language, missing-wording and remaining-wait branches. Invalid payloads and anonymous calls to the private worker were rejected.
 - One command-line check against Boston’s Open311 endpoint verified the identifier, service, filing time, status handling and cross-origin response headers for a historical report. It retained only the pass result. Browser tests of the eligible lookup flow and live forecast tests used generated inputs. A current resident ticket was never submitted as an end-to-end test.
-- A separate rehearsal compared 424 generated inputs with the private implementation on matched features. Equal software decisions cannot establish accuracy for opted-in visitors. The [historical language study](after-filing-study.md) used a different text transformation.
+- An earlier BERT rehearsal compared 424 generated inputs. The [new review](resident-model-review.md) separates historical evidence from software tests. The new local model refit matched its independently reproduced coefficients exactly. The final Linux rehearsal passed 74 checks including both serving contracts. The separate [example grid](coverage.md) exercised 4,200 default and optional-input combinations.
+
+### Rollout findings
+
+The first new worker template had an unused secret reference in addition to the intended mount. The check rejected it and the previous worker kept the traffic. We staged a new revision of the same image with only the required mount. A subsequent test submitted an invented request to a temporary hostname excluded by the browser origin policy. The request was rejected. Both earlier revisions were restored and verified. The final release kept that restriction intact, tested the normal reader hostname and checked the public site after propagation.
+
+The final acceptance covered code hashes, old and new response contracts, the earlier filing deadline, optional area and words, extended waits, no anonymous model access and no traffic tags. A browser smoke test used an invented two-minute pothole with words and a selected neighborhood, then a four-hour wait with words. The model marked the changed forecast origin correctly. Monitoring showed no server errors in the first observation. That short check provides no uptime or ongoing accuracy guarantee.
 
 ## Earlier example-only deployment measurements
 
