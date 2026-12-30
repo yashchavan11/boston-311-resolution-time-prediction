@@ -176,3 +176,24 @@ test("never retries, honors throttling, caps oversized bodies and rejects missin
   const bad=api.makeReader(async()=>new Response("[]",{headers:{"Content-Type":"application/json"}}),()=>t,()=>0);
   await assert.rejects(bad(ref,false,action()));
 });
+
+test("a disabled area cannot be selected from an old tab, and unknown fields cannot create a deadline",()=>{
+  const upgraded=factory({...config,v2:{version:35,areas:["Allston"],services:[0]}});
+  const current=upgraded.project(JSON.stringify(row()),ref,t,true);
+  const body=upgraded.options(current,1);
+  assert.equal(body.features[6],1);
+  assert.equal(body.features[0],35);
+  const answer={state:"ready",method:"language",tenth:6,days:1,area:true};
+  assert.equal(upgraded.verified(answer,body).days,1);
+  assert.throws(()=>upgraded.verified({...answer,days:3},body));
+  assert.throws(()=>upgraded.verified({...answer,area:false},body));
+  assert.throws(()=>upgraded.verified({...answer,days:true},body));
+  assert.throws(()=>upgraded.verified({...answer,words:[0]},body));
+  const empty=upgraded.options(upgraded.project(JSON.stringify(row({description:""})),ref,t,true),0);
+  assert.throws(()=>upgraded.verified({...answer,method:"missing",area:false},empty));
+  const notAvailable=upgraded.project(JSON.stringify(row({service_name:"Sidewalk Repair"})),ref,t,true);
+  assert.throws(()=>upgraded.options(notAvailable,1));
+  assert.equal(upgraded.options(notAvailable).features[6],0);
+  for(const bad of [-1,2,false,"1",1.1])assert.throws(()=>upgraded.options(current,bad));
+  assert.throws(()=>api.options(current,1));
+});

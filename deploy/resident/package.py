@@ -17,7 +17,10 @@ from deploy.guide import image as oci
 
 COMMON = {"deploy/resident/protocol.py"}
 READER = COMMON | {"deploy/reader/filing.py", "deploy/reader/gateway.py", "deploy/resident/app.py"}
-WORKER = COMMON | {"deploy/resident/worker.py"} | set(oci.SOURCE)
+WORKER = COMMON | {
+    "deploy/resident/worker.py", "deploy/resident/protected_heads.py", "b311/resident_lab/deadlines.py",
+    "b311/resident_lab/mini.py", "b311/resident_lab/mini_forecast.py",
+} | set(oci.SOURCE)
 START = "deploy/resident/start.py"
 ASSETS = {"index.html", "beta.js", "app.js", "lookup.js", "resident.css", "catalog.js", "scenes.js"}
 ROLES = {"reader": READER, "worker": WORKER}
@@ -74,7 +77,8 @@ def material(root, web, role, sources, assets, approval):
     entries.extend(("opt/guide/web/" + name, web / name, assets[name]) for name in sorted(assets))
     yield from oci.named_members(entries)
     if role == "worker":
-        oci.require(type(approval) is bytes and len(approval) == 64)
+        from deploy.resident.protected_heads import parts
+        parts(approval)
         yield "opt/guide/resident.approval", io.BytesIO(approval), len(approval)
     else:
         oci.require(approval is None)
@@ -82,7 +86,8 @@ def material(root, web, role, sources, assets, approval):
         yield "opt/guide/web-pins.json", io.BytesIO(pins), len(pins)
 
 
-def build(out, base, root, web, role, parent, digest, sources, assets, *, approval=None, rehearsal=None):
+def build(out, base, root, web, role, parent, digest, sources, assets, *,
+          approval=None, rehearsal=None, mini_dir=None):
     """Never take a directory of arbitrary inputs or credentials as a Docker context."""
     oci.require(out.resolve() == out and out.is_dir() and not list(out.iterdir()))
     inherited, env = parent_layers(parent, digest, role)
@@ -98,7 +103,7 @@ def build(out, base, root, web, role, parent, digest, sources, assets, *, approv
     oci.require(n == len(names) and archive.stat().st_size < 2500000)
     sources_layer = (archive, diff, set(names))
     if role == "reader":
-        oci.require(rehearsal is None and approval is None)
+        oci.require(rehearsal is None and approval is None and mini_dir is None)
         layers = [inherited[4], sources_layer]
         titles = ("reader libraries", "integrated service")
     else:
@@ -112,5 +117,15 @@ def build(out, base, root, web, role, parent, digest, sources, assets, *, approv
             protected = (f, diff, {name})
         layers = [inherited[4], inherited[5], sources_layer, protected]
         titles = ("CPU libraries", "BERT", "resident inference", "sealed model")
+        oci.require((len(approval) > 64) == (mini_dir is not None))
+        if mini_dir is not None:
+            from b311.resident_lab.mini import FILES, verify_assets
+            verify_assets(mini_dir)
+            layer = out / "encoder.tar.gz"
+            entries = [("opt/guide/mini/" + name, mini_dir / name, value) for name, value in sorted(FILES.items())]
+            diff, n = oci.layer(oci.named_members(entries), layer)
+            oci.require(n == len(entries) and layer.stat().st_size < 95000000)
+            layers.append((layer, diff, {item[0] for item in entries}))
+            titles += ("MiniLM L6",)
     oci.require(sum(len(entry[2]) for entry in layers) == len(set.union(*(entry[2] for entry in layers))))
     return oci._layout(base, out / "image", layers, env, titles)

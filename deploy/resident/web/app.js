@@ -6,11 +6,38 @@
   const checkCity=policy.makeReader(fetch.bind(window),Date.now,performance.now.bind(performance));
   const clock=ms=>new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",
     year:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}).format(ms);
+  const districts=cfg.v2?.areas||[];
+  const offersDistrict=name=>districts.length>0&&cfg.v2.services.includes(cfg.services.indexOf(name));
+  function districtPanel(section,enabled,reset=false){
+    if(!districts.length)return;
+    const select=$(section+"-district");
+    $(section+"-district-wrap").hidden=!enabled;
+    select.disabled=!enabled;
+    if(!enabled||reset)select.value="0";
+  }
+  function requestOptions(info,section){
+    const field=districts.length?$(section+"-district"):null;
+    const code=field&&!field.disabled&&info.age<3600?Number(field.value):0;
+    return policy.options(info,code);
+  }
+  if(cfg.v2){
+    $("guide-deadline").textContent="During the first hour, the estimate covers one day or one week from filing. After that, it covers the week after you check. We compare reports that have already waited as long as yours.";
+    if(districts.length){
+      $("area-privacy").hidden=false;
+      for(const section of ["lookup","manual","sample"]){
+        const field=$(section+"-district");
+        field.append(new Option("Skip this","0"));
+        districts.forEach((name,i)=>field.append(new Option(name,String(i+1))));
+        districtPanel(section,false);
+      }
+    }
+  }
   const form=$("lookup"),manual=$("manual"),ref=$("reference"),words=$("words");
   // The status walkthroughs stay on the separately verified example route.
-  const casesWithoutNumbers=["park","tree","sidewalk","sign","overflow","prune","bin"];
-  const ageNames={1800:"30 minutes",14400:"4 hours",43200:"12 hours",86400:"1 day",172800:"2 days",604800:"1 week"};
-  const intakeHelp="Available for open reports filed 5–59 minutes ago.";
+  const casesWithoutNumbers=cfg.v2?["park","tree","sidewalk","sign","prune"]:
+    ["park","tree","sidewalk","sign","overflow","prune","bin"];
+  const ageNames={120:"2 minutes",1800:"30 minutes",14400:"4 hours",43200:"12 hours",86400:"1 day",172800:"2 days",604800:"1 week"};
+  const intakeHelp=cfg.v2?"Choose an open report and its filing time first.":"Available for open reports filed 5–59 minutes ago.";
   const laterHelp="After the first hour, the estimate uses how long similar reports stayed open.";
   let exampleType="open",sampleAge=1800,manualTimer=0,entered=false;
   let route="lookup",sample="road",generation=0,active=null,waiting=null,stamp=0,deadline=0,slow=0,art="skyline";
@@ -69,11 +96,11 @@
     unsupported:["Open","No estimate for this issue","We haven’t verified a reliable estimate for this type of report. Check for updates with 311."],
     limited:["Open","No reliable estimate","There may be too few similar reports still open, or the estimate may be outside the range we can show reliably. Check Boston’s tracker for an update."],
     high:["Open","A number could be misleading","Rounding this estimate would make closure sound certain. Check the report again later."],
-    match:["Open","Is this your report?","Check the filing date and service before estimating."],
+    match:["Open","Is this the right report?","Check the filing date and service before estimating."],
     busy:["Open","The estimate is unavailable","You can still review the latest activity in the City tracker. Try again later."]
   };
   const errors={
-    invalid:"Enter just the report number from your Boston 311 confirmation.",
+    invalid:"Enter just the Boston 311 report number.",
     cooldown:"Please wait before checking again. You can use Boston’s tracker in the meantime.",
     date:"Check the Boston filing date and time. Choose a past time that occurs only once.",
     unavailable:"We couldn’t verify this report. Check the number or try Boston’s tracker. New reports can take time to appear.",
@@ -86,6 +113,7 @@
     generation++;
     if(active)active.abort();
     active=null;waiting=null;
+    for(const section of ["lookup","manual","sample"])districtPanel(section,false);
     for(const timer of [slow,deadline,stamp,manualTimer])window.clearTimeout(timer);
     $("notice").hidden=$("result").hidden=$("progress").hidden=$("confirm").hidden=true;
     words.checked=false;words.disabled=true;
@@ -134,8 +162,10 @@
   function sampleOptions(){
     const enabled=exampleType==="open"&&sampleAge<3600;
     $("sample-words").checked=false;
-    $("sample-words").disabled=!enabled;
-    $("sample-help").textContent=enabled?"Try it with or without selected words. Rounding can give the same answer.":laterHelp;
+    const mayDescribe=enabled||(!!cfg.v2&&exampleType==="open");
+    $("sample-words").disabled=!mayDescribe;
+    districtPanel("sample",enabled&&offersDistrict(policy.sampleInfo(sample).service),true);
+    $("sample-help").textContent=mayDescribe?"Try it with or without selected words. Rounding can give the same answer.":laterHelp;
   }
   function exampleView(){
     const entry=exampleEntry(sample,exampleType),open=exampleType==="open";
@@ -162,7 +192,7 @@
       "Choose an issue and change the wait to see what the model predicts.":
       "See why a status update can be more useful than a number."):
       next==="manual"?"Estimate the wait without a report number. This won’t contact the City.":
-      "Check your Boston 311 report and see how much longer it might stay open.";
+      "Check a public Boston 311 report and see how long it might stay open.";
     if(next==="example")exampleView();
     else scene("skyline");
     if(focus)$(next==="manual"?"manual-title":next==="example"?"choose":"reference").focus({preventScroll:true});
@@ -191,17 +221,23 @@
     let status,heading,summary,caution="",method;
     if(numerical){
       const hours=Math.floor(info.age/3600);
-      status=hours<1?"Open for "+Math.floor(info.age/60)+" min":hours<48?
+      status=info.age<60?"Just filed":hours<1?"Open for "+Math.floor(info.age/60)+" min":hours<48?
         "Open for "+hours+(hours===1?" hour":" hours"):"Open for "+Math.floor(hours/24)+" days";
       heading="About "+info.tenth+" in 10";
-      summary=early?"similar reports still open at five minutes may be marked closed within a week of filing.":
+      const short=early&&info.days===1;
+      summary=early&&cfg.v2?
+        "similar reports may be marked closed within "+(short?"24 hours":"a week")+" of filing.":
+        early?"similar reports still open at five minutes may be marked closed within a week of filing.":
         "similar reports still open this long may be marked closed in the week after this check.";
-      caution=early?"This is the first week after filing. Closing a case doesn’t guarantee a repair.":
-        "A closed report can still need work.";
+      caution="A closed report can still need work.";
       method=({remaining:"This comparison uses earlier reports of the same type still open after a similar wait. It accounts for the filing weekday and other ways a case can leave the queue.",
+        "remaining-language":"The model used selected words, the issue type and how long the report has been open. It compares reports still open after a similar wait.",
         structured:"This estimate uses the type of issue, filing time and historical workload. No description was used.",
         language:"A language model combined filtered words with the issue type, filing time and historical workload.",
         missing:"No usable words remained after filtering. The model used its estimate for a missing description."})[info.method];
+      if(short)method+=" A week was too broad for this comparison, so we show the first day.";
+      if(info.area)method+=" The model also used the neighborhood you selected.";
+      else if(info.features?.[6]>0)method+=" The neighborhood didn’t contribute to this estimate.";
       method+=" The history is fixed. We can’t see today’s work queue. This isn’t a City deadline.";
     }else{
       [status,heading,summary]=messages[info.reason]||messages.unknown;
@@ -209,8 +245,8 @@
       if(info.reason==="match"){
         heading=info.service;
         summary="Filed "+clock(info.opened)+" in Boston.";
-        caution="Is this your report, still open without a transfer or reopening?";
-        method="Choosing Yes sends the issue type and timing to our model. Check with Boston if your report may have changed hands.";
+        caution="Is this the right report, still open without a transfer or reopening?";
+        method="Confirming sends the issue type, timing and any optional details you selected. Check the City tracker if the report changed hands.";
       }
       if(manualReport&&info.reason==="closed")heading="You marked the report closed";
     }
@@ -226,13 +262,16 @@
     $("method").textContent=method;
     $("basis").hidden=!numerical;
     $("basis").textContent=numerical?({language:"Included selected description words",structured:"Used issue type and timing",
-      remaining:"Used issue type and time already open",missing:"No usable words remained after filtering"})[info.method]:"";
+      remaining:"Used issue type and time already open","remaining-language":"Used selected words and time already open",
+      missing:"No usable words remained after filtering"})[info.method]:"";
+    if(numerical&&info.area)$("basis").textContent=info.method==="language"?
+      "Used selected words and neighborhood":"Used issue type, timing and neighborhood";
     $("explain-title").textContent=numerical?"How to read this estimate":"About this result";
     $("dates").replaceChildren();
     detail("Filed",clock(info.opened));
     detail(example?"Example checked":manualReport?"Calculated":"Retrieved",clock(info.received??at));
     if(numerical){
-      detail("Comparison ends",clock((early?info.opened:at)+604800000));
+      detail("Comparison ends",clock((early?info.opened:at)+(info.days||7)*86400000));
       detail("Historical records through","Nov 22, 2026");
     }
     $("another").hidden=false;
@@ -241,12 +280,13 @@
     $("confirm").hidden=info.reason!=="match";
     if(info.reason==="match"){
       $("result-service").textContent="Boston 311 report";
-      const possible=info.age<3600&&info.features[4]&&info.features[5].length>0;
+      const possible=info.features[4]&&info.features[5].length>0;
+      districtPanel("lookup",info.age<3600&&offersDistrict(info.service),true);
       $("word-option").hidden=false;
       words.disabled=!possible;
       words.checked=possible&&info.preferWords===true;
-      $("word-note").textContent=possible?"Only selected words go to the model when you confirm. No photos, address or City notes.":
-        info.age>=3600?laterHelp:"There are no usable description words for this report. We’ll use the issue type and timing.";
+      $("word-note").textContent=possible?"Your browser filters the description. No photos, address or City notes are sent.":
+        !cfg.v2&&info.age>=3600?laterHelp:"There are no usable description words for this report. We’ll use the issue type and timing.";
     }
     $("result").hidden=false;
     $("progress").hidden=true;
@@ -350,7 +390,10 @@
     if(!waiting||active||document.hidden)return;
     const data=waiting;
     if(!words.checked||words.disabled||$("word-option").hidden){data.features[4]=false;data.features[5]=[];}
-    clear();panels(false);compute(data,true);
+    let selected;
+    try{selected=requestOptions(data,"lookup");}
+    catch{issueError("unavailable");return;}
+    clear();panels(false);compute(selected,true);
   });
   for(const name of cfg.services)$("service").append(new Option(name,name));
   function manualUpdate(event){
@@ -362,22 +405,25 @@
       $("details").value="";
       $("manual-words").checked=false;
     }
-    let recent=false,help=intakeHelp;
+    let recent=false,open=false,help=intakeHelp;
     try{
       const info=policy.manual($("service").value,$("opened").value,now,"");
       if($("status").value==="open"){
-        recent=info.reason==="eligible"&&info.age>=300&&info.age<3600;
-        if(recent)help="Only selected words go to the model. Leave out personal details.";
+        open=info.reason==="eligible";
+        recent=open&&info.age<3600;
+        if(recent||(cfg.v2&&open))help="Only selected words go to the model. Leave out personal details.";
         else if(info.age>=3600)help=laterHelp;
         else if(info.age<300)help="Wording becomes available five minutes after filing.";
         const change=info.opened+(info.age<300?300000:3600000);
         if(change>now)manualTimer=window.setTimeout(()=>manualUpdate(),change-now+1);
       }
     }catch{}
+    districtPanel("manual",recent&&offersDistrict($("service").value),!!event&&[$("service"),$("opened"),$("status")].includes(event.target));
     $("manual-help").textContent=help;
-    $("manual-words").disabled=!recent;
-    if(!recent)$("manual-words").checked=false;
-    $("manual-writing").hidden=!recent||!$("manual-words").checked;
+    const mayDescribe=recent||(!!cfg.v2&&open);
+    $("manual-words").disabled=!mayDescribe;
+    if(!mayDescribe)$("manual-words").checked=false;
+    $("manual-writing").hidden=!mayDescribe||!$("manual-words").checked;
     if($("manual-writing").hidden)$("details").value="";
     if(event?.target===$("service"))issueScene($("service").value);
   }
@@ -395,6 +441,7 @@
       data=policy.manual($("service").value,$("opened").value,Date.now(),
         $("manual-writing").hidden||$("manual-words").disabled||!$("manual-words").checked?"":$("details").value);
       if($("status").value!=="open")data.reason=$("status").value;
+      else data=requestOptions(data,"manual");
     }catch(err){issueError(err.message==="unsupported"?"unsupported":"date");return;}
     clear();empty();panels(false);
     compute(data,true);
@@ -439,7 +486,7 @@
       let data;
       try{
         const use=$("sample-words").checked&&!$("sample-words").disabled;
-        data=policy.sampleRequest(sample,sampleAge,Date.now(),use);
+        data=requestOptions(policy.sampleRequest(sample,sampleAge,Date.now(),use),"sample");
       }catch{issueError("example");return;}
       clear();panels(false);
       await compute(data,true);

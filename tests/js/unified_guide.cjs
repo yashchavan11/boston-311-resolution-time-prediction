@@ -8,11 +8,11 @@ const root=path.resolve(__dirname,"../../deploy/resident");
 const html=fs.readFileSync(path.join(root,"web/index.html"),"utf8");
 const app=fs.readFileSync(path.join(root,"web/app.js"),"utf8");
 const residentPolicy=require(path.join(root,"lookup.js"));
-const {config,replies}=JSON.parse(fs.readFileSync(0,"utf8"));
+const {config,upgrade,replies}=JSON.parse(fs.readFileSync(0,"utf8"));
 const clock=Date.parse("2027-04-12T16:00:00Z");
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function visit({age=1200,description="Deep hole on road",status="open",service="Pothole",delay=false,at=clock}={}){
+function visit({options=false,age=1200,description="Deep hole on road",status="open",service="Pothole",delay=false,at=clock}={}){
   const calls=[],requests=[],handles=new Map(),nodes=new Map();
   let now=at,timer=0,complete;
   const timeout=(callback,wait)=>{handles.set(++timer,{at:now+wait,callback});return timer;};
@@ -63,9 +63,14 @@ function visit({age=1200,description="Deep hole on road",status="open",service="
       assert.equal(Object.keys(data).join(),"example");
       result=replies[data.example];
     }else if(url==="/v1/forecast"){
-      assert.ok(Array.isArray(data)&&data.length===6);
-      const method=data[3]>=3600?"remaining":!data[4]?"structured":data[5].length?"language":"missing";
+      assert.ok(Array.isArray(data)&&data.length===(options?7:6));
+      const method=data[3]>=3600?(data[5].length?"remaining-language":"remaining"):!data[4]?"structured":data[5].length?"language":"missing";
       result={method,state:"ready",tenth:3};
+      if(data.length===7){
+        assert.equal(data[0],upgrade.v2.version);
+        result.area=data[6]>0;
+        result.days=data[3]<3600?1:7;
+      }
       if(delay)await new Promise(res=>{complete=res;});
     }else{
       assert.ok(url.startsWith("https://311.boston.gov/open311/v2/requests/"));
@@ -78,7 +83,7 @@ function visit({age=1200,description="Deep hole on road",status="open",service="
     Object.defineProperty(r,"url",{value:url});return r;
   };
   const DateForTest=class extends Date {static now(){return now;}};
-  vm.runInNewContext(app,{window,document,residentPolicy,residentConfig:config,
+  vm.runInNewContext(app,{window,document,residentPolicy,residentConfig:options?upgrade:config,
     fetch,Date:DateForTest,AbortController,performance:{now:()=>now-clock},Option:Control,
     MutationObserver:class {observe(){}}});
   const lookup=async checked=>{
@@ -215,8 +220,74 @@ async function boundaries(){
   assert.equal(cancelled.get("result").hidden,true);
 }
 
+async function optionalDistricts(){
+  for(const consent of [false,true]){
+    const p=visit({options:true}), el=p.get;
+    await p.lookup(consent);
+    assert.equal(el("lookup-district-wrap").hidden,false);
+    assert.equal(el("lookup-district").children.length,26);
+    assert.equal(el("lookup-district").value,"0");
+    el("lookup-district").value="8";
+    await el("confirm").fire();
+    const body=p.calls[1].data;
+    assert.equal(body[6],8);assert.equal(body[4],consent);
+    assert.doesNotMatch(JSON.stringify(body),/BCS|Never sent|Dorchester|road|hole/);
+    assert.match(el("summary").textContent,/24 hours of filing/);
+    assert.match(el("basis").textContent,/neighborhood/);
+    const stop=el("dates").children[2].children[1].textContent;
+    assert.match(stop,/Apr 13.*11:40/);
+    assert.equal(el("lookup-district").value,"0");
+    await el("another").fire();
+    p.advance(3001);
+    await p.lookup(false);await el("confirm").fire();
+    assert.equal(p.calls.length,4);
+    assert.equal(p.calls.at(-1).data[6],0);
+  }
+  const older=visit({age:3600,options:true});
+  await older.lookup(true);
+  assert.ok(older.get("lookup-district-wrap").hidden);
+  await older.get("confirm").fire();
+  assert.equal(older.calls[1].data.length,7);
+  assert.equal(older.calls[1].data[6],0);
+  assert.equal(older.calls[1].data[4],true);
+  assert.match(older.get("basis").textContent,/selected words and time already open/);
+  assert.match(older.get("summary").textContent,/week after this check/);
+  const newReport=visit({age:11,options:true});
+  await newReport.lookup(true);
+  await newReport.get("confirm").fire();
+  assert.equal(newReport.calls[1].data[3],11);
+  assert.equal(newReport.calls[1].data[4],true);
+  assert.match(newReport.get("summary").textContent,/24 hours of filing/);
+  const manual=visit({options:true}),m=manual.get;
+  await m("manual-choice").fire();
+  m("service").value="Pothole";m("status").value="open";m("opened").value="2027-04-12T11:15";
+  await m("manual").fire("input",m("opened"));
+  assert.equal(m("manual-district-wrap").hidden,false);
+  m("manual-district").value="3";
+  await m("manual").fire("submit");
+  assert.equal(manual.calls[0].data[6],3);
+  assert.equal(m("manual-district").value,"0");
+  const sample=visit({options:true}),v=sample.get;
+  await v("example-choice").fire();v("sample-district").value="4";
+  await v("try-example").fire();
+  assert.equal(sample.calls[0].data[6],4);
+  await v("another").fire();
+  v("sample-age").value="14400";await v("sample-age").fire("change");
+  assert.ok(v("sample-district-wrap").hidden);
+  assert.equal(v("sample-district").value,"0");
+  const active=residentPolicy(upgrade);
+  assert.equal(active.sampleInfo("bin").seconds,120);
+  for(const key of active.sampleKeys){
+    const info=active.sampleInfo(key);
+    assert.equal(active.sampleRequest(key,info.seconds,clock,true).reason,"eligible");
+  }
+  const missing=visit({options:true,description:""});
+  await missing.lookup(true);await missing.get("confirm").fire();
+  assert.deepEqual(missing.calls[1].data.slice(4),[false,[],0]);
+}
+
 (async()=>{
   assert.doesNotMatch(html,/winter study|prospective evaluation/i);
-  await examples();await matching();await boundaries();
+  await examples();await matching();await boundaries();await optionalDistricts();
   process.stdout.write("pass");
 })().catch(e=>{console.error(e);process.exitCode=1;});

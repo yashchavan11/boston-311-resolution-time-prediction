@@ -112,3 +112,18 @@ def test_bad_clock_and_ineligible_question_rejected():
     assert family("Pothole") != family("Traffic Signal Request")
     assert family("Other") == 0
     assert nearest(2 * HOUR) == HOUR
+
+
+@pytest.mark.parametrize("label,group", [
+    ("Street Cleaning", 4), ("STREET SIGN", 5), ("Street Sweeping", 4),
+    ("An unrelated street report", 0), ("Traffic Signal Request", 2),
+    ("Street Light Other", 2), ("Illegally Blocked Sidewalk", 1),
+    ("Abandoned Vehicles", 5), ("Tree or Stump Removal", 3),
+    ("Fallen Tree or Branches", 3), ("Broken Park Equipment", 3),
+    ("Park Groundskeeping", 3), ("Illegal Parking", 5), ("Treehouse", 0),
+    ("Pruning Request", 3), ("Missing / Knocked Down Sign", 5),
+    ("New / Modified Sign Request", 5), ("Install  New Signal", 2),
+    ("Dead Animal General", 7), ("Utility Contractor Complaints", 6),
+])
+def test_label_boundaries_and_ambiguous_services(label, group):
+    assert family(label) == group

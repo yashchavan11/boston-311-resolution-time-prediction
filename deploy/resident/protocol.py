@@ -60,6 +60,22 @@ def checked_vocabulary(words):
     return actual
 
 
+# Public labels only. Zero denotes a deliberate blank. The citywide catch-all
+# and coordinates are never valid geographic categories.
+NEIGHBORHOODS = (
+    "Allston", "Back Bay", "Bay Village", "Beacon Hill", "Brighton", "Charlestown", "Chinatown",
+    "Dorchester", "Downtown", "East Boston", "Fenway", "Hyde Park", "Jamaica Plain", "Leather District",
+    "Longwood", "Mattapan", "Mission Hill", "North End", "Roslindale", "Roxbury", "South Boston",
+    "South Boston Waterfront", "South End", "West End", "West Roxbury",
+)
+RESIDENT_SCHEMA = hashlib.sha256(compact([
+    CONTRACT, "open-report-v2", NEIGHBORHOODS, [7, 1], [0, 3600, MONTH], "state-method-tenth-days-area",
+    "minilm-ordered-terms", "remaining-language", "first-hour-area-only",
+])).hexdigest()
+RESIDENT_VERSION = int(RESIDENT_SCHEMA[:8], 16)
+accept(RESIDENT_VERSION != VERSION)
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class Features:
     service: int
@@ -67,9 +83,11 @@ class Features:
     age: int
     consent: bool
     terms: tuple[int, ...]
+    area: int | None = None
 
     def data(self):
-        return compact([VERSION, self.service, self.slot, self.age, self.consent, list(self.terms)])
+        parts = [self.service, self.slot, self.age, self.consent, list(self.terms)]
+        return compact([VERSION, *parts] if self.area is None else [RESIDENT_VERSION, *parts, self.area])
 
 
 def validate(raw: bytes, now: int, vocabulary_size: int) -> Features:
@@ -77,13 +95,20 @@ def validate(raw: bytes, now: int, vocabulary_size: int) -> Features:
     accept(type(raw) is bytes and 0 < len(raw) <= MAX_BYTES)
     accept(type(now) is int and 0 < now < 4102444800 and type(vocabulary_size) is int and 0 < vocabulary_size < 1000)
     accept(raw.count(b"[") == raw.count(b"]") == 2 and
-           re.fullmatch(rb"\[[0-9]{1,10},[0-9]{1,2},[0-9]{7,8},[0-9]{3,7},(?:true|false),\[(?:[0-9]{1,3}(?:,[0-9]{1,3})*)?\]\]", raw))
+           re.fullmatch(rb"\[[0-9]{1,10},[0-9]{1,2},[0-9]{7,8},[0-9]{1,7},(?:true|false),\[(?:[0-9]{1,3}(?:,[0-9]{1,3})*)?\](?:,[0-9]{1,2})?\]", raw))
     try:
-        version, service, slot, age, consent, words = json.loads(raw)
+        version, service, slot, age, consent, words, *extra = json.loads(raw)
     except (TypeError, ValueError, RecursionError):
         raise Invalid() from None
-    accept(version == VERSION and vocabulary_size == 660 and 0 <= service < len(SERVICES))
-    accept(300 <= age <= MONTH and 0 <= slot < 4102444800 // SLOT)
+    accept(vocabulary_size == 660 and 0 <= service < len(SERVICES))
+    area = None
+    if version == RESIDENT_VERSION:
+        accept(len(extra) == 1 and type(extra[0]) is int and 0 <= extra[0] <= len(NEIGHBORHOODS))
+        area = extra[0]
+        accept(age < 3600 or area == 0)
+    else:
+        accept(version == VERSION and not extra and age >= 300)
+    accept(0 <= age <= MONTH and 0 <= slot < 4102444800 // SLOT)
     # Five-minute filing slot plus elapsed seconds are potentially identifying.
     # Never retain them. Allow slot rounding and time spent fetching two responses.
     accept(-10 <= now - (slot * SLOT + age) <= SLOT + MAX_AGE)
@@ -92,16 +117,24 @@ def validate(raw: bytes, now: int, vocabulary_size: int) -> Features:
     # A dedicated serving rule, independent of the offline research calendar.
     # Everything at or before the completed holdout stays ineligible.
     accept(day >= "2026-12-23")
-    accept(type(consent) is bool and (age < 3600 or not consent))
+    accept(type(consent) is bool and (version == RESIDENT_VERSION or age < 3600 or not consent))
     accept(len(words) <= MAX_WORDS and (consent or not words))
     accept(all(type(i) is int and 0 <= i < vocabulary_size for i in words))
-    parsed = Features(service, slot, age, consent, tuple(words))
+    parsed = Features(service, slot, age, consent, tuple(words), area)
     accept(parsed.data() == raw)
     return parsed
 
 
+def route_name(features):
+    if features.age >= 3600:
+        return "remaining-language" if features.terms else "remaining"
+    if not features.consent:
+        return "structured"
+    return "language" if features.terms else "missing"
+
+
 def checked_answer(raw: bytes, features: Features):
-    """Only the displayed frequency and the pathway may leave the model."""
+    """A single tenth, its method, and only the negotiated deadline and area-use flag."""
     accept(type(raw) is bytes and 0 < len(raw) < 96)
     if raw == b'{"state":"limited"}':
         return raw
@@ -109,12 +142,20 @@ def checked_answer(raw: bytes, features: Features):
         item = json.loads(raw)
     except (TypeError, ValueError, RecursionError, UnicodeError):
         raise Invalid() from None
-    accept(type(item) is dict and set(item) == {"state", "method", "tenth"} and item["state"] == "ready")
+    keys = {"state", "method", "tenth"}
+    if features.area is not None:
+        keys.update(("days", "area"))
+    accept(type(item) is dict and set(item) == keys and item["state"] == "ready")
+    if features.area is not None:
+        accept(0 <= features.age <= MONTH and type(item["days"]) is int and item["days"] in (1, 7))
+        if features.age >= 3600:
+            accept(item["days"] == 7 and features.area == 0)
+        accept(type(item["area"]) is bool and (not item["area"] or features.area > 0))
+        if item["days"] == 1:
+            accept((not features.area or item["area"]) and (not features.consent or features.terms))
     maximum = 9 if features.age < 86400 else 6 if features.age <= 72 * 3600 else 3
     accept(type(item["tenth"]) is int and 1 <= item["tenth"] <= maximum)
-    method = ("remaining" if features.age >= 3600 else
-              "structured" if not features.consent else "language" if features.terms else "missing")
-    accept(item["method"] == method and compact(item) == raw)
+    accept(item["method"] == route_name(features) and compact(item) == raw)
     return raw
 
 

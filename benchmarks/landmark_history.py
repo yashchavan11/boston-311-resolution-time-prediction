@@ -20,7 +20,7 @@ LANDMARKS = np.array([HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, *(d * DAY for d in ra
 _FAMILIES = (
     r"pothole|sidewalk|curb|pavement|roadway|crosswalk|street defect|street repair|resurfac",
     r"street light|lighting|light outage|traffic signal|signal repair|streetlight|signal timing",
-    r"tree|prun|branch|park\b|groundskeeping|playground|horticultur|open space",
+    r"trees?\b|prun|branch|parks?\b|groundskeeping|playground|horticultur|open space",
     r"trash|dump|litter|debris|waste|clean|graffiti|recycl|cart\b|bin\b|collection|sweep",
     r"parking|vehicle|towing|transport|street sign|traffic|bik|bicycle|pedestrian|bus stop|meter\b",
     r"inspection|property|construction|housing|building|code |enforcement|landlord|structur|zoning",
@@ -34,10 +34,30 @@ def check(ok):
         raise ValueError("Invalid landmark inputs")
 
 
+# Explicit precedence for labels that can describe both an object and an activity.
+_OVERRIDES = {
+    "illegally blocked sidewalk": 1,
+    "broken park equipment": 3,
+    "street cleaning": 4,
+    "street sweeping": 4,
+    "street sign": 5,
+    "missing / knocked down sign": 5,
+    "new / modified sign request": 5,
+    "install new signal": 2,
+    "improper trash storage": 4,
+    "missed waste pick-up": 4,
+    "utility contractor complaints": 6,
+    "unauthorized signage": 6,
+}
+
+
 def family(name: str) -> int:
     """Frozen broad groupings from issue names alone. Zero is the residual pool."""
+    key = " ".join(name.casefold().split())
+    if key in _OVERRIDES:
+        return _OVERRIDES[key]
     for i, rule in enumerate(_FAMILIES, 1):
-        if re.search(rule, name, re.IGNORECASE):
+        if re.search(r"\b(?:" + rule + r")", key):
             return i
     return 0
 

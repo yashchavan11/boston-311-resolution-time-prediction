@@ -46,7 +46,14 @@ def verified(directory: Path):
         raw = path.read_bytes()
         protocol.accept(hashlib.sha256(raw).hexdigest() == pins[name])
         files["/" if name == "index.html" else "/" + name] = (mime, raw)
-    catalog = files["/catalog.js"][1]
+    size, _, _ = capabilities(files["/catalog.js"][1])
+    return files, size
+
+
+def capabilities(catalog):
+    """Validate the reader's own capabilities independently of a stale tab."""
+    if catalog is None:
+        return None, False, frozenset()
     prefix = b"const residentConfig="
     protocol.accept(catalog.startswith(prefix) and catalog.endswith(b";\n"))
     config = json.loads(catalog[len(prefix):-2], object_pairs_hook=gateway.distinct)
@@ -54,8 +61,19 @@ def verified(directory: Path):
     vocabulary = config["vocabulary"]
     protocol.accept(0 < len(vocabulary) < 1000 and sorted(set(vocabulary)) == vocabulary)
     protocol.accept(config["version"] == protocol.VERSION)
+    enabled = "v2" in config
+    services = []
+    if enabled:
+        choice = config["v2"]
+        protocol.accept(type(choice) is dict and set(choice) == {"version", "areas", "services"})
+        protocol.accept(type(choice["version"]) is int and choice["version"] == protocol.RESIDENT_VERSION)
+        protocol.accept(choice["areas"] in ([], list(protocol.NEIGHBORHOODS)))
+        services = choice["services"]
+        protocol.accept(type(services) is list and bool(services) == bool(choice["areas"]))
+        protocol.accept(all(type(k) is int and 0 <= k < len(protocol.SERVICES) for k in services))
+        protocol.accept(services == sorted(set(services)))
     protocol.checked_vocabulary(vocabulary)
-    return files, len(vocabulary)
+    return len(vocabulary), enabled, frozenset(services)
 
 
 def origin_ok(scope, local):
@@ -74,6 +92,9 @@ def origin_ok(scope, local):
 class Reader(gateway.Gateway):
     def __init__(self, assets, worker, predictor, vocabulary_size, *, local=False, board=None):
         super().__init__(assets, worker, local=local)
+        body = assets["/catalog.js"][1] if "/catalog.js" in assets else None
+        size, self.v2, self.area_services = capabilities(body)
+        protocol.accept(size is None or vocabulary_size == size)
         self.board = BoardReader() if board is None else board
         self.predictor = predictor
         self.size = vocabulary_size
@@ -112,6 +133,9 @@ class Reader(gateway.Gateway):
                 label, = [name for name in gateway.PINS if raw == protocol.compact({"example": name})]
                 return await self.dispatch(label, self.worker, gateway.minimize, receive, send)
             features = protocol.validate(raw, int(time.time()), self.size)
+            if features.area is not None:
+                protocol.accept(self.v2)
+                protocol.accept(not features.area or features.service in self.area_services)
         except (ValueError, KeyError, TypeError, TimeoutError):
             return await gateway.send_reply(send, 400, gateway.REFUSED)
         return await self.dispatch(features, self.predictor, lambda current, reply: protocol.checked_answer(reply, current),

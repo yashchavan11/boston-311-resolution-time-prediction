@@ -37,7 +37,7 @@ def release_age(wall):
 
 
 class Structural:
-    """The original joint model without a neighborhood, plus same-slot survival counts."""
+    """Joint tree and same-slot counts with a fixed, area-unspecified history template."""
 
     def __init__(self, arrays):
         import lightgbm
@@ -55,15 +55,17 @@ class Structural:
         check(self.state.shape[0] == self.slot.shape[0] and self.slot.shape[1:] == (3, 3))
         check(all(arrays["allowed"][i] for i in self.roster.values()))
 
-    def forecast(self, service, wall):
+    def forecast(self, service, wall, *, neighborhood=None):
         index = self.roster[service]
+        if neighborhood is not None:
+            check(type(neighborhood) is str and neighborhood in self.meta["categories"]["neighborhood"])
         frame = pd.DataFrame([self.state[index]], columns=self.meta["numerical"])
         for field, value in calendar_features(pd.Series([wall])).items():
             frame[field] = value
         frame["state_age_hours"] = release_age(wall)
         frame["service"] = service
-        # build_features maps unavailable areas to this category before tree encoding.
-        frame["neighborhood"] = UNKNOWN
+        # A known category alone never changes the stored historical workloads.
+        frame["neighborhood"] = UNKNOWN if neighborhood is None else neighborhood
         frame["from_legacy_system"] = 0.
         key = time_slot(frame)[0]
         column = self.meta["slot_order"].index(key)
@@ -114,8 +116,19 @@ class HistoricalModel:
         finally:
             self.lock.release()
 
-    def _forecast(self, obs, mode, *, allow_words=False):
+    def intake_deadlines(self, observation, *, allow_words=False, neighborhood=None):
+        """Internal probabilities for a reviewed selector. Never a public response."""
+        if not self.lock.acquire(timeout=10):
+            return {"reason": "quality"}
+        try:
+            return self._forecast(observation, "intake", allow_words=allow_words,
+                                  neighborhood=neighborhood, include_deadlines=True)
+        finally:
+            self.lock.release()
+
+    def _forecast(self, obs, mode, *, allow_words=False, neighborhood=None, include_deadlines=False):
         check(mode in self.entries)
+        check(mode == "intake" or (neighborhood is None and not include_deadlines))
         if obs.service not in self.ref.roster:
             return {"reason": "support"}
         activation, experts, weights, fits, transform = self.entries[mode]
@@ -135,7 +148,10 @@ class HistoricalModel:
             kind = np.array([day_kind(wall)])
             p = self.daypart[group, kind, bands(minute)]
             known["daypart"] = p
-            known["incumbent"] = self.ref.forecast(obs.service, wall)
+            if neighborhood is None:
+                known["incumbent"] = self.ref.forecast(obs.service, wall)
+            else:
+                known["incumbent"] = self.ref.forecast(obs.service, wall, neighborhood=neighborhood)
             clock = clock_features(dow, kind, minute, p, self.workload[group])
         else:
             status, mean, survival = historical_gate(i, start.weekday(), age, self.history)
@@ -158,8 +174,13 @@ class HistoricalModel:
             vectors = self.encoder([content]) if used else np.zeros((1, 768), np.float16)
             check(vectors.shape == (1, 768) and np.isfinite(vectors).all())
             known.update(predict_experts(fits, transform, clock, present, vectors, group, p))
-            week = np.stack([known[name] for name in experts], axis=2) @ weights
+            curve = np.stack([known[name] for name in experts], axis=2) @ weights
         else:
-            week = known["incumbent"]
-        probabilities(week)
-        return {"reason": "ready", "week": float(week[0, 2]), "method": activation, "used_text": used}
+            curve = known["incumbent"]
+        probabilities(curve)
+        if include_deadlines:
+            used_area = neighborhood is not None and (
+                activation == "incumbent" or weights[experts.index("incumbent")] > 1.e-8)
+            return {"reason": "ready", "probabilities": tuple(map(float, curve[0])),
+                    "method": activation, "used_text": used, "used_area": bool(used_area)}
+        return {"reason": "ready", "week": float(curve[0, 2]), "method": activation, "used_text": used}

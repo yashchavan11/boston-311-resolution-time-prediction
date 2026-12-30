@@ -109,11 +109,11 @@ def fixtures():
     js = files["app.js"].decode()
     stub = Path(__file__).with_suffix(".js").read_text(encoding="utf8")
     js = replace_once(js, "const checkCity=policy.makeReader(fetch.bind(window),Date.now,performance.now.bind(performance));", stub)
-    js = replace_once(js, "Check your Boston 311 report and see how much longer it might stay open.",
+    js = replace_once(js, "Check a public Boston 311 report and see how long it might stay open.",
                       "Choose a generated report to explore the result screen.")
     js = replace_once(js, "Choose an issue and change the wait to see what the model predicts.",
                       "Choose an issue and change the wait to see an illustrative answer.")
-    js = replace_once(js, "Only selected words go to the model when you confirm. No photos, address or City notes.",
+    js = replace_once(js, "Your browser filters the description. No photos, address or City notes are sent.",
                       "Only the local test server receives the selected words.")
     js = replace_once(js, "Only selected words go to the model. Leave out personal details.",
                       "Only the local test server receives the selected words.")

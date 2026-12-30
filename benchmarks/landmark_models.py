@@ -58,8 +58,8 @@ class Residual:
             if y[:, j].min() == y[:, j].max():
                 models.append(None)
                 continue
-            data = lgb.Dataset(x, label=y[:, j], categorical_feature=list(categorical),
-                               init_score=offsets[:, j], free_raw_data=True)
+            data = lgb.Dataset(x, label=np.ascontiguousarray(y[:, j]), categorical_feature=list(categorical),
+                               init_score=np.ascontiguousarray(offsets[:, j]), free_raw_data=True)
             models.append(lgb.train({**OPTIONS, "num_threads": threads}, data, num_boost_round=ROUNDS))
         return cls(tuple(models), x.shape[1])
 

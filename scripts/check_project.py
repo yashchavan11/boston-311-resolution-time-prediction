@@ -48,6 +48,7 @@ COMPANION = {"b311/resident_lab/" + name for name in (
     "inputs.py", "installed.py", "panel.html", "predict.py", "resident.css", "resident.js",
     "service.py", "sources.py", "domain.py", "examples.py", "language.py",
     "encoder.py", "array_bert.py", "portable.py", "trial.py", "gallery.py",
+    "adjustment.py", "mini.py", "mini_forecast.py",
 )}
 SCENES = {
     "deploy/resident/art/animal.png": "164149cb5e3a71fda13d54bcdf94b3c4470d821d17676084ba0c47c9f4808e21",

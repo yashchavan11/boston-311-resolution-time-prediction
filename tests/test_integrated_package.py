@@ -60,7 +60,8 @@ def test_separate_images_and_inputs():
 
 @pytest.mark.skipif(not shutil.which("node"),reason="requires Node.js 22 or later")
 def test_unified_guide_consent_and_examples_never_send_real_references():
-    data = {"config": assemble.catalog(), "replies": {key: json.loads(invented(key)) for key in assemble.EXAMPLES}}
+    data = {"config": assemble.catalog(), "upgrade": assemble.catalog(v2=True, areas=True, area_services=tuple(range(len(protocol.SERVICES)))),
+            "replies": {key: json.loads(invented(key)) for key in assemble.EXAMPLES}}
     proc = subprocess.run([shutil.which("node"), "tests/js/unified_guide.cjs"],
                           cwd=Path(__file__).resolve().parents[1], input=protocol.compact(data),
                           capture_output=True, timeout=25)
@@ -87,3 +88,23 @@ console.log("pass");
     proc = subprocess.run([shutil.which("node"),"-e",program],cwd=Path(__file__).resolve().parents[1],
                           input=protocol.compact(assemble.catalog()),capture_output=True,timeout=25)
     assert proc.returncode == 0 and proc.stdout.strip()==b"pass", proc.stderr.decode()[:500]
+
+
+@pytest.mark.parametrize("areas", [False, True])
+def test_choice_catalog_requires_exact_labels_and_contract(tmp_path, areas):
+    folder = tmp_path.resolve() / "web"
+    pins = assemble.write(folder, v2=True, areas=areas, area_services=(0,) if areas else ())
+    (tmp_path / "web-pins.json").write_bytes(protocol.compact(pins))
+    files, _ = app.verified(tmp_path.resolve())
+    assert len(files) == 7
+    for alt in ({"version": True, "areas": []},
+                {"version": protocol.RESIDENT_VERSION, "areas": ["Other"]},
+                {"version": protocol.RESIDENT_VERSION, "areas": [], "location": True}):
+        catalog = assemble.catalog()
+        catalog["v2"] = alt
+        data = b"const residentConfig=" + protocol.compact(catalog) + b";\n"
+        (folder / "catalog.js").write_bytes(data)
+        pins["catalog.js"] = hashlib.sha256(data).hexdigest()
+        (tmp_path / "web-pins.json").write_bytes(protocol.compact(pins))
+        with pytest.raises(protocol.Invalid):
+            app.verified(tmp_path.resolve())

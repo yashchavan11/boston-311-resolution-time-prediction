@@ -8,6 +8,7 @@ Start with the [live guide](https://boston311waits.web.app/). The same page can 
 | Rehearse a successful match without a real report | [Local instructions](reproducing.md#choose-the-right-demonstration) | [Invented reports](../benchmarks/service/invented_guide.py) and [cross-service tests](../tests/test_live_forecast.py) |
 | Understand missing predictions | [Coverage and forecast limits](product/coverage.md) | [Browser routing](../deploy/resident/lookup.js) and [model checks](../b311/resident_lab/conditional.py) |
 | Test optional neighborhood and shorter deadlines | [Landmark experiment](product/landmark-replay.md) | [Generated history and replay](../benchmarks/landmark_replay.py) |
+| Inspect the new open-report model | [Matched historical comparison](product/resident-model-review.md) | [MiniLM and remaining-time heads](../b311/resident_lab/mini_forecast.py) |
 | Decide when a new clock is needed | [Reopening and transfer study](product/episode_clocks.md) | [Synthetic episode benchmark](../benchmarks/episode_clocks.py) |
 | Assess what description content added | [Historical intake comparisons](product/after-filing-study.md) | [Ensemble](../b311/resident_lab/ensemble.py) and [CPU parity](product/cpu-parity.md) |
 | Test how a photo correction can fail | [Missing labels and reversals](product/visual-increment.md) | [Synthetic comparison](../benchmarks/visual_increment.py) and [monitoring counterexample](../benchmarks/visual_alarm.py) |

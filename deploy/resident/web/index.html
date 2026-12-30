@@ -24,7 +24,7 @@
   <section class="story" aria-labelledby="page-question">
     <div class="eyebrow">Independent guide</div>
     <h1 id="page-question">What happens next?</h1>
-    <p class="intro" id="intro-text">Check your Boston 311 report and see how much longer it might stay open.</p>
+    <p class="intro" id="intro-text">Check a public Boston 311 report and see how long it might stay open.</p>
     <div class="picture" id="picture" aria-hidden="true"></div>
   </section>
   <section class="surround" aria-label="Your request">
@@ -41,12 +41,12 @@
             <label class="field-title" for="reference">Boston 311 report number</label>
             <div class="input-wrap">
               <input id="reference" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
-                autocorrect="off" maxlength="32" placeholder="Enter your confirmation number" aria-describedby="lookup-note" required>
+                autocorrect="off" maxlength="32" placeholder="Enter a report number" aria-describedby="lookup-note" required>
               <button id="erase-ref" type="button" aria-label="Clear report number" hidden>×</button>
             </div>
             <p class="hint" id="lookup-note">Your browser sends the number directly to Boston.</p>
             <div class="consent">
-              <label class="check"><input type="checkbox" id="lookup-words" aria-describedby="lookup-terms" autocomplete="off"><span>Use my report description <span class="muted">Optional</span></span></label>
+              <label class="check"><input type="checkbox" id="lookup-words" aria-describedby="lookup-terms" autocomplete="off"><span>Use words from this report <span class="muted">Optional</span></span></label>
               <p class="small muted" id="lookup-terms">For open reports filed 5–59 minutes ago. Only selected words go to the model, after you confirm.</p>
             </div>
             <button type="submit" class="next full" id="check">Check report <span aria-hidden="true">→</span></button>
@@ -75,6 +75,11 @@
               <option value="reopened">Reopened</option>
               <option value="unknown">I’m not sure</option>
             </select>
+            <div id="manual-district-wrap" hidden>
+                <label class="field-title" for="manual-district">Neighborhood of the issue <span class="muted">Optional</span></label>
+                <select id="manual-district" autocomplete="off" aria-describedby="manual-district-note"></select>
+                <p class="small muted" id="manual-district-note">If you choose one, the model receives that neighborhood.</p>
+              </div>
             <div id="manual-early" class="consent">
               <label class="check"><input type="checkbox" id="manual-words" aria-describedby="manual-help" disabled><span>Include a description <span class="muted">Optional</span></span></label>
               <p class="small muted" id="manual-help">Available for open reports filed 5–59 minutes ago.</p>
@@ -98,6 +103,11 @@
             <div id="example-controls">
               <label class="field-title" for="sample-age">How long has it been open?</label>
               <select id="sample-age"></select>
+              <div id="sample-district-wrap" hidden>
+                <label class="field-title" for="sample-district">Neighborhood of the issue <span class="muted">Optional</span></label>
+                <select id="sample-district" autocomplete="off" aria-describedby="sample-district-note"></select>
+                <p class="small muted" id="sample-district-note">If you choose one, the model receives that neighborhood.</p>
+              </div>
               <div class="consent">
                 <label class="check"><input type="checkbox" id="sample-words" aria-describedby="sample-help" autocomplete="off"><span>Use the sample description <span class="muted">Optional</span></span></label>
                 <p class="small muted" id="sample-help"></p>
@@ -116,8 +126,13 @@
           <div class="between"><span class="pill" id="state"></span><span class="asof" id="checked"></span></div>
           <h2 id="headline"></h2><p class="body" id="summary"></p><p class="hint" id="caveat"></p>
           <p class="basis" id="basis" hidden></p>
+          <div id="lookup-district-wrap" hidden>
+                <label class="field-title" for="lookup-district">Neighborhood of the issue <span class="muted">Optional</span></label>
+                <select id="lookup-district" autocomplete="off" aria-describedby="lookup-district-note"></select>
+                <p class="small muted" id="lookup-district-note">If you choose one, the model receives that neighborhood.</p>
+              </div>
           <div class="consent" id="word-option" hidden>
-            <label class="check"><input id="words" type="checkbox" autocomplete="off" aria-describedby="word-note"><span>Use my report description <span class="muted">Optional</span></span></label>
+            <label class="check"><input id="words" type="checkbox" autocomplete="off" aria-describedby="word-note"><span>Use words from this report <span class="muted">Optional</span></span></label>
             <p class="small muted" id="word-note"></p>
           </div>
           <button type="button" class="next full" id="confirm" hidden>Yes, estimate the wait</button>
@@ -161,11 +176,12 @@
   <div class="prose">
     <div><h3>What the prediction means</h3>
     <p>We estimate when a report may be marked closed. The repair may still need attention. The City’s tracker is the official source.</p>
-    <p>In the first hour, the model estimates closure within a week of filing for reports still open at five minutes. Later, it compares similar reports that had already waited as long as yours.</p>
+    <p id="guide-deadline">In the first hour, the model estimates closure within a week of filing for reports still open at five minutes. Later, it compares similar reports that had already waited as long as yours.</p>
     <p>For open reports, we use historical patterns through November 22, 2026. We can’t see today’s queue. We skip the number when a comparison would be unreliable.</p></div>
     <div><h3>What gets sent</h3>
     <p>When you choose a lookup, your browser asks Boston directly. Boston receives the report number and connection information and returns its public record to your browser. We don’t display its description, photos, address or notes.</p>
-    <p>After you confirm, the model gets the issue type, a five-minute filing window and the wait in seconds. These can narrow down when you filed. Manual entry skips the City lookup.</p>
+    <p id="area-privacy" hidden>For recent reports, you can choose the neighborhood of the issue. We send your choice to the model. We don’t infer it from a street address.</p>
+    <p>After you confirm, the model gets the issue type, a five-minute filing window and the wait in seconds. These can narrow down when the report was filed. Manual entry skips the City lookup.</p>
     <p>For open reports 5–59 minutes old, you can choose to include a description. Your browser sends only selected words, in order. Filtering can change the estimate. Leave personal details out. The model gets no report number, address, photos or City notes.</p>
     <p>Switching away clears the details. We don’t save your report or prediction, or use them for training. Google hosts this guide. Boston and Google may keep their own connection records.</p></div>
   </div>

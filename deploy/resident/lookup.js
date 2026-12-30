@@ -72,10 +72,10 @@ function residentPolicy(config) {
     const index=services.indexOf(service);
     const answer={service:index<0?null:service,opened,checked:now,status,age};
     if(status!=="open")return {...answer,reason:status};
-    if(age<300)return {...answer,reason:"first"};
+    if(!config.v2&&age<300)return {...answer,reason:"first"};
     if(elapsed>2592000000||date<"2026-12-23")return {...answer,reason:"old"};
     if(index<0)return {...answer,reason:"unsupported"};
-    const consent=mayUseText===true&&age<3600;
+    const consent=mayUseText===true&&(!!config.v2||age<3600);
     const terms=consent?filtered(value):[];
     // The reference, notes, media and unconstrained strings cannot enter this array.
     return {...answer,reason:"eligible",features:[config.version,index,Math.floor(opened/300000),age,consent,terms]};
@@ -127,7 +127,7 @@ function residentPolicy(config) {
     else if(transferred)status="transferred";
     else if(reopened&&status!=="closed")status="reopened";
     return make(item.service_name,opened,now,status,mayUseText,
-      mayUseText===true&&status==="open"&&now-opened<3600000?item.description:null);
+      mayUseText===true&&status==="open"&&(config.v2||now-opened<3600000)?item.description:null);
   }
   function displayMillis(info,now){
     // A slow model response may cross an eligibility or display-cap boundary.
@@ -143,14 +143,35 @@ function residentPolicy(config) {
       elapsed<=259200000?259200001:2592000001;
     return Math.max(0,Math.min(observationEnd,info.opened+end)-now);
   }
+  function options(info,area=0) {
+    require(Number.isInteger(area)&&area>=0);
+    if(!config.v2||info.reason!=="eligible"){
+      require(area===0);
+      return info;
+    }
+    const f=info.features;
+    require(Array.isArray(f)&&f.length===6&&f[0]===config.version&&f[3]===info.age);
+    require(area<=config.v2.areas.length&&Number.isInteger(config.v2.version));
+    require(!area||(info.age<3600&&config.v2.services.includes(f[1])));
+    // The index comes only from the visible selection, never a City address or location.
+    return {...info,features:[config.v2.version,...f.slice(1),area]};
+  }
   function verified(item,info){
     require(info.reason==="eligible"&&item&&typeof item==="object"&&!Array.isArray(item));
     if(item.state==="limited"&&Object.keys(item).length===1)return {...info,reason:"limited"};
     const f=info.features;
-    const method=f[3]>=3600?"remaining":!f[4]?"structured":f[5].length?"language":"missing";
+    const method=f[3]>=3600?(f[5].length?"remaining-language":"remaining"):!f[4]?"structured":f[5].length?"language":"missing";
     const max=f[3]<86400?9:f[3]<=259200?6:3;
     require(item.method===method && item.state==="ready"&&Number.isInteger(item.tenth)&&item.tenth>=1&&item.tenth<=max);
-    require(Object.keys(item).sort().join(",")==="method,state,tenth");
+    if(f.length===7){
+      require(config.v2&&f[0]===config.v2.version&&f[3]>=0&&f[3]<=2592000);
+      if(f[3]>=3600)require(item.days===7&&f[6]===0);
+      require(Object.keys(item).sort().join(",")==="area,days,method,state,tenth");
+      require([1,7].includes(item.days)&&typeof item.area==="boolean"&&(!item.area||f[6]>0));
+      if(item.days===1)require((!f[6]||item.area)&&(!f[4]||f[5].length>0));
+      return {...info,reason:"ready",tenth:item.tenth,method,days:item.days,area:item.area};
+    }
+    require(f.length===6&&f[0]===config.version&&Object.keys(item).sort().join(",")==="method,state,tenth");
     return {...info,reason:"ready",tenth:item.tenth,method};
   }
   function manual(service,when,now,description){
@@ -175,13 +196,14 @@ function residentPolicy(config) {
     require(Object.hasOwn(samples,key));
     const [service,name,seconds,description]=samples[key];
     require(services.includes(service));
-    return {service,name,seconds,description};
+    // The new model can illustrate a freshly confirmed report. Leave older tabs unchanged.
+    return {service,name,seconds:config.v2&&key==="bin"?120:seconds,description};
   }
-  const waits=Object.freeze([1800,14400,43200,86400,172800,604800]);
+  const waits=Object.freeze([...(config.v2?[120]:[]),1800,14400,43200,86400,172800,604800]);
   function sampleRequest(key,seconds,now,include){
     const {service,description}=sampleInfo(key);
     require(waits.includes(seconds)&&Number.isSafeInteger(now));
-    require(typeof include==="boolean"&&(!include||seconds<3600));
+    require(typeof include==="boolean"&&(!include||config.v2||seconds<3600));
     const record=make(service,now-seconds*1000,now,"open",include,description);
     require(record.reason==="eligible"&&(!include||record.features[5].length>0));
     return record;
@@ -250,7 +272,7 @@ function residentPolicy(config) {
       catch(e){throw new Error(e.message==="restricted"?"restricted":"unavailable");}
     };
   }
-  return Object.freeze({canonical,project,manual,filtered,verified,displayMillis,makeReader,wall,limitedText,
+  return Object.freeze({canonical,project,manual,filtered,options,verified,displayMillis,makeReader,wall,limitedText,
     sampleKeys:Object.freeze(Object.keys(samples)),sampleInfo,sampleRequest,sampleWaits});
 }
 if(typeof module==="object"&&module.exports)module.exports=residentPolicy;
