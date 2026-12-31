@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 from deploy.resident import app, assemble, package, protocol, worker
-from benchmarks.service.invented_guide import invented
+from benchmarks.service.invented_guide import fixtures, invented
 
 
 def test_verified_browser_inventory(tmp_path):
@@ -60,7 +60,9 @@ def test_separate_images_and_inputs():
 
 @pytest.mark.skipif(not shutil.which("node"),reason="requires Node.js 22 or later")
 def test_unified_guide_consent_and_examples_never_send_real_references():
-    data = {"config": assemble.catalog(), "upgrade": assemble.catalog(v2=True, areas=True, area_services=tuple(range(len(protocol.SERVICES)))),
+    offline = fixtures()
+    walkthrough = {"html": offline["/"][1].decode(), "app": offline["/app.js"][1].decode()}
+    data = {"walkthrough": walkthrough, "config": assemble.catalog(), "upgrade": assemble.catalog(v2=True, areas=True, area_services=tuple(range(len(protocol.SERVICES)))),
             "replies": {key: json.loads(invented(key)) for key in assemble.EXAMPLES}}
     proc = subprocess.run([shutil.which("node"), "tests/js/unified_guide.cjs"],
                           cwd=Path(__file__).resolve().parents[1], input=protocol.compact(data),

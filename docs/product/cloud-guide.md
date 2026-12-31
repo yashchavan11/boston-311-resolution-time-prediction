@@ -43,7 +43,7 @@ The predicted event is a qualifying recorded closure. It cannot establish that a
 
 Choose **Try an example**, select a wait and run the model. Each of the ten open reports uses the same feature endpoint as a confirmed request. Use the two-minute example with a neighborhood and selected words. Switch to a four-hour wait and opt in again. The area selector disappears when that feature is unavailable. Both estimates may round to the same number.
 
-Choose **Change** and **Why no estimate?** to see five distinct [fictional scenarios](../../b311/resident_lab/examples.py) with a next step. The original ten fixed fingerprints remain a compatibility test. The [offline walkthrough](../../benchmarks/service/invented_guide.py) demonstrates the earlier interface with generated records and fixed replies. Use [the public examples](https://boston311waits.web.app/#reported) for the fitted model.
+Choose **Change** and **Why no estimate?** to see five distinct [fictional scenarios](../../b311/resident_lab/examples.py) with a next step. The original ten fixed fingerprints remain a compatibility test. The [offline walkthrough](../../benchmarks/service/invented_guide.py) uses the current form controls with generated records and fixed replies. A visitor can change inputs without sending a request to Boston. Use [the public examples](https://boston311waits.web.app/#reported) for the fitted model.
 
 ## Release and isolation
 

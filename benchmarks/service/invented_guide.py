@@ -56,13 +56,12 @@ class InventedBoard:
 
 def response(features):
     """Illustrative values kept identical across consent choices."""
-    if features.age >= 3600:
-        method = "remaining"
-    elif features.consent:
-        method = "language" if features.terms else "missing"
-    else:
-        method = "structured"
-    return protocol.compact(dict(state="ready", method=method, tenth=3 if features.age >= 3600 else 5))
+    value = dict(state="ready", method=protocol.route_name(features), tenth=3 if features.age >= 3600 else 5)
+    if features.area is not None:
+        # Exercise the current response shape. No input is evidence for this
+        # fictional result, even when the visitor selects a neighborhood.
+        value.update(days=7, area=False)
+    return protocol.compact(value)
 
 
 def replace_once(text, original, revised):
@@ -71,9 +70,18 @@ def replace_once(text, original, revised):
     return text.replace(original, revised)
 
 
+def replace_region(text, first, following, revised):
+    """Keep the hosted renderer intact. Refuse to patch a changed or ambiguous boundary."""
+    if text.count(first) != 1 or text.count(following) != 1:
+        raise ValueError("Check the walkthrough boundary")
+    start = text.index(first)
+    stop = text.index(following, start + len(first))
+    return text[:start] + revised + text[stop:]
+
+
 def fixtures():
-    """Decorate a fresh client build and replace its City transport in memory."""
-    files = assemble.build()
+    """Use the current browser contract with no model, visitor data or City client."""
+    files = assemble.build(v2=True, areas=True, area_services=tuple(range(len(protocol.SERVICES))))
     html = files["index.html"].decode()
     source, = re.findall(r'<input id="reference"[^>]+>', html)
     choices = ("Recent pothole", "Streetlight out for 12 hours", "Closed park report", "Transferred fallen branch",
@@ -95,11 +103,24 @@ def fixtures():
                         'The local test server receives filtered words, issue type and timing.')
     html = replace_once(html, 'Only selected words go to the model, after you confirm.',
                         'Only selected words go to the local test server, after confirmation.')
-    start = html.index('<div><h3>What gets sent</h3>')
-    end = html.index('</div>', start)
-    html = html[:start] + ('<div><h3>Local walkthrough</h3><p>This exercise simulates the public interface. '
-                            'The data and responses are invented. The model and City connections are disabled. '
-                            'Links to official services open separate websites.</p>') + html[end:]
+    html = replace_once(html, 'Check a public Boston 311 report and see how long it might stay open.',
+                        'Choose an invented report. The answers are fixed for this walkthrough.')
+    html = replace_once(html, 'Boston 311 Wait Times · Check your report', 'Boston 311 · Offline walkthrough')
+    html = replace_once(html, 'aria-describedby="result-service state checked summary caveat"',
+                        'aria-describedby="result-service state checked summary caveat basis"')
+    label = 'If you choose one, the model receives that neighborhood.'
+    if html.count(label) != 3:
+        raise ValueError("Check the three area controls")
+    html = html.replace(label, 'Try a sample neighborhood. It will not change the fixed answer.')
+    html = replace_region(
+        html, '<div><h3>What the prediction means</h3>', '</details>\n</main>',
+        '<div><h3>How to try the example</h3>'
+        '<p>Change the wait from two minutes to four hours. Watch where the week starts.</p>'
+        '<p id="guide-deadline">All numbers are invented. Nothing here predicts a real outcome.</p></div>'
+        '<div><h3>What stays local</h3><p>Only use fictional details. The local server receives '
+        'the selected options. It has no City lookup or fitted model.</p>'
+        '<p id="area-privacy" hidden>Words and neighborhoods exercise the form without changing the answer.</p>'
+        '<p>Official links open separate websites.</p></div></div>\n')
     files["index.html"] = html.encode()
     files["resident.css"] += (b"\n.practice{max-width:65rem;margin:10px auto;padding:12px 16px;"
                               b"color:#172b29;background:#ffe2a8;border-radius:12px;font:600 1rem/1.4 system-ui}"
@@ -117,11 +138,30 @@ def fixtures():
                       "Only the local test server receives the selected words.")
     js = replace_once(js, "Only selected words go to the model. Leave out personal details.",
                       "Only the local test server receives the selected words.")
-    js = replace_once(js, '$("basis").hidden=!numerical;', '$("basis").hidden=true;')
+    js = replace_region(js, '$("guide-deadline").textContent=', 'if(districts.length){', '')
+    js = replace_once(js, "Try it with or without selected words. Rounding can give the same answer.",
+                      "The sample description does not change this fixed answer.")
+    js = replace_region(js, '$("basis").hidden=!numerical;', '$("explain-title").textContent=',
+                        '$("basis").hidden=false;\n'
+                        '    $("basis").textContent="Illustration only. No live forecast.";\n    ')
+    js = replace_once(js, 'detail("Historical records through","Nov 22, 2026");',
+                      'detail("Source","Invented example");')
+    js = replace_once(js, 'heading="About "+info.tenth+" in 10";',
+                      'heading="Example · About "+info.tenth+" in 10";')
+    js = replace_once(js, '"Entered · ":"Retrieved · "', '"Entered · ":"Simulated · "')
+    js = replace_once(js, 'manualReport?"Calculated":"Retrieved"', 'manualReport?"Entered":"Simulated"')
+    js = js.replace("Starting the model. This can take about 15 seconds…", "Preparing the local example…")
+    js = js.replace("Calculating your estimate…", "Preparing the local example…")
     js = replace_once(js, '$("method").textContent=method;',
                       '$("method").textContent=info.reason==="match"?"Review the invented details before continuing.":'
                       '"Illustration only. No City lookup or trained model was used.";')
     files["app.js"] = js.encode()
+    planning = replace_once(files["beta.js"].decode(), '"City records through "', '"Example clock · "')
+    planning = replace_once(planning, 'const subject = node("span", selected, "sr-only");',
+                            'const subject = node("span", "Illustration only · " + selected, "sr-only");')
+    planning = replace_once(planning, 'Accuracy for new filings is still being checked.',
+                            'Fixed example. No City records or model were used.')
+    files["beta.js"] = planning.encode()
     return {("/" if f == "index.html" else "/"+f): (app.MEDIA[f], data) for f, data in files.items()}
 
 

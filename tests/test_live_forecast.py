@@ -77,6 +77,11 @@ def test_offline_guide_stays_local_with_identical_protocol_and_invented_answers(
                 if asset == "index.html":
                     assert b"Invented reports and fixed answers" in raw
                     assert b'<select id="reference"' in raw and b'<input id="reference"' not in raw
+                    assert b"All numbers are invented" in raw and b"historical patterns" not in raw
+                    assert b"5\xe2\x80\x9359 minutes" not in raw
+                if asset == "beta.js":
+                    assert b"Fixed example" in raw and b"City records through" not in raw
+                    assert b"Illustration only" in raw
                 if asset == "app.js":
                     assert b"makeReader(fetch" not in raw and b"const checkCity=async" in raw
             status, grid, _ = await wire(server, "/decisions.json", method="GET", **options)
@@ -90,6 +95,13 @@ def test_offline_guide_stays_local_with_identical_protocol_and_invented_answers(
                     status, raw, _ = await wire(server, "/v1/forecast", body, **options)
                     assert status == 200 and json.loads(raw)["method"] == expected
                     assert (await wire(server, "/v1/forecast", body))[0] == 400
+                for age, area, expected in ((120, 2, "language"), (14400, 0, "remaining-language")):
+                    body = protocol.compact([protocol.RESIDENT_VERSION, *form(age, True, [2])[1:], area])
+                    status, raw, _ = await wire(server, "/v1/forecast", body, **options)
+                    assert status == 200 and json.loads(raw) == dict(
+                        method=expected, state="ready", days=7, area=False, tenth=5 if age == 120 else 3)
+                later_area = [protocol.RESIDENT_VERSION, *form(3600)[1:], 2]
+                assert (await wire(server, "/v1/forecast", protocol.compact(later_area), **options))[0] == 400
             assert (await wire(server, "/case", method="GET", **options))[0] == 404
         finally:
             async def end():

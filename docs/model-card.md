@@ -1,6 +1,6 @@
 # Model card · Boston 311 closure forecasts
 
-**Intended use.** Help someone filing a non-emergency service request understand how long similar cases stayed open in City records. The filing model estimates a probability distribution over recorded closure times. A separate experimental method handles a request already known to be open. The runnable examples use invented cases.
+**Intended use.** Help someone filing a non-emergency service request understand how long similar cases stayed open in City records. The filing model estimates a distribution over recorded closure times. The [hosted service](product/cloud-guide.md) also forecasts for reports known to be open. It uses a separate conditional model after one hour. Both open-report paths can use optional MiniLM text features. Local examples use invented cases.
 
 A closure can mean acknowledgment without field work. Treat the estimate as context when deciding when to check back. It cannot confirm repairs, promise a deadline, prioritize work or determine eligibility for City services.
 
@@ -49,24 +49,30 @@ The blank neighborhood option takes a missing-category path through the tree. It
 
 ## What the filing screen allows
 
-- **History.** The [support rule](../b311/release.py) counts earlier openings in a 56-day window ending each deadline's length before the cutoff. A service needs at least 100 for each of days 1, 3 and 7, plus at least 30 for day 30. Initial support precedes release restrictions. Illegal Graffiti is withheld. The independent 30-day check is pending.
-- **Timing.** Prediction uses the start of the five-minute step. The filing API warns when the source is over 48 hours old and withholds forecasts after 96 hours or for a future source. A delivery channel may impose a tighter freshness limit.
+- **History.** The [support rule](../b311/release.py) counts earlier openings in a 56-day window ending each deadline's length before the cutoff. A service needs at least 100 for each of days 1, 3 and 7, plus at least 30 for day 30. For a [published filing table](../benchmarks/service/filing_trial.py), each of the first three deadlines must also have at least 11 closures and 11 other outcomes. Initial support precedes those restrictions. Illegal Graffiti is withheld. The independent 30-day check is pending.
+- **Timing.** The [hosted filing reader](../deploy/reader/filing.py) uses the start of a five-minute slot. It rejects a table ending more than 36 hours after the source time or outside its permitted window. The separate [local API](api.md) warns after 48 hours and withholds forecasts after 96 hours or for a future source.
 - **Wording.** [Five service types](../b311/serving/filing.py) can show the rounded time at which the interpolated curve reaches 50%. “Under an hour” describes a middle estimate. An unavailable median or one depending on an unchecked deadline falls back to a frequency. Seventeen other types use frequencies directly.
 - **Frequencies.** [Display rules](../b311/serving/display.py) select the first checked deadline of 1, 3 or 7 days reaching 65%, falling back to a week. At most 5% becomes “very few” and at least 95% becomes “almost all.” Intermediate shares round to the nearest tenth, ties upward. Other service types get no number.
 
-With a fresh, complete forecast and all three deadlines checked, omitting an area can change the answer's form, timing or words while preserving numerical coverage. A historical score before restrictions cannot establish the accuracy of the particular sentence shown.
+The public filing table always leaves neighborhood blank. On a separate comparison of fresh, complete forecasts with all three deadlines checked, omitting area could change the form, timing or words of an answer while preserving numerical coverage. A historical score before restrictions cannot establish the accuracy of the particular sentence shown.
 
 In one development replay, 49.0% of 647 “under an hour” examples closed strictly before one hour. The replay used recorded neighborhood and exact filing time. That finding supports explaining the median explicitly and leaves the current default path's accuracy uncertain.
 
 ## A request already open
 
-The [hosted guide](product/cloud-guide.md) uses a separate two-clock MiniLM model. A confirmed open case can qualify immediately. During the first hour the target is seven days from filing, with a supported 24-hour alternative when the weekly result is above the display ceiling. The visitor can supply one of 25 coarse neighborhood labels in the first hour. Subsequent checks through 30 days use the conditional probability below. Selected words from a fixed 660-term vocabulary are optional on both clocks. Unrecognized or declined words preserve the structural calculation. An interrupted timeline, including a reopening or transfer, cannot use the original wait. Read the [matched development comparison](product/resident-model-review.md) and [coverage review](product/coverage.md) together.
+The [hosted guide](product/cloud-guide.md) uses a separate two-clock MiniLM model. A confirmed open case can qualify immediately. During the first hour the target is seven days from filing, with a supported 24-hour alternative when the weekly result is above the display ceiling. The visitor can supply one of 25 coarse neighborhood labels in the first hour. Subsequent checks through 30 days use the conditional probability below. Selected words from a fixed 660-term vocabulary are optional on both clocks. If the user declines wording or no terms survive filtering, the [worker](../deploy/resident/worker.py) keeps the structured probability. An opted-in description with no usable terms also prevents switching to the first-day answer. An interrupted timeline, including a reopening or transfer, cannot use the original wait. Read the [matched development comparison](product/resident-model-review.md) and [coverage review](product/coverage.md) together.
+
+In the first hour, elapsed wait selects the [intake path](../b311/resident_lab/mini_forecast.py). Holding the service, filing slot, words and area fixed, another minute alone does not refit or update that estimate. The area input changes the categorical tree feature. Open-report workload is fixed through November 22, 2026.
+
+At one hour, the [conditional comparison](../b311/resident_lab/conditional.py) changes both the reference population and the start of the forecast. The screen requires a survival probability above 0.2, at least 100 estimated earlier survivors and support for that service at this age. The baseline uses a weekday curve or a pooled fallback and a historical adjustment. The optional language model can refine the baseline.
 
 Let $a$ be elapsed days at the last known open status. For a counting curve with $S(a)>0$, the conditional chance of closing in the next week is
 
 $$
 \frac{F(a+7)-F(a)}{S(a)}.
 $$
+
+### Earlier local prototype
 
 The [experimental method](../b311/open_method.py) uses weekday-specific curves with a pooled fallback, rescales using recent mature comparisons and clips to the unit interval. The [screen](../b311/open_screens.py) can withhold a weekly estimate for reopened, sparse, stale or unusually delayed cases. A very recent filing uses the new-request path. Age-dependent wording caps can conceal underprediction, so observed rates must be checked without those caps. These examples provide no live ticket lookup.
 

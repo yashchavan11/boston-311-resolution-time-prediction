@@ -26,12 +26,13 @@ Boston documents [Open311 reads](https://311.boston.gov/open311/docs) separately
 
 Boston lists the structured [311 Service Requests dataset](https://data.boston.gov/api/3/action/package_show?id=311-service-requests) under the [Open Data Commons Public Domain Dedication and License](https://opendatacommons.org/licenses/pddl/1-0/), which allows copying and redistribution of the covered data. Photos and other material from separate services can have different terms.
 
-The guide displays estimates publicly. Older research commits include two distinct kinds of files.
+The default branch contains the runnable software and generated examples. Earlier commits and research branches in this public repository preserve additional material.
 
 - City sample exports retained original fields including case references, locations, coordinates and timestamps.
-- The historical evaluation writer saved a pseudonymous matching key, eligibility status and predicted probabilities. It excluded direct identifiers, locations and dates. A follow-up uses those saved probabilities.
+- The historical evaluation writer saved a pseudonymous matching key, eligibility status and predicted probabilities. It excluded direct identifiers, locations and dates. A planned follow-up uses those saved probabilities.
+- Four result tables from an early description pilot were withdrawn. They remain in Git history. Current model choices and reported results exclude that pilot. The [later language study](product/after-filing-study.md) and [current model review](product/resident-model-review.md) document separate experiments.
 
-The winter study verifies the original project revision and evidence fingerprints. It never uses those older predictions as features. Changing GitHub visibility preserves commit identities. Editing a pinned commit or rewriting one of its ancestors changes them. The [source check](source-verification.md) covers the selected version only. Sharing the whole repository also exposes earlier revisions and [GitHub Actions history and logs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility).
+The winter study verifies the original project revision and evidence fingerprints. It never uses those older predictions as features. Both the study and daily publication run separately from this project’s tests. The [source archive](source-verification.md) contains only one selected version. The underlying City data can change over time. Refer to the City for the latest status of a case.
 
 ## How time and source identity are handled
 
@@ -44,7 +45,7 @@ The runnable adapters in this edition accept generated inputs in memory. No repo
 
 ## What is intentionally excluded
 
-Historical records can contain addresses, request references or identifying combinations. The current source tree excludes case tables, keys, fitted artifacts, raw forecasts, free text, pictures and small-group histories. The research review suppresses small counts, their complements, unstable tails and recoverable differences across related tables. Protected results remain withheld if one value could be inferred from another.
+Historical records can contain addresses, request references or identifying combinations. The default source tree excludes case tables, keys, fitted artifacts, raw forecasts, free text, pictures and small-group histories. The research review suppresses small counts, their complements, unstable tails and recoverable differences across related tables. Protected results remain withheld if one value could be inferred from another.
 
 A held service can have abundant data. For example, Illegal Graffiti failed a service-level check and receives no number. The [City’s program description](https://www.boston.gov/departments/property-management/cleaning-graffiti-city-boston) also documents a winter interruption. That context supports caution, but does not establish the reason for any model error.
 

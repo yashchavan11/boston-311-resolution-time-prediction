@@ -1,10 +1,10 @@
 # Reproduce the engineering results
 
-This checkout is a runnable edition of the project. The offline walkthrough and automated checks use generated histories. The production client connects to Boston only when a visitor explicitly requests a lookup. It has no path to the original scoring attempts, case exports, private service credentials or live operator workflows. Apply the same access rules to Git history as to the original research repository. A clean file tree does not erase previous versions.
+The local walkthrough and benchmarks use generated inputs. You can fit example models, test the reader and explore failure cases without network access after installing dependencies. The [public guide](https://boston311waits.web.app/#reported) runs the deployed model. It contacts Boston for a report only after a visitor explicitly requests a lookup.
 
 ## Environment
 
-For an extracted [source ZIP](source-verification.md), verify the archive before extraction. Create your virtual environment outside that source folder and use `-B` and `-p no:cacheprovider` for a clean repeat of the tests. The archive check examines the complete extracted directory. In a Git checkout the verifier compares the worktree with the index. Review any mismatches before treating a build as reproducible.
+Start from the repository root containing `b311/`, `benchmarks/` and `requirements/`. For a ZIP from the [project exporter](source-verification.md), verify the archive before extraction. GitHub’s own **Download ZIP** uses a different format. For that download, enter the extracted project folder directly. Create your virtual environment outside that source folder and use `-B` and `-p no:cacheprovider` for a clean repeat of the tests. The archive check examines the complete extracted directory. In a Git checkout the verifier compares the worktree with the index. Review any mismatches before treating a build as reproducible.
 
 Use CPython 3.11 in a fresh virtual environment. Node 22 or newer runs the browser-independent interface checks. Docker is optional. LightGBM may require an OpenMP runtime on the machine. The container installs the Linux runtime. The [development pins](../requirements/dev.txt) include the [serving pins](../requirements/serving.txt).
 
@@ -12,13 +12,14 @@ Use CPython 3.11 in a fresh virtual environment. Node 22 or newer runs the brows
 python -m venv ../boston311-venv
 ```
 
-On Windows use `..\boston311-venv\Scripts\Activate.ps1` in PowerShell. On macOS or Linux use `source ../boston311-venv/bin/activate` in Bash. Keep the working directory at the project root.
+On Windows use `..\boston311-venv\Scripts\Activate.ps1` in PowerShell. On macOS or Linux use `source ../boston311-venv/bin/activate` in Bash. Keep the working directory at the project root. You can also call the environment’s Python executable directly in place of `python` below.
 
 ```sh
 python -m pip install -r requirements/dev.txt
 python -m pip check
 node --version
 python -I -B scripts/check_project.py
+python -I -B benchmarks/compare.py --verify
 python -B -m pytest -q -p no:cacheprovider tests
 ```
 
@@ -29,7 +30,7 @@ The local verifier checks the tracked file inventory, documentation links, relea
 | Question | Command | Expected result |
 | --- | --- | --- |
 | How do I try the deployed model? | [Open the guide](https://boston311waits.web.app/) and choose **Try an example** then **Run this example** | A fresh inference on an invented report or a clear refusal |
-| Can I rehearse both sections locally? | `python -I -B benchmarks/service/invented_guide.py --port 8771` | [Choose an invented report](http://127.0.0.1:8771/), review its status, change the consent setting and test an estimate. The walkthrough has no live City lookup or trained weights. |
+| Can I rehearse both sections locally? | `python -I -B benchmarks/service/invented_guide.py --port 8771` | [Choose an invented report](http://127.0.0.1:8771/), review its status, try the optional inputs and compare the deadlines at two minutes and four hours. The fixed answers are independent of words and area. There is no live City lookup or trained model. |
 | How did the earlier private guide work? | `python -B -m b311.resident_lab.http_site --port 8769` | A [walkthrough](http://127.0.0.1:8769/) using fixed illustrative answers |
 | Do pixels add anything beyond the attachment flag? | `python -I -B benchmarks/photo_replay.py` | [Matched controls and feature timing](product/photo-replay.md) on generated vectors at two forecast clocks |
 | Can I verify a cloud batch locally? | `python -I -B benchmarks/service/filing_trial.py` | An [invented 23-service publication](product/filing-batch.md) with digest, retry and readback checks |
@@ -66,6 +67,6 @@ Each run compares pooled counts, service counts, service and time-slot counts, j
 
 The automated checks include truncating future records and comparing the earlier forecasts, rejecting duplicate and incomplete cohorts, verifying the noon boundary, comparing time-block resampling with direct enumeration of the drawn requests, and testing monotone curves. The generated fits use one CPU thread, deterministic mode and column-wise histograms. [LightGBM’s parameter guide](https://lightgbm.readthedocs.io/en/v4.6.0/Parameters.html#deterministic) explains why seeds alone cannot guarantee identical scores across different operating systems and compilers. Investigate differences before accepting a new fingerprint.
 
-## What is deliberately unavailable
+## What you can verify
 
-The previous evaluation’s forecast archive, maturity checks and private locked data remain in the restricted research environment. Re-running a forecast against known cases would compromise the only historical evaluation. The [research summary](research.md) reports its results and limitations. The public-facing delivery checks cover the code and decision format. Forecast calibration on new residents remains a separate question.
+The software checks reproduce the generated benchmarks and validate the display rules. The [historical results](research.md) came from fixed observation windows and separate data snapshots. Some [earlier exports and evaluation artifacts](data-and-privacy.md#data-licensing-and-repository-history) remain in Git history. None of the commands above uses them. The complete operational snapshots, fitted serving model and prospective observations are outside this checkout. A synthetic run cannot establish calibration for today’s visitors.

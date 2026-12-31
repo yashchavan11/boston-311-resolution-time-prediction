@@ -1,6 +1,6 @@
-# Reviewing source before sharing it
+# Verify a source archive
 
-The [live guide](https://boston311waits.web.app/) can be visited without repository access. A review ZIP should contain just the approved source commit. Keep it private until the owner approves distribution.
+Use the [reproduction guide](reproducing.md) for a checkout or GitHub’s **Download ZIP**. The byte-for-byte checks here apply only to archives built by [this project’s exporter](../scripts/source_archive.py). GitHub’s downloadable ZIP has its own folder prefix and metadata. It cannot pass this exact comparison.
 
 ## Build from an exact revision
 
@@ -19,7 +19,7 @@ python -I -B scripts/source_archive.py verify ../review.zip --revision FULL_COMM
 
 ## Check an extracted copy
 
-Use a fresh directory and a separate development environment. Run the checks before creating an environment or build outputs inside the source. The inventory in an extracted copy includes hidden directories and root files. It cannot determine independently which commit was approved. Verify the unopened archive first.
+Use a fresh directory and a separate development environment. Run the checks before creating an environment or build outputs inside the source. The inventory in an extracted copy includes hidden directories and root files. It cannot determine independently which commit was approved. When using the project exporter, verify the unopened archive first.
 
 ```sh
 python -I -B scripts/check_project.py
@@ -33,6 +33,6 @@ python -I -B benchmarks/visual_alarm.py
 
 Use Node.js 22 or later. The Python suite skips the JavaScript wrapper when Node is missing. A successful visual simulation run checks invariants, including exact fallback without a usable image. It still reports a failed performance criterion.
 
-## What this cannot fix
+## Scope of the check
 
 An archive has no Git ancestry, no fitted production weights and no one-time evaluation evidence. It cannot restore an old revision, unlock an assessment, reproduce historical scores or remove files from a remote repository. Keep frozen evidence recoverable and check its integrity separately. [Data boundaries](data-and-privacy.md) · [Reproduction guide](reproducing.md)

@@ -32,14 +32,14 @@ The ordinary filing path and the static page share the target and phrase vocabul
 
 ## From private state to public answers
 
-1. Check the immutable source revision, exact byte digest and explicit list of allowed code files before importing the model code. Verify the private repository identity. Restore the encrypted state on a temporary runner and confirm it is the latest stored version.
+1. Check the immutable source revision, exact byte digest and explicit list of allowed code files before importing the model code. Verify the identity of the private operations repository. Restore the encrypted state on a temporary runner and confirm it is the latest stored version.
 2. Check the signed active announcement, archive digest, individual file fingerprints, fitted recipe, policy floor and operator restrictions. A successful download alone cannot authorize a release. A missing predecessor, changed input, active pause or critical quality failure stops publication.
 3. A recount refreshes the service curves and model inputs from the approved new-system projection. The job must preserve the fitted trees and their identity. It has no model-selection step. The historical evaluation and any real prospective study are separate.
 4. Compute the no-neighborhood decisions and compare selected grid positions with the ordinary model path. The reviewed list has five possible duration services and seventeen possible frequency services. The static policy adds minimum numerator and complement requirements, withholds Illegal Graffiti, and exposes no location-specific results.
 5. Verify the HTML, script, styles and canonical decision file against independent hashes. Only those four files can enter the delivery artifact. The publishing job has no private storage key, model, project checkout or raw input. A readback checks the content, release window and cache time.
 6. When the filing screen is open, the [browser reader](../b311/serving/static/beta.js) retrieves all services together and rejects an invalid or over-age file. Leaving that screen cancels pending work. It recognizes a late response, a disallowed phrase, ambiguous time or a regression from a newer release it already observed. It cannot recall downloads or know what a new device has never seen. The [browser logic tests](../tests/js/beta.test.js) cover these cases.
 
-The restricted job, cloud credentials, approvals, release state and individual forecast records are intentionally absent from this checkout. The local demonstration exercises model and delivery behavior without production authority.
+The restricted job, cloud credentials, approvals, release state and individual forecast records are absent from the current source tree. [Earlier project history](data-and-privacy.md#data-licensing-and-repository-history) has different contents. The local demonstration exercises model and delivery behavior without production authority.
 
 ## Moving existing bookmarks
 
@@ -47,7 +47,7 @@ The private renewal pipeline still verifies the original four-file build. It sub
 
 ## First public delivery
 
-The original filing beta first reached GitHub Pages on December 25, 2026. The source repository remained private. A read-only job verified the prior publication, exact code package, owner and release history before the first authorized recount. It issued no permission to publish. A separate owner action supplied the precise revision and run number.
+The original filing beta first reached GitHub Pages on December 25, 2026. At the time, the source repository was private. A read-only job verified the prior publication, exact code package, owner and release history before the first authorized recount. It issued no permission to publish. A separate owner action supplied the precise revision and run number.
 
 The first release went through three distinct stages.
 

@@ -1,6 +1,6 @@
 # Already-open requests · display contract 0.4.2
 
-This guide describes the [local resident prototype](../../README.md#explore-the-full-resident-prototype). All examples are invented. The [current site](https://boston311waits.web.app/#reported) uses a [different after-filing policy](cloud-guide.md). Boston’s [official tracker](https://311.boston.gov/) remains the source of record.
+This guide describes the [local resident prototype](../reproducing.md#choose-the-right-demonstration). All examples are invented. The [current site](https://boston311waits.web.app/#reported) uses a [different after-filing policy](cloud-guide.md). Boston’s [official tracker](https://311.boston.gov/) remains the source of record.
 
 ## 1. The question
 
