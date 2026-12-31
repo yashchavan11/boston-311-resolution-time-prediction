@@ -22,13 +22,16 @@ The public **filing estimator** uses structured information. The [channel experi
 
 Boston documents [Open311 reads](https://311.boston.gov/open311/docs) separately from its [digital service terms](https://www.boston.gov/government/cabinets/innovation-and-technology/terms-use-and-privacy-policy-city-boston-digital) and [mobile application terms](https://www.boston.gov/government/cabinets/innovation-and-technology/bos311-mobile-app-terms-service). Public access alone cannot establish rights to reuse an individual submission. The public guide uses a visitor-initiated, single-reference read. It provides no bulk search, gallery of reports or redistribution of raw tickets. The model service never receives a City reference or downstream outcome. Operational checks are isolated from the winter study. No City endorsement is implied.
 
-## Why the source is private
+## Data licensing and repository history
 
-The Git history contains request-level records retained to verify a completed historical evaluation. A separate follow-up requires the saved predictions themselves. The winter study checks the exact project revision and fingerprints of the earlier evidence before a real attempt. The old predictions play no role as model features in the winter forecast.
+Boston lists the structured [311 Service Requests dataset](https://data.boston.gov/api/3/action/package_show?id=311-service-requests) under the [Open Data Commons Public Domain Dedication and License](https://opendatacommons.org/licenses/pddl/1-0/), which allows copying and redistribution of the covered data. Photos and other material from separate services can have different terms.
 
-Routine edits create later commits while preserving the original revision. Removing the evidence from the older commit would change its identity and invalidate the current checks. A release of repository history would need a separate privacy review and a verified private way to retain the original evidence. The runnable examples use generated cases and exclude that archive.
+The guide displays estimates publicly. Older research commits include two distinct kinds of files.
 
-Older commits also contain real sample exports. A clean default tree cannot establish that a branch history is suitable for public access. Before changing visibility, inspect every reference, backups, recovery dependencies, cached artifacts, check logs and any public copies. A [source-only review](source-verification.md) checks one proposed distribution. It cannot change the history of a repository or replace the private evidence store.
+- City sample exports retained original fields including case references, locations, coordinates and timestamps.
+- The historical evaluation writer saved a pseudonymous matching key, eligibility status and predicted probabilities. It excluded direct identifiers, locations and dates. A follow-up uses those saved probabilities.
+
+The winter study verifies the original project revision and evidence fingerprints. It never uses those older predictions as features. Changing GitHub visibility preserves commit identities. Editing a pinned commit or rewriting one of its ancestors changes them. The [source check](source-verification.md) covers the selected version only. Sharing the whole repository also exposes earlier revisions and [GitHub Actions history and logs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility).
 
 ## How time and source identity are handled
 
@@ -37,11 +40,11 @@ Older commits also contain real sample exports. A clean default tree cannot esta
 3. Apply the [source adapters](../b311/adapters), [service map](../b311/mappings/service_legacy_to_new.csv) and [clock rules](../b311/clock.py). Historical model training uses compatible legacy cases from January 2023 onward, respecting service migrations and source-specific recording stops. The live target is the newer system.
 4. Reconstruct the information visible at prediction with [exclusive cutoffs](../b311/asof.py). The original filing time determines elapsed outcomes. The public display clock uses five-minute steps. The published cutoff, model creation, actual serving interval and client clock describe different events.
 
-The runnable adapters in this edition accept generated inputs in memory. No repository command needs the City export. The operational integration and the evidence store have separate permissions. The Git history is sensitive and remains restricted.
+The runnable adapters in this edition accept generated inputs in memory. No repository command needs the City export. The operational integration and the evidence store have separate permissions.
 
 ## What is intentionally excluded
 
-Historical records can contain addresses, request references or identifying combinations. The release excludes case tables, keys, fitted artifacts, raw forecasts, free text, pictures and small-group histories. The research review suppresses small counts, their complements, unstable tails and recoverable differences across related tables. Protected results remain withheld if one value could be inferred from another.
+Historical records can contain addresses, request references or identifying combinations. The current source tree excludes case tables, keys, fitted artifacts, raw forecasts, free text, pictures and small-group histories. The research review suppresses small counts, their complements, unstable tails and recoverable differences across related tables. Protected results remain withheld if one value could be inferred from another.
 
 A held service can have abundant data. For example, Illegal Graffiti failed a service-level check and receives no number. The [City’s program description](https://www.boston.gov/departments/property-management/cleaning-graffiti-city-boston) also documents a winter interruption. That context supports caution, but does not establish the reason for any model error.
 

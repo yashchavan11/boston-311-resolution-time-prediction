@@ -51,6 +51,8 @@ An early model learned only from closed cases. That excluded many of the people 
 
 Firebase Hosting serves the page. Both Cloud Run services can scale to zero. The filing path can answer while the language model is idle. The system keeps the old browser contract compatible during a rollout. Photos, staff notes, case numbers and addresses do not enter prediction. Real visits never feed training or scoring.
 
+In a [private Cloud Run Jobs comparison](docs/product/filing-batch.md), the filing model reproduced every displayed and withheld decision across all 23 issue types and every five-minute slot in one live publication. GitHub Actions still runs the daily refresh. This check measured consistency across systems. The scores above measure predictive performance.
+
 [Technical walkthrough](docs/technical-walkthrough.md) · [Serving and rollback](docs/product/cloud-guide.md) · [Filing pipeline](docs/engineering.md) · [Monitoring](docs/monitoring.md) · [FastAPI example](docs/api.md)
 
 ## Run the demo
@@ -96,11 +98,14 @@ The first two benchmarks compare five methods and show how a change in service m
 | How does the guide use text? | [MiniLM](b311/resident_lab/mini.py) · [Forecast heads](b311/resident_lab/mini_forecast.py) · [Time-ordered ensemble](b311/resident_lab/ensemble.py) |
 | Why might a resident get no number? | [Filing rules](b311/serving/filing.py) · [Deadline selector](b311/resident_lab/deadlines.py) · [Lookup logic tests](tests/js/live_lookup.test.js) |
 | How is the service isolated? | [Reader](deploy/resident/app.py) · [Inference worker](deploy/resident/worker.py) · [Container assembly](deploy/resident/package.py) |
+| How do daily counts change without retraining the trees? | [Initial batch](benchmarks/service/filing_trial.py) · [Next-day refresh](benchmarks/service/filing_recount.py) · [Browser checks](tests/js/filing_trial.cjs) |
 | How do we catch regressions? | [Delayed performance monitoring](docs/monitoring.md) · [Reader–worker contract tests](tests/test_live_forecast.py) · [CI](.github/workflows/ci.yml) |
 | How can I check the distributed files? | [Source verification](docs/source-verification.md) · [Documentation map](docs/README.md) |
 
 ## Data and research status
 
-The repository remains private because earlier history contains real sample exports and individual evaluation forecasts. The current source edition excludes those records, training data, fitted weights, secrets and private operational state. A separate winter study preserves its original revision and nine prespecified comparisons. Its earliest evaluation date is **March 2, 2027**. It cannot validate the later language ensemble.
+The guide is public. The current source tree uses generated examples and excludes real case exports, individual forecasts, fitted weights, secrets and private operational state. [Data sources and historical records](docs/data-and-privacy.md#data-licensing-and-repository-history)
+
+A separate winter study preserves its original revision and nine prespecified comparisons. Its earliest evaluation date is **March 2, 2027**. It cannot validate the later language ensemble.
 
 Independent project by Yash Chavan. For official assistance, use [Boston 311](https://www.boston.gov/departments/boston-311).

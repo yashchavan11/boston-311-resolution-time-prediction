@@ -1,8 +1,14 @@
 # Can daily filing forecasts move to Cloud Run Jobs?
 
-**Private rehearsal · December 30, 2026.** The public [filing guide](https://boston311waits.web.app/#planning) uses a scheduled publication with a fixed validity window. This experiment checks whether a private batch can preserve the fitted model, produce exactly the same decisions across environments, and recover without overwriting earlier results. It uses generated data only. The production publisher and its schedule were unchanged during the trial.
+**Private comparison · December 30, 2026.** The public [filing guide](https://boston311waits.web.app/#planning) uses a scheduled publication with a fixed validity window. This experiment checks whether a private batch can preserve the fitted model, produce exactly the same decisions across environments, and recover without overwriting earlier results. The reproducible examples use generated data. A separate one-time comparison checked one live publication. GitHub Actions remains the only scheduled publisher.
 
-## Reproduce the experiment
+## What matched on the live publication?
+
+The private Cloud Run job loaded the approved forecasting model and processed a fresh City export in memory using the same 22 fields as the scheduled job. Every rounded decision matched across all 23 services and every original five-minute slot, including every withheld answer. A second check covered just the slots still in force when the comparison ran.
+
+The job completed in 101.28 seconds with no retry. It could neither publish nor replace the existing table. Temporary access was revoked after verification. The check established that a resident would see the same answers on this release. It cannot establish source-file byte identity, accuracy on future cases or reliability over repeated daily renewals.
+
+## Reproduce the generated experiment
 
 Use the [development environment](../reproducing.md#environment). The commands below do not require a City request, cloud login, source archive, private key or production weights.
 
@@ -16,7 +22,7 @@ The [initial fit](../../benchmarks/service/filing_trial.py) uses invented legacy
 
 The [daily refresh](../../benchmarks/service/filing_recount.py) signs the generated predecessor with an ephemeral verifier and restores it through the ordinary signed-bundle reader. A different verifier must fail. The second day supplies only later generated inputs to the new counts. The tree text, tree metadata, model version, recipe, training timestamp, service restrictions and deadline policy must survive. A simulated earlier release cannot replace the later one.
 
-The [read-only rehearsal](../../benchmarks/service/filing_readback.py) checks the exact two authorized object generations, their approved digest and the clock boundary. The [browser contract](../../tests/js/filing_trial.cjs) parses the bytes, checks all categories and both sides of changing time slots, then refuses the exclusive end. A fixture measured in October must never be served to a resident today.
+The [read-only rehearsal](../../benchmarks/service/filing_readback.py) checks the exact two authorized object generations, their approved digest and the clock boundary. The [browser contract](../../tests/js/filing_trial.cjs) parses the bytes, checks both sides of each decision change for all categories, then refuses the exclusive end. A fixture measured in October must never be served to a resident today.
 
 ## The storage protocol
 
@@ -28,7 +34,7 @@ The [read-only rehearsal](../../benchmarks/service/filing_readback.py) checks th
 
 The tests include conflicts, an interrupted marker write, missing objects, changed bytes, refusal of extra fields and unsupported time codes. [Storage tests](../../tests/test_filing_trial.py) and [refresh tests](../../tests/test_filing_recount.py) deliberately exercise these paths.
 
-## Observed private result
+## Generated results
 
 The standalone Windows fit and non-root Linux container agreed on the generated grid and its successor. Both private batch executions returned the same approved bytes, and a repeat left every object generation intact. The following times are Cloud Run execution intervals, excluding trigger delay. The tests used one task and zero automatic retries.
 

@@ -15,7 +15,15 @@ assert.equal(Object.keys(value.services).length, 23);
 for (const [service, values] of Object.entries(value.services)) {
   assert.equal(decision(value, service, start - 1), "x");
   assert.equal(decision(value, service, end), "x");
-  const indexes = service === "Pothole" ? Array.from(values.keys()) : [0, 1, 212, 424];
+  // Each decision() revalidates the entire table. Exercise both sides of every
+  // change, plus fixed positions on constant rows and all steps of the clock fixture.
+  const indexes = new Set([0, 1, 212, values.length - 1]);
+  for (let i = 1; i < values.length; i++) {
+    if (service === "Pothole" || values[i] !== values[i - 1]) {
+      indexes.add(i - 1);
+      indexes.add(i);
+    }
+  }
   for (const i of indexes) {
     assert.equal(decision(value, service, start + i * step), values[i]);
     assert.equal(decision(value, service, start + (i + 1) * step - 1), values[i]);

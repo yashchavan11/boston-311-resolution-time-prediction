@@ -9,17 +9,17 @@ For an extracted [source ZIP](source-verification.md), verify the archive before
 Use CPython 3.11 in a fresh virtual environment. Node 22 or newer runs the browser-independent interface checks. Docker is optional. LightGBM may require an OpenMP runtime on the machine. The container installs the Linux runtime. The [development pins](../requirements/dev.txt) include the [serving pins](../requirements/serving.txt).
 
 ```sh
-python -m venv .venv
+python -m venv ../boston311-venv
 ```
 
-On Windows use `.venv\Scripts\Activate.ps1` in PowerShell. On macOS or Linux use `source .venv/bin/activate` in Bash. Keep the working directory at the project root.
+On Windows use `..\boston311-venv\Scripts\Activate.ps1` in PowerShell. On macOS or Linux use `source ../boston311-venv/bin/activate` in Bash. Keep the working directory at the project root.
 
 ```sh
 python -m pip install -r requirements/dev.txt
 python -m pip check
 node --version
 python -I -B scripts/check_project.py
-python -B -m pytest -q tests
+python -B -m pytest -q -p no:cacheprovider tests
 ```
 
 The local verifier checks the tracked file inventory, documentation links, release-policy fingerprints, display membership and benchmark identity. The JavaScript suite runs inside pytest when Node is installed. Review skips before citing a result. To run it separately, use `node --test tests/js/*.test.js` in a shell that expands globs or a current Node release.
@@ -32,6 +32,7 @@ The local verifier checks the tracked file inventory, documentation links, relea
 | Can I rehearse both sections locally? | `python -I -B benchmarks/service/invented_guide.py --port 8771` | [Choose an invented report](http://127.0.0.1:8771/), review its status, change the consent setting and test an estimate. The walkthrough has no live City lookup or trained weights. |
 | How did the earlier private guide work? | `python -B -m b311.resident_lab.http_site --port 8769` | A [walkthrough](http://127.0.0.1:8769/) using fixed illustrative answers |
 | Do pixels add anything beyond the attachment flag? | `python -I -B benchmarks/photo_replay.py` | [Matched controls and feature timing](product/photo-replay.md) on generated vectors at two forecast clocks |
+| Can I verify a cloud batch locally? | `python -I -B benchmarks/service/filing_trial.py` | An [invented 23-service publication](product/filing-batch.md) with digest, retry and readback checks |
 | Can I update counts without retraining? | `python -I -B benchmarks/service/filing_recount.py` | [Generated signed release, frozen trees and a verified next-day table](product/filing-batch.md) |
 | Does a visual correction survive missing follow-up? | `python -I -B benchmarks/visual_increment.py --verify` | Three design criteria passed and one failed in the [simulation](product/visual-increment.md) |
 | Can a change stay invisible to a drift monitor? | `python -I -B benchmarks/visual_alarm.py` | An analytical counterexample with identical observable distributions |
