@@ -217,10 +217,12 @@ def _build_and_check(store: OpsStore, snapshot: Snapshot, *, model_version: str,
             from b311.dataset import mappings_hash, records_hash
             from b311.ops import source_evidence
             _, received, _ = source_evidence.validate(snapshot.source_evidence, snapshot.snapshot_id, snapshot.content_hash)
+            source_evidence.check_events(snapshot.source_evidence, snapshot.cases)
+            reading = snapshot.source_evidence["clock"]
             if (snapshot.checks_verified is not True or _naive_utc(received) != _naive_utc(snapshot.retrieved_at_utc)
                     or not snapshot.cases["source_system"].eq(NEW_SYSTEM).fillna(False).all()
                     or snapshot.source_evidence["mappings_hash"] != mappings_hash()
-                    or snapshot.source_evidence["records_hash"] != records_hash(snapshot.cases)
+                    or snapshot.source_evidence["records_hash"] != records_hash(snapshot.cases, clock_reading=reading)
                     or snapshot.source_evidence["newest_event_boston_time"] != str(snapshot.data_end)):
                 raise BundleError("The source receipt does not match this snapshot")
             provenance[source_evidence.FIELD] = snapshot.source_evidence.copy()

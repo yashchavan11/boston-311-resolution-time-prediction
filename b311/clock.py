@@ -1,22 +1,26 @@
-"""Timestamps: one clock for every source file.
+"""Timestamp handling depends on the source publication.
+
+Historical snapshots keep their original interpretation. The verified filing
+path can also read the later UTC export after checking its identity and both
+the full and recent opening-time distributions. Only an operations receipt
+can certify this version. A failed check stops the build.
 
 What the data showed (audit of snapshot 20261222T165551Z)
 ---------------------------------------------------------
-* Legacy files write ``2025-01-02 09:50:33.593`` with no zone. The closure
-  note of the same case reads "... 10:37:03 EST 2025" for a ``closed_dt`` of
-  ``10:37:03``, so the digits are Boston wall-clock time.
-* The new-system file writes ``2025-08-27 21:04:23.356+00``. The ``+00``
-  says UTC, but that label is wrong: read as written, requests peak at
-  08:00 and 3% arrive overnight, the same as the legacy system. Converted
-  from UTC to Boston time, the peak would fall at 04:00 with 26% of
-  requests before 6 am. So the digits are already Boston wall-clock time.
+* The old legacy files omit a zone. Evidence from independent closure
+  notes supported reading the local wall digits as written.
+* The historical new-system export used a +00 label even though its digits
+  aligned with Boston local time. Under that reading requests peak at
+  08:00 and 3% arrive overnight, the same as the legacy system. After
+  conversion from UTC to Boston time, the peak would fall at 04:00 with 26% of
+  requests before 6 am. This finding applies to the earlier exports.
 * The City's own files have carried this mistake before: the 2015-2024
   files as downloaded in March 2026 were 4 hours (summer) or 5 hours
   (winter) early, exactly what applying a UTC-to-Eastern conversion to
   local times produces. The files re-issued in September 2026 are correct.
 
-Rule
-----
+Rule for historical sources
+---------------------------
 Read the wall-clock digits, drop any offset label, and treat the result as
 ``America/New_York`` local time. Durations are computed on the UTC timeline
 so that a case spanning a daylight-saving change is measured correctly.
@@ -45,9 +49,8 @@ profiles support it:
 
 Guards against a silent change
 ------------------------------
-If the City ever corrects its export (real offsets, or true UTC), reading
-the digits as wall-clock time would silently shift every time by four or
-five hours. Three checks therefore stop a build instead:
+Using an older rule after a clock change can shift every time by four or
+five hours. Three checks protect the original sources:
 
 * the offset label on each timestamp column must be exactly the one this
   code was verified against (none for legacy, ``+00`` for the new system);
@@ -72,7 +75,8 @@ import pandas as pd
 BOSTON_TZ = "America/New_York"
 
 WALL_CLOCK = "boston_wall_clock"   # digits are Boston time; any offset label is ignored (verified reading)
-TRUE_UTC = "utc"                   # digits are UTC and are converted to Boston time (alternative, for sensitivity analysis)
+TRUE_UTC = "utc"                   # historical sensitivity analysis only
+DAILY_UTC = "daily_utc_v2"         # a separately bound acquisition contract
 
 # The offset labels each source family carried when its clock was verified.
 EXPECTED_OFFSET_LABELS = {"legacy": frozenset(), "new_system": frozenset({"+00"})}
@@ -206,6 +210,63 @@ def check_clock_profile(opened_local: pd.Series, label: str) -> Dict[str, Any]:
             f"({profile['overnight_share']:.0%} of requests before 6 am, busiest hour {profile['busiest_hour']}:00). "
             "The timestamps appear to be on a different clock. Re-verify before using this file.")
     return profile
+
+
+def check_daily_utc(opened_utc: pd.Series) -> Dict[str, Any]:
+    """Check both the original UTC digits and the derived Boston calendar.
+
+    The catalog selects a single interpretation before download. Refuse a
+    reversion or an ambiguous mix. Recheck the recent complete Boston days
+    so older history cannot hide a sustained change in new openings.
+    """
+    if (not isinstance(opened_utc.dtype, pd.DatetimeTZDtype)
+            or str(opened_utc.dt.tz) != "UTC" or opened_utc.isna().any()):
+        raise ClockError("The daily UTC source requires explicit, complete instants.")
+    boston = opened_utc.dt.tz_convert(BOSTON_TZ).dt.tz_localize(None)
+    if len(boston) < MIN_ROWS_FOR_PROFILE:
+        raise ClockError("Insufficient opening times for the daily UTC convention.")
+    until = boston.max().normalize()
+    recent = (boston >= until - pd.Timedelta(days=14)) & (boston < until)
+
+    def checked(original, local):
+        if len(original) < MIN_ROWS_FOR_PROFILE:
+            raise ClockError("Insufficient evidence for the daily UTC convention.")
+        # Boston runs four or five hours behind UTC. Retain the original
+        # profile guard on the resulting local times as a separate test.
+        if clock_profile(original.dt.tz_localize(None))["estimated_shift_hours"] not in (4, 5):
+            raise ClockError("Unexpected hour profile for the daily UTC export.")
+        return check_clock_profile(local, "new_system")
+
+    profile = checked(opened_utc, boston)
+    checked(opened_utc.loc[recent], boston.loc[recent])
+    return profile
+
+
+def check_publication_events(opened_utc: pd.Series, closed_utc: pd.Series, publication) -> None:
+    """Require recent independent time evidence for openings and closures.
+
+    A file containing a long corrected history can still revert for just its
+    newest rows. For each field, require a group of distinct instants that
+    would lie in the future if its UTC digits were still Boston wall time.
+    A late release or quiet source can leave the clock ambiguous. Refuse it.
+    Target dates are plans and have no place in this observation check.
+    """
+    instant = pd.Timestamp(publication)
+    if instant.tzinfo is None or instant.utcoffset() != pd.Timedelta(0):
+        raise ClockError("The daily observation requires a UTC publication timestamp.")
+    for field in (opened_utc, closed_utc):
+        if not isinstance(field.dtype, pd.DatetimeTZDtype) or str(field.dt.tz) != "UTC":
+            raise ClockError("A checked event column lost its absolute clock.")
+        visible = field.dropna()
+        if visible.empty or visible.max() > instant:
+            raise ClockError("A daily event is missing or later than the catalog publication.")
+        recent = visible.loc[visible >= instant - pd.Timedelta(hours=5)].drop_duplicates()
+        # Use the earlier fold for the alternative interpretation. An
+        # impossible local hour cannot provide affirmative evidence.
+        alternative = recent.dt.tz_localize(None).dt.tz_localize(
+            BOSTON_TZ, ambiguous=True, nonexistent="NaT").dt.tz_convert("UTC")
+        if int((alternative > instant).sum()) < 11:
+            raise ClockError("Insufficient recent evidence for an event clock.")
 
 
 _NOTE_TIME = (r"Closed date : (?:\w{3} \w{3} \d{2} (\d{2}):(\d{2}):(\d{2}) \w{3} \d{4}"

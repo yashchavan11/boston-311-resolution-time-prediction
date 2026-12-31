@@ -124,11 +124,15 @@ def _verified_daily_snapshot(snapshots: SnapshotStore, fresh_manifest: dict) -> 
 
 def _normalized(snapshots: SnapshotStore, snapshot_id: Optional[str], sources: Optional[List[str]], *,
                 fresh_manifest: Optional[dict]) -> pipeline.Snapshot:
-    from b311.adapters.projected_snapshot import PROJECTION_VERSION
+    from b311.adapters.projected_snapshot import PROJECTION_VERSION, UTC_PROJECTION_VERSION
+    from b311.clock import WALL_CLOCK
     from b311.raw_schema import NEW_SYSTEM_ARCHIVE_COLUMNS
     manifest = snapshots.load_manifest(snapshot_id)
+    reading = WALL_CLOCK
+    versions = (PROJECTION_VERSION, UTC_PROJECTION_VERSION) if fresh_manifest is not None else (PROJECTION_VERSION,)
     current = [r for r in manifest["resources"] if r["family"] == "new_system"]
-    if (len(current) != 1 or current[0].get("projection_version") != PROJECTION_VERSION
+    if (len(current) != 1 or type(current[0].get("projection_version")) is not int
+            or current[0]["projection_version"] not in versions
             or current[0].get("schema", {}).get("needs_review") is not False
             or tuple(current[0].get("columns", ())) != tuple(NEW_SYSTEM_ARCHIVE_COLUMNS)):
         raise SnapshotError("Use a verified 22-column publication for operational builds")
@@ -153,18 +157,27 @@ def _normalized(snapshots: SnapshotStore, snapshot_id: Optional[str], sources: O
                 if hashlib.file_digest(stream, "sha256").hexdigest() != entry["sha256"]:
                     raise SnapshotError("The projected daily input changed")
         check_bytes()
+        try:
+            reading = source_evidence.manifest_clock(manifest, entry)
+        except (KeyError, TypeError, ValueError):
+            raise SnapshotError("Inconsistent filing clock in daily inventory") from None
         # Never attest a normalized cache produced by another observation.
         with tempfile.TemporaryDirectory(prefix="b311-daily-") as scratch:
-            cases, report = build_cases(snapshots, snapshot_id, sources=sources, out_root=Path(scratch), log=lambda _m: None)
+            cases, report = build_cases(snapshots, snapshot_id, sources=sources, out_root=Path(scratch),
+                                        new_system_clock=reading, log=lambda _m: None)
         check_bytes()
         if snapshots.load_manifest(snapshot_id) != manifest:
             raise SnapshotError("The daily inventory changed during normalization")
     else:
         cases, report = build_cases(snapshots, manifest["snapshot_id"], sources=sources, log=lambda _m: None)
     retrieved = pd.to_datetime(current[0]["retrieved_at_utc"], utc=True).tz_localize(None)
+    # Historical version-one summaries can predate the explicit clock field.
+    # Fresh receipts, including every version-two build, must declare it.
+    reported_clock = report.get("new_system_clock", WALL_CLOCK if fresh_manifest is None else None)
     verified = (report.get("snapshot_content_hash") == manifest["content_hash"]
                 and report.get("clock_checks_enforced") is True and report.get("mappings_hash") == mappings_hash()
-                and report.get("records_hash") == records_hash(cases)
+                and reported_clock == reading
+                and report.get("records_hash") == records_hash(cases, clock_reading=reading)
                 and all(not item.get("schema", {}).get("needs_review") for item in manifest["resources"]))
     if not verified:
         raise SnapshotError("The normalized build, clock or schema evidence is incomplete")
@@ -173,6 +186,7 @@ def _normalized(snapshots: SnapshotStore, snapshot_id: Optional[str], sources: O
         newest = max(cases["opened_at"].max(), cases["closed_at"].max())
         try:
             evidence = source_evidence.make(manifest, entry, report, newest)
+            source_evidence.check_events(evidence, cases)
         except (KeyError, ValueError, TypeError, OverflowError, AttributeError):
             raise SnapshotError("The daily source receipt is incomplete or inconsistent") from None
     return pipeline.Snapshot(manifest["snapshot_id"], manifest["content_hash"], retrieved, cases,

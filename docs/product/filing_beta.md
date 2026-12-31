@@ -22,6 +22,8 @@ On the historical development mix the additional service check cost between 0 an
 
 ## Time and limits
 
+The [filing clock review](filing_clock.md) explains how a new source convention is checked, how repeated hours are handled and when a new publication must be withheld.
+
 The exclusive end is at most 36 hours after source cutoff and also respects the earlier catalog and event freshness limits for a fresh recount. The start and end use five-minute UTC boundaries. The visible cutoff is Boston time. The page reconciles the client clock and origin clock, expires between refreshes, clears stale answers when hidden and blocks a cached regression it has already observed. A new browser has no previous version to compare. The bounded validity window limits that risk. Previously downloaded answers cannot be recalled.
 
 The older Render image and staging writer must stay off until separately reviewed. No Page deployment constitutes a successful probe of that API, restoration of an older model, genuine alarm drill, model promotion or proof of future accuracy. If a check fails, keep the prior approved build only within its expiry. The tracker and contact guidance remain usable without any model. For urgent withdrawal, remove the public deployment and confirm it is unavailable. Never move a forecast clock forward to extend a release.

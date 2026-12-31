@@ -18,7 +18,7 @@ from typing import BinaryIO, Iterable, Iterator
 import numpy as np
 import pandas as pd
 
-from b311.clock import ClockError, MIN_ROWS_FOR_PROFILE, check_clock_profile
+from b311.clock import ClockError, MIN_ROWS_FOR_PROFILE, check_clock_profile, check_daily_utc
 from b311.closure import _NEW_SYSTEM_REASONS
 from b311.raw_schema import (
     DATASTORE_ROW_ID, NEW_SYSTEM_ADAPTER_COLUMNS, NEW_SYSTEM_ARCHIVE_COLUMNS,
@@ -26,6 +26,7 @@ from b311.raw_schema import (
 )
 
 PROJECTION_VERSION = 1
+UTC_PROJECTION_VERSION = 2
 KNOWN_STATUSES = frozenset({"Closed", "In progress", "Needs Reallocation", "Create", "Submit", "Error"})
 _CLOCK = re.compile(r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d{1,9})?\+00", re.ASCII)
 _CASE = re.compile(r"BCS-\d{6,}", re.ASCII)
@@ -219,7 +220,8 @@ def _validated_hour(value, *, required=False):
     raise ProjectionError(_CLOCK_ERROR)
 
 
-def project_new_system(source: BinaryIO | Iterable[bytes], destination: BinaryIO) -> dict:
+def project_new_system(source: BinaryIO | Iterable[bytes], destination: BinaryIO, *,
+                       daily_utc: bool = False) -> dict:
     """Validate and copy the approved projection to an empty binary stream.
 
     Both streams remain owned by the caller. The source can be a reader or
@@ -227,10 +229,14 @@ def project_new_system(source: BinaryIO | Iterable[bytes], destination: BinaryIO
     storage. The caller must reject a failed destination, enforce transport
     length against source_size_bytes and apply snapshot-level row checks.
     """
+    if type(daily_utc) is not bool:
+        raise ProjectionError(_CLOCK_ERROR)
+    version = UTC_PROJECTION_VERSION if daily_utc else PROJECTION_VERSION
     columns = list(NEW_SYSTEM_ARCHIVE_COLUMNS)
-    facts = {"projection_version": PROJECTION_VERSION, "header": columns, "columns": list(columns), "ragged_rows": 0}
+    facts = {"projection_version": version, "header": columns, "columns": list(columns), "ragged_rows": 0}
     index = {name: columns.index(name) for name in columns}
     seen, hours = set(), bytearray()
+    utc_hours = []
     try:
         if getattr(destination, "seekable", lambda: False)():
             position = destination.tell()
@@ -250,13 +256,20 @@ def project_new_system(source: BinaryIO | Iterable[bytes], destination: BinaryIO
                     if not _CASE.fullmatch(identity) or identity in seen:
                         raise ProjectionError("A new-system identifier is malformed or repeated.")
                     seen.add(identity)
-                    hours.append(_validated_hour(row[index["open_date"]], required=True))
+                    opened = row[index["open_date"]]
+                    hours.append(_validated_hour(opened, required=True))
+                    if daily_utc:
+                        # Keep the date fields unchanged. Only the
+                        # diagnostic profile needs the date and hour here.
+                        utc_hours.append(datetime.fromisoformat(opened[:13]))
                     for field in ("close_date", "target_close_date"):
                         _validated_hour(row[index[field]])
                     writer.writerow(row)
                 if len(hours) < 11:
                     raise ProjectionError("The new-system file is below the minimum reportable size.")
-                if len(hours) >= MIN_ROWS_FOR_PROFILE:
+                if daily_utc:
+                    check_daily_utc(pd.Series(pd.to_datetime(utc_hours, utc=True)))
+                elif len(hours) >= MIN_ROWS_FOR_PROFILE:
                     opened = pd.Timestamp("2000-01-01") + pd.to_timedelta(np.frombuffer(hours, dtype="uint8"), unit="h")
                     check_clock_profile(pd.Series(opened), "new_system")
                 text.flush()

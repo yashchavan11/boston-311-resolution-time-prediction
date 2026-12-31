@@ -3,8 +3,9 @@
 Field mapping (raw column -> schema column)
 -------------------------------------------
 case_id                    -> case_id                  ('BCS-<generated digits>')
-open_date / close_date     -> opened_at / closed_at    (Boston wall-clock; the
-                              '+00' label on the raw values is ignored, see b311.clock)
+open_date / close_date     -> opened_at / closed_at    (Boston local time)
+                           -> opened_at_utc / closed_at_utc (elapsed-time instants)
+                              The source publication selects the clock, see b311.clock.
 target_close_date          -> target_at
 case_status                -> status_raw, is_closed    (closed only when 'Closed')
 closure_reason             -> closure_class            (short category)
@@ -46,7 +47,8 @@ from b311.adapters.common import (
     read_raw,
 )
 from b311.adapters.projected_snapshot import KNOWN_STATUSES
-from b311.clock import TRUE_UTC, WALL_CLOCK, ClockError, check_clock_profile, check_offset_labels, clock_profile, offset_labels
+from b311.clock import (DAILY_UTC, TRUE_UTC, WALL_CLOCK, ClockError, check_clock_profile,
+                        check_daily_utc, check_offset_labels, clock_profile, offset_labels, utc_digits_to_local)
 from b311.closure import new_system_closure_classes
 from b311.raw_schema import NEW_SYSTEM_ADAPTER_COLUMNS
 from b311.schema import NEW_SYSTEM, column_names
@@ -120,17 +122,19 @@ def adapt_new_system(path: Path, source_file: str = "new_system", clock_reading:
     """Normalise the new-system file. Returns (cases, report).
 
     ``clock_reading`` selects how the timestamp digits are understood.
-    The default, ``boston_wall_clock``, is the verified reading. ``utc`` is
-    kept only so the effect of the other reading can be measured.
+    Historical sources default to Boston wall time. The reviewed daily
+    UTC path requires checks. The original sensitivity mode stays separate.
 
     With ``enforce_clock_checks`` (the default) the build stops if any
     timestamp column carries an offset label other than ``+00``, or if the
     opening hours stop looking like Boston local time. Either would mean
     the City changed its export and the clock must be verified again.
     """
-    if clock_reading not in (WALL_CLOCK, TRUE_UTC):
+    if clock_reading not in (WALL_CLOCK, TRUE_UTC, DAILY_UTC):
         raise ValueError("Unrecognized clock interpretation.")
-    if enforce_clock_checks and clock_reading != WALL_CLOCK:
+    if clock_reading == DAILY_UTC and enforce_clock_checks is not True:
+        raise ClockError("Daily UTC checks cannot be disabled.")
+    if enforce_clock_checks and clock_reading == TRUE_UTC:
         raise ClockError("The alternate clock requires an explicit sensitivity analysis.")
     raw = read_raw(path, NEW_SYSTEM_ADAPTER_COLUMNS)
     report: Dict[str, Any] = {"source_file": NEW_SYSTEM, "clock_reading": clock_reading}
@@ -143,17 +147,40 @@ def adapt_new_system(path: Path, source_file: str = "new_system", clock_reading:
                              else offset_labels(raw[name]).value_counts(dropna=True).to_dict())
         except ClockError:
             raise ClockError(f"new_system.{name}: the City changed its timestamp format. Review the clock before use.") from None
-    times, time_report = parse_times(raw, "open_date", "close_date", "target_close_date", clock_reading)
+    if clock_reading == DAILY_UTC:
+        # Preserve both occurrences of the repeated fall hour. Re-localizing
+        # the Boston digits would lose the second occurrence.
+        opened, opened_utc, bad_open = utc_digits_to_local(raw["open_date"])
+        closed, closed_utc, bad_close = utc_digits_to_local(raw["close_date"])
+        target, _, bad_target = utc_digits_to_local(raw["target_close_date"])
+        times = pd.DataFrame({"opened_at": opened, "closed_at": closed, "target_at": target,
+                              "opened_at_utc": opened_utc, "closed_at_utc": closed_utc})
+        time_report = {"unparseable_open": bad_open, "unparseable_close": bad_close,
+                       "unparseable_target": bad_target, "missing_open": int(raw["open_date"].isna().sum())}
+    else:
+        times, time_report = parse_times(raw, "open_date", "close_date", "target_close_date", clock_reading)
     if enforce_clock_checks and any(time_report.values()):
         raise ClockError("The new-system timestamps are missing or malformed. Review before use.")
     try:
-        profile = check_clock_profile(times["opened_at"], NEW_SYSTEM) if enforce_clock_checks else clock_profile(times["opened_at"])
+        if clock_reading == DAILY_UTC:
+            profile = check_daily_utc(times["opened_at_utc"])
+        elif enforce_clock_checks:
+            profile = check_clock_profile(times["opened_at"], NEW_SYSTEM)
+        else:
+            profile = clock_profile(times["opened_at"])
     except ClockError:
         raise ClockError("The new-system opening times suggest a different clock. Review the export before use.") from None
 
     status = clean_text(raw["case_status"])
-    is_closed, problem = closure_state(times, (status == "Closed").fillna(False))
-    times = finish_times(times, is_closed)
+    chronological = times
+    if clock_reading == DAILY_UTC:
+        chronological = pd.DataFrame({"opened_at": times["opened_at_utc"], "closed_at": times["closed_at_utc"]})
+    is_closed, problem = closure_state(chronological, (status == "Closed").fillna(False))
+    if clock_reading == DAILY_UTC:
+        for column in ("closed_at", "closed_at_utc"):
+            times[column] = times[column].where(is_closed)
+    else:
+        times = finish_times(times, is_closed)
     closure_class = new_system_closure_classes(raw["closure_reason"], is_closed)
 
     channel, unmapped_channel = map_values(raw["report_source"], "channel", NEW_SYSTEM, "channel")

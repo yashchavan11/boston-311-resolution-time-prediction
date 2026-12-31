@@ -222,6 +222,8 @@ def download_resource(
     session: requests.Session,
     sleep: Callable[[float], None] = time.sleep,
     timeout: float = 120.0,
+    *,
+    daily_utc: bool = False,
 ) -> Download:
     """Stream one file to ``dest`` and hash it, retrying transient failures."""
     last_error: Optional[BaseException] = None
@@ -246,7 +248,7 @@ def download_resource(
                     if resource.family == "new_system":
                         from b311.adapters.projected_snapshot import ProjectionError, project_new_system
                         try:
-                            projection = project_new_system(chunks, handle)
+                            projection = project_new_system(chunks, handle, daily_utc=daily_utc)
                         except ProjectionError:
                             raise SnapshotError("new_system: source layout, timestamps or vocabulary require review") from None
                         size = projection["source_size_bytes"]
@@ -484,11 +486,21 @@ def take_snapshot(
             transfer = utc_now() if now is None else now
             if verified_daily and original[1] > transfer.replace(microsecond=0):
                 raise SnapshotError("The City's publication is dated after the transfer started")
-            got = download_resource(resource, part, sess, sleep=sleep)
+            options = {}
+            if verified_daily:
+                from b311.clock import DAILY_UTC
+                contract = source_evidence.clock_contract(catalog["dataset_id"], resource.resource_id,
+                                                          resource.catalog_last_modified)
+                if contract["clock"] == DAILY_UTC:
+                    options["daily_utc"] = True
+            got = download_resource(resource, part, sess, sleep=sleep, **options)
             retrieved = utc_now() if now is None else now
             info = got.projection or inspect_csv(part)
             warnings.extend(validate_resource(resource, info, previous, allow_shrink))
             if verified_daily:
+                if (type(info.get("projection_version")) is not int
+                        or info["projection_version"] != contract["projection_version"]):
+                    raise SnapshotError("The file was projected under the wrong time convention")
                 if not started <= transfer <= retrieved:
                     raise SnapshotError("The acquisition clock changed during download")
                 claimed = original[3]

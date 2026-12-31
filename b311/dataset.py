@@ -18,7 +18,8 @@ import pandas as pd
 
 from b311.adapters import adapt_legacy, adapt_new_system
 from b311.adapters.common import MAPPINGS_DIR
-from b311.clock import WALL_CLOCK
+from b311.adapters.projected_snapshot import UTC_PROJECTION_VERSION
+from b311.clock import DAILY_UTC, WALL_CLOCK
 from b311.schema import COLUMNS, SCHEMA_VERSION, validate
 from b311.snapshot import DEFAULT_STORE, PROJECT_ROOT, SnapshotStore
 
@@ -40,11 +41,21 @@ def mappings_hash() -> str:
     return digest.hexdigest()
 
 
-def records_hash(cases: pd.DataFrame) -> str:
+def records_hash(cases: pd.DataFrame, *, clock_reading: str = WALL_CLOCK) -> str:
     """Order-independent fingerprint of the records in a normalised table."""
     view = cases[["case_key", "opened_at", "closed_at", "closure_class", "service_raw", "neighborhood_raw"]].copy()
     for column in ("closure_class", "service_raw", "neighborhood_raw", "case_key"):
         view[column] = view[column].astype("object")
+    if clock_reading == DAILY_UTC:
+        # Equal local labels can be different absolute instants in the
+        # repeated fall hour. Bind them without changing earlier receipts.
+        for column in ("opened_at_utc", "closed_at_utc"):
+            values = cases[column]
+            if not isinstance(values.dtype, pd.DatetimeTZDtype) or str(values.dt.tz) != "UTC":
+                raise ValueError("A daily UTC event lost its time zone")
+            view[column] = values.astype("datetime64[ns, UTC]")
+        view["target_at"] = cases["target_at"]
+        view["is_closed"] = cases["is_closed"]
     row_hashes = pd.util.hash_pandas_object(view, index=False)
     return hashlib.sha256(row_hashes.sort_values().to_numpy().tobytes()).hexdigest()
 
@@ -67,18 +78,27 @@ def build_cases(
 ) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     """Normalise every requested source of a snapshot. Returns (cases, report).
 
-    ``new_system_clock`` and ``enforce_clock_checks`` exist for the
-    sensitivity analysis of the clock reading. Everything else uses the
-    defaults: the verified reading, with the checks on.
+    Historical files retain their original clock. A verified version-two
+    source uses only its own UTC convention and always runs fresh checks.
+    Unchecked historical sensitivity runs cannot certify a daily source.
     """
-    if new_system_clock != WALL_CLOCK and enforce_clock_checks:
+    if new_system_clock not in (WALL_CLOCK, DAILY_UTC) and enforce_clock_checks:
         raise ValueError("the alternative clock reading fails the clock checks by design; pass enforce_clock_checks=False")
     store = store or SnapshotStore(DEFAULT_STORE)
     manifest = store.load_manifest(snapshot_id)
+    entries = [r for r in manifest["resources"] if r.get("family") == "new_system"
+               and (not sources or r.get("source_key") in sources)]
+    if new_system_clock == DAILY_UTC or any(r.get("projection_version") == UTC_PROJECTION_VERSION for r in entries):
+        from b311.ops.source_evidence import manifest_clock
+        if (new_system_clock != DAILY_UTC or enforce_clock_checks is not True
+                or sources != ["new_system"] or len(entries) != 1
+                or "carried_over_from" in entries[0] or "transfer_started_utc" not in entries[0]
+                or manifest_clock(manifest, entries[0]) != DAILY_UTC):
+            raise ValueError("The UTC export requires a checked, fresh single-source inventory")
     out_dir = Path(out_root) / build_id(manifest, sources, new_system_clock)
     table_path = out_dir / "cases.parquet"
     report_path = out_dir / "build_report.json"
-    if table_path.exists() and report_path.exists() and not force:
+    if new_system_clock != DAILY_UTC and table_path.exists() and report_path.exists() and not force:
         return pd.read_parquet(table_path), json.loads(report_path.read_text(encoding="utf-8"))
 
     frames: List[pd.DataFrame] = []
@@ -117,7 +137,7 @@ def build_cases(
         "new_system_clock": new_system_clock,
         "clock_checks_enforced": enforce_clock_checks,
         "mappings_hash": mappings_hash(),
-        "records_hash": records_hash(table),
+        "records_hash": records_hash(table, clock_reading=new_system_clock),
         "summary": summary,
         "sources": per_source,
     }
