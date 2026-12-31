@@ -1,12 +1,43 @@
 # Can daily filing forecasts move to Cloud Run Jobs?
 
-**Private comparison · December 30, 2026.** The public [filing guide](https://boston311waits.web.app/#planning) uses a scheduled publication with a fixed validity window. This experiment checks whether a private batch can preserve the fitted model, produce exactly the same decisions across environments, and recover without overwriting earlier results. The reproducible examples use generated data. A separate one-time comparison checked one live publication. GitHub Actions remains the only scheduled publisher.
+**Private comparisons · December 30 and 31, 2026.** The public [filing guide](https://boston311waits.web.app/#planning) uses a scheduled publication with a fixed validity window. This experiment checks whether a private batch can preserve the fitted model, produce exactly the same decisions across environments, and recover without overwriting earlier results. The reproducible examples use generated data. Two separately authorized checks used one live publication each. GitHub Actions remains the only scheduled publisher.
 
-## What matched on the live publication?
+## What matched on the live publications?
 
 The private Cloud Run job loaded the approved forecasting model and processed a fresh City export in memory using the same 22 fields as the scheduled job. Every rounded decision matched across all 23 services and every original five-minute slot, including every withheld answer. A second check covered just the slots still in force when the comparison ran.
 
-The job completed in 101.28 seconds with no retry. It could neither publish nor replace the existing table. Temporary access was revoked after verification. The check established that a resident would see the same answers on this release. It cannot establish source-file byte identity, accuracy on future cases or reliability over repeated daily renewals.
+| Publication | Independent task | Recorded result |
+| --- | ---: | --- |
+| December 30 | 101.28 s | All five-minute decisions matched for 23 categories |
+| December 31, after the clock repair | 67.36 s | 23 categories × 368 positions, all 8,464 decisions matched |
+
+Both tasks ran without retry. Neither could publish or replace the resident table. Temporary access was revoked after verification. The comparison includes withheld answers. The 8,464 decisions count positions in a lookup table. This checks consistency across environments. It cannot establish source-file byte identity, accuracy on future cases or reliability over repeated daily renewals.
+
+## How a clock shift can leak future information
+
+Consider a filing at 7:15 a.m. on a January day in Boston. Its UTC time is 12:15. The historical forecasting rule relies on a day's 8:30 a.m. data cutoff only from noon onward. A model reading the UTC digits as local time would select that day's cutoff. It could see the next **75 minutes** of activity. Even if filing and closure moved together and the recorded duration still looked correct, the features could now include the future.
+
+Run the [generated clock exercise](../../benchmarks/service/filing_clock.py) to see how that happens. It uses the same [time readers](../../b311/clock.py) and [information cutoff](../../b311/features.py) as the historical replay. The two representations carry the same offset label. Only the meaning of the digits changes.
+
+```sh
+python -I -B benchmarks/service/filing_clock.py
+python -B -m pytest -q -p no:cacheprovider tests/test_filing_clock.py
+```
+
+| Invented workday | Apparent shift | Later cutoff chosen | Cutoff after the actual filing | Disagreements after correction |
+| --- | ---: | ---: | ---: | ---: |
+| January | 5 hours | 3,620 | 1,200 | 0 |
+| July | 4 hours | 3,220 | 800 | 0 |
+
+Each workday contains the same 8,880 invented arrivals. The first count includes any filing assigned to a later publication than the rule allows. The second counts the subset whose assigned cutoff is in the future. Even the earlier data in a later publication would have been unavailable before noon under the rule. These counts reflect the designed example. They say nothing about how often Boston reports were affected or how much a real model's score would change.
+
+A second check spans the daylight-saving boundaries. The same elapsed hour appears to last 120 minutes in spring and zero minutes in fall if the calculation subtracts only local clock labels. Keep instants for durations and Boston time for calendar features.
+
+### What happened in the operational source
+
+The December 31 edition of the [official export](https://data.boston.gov/dataset/311-service-requests) still parsed, but its hourly pattern shifted and the previous interpretation placed observed events in the future. In overlapping development history, four hours of daylight-time offset and five hours of standard-time offset explained the shift at whole-second precision. Fractional-second agreement was imperfect. A separate Open311 check was inconclusive. The UTC interpretation remains an operational inference.
+
+The [filing implementation](https://github.com/yashchavan11/boston-311-resolution-time-prediction/blob/28d6f537cca99513d2c40e591153636e7333a9d1/docs/product/filing_clock.md) binds the source identity and publication date before calculation. It checks recent and full-source patterns, distinct opening and closing times, and the observation boundary. The [integration tests](https://github.com/yashchavan11/boston-311-resolution-time-prediction/blob/28d6f537cca99513d2c40e591153636e7333a9d1/tests/test_verified_utc.py) include a mixed-clock file, repeated fall hours and a source changing during delivery. The illustrative profile test here alone cannot authorize a release. The frozen study keeps its original clock checks.
 
 ## Reproduce the generated experiment
 
