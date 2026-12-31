@@ -77,6 +77,20 @@ The standalone Windows fit and non-root Linux container agreed on the generated 
 
 On the invented input, the two days differed in 41 decisions at corresponding positions. The next-day table displayed a number for 22 service labels. No visitor data or repair outcome contributed to the tests. Neither throughput nor a model score on real requests follows from the result.
 
+## Can a failed update look successful?
+
+A reader can display a valid table even when evidence of how it got there is missing. A second rehearsal separated the writer, verifier and reader. It tested a different failure mode from the model comparisons above.
+
+| Test | What was exercised | Result |
+| --- | --- | --- |
+| Manual Cloud Run trial | Two invented tables, three keyless identities, private object storage | Publisher finished in 19.265 s. A separately launched reader finished in 7.523 s. Each ran once. |
+| Independent verification | Check the original table, reservation, replacement and final selection | Six successful verifier responses. The same twelve linked objects passed inspection after both jobs. |
+| Local integration | Fit on generated histories, encrypt the model archive, discard the training directory and restore only after admission | One recount matched an independent fit on the same generated histories across 23 categories and 423 remaining positions. |
+
+The controller records an attempt before calculation. A separate verifier approves the exact proposed change **before** each [conditional storage write](https://docs.cloud.google.com/storage/docs/request-preconditions). If the writer loses its reply, the verifier can compare that proposal with the actual stored version. It cannot refund the attempt or create another forecast. A duplicate clock position in the trial produced no second calculation.
+
+The operator initially expected a full execution path when Cloud Run returned a short name. The corrected check verified the original execution without starting a replacement. Temporary access was removed and the earlier test images were restored. The deployed trial used fixed invented outputs. The end-to-end model rehearsal ran locally with simulated transport and the actual [asynchronous reader](../../deploy/reader/filing.py). Neither test used a resident submission, changed the public answer or demonstrated scheduled uptime.
+
 ## Remaining production boundary
 
 The generated jobs use pre-agreed synthetic bytes and isolated storage. Operational identities, resource names and deployment controls are held separately. The original daily publisher authenticates the predecessor, verifies the City catalog, projects only permitted fields, reconciles prior deliveries and enforces limits on expensive recounts. A production cloud path must retain these checks, use independent release authorization and test the actual public output before switching traffic.
