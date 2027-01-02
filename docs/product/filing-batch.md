@@ -91,6 +91,12 @@ The controller records an attempt before calculation. A separate verifier approv
 
 The operator initially expected a full execution path when Cloud Run returned a short name. The corrected check verified the original execution without starting a replacement. Temporary access was removed and the earlier test images were restored. The deployed trial used fixed invented outputs. The end-to-end model rehearsal ran locally with simulated transport and the actual [asynchronous reader](../../deploy/reader/filing.py). Neither test used a resident submission, changed the public answer or demonstrated scheduled uptime.
 
+## What happens if a reader switches servers?
+
+At 10:15, a new reader might return a table that starts at 10:15 while an open tab still has a table starting at 10:00. The 10:15 answer is the fourth five-minute slot in the original and the first in the replacement. Compare those slots by **filing time**. Comparing the first value of each row would compare different forecasts.
+
+For the same source timestamp, the [server](../../deploy/reader/filing.py) and [browser](../../b311/serving/static/beta.js) in this revision require identical answers when the start stays fixed. A later start may remove elapsed slots, shorten the window or withdraw more answers. It cannot extend the expiry, change a number or restore a withheld estimate. A conflict anywhere in the table pauses estimates until a newer source arrives. [Generated tab tests](../../tests/js/beta.test.js) exercise switching, the exact expiry and recovery. A fresh page and a new server process have no earlier copy in memory, so the publisher still needs durable evidence of its predecessor.
+
 ## Remaining production boundary
 
 The generated jobs use pre-agreed synthetic bytes and isolated storage. Operational identities, resource names and deployment controls are held separately. The original daily publisher authenticates the predecessor, verifies the City catalog, projects only permitted fields, reconciles prior deliveries and enforces limits on expensive recounts. A production cloud path must retain these checks, use independent release authorization and test the actual public output before switching traffic.

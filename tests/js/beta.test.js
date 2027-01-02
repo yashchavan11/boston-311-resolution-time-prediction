@@ -555,6 +555,13 @@ test("an overdue body cannot win the event loop race against a delayed timeout",
   assert.equal(p.get("retry").hidden, false);
 });
 
+function dropSlots(previous, elapsed, shorten = 0) {
+  const services = Object.fromEntries(Object.entries(previous.services).map(([name, row]) =>
+    [name, row.slice(elapsed, row.length - shorten)]));
+  return {...previous, services, start_utc: iso(Date.parse(previous.start_utc) + elapsed * STEP),
+    end_utc: iso(Date.parse(previous.end_utc) - shorten * STEP)};
+}
+
 test("an older cached file cannot reopen a withdrawn estimate after tab suspension", async () => {
   for (const earlier of [
     fixture(6, start, start - 2 * STEP),
@@ -565,7 +572,7 @@ test("an older cached file cannot reopen a withdrawn estimate after tab suspensi
     await p.reply(earlier);
     p.choose("Pothole");
     assert.match(p.answer(), /About/);
-    const current = fixture(5, start + STEP, start);
+    const current = earlier.source_utc === iso(start) ? dropSlots(earlier, 1) : fixture(5, start + STEP, start);
     current.services.Pothole.fill("x");
     p.visibility(true);
     p.visibility(false);
@@ -584,6 +591,63 @@ test("an older cached file cannot reopen a withdrawn estimate after tab suspensi
   }
 });
 
+test("dropping elapsed slots preserves the absolute answer, cutoff and shortened expiry", async () => {
+  const p = page(start + 2 * STEP - 1000), original = fixture(6);
+  original.services.Pothole[2] = "f3-5";
+  await p.reply(original);
+  p.choose("Pothole");
+  p.advance(999);
+  assert.match(p.answer(), /About 9 in 10/);
+  p.advance(1);
+  const answer = p.answer();
+  assert.match(answer, /About half.*3 days/);
+  const next = dropSlots(original, 2, 1);
+  next.services.Pothole[1] = "x";
+  p.visibility(true);
+  p.visibility(false);
+  await p.reply(next);
+  assert.equal(p.answer(), answer);
+  p.advance(STEP);
+  assert.match(p.answer(), /reliable estimate/);
+  p.advance(2 * STEP - 1);
+  assert.match(p.answer(), /About 9 in 10/);
+  p.advance(1);
+  assert.equal(p.answer(), "");
+  assert.match(p.message(), /expired/);
+});
+
+test("a later start from the same source cannot revive a hold, replace a future answer or extend time", async () => {
+  for (const [reason, change] of [
+    ["withdrawn answer", b => { b.services.Pothole[0] = "f7-5"; }],
+    ["another service", b => { b.services["Litter & Debris"][2] = "f1-3"; }],
+    ["longer end", b => {
+      b.end_utc = iso(Date.parse(b.end_utc) + STEP);
+      for (const row of Object.values(b.services)) { row.push("x"); }
+    }]
+  ]) {
+    const p = page(start + 2 * STEP), original = fixture(6);
+    original.services.Pothole[2] = "x";
+    await p.reply(original);
+    p.choose("Pothole");
+    assert.match(p.answer(), /reliable estimate/);
+    const next = dropSlots(original, 2);
+    change(next);
+    assert.ok(validate(next), reason);
+    p.visibility(true);
+    p.visibility(false);
+    p.paints.length = 0;
+    await p.reply(next);
+    assert.equal(p.answer(), "", reason);
+    assert.ok(p.paints.every(value => value === ""), reason);
+    p.get("retry").fire("click");
+    await p.reply(dropSlots(original, 2));
+    assert.equal(p.answer(), "", "a conflict must persist for the same source");
+    p.get("retry").fire("click");
+    await p.reply(fixture(4, start + 2 * STEP, start));
+    assert.match(p.answer(), /About 4 in 10/);
+  }
+});
+
 test("conflicting releases at the same time require a genuinely newer resolution", async () => {
   const p = page(start + STEP), original = fixture(5);
   original.services.Pothole.fill("x");
@@ -596,6 +660,9 @@ test("conflicting releases at the same time require a genuinely newer resolution
   p.get("retry").fire("click");
   await p.reply(original);
   assert.equal(p.answer(), "", "switching back to the first conflicting file must not reinstate it");
+  p.get("retry").fire("click");
+  await p.reply(dropSlots(original, 1));
+  assert.equal(p.answer(), "", "moving the start cannot erase a conflict with the same source");
   p.get("retry").fire("click");
   await p.reply(fixture(4, start + STEP));
   assert.match(p.answer(), /About 4 in 10/);

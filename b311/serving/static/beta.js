@@ -137,9 +137,16 @@
     return times.reduce((a, b) => Math.abs(a - local) <= Math.abs(b - local) ? a : b);
   }
 
-  function sameGrid(a, b) {
-    return a.end_utc === b.end_utc && SERVICES.every(name =>
-      a.services[name].every((value, i) => value === b.services[name][i]));
+  function compatibleWindow(previous, next) {
+    // Match the reader's release history across restarts and origin changes.
+    // The same source can lose elapsed slots and withhold more answers.
+    const skip = (instant(next.start_utc) - instant(previous.start_utc)) / STEP;
+    if (skip === 0) {
+      return next.end_utc === previous.end_utc && SERVICES.every(name =>
+        next.services[name].every((value, i) => value === previous.services[name][i]));
+    }
+    return next.end_utc <= previous.end_utc && SERVICES.every(name =>
+      next.services[name].every((value, i) => value === "x" || value === previous.services[name][i + skip]));
   }
 
   function bostonTime(value) {
@@ -204,8 +211,8 @@
     if (!newest) { return true; }
     // Fixed-width UTC strings are already in chronological order.
     if (payload.source_utc < newest.source_utc || payload.start_utc < newest.start_utc) { return false; }
-    if (payload.source_utc === newest.source_utc && payload.start_utc === newest.start_utc) {
-      if (!sameGrid(newest, payload)) { conflict = true; }
+    if (payload.source_utc === newest.source_utc) {
+      if (!compatibleWindow(newest, payload)) { conflict = true; }
       return !conflict;
     }
     return true;
