@@ -63,21 +63,24 @@
         <div id="manual-area" hidden>
           <button type="button" class="back" id="back-manual">← Use a report number</button>
           <h2 id="manual-title" tabindex="-1">Use your own details</h2>
+          <div id="manual-expiry"></div>
           <p class="hint">No City lookup. We’ll use the information you provide.</p>
           <form id="manual" autocomplete="off">
             <label class="field-title" for="service">Issue type</label>
-            <select id="service" required><option value="">Choose an issue</option></select>
+            <select id="service" required aria-describedby="service-note"><option value="">Choose an issue</option></select>
+            <p class="hint" id="service-note" hidden></p>
             <label class="field-title" for="opened">Filed in Boston time</label>
             <input type="datetime-local" id="opened" required>
             <label class="field-title" for="status">Current status</label>
-            <select id="status" required>
+            <select id="status" required aria-describedby="status-note">
               <option value="">Choose a status</option>
-              <option value="open">Still open, never reopened or transferred</option>
+              <option value="open">Open since filing</option>
               <option value="closed">Closed</option>
               <option value="transferred">Transferred</option>
               <option value="reopened">Reopened</option>
               <option value="unknown">I’m not sure</option>
             </select>
+            <p class="hint" id="status-note">Choose “Open since filing” only if the report was never transferred or reopened.</p>
             <div id="manual-district-wrap" hidden>
                 <label class="field-title" for="manual-district">Neighborhood of the issue <span class="muted">Optional</span></label>
                 <select id="manual-district" autocomplete="off" aria-describedby="manual-district-note"></select>
@@ -151,7 +154,7 @@
             <button type="button" class="link-button again" id="another">Check another report</button>
           </div>
         </div>
-        <p class="notice" role="alert" id="notice" hidden></p>
+        <div id="notice-home"><p class="notice" role="alert" id="notice" hidden></p></div>
         <div id="tracker-home">
           <a id="tracker" class="external" rel="noreferrer noopener" target="_blank" href="https://311.boston.gov/" aria-label="Open Boston’s tracker in a new tab">Open Boston’s tracker&nbsp;↗</a>
         </div>

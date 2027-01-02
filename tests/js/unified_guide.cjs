@@ -20,7 +20,7 @@ const missingFlags=synthetic("0".repeat(23)),allDays=synthetic("1".repeat(23));
 function visit({practice=false,options=false,age=1200,description="Deep hole on road",status="open",service="Pothole",delay=false,at=clock,
                 withhold=false,tenth=3,days=null,table=null,longer=null,fault=null}={}){
   const calls=[],requests=[],handles=new Map(),nodes=new Map();
-  let now=at,timer=0,complete;
+  let now=at,timer=0,complete,clockDelta=0;
   const timeout=(callback,wait)=>{handles.set(++timer,{at:now+wait,callback});return timer;};
   function advance(delta,fire=true){
     now+=delta;
@@ -106,7 +106,9 @@ function visit({practice=false,options=false,age=1200,description="Deep hole on 
         requested_datetime:new Date(now-age*1000).toISOString(),address:"Never sent",status_notes:"Never sent"}];
       if(fault==="ambiguous")result[0].times_reopened=1;
     }
-    const r=new Response(JSON.stringify(result),{headers:{"Content-Type":"application/json"}});
+    let encoded=JSON.stringify(result);
+    if(url==="/v1/forecast"&&fault==="duplicate")encoded='{"state":"failure","\\u0073tate":"limited"}';
+    const r=new Response(encoded,{headers:{"Content-Type":"application/json"}});
     Object.defineProperty(r,"url",{value:url});return r;
   };
   const DateForTest=class extends Date {static now(){return now;}};
@@ -114,7 +116,7 @@ function visit({practice=false,options=false,age=1200,description="Deep hole on 
     .replace(historySource,"const SAME_SERVICE=Object.freeze("+JSON.stringify(table||missingFlags)+");")
     .replace(longerSource,"const LONGER_WAIT=Object.freeze("+JSON.stringify(longer||missingFlags)+");"):app;
   vm.runInNewContext(practice?walkthrough.app:script,{window,document,residentPolicy,residentConfig:options?upgrade:config,
-    fetch,Date:DateForTest,AbortController,performance:{now:()=>now-at},Option:Control,
+    fetch,Date:DateForTest,AbortController,performance:{now:()=>now-at+clockDelta},Option:Control,
     MutationObserver:class {observe(){}}});
   const lookup=async checked=>{
     get("reference").value=String(1).padStart(6,"0");
@@ -122,7 +124,7 @@ function visit({practice=false,options=false,age=1200,description="Deep hole on 
     get("lookup-words").checked=checked;
     await get("lookup").fire("submit");
   };
-  return {get,window,document,calls,requests,advance,lookup,complete:()=>complete()};
+  return {get,window,document,calls,requests,advance,lookup,skipClock:ms=>{clockDelta+=ms;},complete:()=>complete()};
 }
 
 async function examples(){
@@ -709,6 +711,84 @@ async function imaginedComparisons(){
   }
 }
 
+async function overdueCallbacks(){
+  // A suspended timer may fire only after focus returns or a reply is delivered.
+  for(const check of [{},{confirming:true},{status:"closed"},{status:"transferred"},
+                      {withhold:true,table:allDays},{withhold:true,table:missingFlags}]){
+    for(const elapsedOnly of [false,true]){
+      const p=visit({at:clock,age:7*DAY,options:true,...check});
+      await p.lookup(false);
+      if(!check.confirming&&!p.get("confirm").hidden)await p.get("confirm").fire();
+      assert.equal(p.get("result").hidden,false);
+      const old=p.calls.length;
+      if(elapsedOnly)p.skipClock(91000);
+      else p.advance(91000,false);
+      await p.window.fire("focus");
+      assert.equal(p.get("result").hidden,true);
+      assert.equal(p.get("summary").textContent,"");
+      assert.match(p.get("notice").textContent,/expired/);
+      assert.equal(p.calls.length,old);
+    }
+  }
+  for(const ms of [74999,75000,89000]){
+    const p=visit({options:true});
+    await p.lookup(false);
+    p.advance(ms);
+    assert.equal(p.get("confirm").hidden,ms>=75000);
+    await p.get("confirm").fire();
+    assert.equal(p.calls.length,ms<75000?2:1);
+  }
+  for(const delay of [50999,51000,60000])for(const withhold of [true,false]){
+    const p=await compareCase({withhold,delay:true});
+    p.advance(delay,false);p.complete();await tick();
+    assert.equal(historical(p.get),withhold&&delay<51000);
+    assert.equal(p.get("frequency").hidden,withhold||delay>=51000);
+    if(delay>=51000)assert.match(p.get("headline").textContent,/unavailable/);
+  }
+  const malformed=await compareCase({fault:"duplicate"});
+  assert.equal(historical(malformed.get),false);
+  assert.equal(malformed.get("frequency").hidden,true);
+  assert.match(malformed.get("headline").textContent,/unavailable/);
+}
+
+async function recoveryAndExamples(){
+  const p=visit({options:true}),el=p.get;
+  await el("manual-choice").fire();
+  el("service").value="Utility Contractor Complaints";
+  await el("manual").fire("input",el("service"));
+  assert.equal(el("service-note").hidden,false);
+  assert.match(el("service-note").textContent,/Utility Contractor Complaints/);
+  el("service").value="Pothole";el("opened").value="2027-04-05T12:00";el("status").value="open";
+  await el("manual").fire("input",el("opened"));
+  await el("manual").fire("submit");
+  p.advance(90000);
+  assert.equal(el("notice").parentElement,el("manual-expiry"));
+  assert.equal(el("service-note").hidden,true);
+  assert.equal(el("service-note").textContent,"");
+  assert.equal(p.document.activeElement,el("manual-title"));
+  await el("manual").fire("input",el("service"));
+  assert.equal(el("notice").hidden,true);
+  await el("back-manual").fire();
+  await el("example-choice").fire();
+  assert.match(el("intro-text").textContent,/1 week/);
+  el("sample-age").value="604800";await el("sample-age").fire("change");
+  el("sample-words").checked=true;
+  await el("choose").fire();
+  for(const button of el("options").children)assert.match(button.children[1].children[0].textContent,/Open for 1 week/);
+  await el("options").children[1].fire();
+  assert.equal(el("sample-age").value,"604800");
+  assert.equal(el("sample-words").checked,false);
+  await el("try-example").fire();
+  assert.deepEqual(p.calls.at(-1).data.slice(3),[604800,false,[],0]);
+  await el("back-example").fire();await el("example-choice").fire();
+  assert.equal(el("sample-age").value,"1800");
+  const early=visit({at:Date.parse("2026-12-30T04:59:59.999Z"),options:true});
+  await early.get("example-choice").fire();
+  assert.doesNotMatch(early.get("intro-text").textContent,/1 week/);
+  assert.match(html,/<select id="status" required aria-describedby="status-note">/);
+  assert.match(html,/id="status-note">.*never transferred or reopened/);
+}
+
 (async()=>{
   assert.doesNotMatch(html,/winter study|prospective evaluation/i);
   assert.match(html,/<div id="lookup-area" hidden>/);
@@ -717,5 +797,6 @@ async function imaginedComparisons(){
   await residentOutcomes();await manualRecovery();await weekOldRequests();await elapsedDeadlines();
   await syntheticComparison();await comparisonBoundaries();await longerWait();
   await approvedComparisons();await imaginedComparisons();
+  await overdueCallbacks();await recoveryAndExamples();
   process.stdout.write("pass");
 })().catch(e=>{console.error(e);process.exitCode=1;});

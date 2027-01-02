@@ -130,8 +130,10 @@
   const ageNames={120:"2 minutes",1800:"30 minutes",14400:"4 hours",43200:"12 hours",86400:"1 day",172800:"2 days",604800:"1 week"};
   const intakeHelp=cfg.v2?"Choose an open report and its filing time first.":"Available for open reports filed 5–59 minutes ago.";
   const laterHelp="After the first hour, the estimate uses how long similar reports stayed open.";
+  let chosenWait=0;
   let exampleType="open",sampleAge=1800,manualTimer=0,entered=false;
-  let comparisonWindow=null;
+  const SERVICE_TIMEOUT=51000,CONFIRM_TIMEOUT=75000;
+  let displayWindow=null;
   let route="lookup",sample="road",generation=0,active=null,waiting=null,stamp=0,deadline=0,slow=0,art="skyline";
   function node(tag,text="",cls=""){
     const element=document.createElement(tag);
@@ -251,7 +253,7 @@
   };
   function clear(){
     generation++;
-    comparisonWindow=null;
+    displayWindow=null;
     if(active)active.abort();
     active=null;waiting=null;
     for(const section of ["lookup","manual","sample"])districtPanel(section,false);
@@ -272,6 +274,7 @@
   }
   function empty(){
     form.reset();manual.reset();ref.value=$("details").value="";
+    $("service-note").textContent="";$("service-note").hidden=true;
     entered=false;
     $("lookup-words").checked=$("manual-words").checked=$("sample-words").checked=words.checked=false;
     $("manual-words").disabled=true;
@@ -307,6 +310,9 @@
       }));
     }
     select.value=String(sampleAge);
+    if(!chosenWait&&choices.includes(604800)){
+      $("intro-text").textContent="Choose an issue. For a longer wait, select 1 week.";
+    }
   }
   function sampleOptions(){
     const enabled=exampleType==="open"&&sampleAge<3600;
@@ -350,6 +356,7 @@
     clear();panels(true);
     if(route==="example")sampleOptions();
     if(route==="manual")manualUpdate();
+    $(route==="manual"&&key==="expired"?"manual-expiry":"notice-home").append($("notice"));
     $("notice").textContent=errors[key]||errors.unavailable;
     $("notice").hidden=false;
     if(route==="lookup")ref.focus({preventScroll:true});
@@ -462,7 +469,7 @@
       $("word-note").textContent=possible?"Your browser filters the description. No photos, address or City notes are sent.":
         !cfg.v2&&info.age>=3600?laterHelp:"There are no usable description words for this report. We’ll use the issue type and timing.";
     }
-    if(expireComparison())return;
+    if(expireDisplay())return;
     $("result").hidden=false;
     $("progress").hidden=true;
     if(!example)issueScene(info.service);
@@ -477,10 +484,15 @@
     chooseRoute(route==="manual"?"manual":"lookup",false);
     issueError("expired");
   }
-  function expireComparison(){
-    if(!comparisonWindow)return false;
-    const now=Date.now();
-    if(comparisonWindow.start<=now&&now<comparisonWindow.end)return false;
+  // Suspended tabs and delayed timer queues can return after the deadline.
+  // Neither a wall-clock jump nor a pending abort can extend a result.
+  function timeLeft(mark){
+    const wall=Date.now()-mark.start,elapsed=performance.now()-mark.tick;
+    if(!(wall>=0&&elapsed>=0&&Math.abs(wall-elapsed)<=3000))return 0;
+    return Math.max(0,mark.limit-Math.max(wall,elapsed));
+  }
+  function expireDisplay(){
+    if(!displayWindow||timeLeft(displayWindow)>0)return false;
     expireResult();
     return true;
   }
@@ -488,14 +500,15 @@
     const example=route==="example";
     const now=Date.now();
     let available=example?0:policy.displayMillis(info,now);
+    if(info.reason==="match")available=Math.min(available,info.checked+CONFIRM_TIMEOUT-now);
     if(historical)available=Math.min(available,historical.end-now);
     if(!example&&available<=0){issueError("expired");return;}
     const ticket=generation;
-    if(historical)comparisonWindow={start:now,end:now+available};
+    if(!example)displayWindow={start:now,tick:performance.now(),limit:available};
     describe(info,historical);
-    if(ticket!==generation||expireComparison())return;
-    if(comparisonWindow){
-      available=Math.min(available,comparisonWindow.end-Date.now());
+    if(ticket!==generation||expireDisplay())return;
+    if(displayWindow){
+      available=timeLeft(displayWindow);
       if(available<=0){expireResult();return;}
     }
     if(!example)stamp=window.setTimeout(()=>{
@@ -510,10 +523,17 @@
     $("progress").hidden=false;
   }
   async function post(path,body,signal){
+    const flight={start:Date.now(),tick:performance.now(),limit:SERVICE_TIMEOUT};
     const response=await fetch(path,{method:"POST",mode:"same-origin",cache:"no-store",credentials:"omit",
       redirect:"error",referrerPolicy:"strict-origin",headers:{"Content-Type":"application/json"},signal,
       body:JSON.stringify(body)});
-    return JSON.parse(await policy.limitedText(response,2048,signal));
+    const raw=await policy.limitedText(response,2048,signal);
+    const result=JSON.parse(raw);
+    // A forecast is a flat record. Reject duplicate members, including escaped names.
+    if(path==="/v1/forecast"&&(raw.match(/"(?:[^"\\]|\\.)*"\s*:/g)||[]).length!==Object.keys(result).length)
+      throw new Error("unavailable");
+    if(signal.aborted||timeLeft(flight)<=0)throw new Error("unavailable");
+    return result;
   }
   async function compute(info,confirmed){
     const id=generation;
@@ -524,14 +544,14 @@
       return;
     }
     const currentTime=Date.now();
-    if(currentTime-info.checked>=75000||policy.displayMillis(info,currentTime)<=0){
+    if(currentTime-info.checked>=CONFIRM_TIMEOUT||policy.displayMillis(info,currentTime)<=0){
       issueError("expired");return;
     }
     const controller=new AbortController();
     active=controller;
     loading("Calculating your estimate…");
     slow=window.setTimeout(()=>{if(current(id))loading("Starting the model. This can take about 15 seconds…");},2800);
-    deadline=window.setTimeout(()=>controller.abort(),51000);
+    deadline=window.setTimeout(()=>controller.abort(),SERVICE_TIMEOUT);
     try{
       const reply=await post("/v1/forecast",info.features,controller.signal);
       if(!current(id))return;
@@ -582,7 +602,7 @@
     await compute(data,false);
   });
   $("confirm").addEventListener("click",()=>{
-    if(!waiting||active||document.hidden)return;
+    if(!waiting||active||document.hidden||expireDisplay())return;
     const data=waiting;
     if(!words.checked||words.disabled||$("word-option").hidden){data.features[4]=false;data.features[5]=[];}
     let selected;
@@ -590,11 +610,24 @@
     catch{issueError("unavailable");return;}
     clear();panels(false);compute(selected,true);
   });
-  for(const name of cfg.services)$("service").append(new Option(name,name));
+  // Keep the City's label as the value. A few long names clip inside a native
+  // select on small phones, so show the full name below the selected option.
+  const shortLabel=new Map([
+    ["Illegal Dumping or Disposal","Illegal dumping"],
+    ["Illegally Blocked Sidewalk","Blocked sidewalk"],
+    ["Missing / Knocked Down Sign","Sign missing or down"],
+    ["New / Modified Sign Request","New or changed sign"],
+    ["Utility Contractor Complaints","Utility contractor"]
+  ]);
+  for(const name of cfg.services)$("service").append(new Option(shortLabel.get(name)||name,name));
   function manualUpdate(event){
     window.clearTimeout(manualTimer);
     if(route!=="manual"||$("manual-area").hidden)return;
     const now=Date.now();
+    if(event){$("notice").hidden=true;$("notice").textContent="";}
+    const service=$("service").value;
+    $("service-note").textContent=shortLabel.has(service)?"City category · "+service:"";
+    $("service-note").hidden=!shortLabel.has(service);
     $("opened").max=policy.wall(now);
     if(event&&[$("service"),$("opened"),$("status")].includes(event.target)){
       $("details").value="";
@@ -624,7 +657,7 @@
     if(event?.target===$("service"))issueScene($("service").value);
   }
   manual.addEventListener("input",manualUpdate);
-  window.addEventListener("focus",()=>{if(!expireComparison()){manualUpdate();refreshWaits();}});
+  window.addEventListener("focus",()=>{if(!expireDisplay()){manualUpdate();refreshWaits();}});
   $("sample-age").addEventListener("focus",refreshWaits);
   $("opened").addEventListener("focus",()=>manualUpdate());
   function submitManual(skipWords){
@@ -656,12 +689,17 @@
     $("options").replaceChildren();
     for(const key of open?policy.sampleKeys:casesWithoutNumbers){
       const item=exampleEntry(key,type);
+      if(open&&chosenWait&&policy.sampleWaits(key,Date.now()).includes(chosenWait)){
+        item.seconds=chosenWait;
+        item.state="Open for "+ageNames[chosenWait];
+      }
       const b=node("button","","sample");b.type="button";
       b.setAttribute("aria-pressed",String(type===exampleType&&key===sample));
       const name=node("span",item.name);name.append(node("small",item.state));
       b.append(symbol(item.icon),name);
       b.addEventListener("click",()=>{
         selector.close();sample=key;exampleType=type;sampleAge=item.seconds??1800;
+        if(!open||sampleAge!==chosenWait)chosenWait=0;
         chooseRoute("example",false);
         $(open?"sample-age":"try-example").focus({preventScroll:true});
       });
@@ -678,6 +716,8 @@
   $("sample-age").addEventListener("change",()=>{
     if(route!=="example"||exampleType!=="open"||active)return;
     sampleAge=Number($("sample-age").value);
+    chosenWait=policy.sampleWaits(sample,Date.now()).includes(sampleAge)?sampleAge:0;
+    if(chosenWait)$("intro-text").textContent="Change the issue to compare the same wait, or choose another wait.";
     sampleOptions();
   });
   $("close").addEventListener("click",()=>selector.close());
@@ -698,7 +738,7 @@
     active=controller;
     loading("Running the example…");
     slow=window.setTimeout(()=>{if(current(id))loading("Starting the model. This can take about 15 seconds…");},2800);
-    deadline=window.setTimeout(()=>controller.abort(),51000);
+    deadline=window.setTimeout(()=>controller.abort(),SERVICE_TIMEOUT);
     try{
       const data=await post("/v1/example",{example:sample},controller.signal);
       if(!current(id))return;
@@ -711,7 +751,7 @@
   });
   $("manual-choice").addEventListener("click",()=>{chooseRoute("manual");manualUpdate();});
   function startExamples(){
-    sample="road";sampleAge=1800;exampleType="open";
+    chosenWait=0;sample="road";sampleAge=1800;exampleType="open";
     chooseRoute("example");
   }
   $("example-choice").addEventListener("click",startExamples);

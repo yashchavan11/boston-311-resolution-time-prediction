@@ -130,3 +130,4 @@ input[type=checkbox]{appearance:auto;flex:none;margin:.08em 0 0;width:1.2rem;hei
 @media(max-width:350px){#reference::placeholder{font-size:.82rem}.top{gap:.28rem}.brand{font-size:.9rem}#service-list li{font-size:.86rem}}
 @media(prefers-reduced-motion:reduce){#progress:before{animation:none}}
 @media(forced-colors:active){.switch a[aria-current=page],#official-filing,#follow-up .external{border:2px solid ButtonText}}
+@media(max-width:380px){#manual #opened,#manual select{padding-inline:.35rem}}
