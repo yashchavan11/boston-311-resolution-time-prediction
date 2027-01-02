@@ -26,7 +26,7 @@ UTC = timezone.utc
 # The digest uses Git line endings. Serve the script and stylesheet as read.
 PINS = MappingProxyType({
     "beta.html": "7732fb8a2032f3d6b397ddc8f6df1bf91f2037f421ebe5089eb1287de6c76b30",
-    "beta.js": "b435cfdb3d9e6c739ec18e702e059b27536f5bffff1e2208382d849e077ea74a",
+    "beta.js": "5e9eba9e0b5eb40d78a28f2352f3ad8e948fd4bf4ad1730daa82b8024f9ff74e",
     "beta.css": "67baf13ba9e615304742e0e822de21b4d0d0fb0fbc420e61e8716cab4ba4b069",
 })
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "

@@ -28,15 +28,18 @@
     <div class="picture" id="picture" aria-hidden="true"></div>
   </section>
   <section class="surround" aria-label="Your request">
-    <noscript><p>This guide needs JavaScript. You can still <a href="https://311.boston.gov/" rel="noreferrer">check your report with Boston 311</a>.</p></noscript>
     <nav class="switch" id="modes" aria-label="Where are you in the process?" hidden>
       <a href="#reported" id="mode-reported" aria-current="page">I already reported it</a>
       <a href="#planning" id="mode-planning">Before I file</a>
     </nav>
     <div class="card">
+      <p id="guide-loading" class="hint">If the guide doesn’t load, you can still
+        <a href="https://311.boston.gov/" rel="noreferrer">check a report</a> or
+        <a href="https://www.boston.gov/departments/boston-311" rel="noreferrer">file with Boston 311</a>.</p>
       <section id="reported" aria-labelledby="reported-title" hidden>
         <h2 id="reported-title" class="sr-only" tabindex="-1">Check a report</h2>
-        <div id="lookup-area">
+        <p id="lookup-loading" class="hint">If the form doesn’t appear, use the City tracker below.</p>
+        <div id="lookup-area" hidden>
           <form id="lookup" autocomplete="off">
             <label class="field-title" for="reference">Boston 311 report number</label>
             <div class="input-wrap">
@@ -87,9 +90,13 @@
               <label class="field-title" for="details">Describe the issue</label>
               <textarea id="details" maxlength="1200" rows="2" placeholder="Just the issue, without names or addresses" spellcheck="false" autocorrect="off" autocomplete="off"></textarea>
               <p class="small muted">The model receives selected words, issue type and timing.</p>
+              <div id="manual-filter" hidden>
+                <p id="filter-note">We couldn’t use any words from this description. You can edit it or continue without it.</p>
+                <button id="without-words" type="button" class="next full" aria-describedby="filter-note">Estimate without the description</button>
+              </div>
               </div>
             </div>
-            <button type="submit" class="next full">Get guidance <span aria-hidden="true">→</span></button>
+            <button id="manual-submit" type="submit" class="next full">Get guidance <span aria-hidden="true">→</span></button>
           </form>
         </div>
         <div id="example-area" hidden>
@@ -121,11 +128,10 @@
           <p id="progress-message"></p>
           <button type="button" class="link-button" id="cancel">Cancel</button>
         </div>
-        <div id="result" hidden tabindex="-1" role="region" aria-labelledby="headline" aria-describedby="result-service state checked summary caveat">
+        <div id="result" hidden tabindex="-1" role="region" aria-labelledby="headline" aria-describedby="result-service state checked summary caveat basis follow-note">
           <p class="subject" id="result-service"></p>
           <div class="between"><span class="pill" id="state"></span><span class="asof" id="checked"></span></div>
           <h2 id="headline"></h2><p class="body" id="summary"></p><p class="hint" id="caveat"></p>
-          <p class="basis" id="basis" hidden></p>
           <div id="lookup-district-wrap" hidden>
                 <label class="field-title" for="lookup-district">Neighborhood of the issue <span class="muted">Optional</span></label>
                 <select id="lookup-district" autocomplete="off" aria-describedby="lookup-district-note"></select>
@@ -136,12 +142,19 @@
             <p class="small muted" id="word-note"></p>
           </div>
           <button type="button" class="next full" id="confirm" hidden>Yes, estimate the wait</button>
-          <button type="button" class="link-button again" id="another">Check another report</button>
-          <details id="explanation"><summary id="explain-title">How to read this</summary>
-            <p id="method"></p><dl id="dates"></dl></details>
+          <div id="follow-up" hidden><p id="follow-note" hidden></p></div>
+          <div class="result-tools">
+            <details id="explanation"><summary id="explain-title">How to read this</summary>
+              <p id="frequency" hidden></p>
+              <p class="basis" id="basis" hidden></p>
+              <p id="method"></p><dl id="dates"></dl></details>
+            <button type="button" class="link-button again" id="another">Check another report</button>
+          </div>
         </div>
         <p class="notice" role="alert" id="notice" hidden></p>
-        <a id="tracker" class="external" rel="noreferrer noopener" target="_blank" href="https://311.boston.gov/">Open Boston’s official tracker ↗</a>
+        <div id="tracker-home">
+          <a id="tracker" class="external" rel="noreferrer noopener" target="_blank" href="https://311.boston.gov/" aria-label="Open Boston’s tracker in a new tab">Open Boston’s tracker&nbsp;↗</a>
+        </div>
       </section>
       <section id="planning" class="flow" aria-labelledby="planning-title" hidden>
           <h2 id="planning-title" tabindex="-1"><label id="service-label" for="service-input">What do you want to report?</label></h2>
@@ -175,7 +188,8 @@
   <summary id="about-title">How this guide works</summary>
   <div class="prose">
     <div><h3>What the prediction means</h3>
-    <p>We estimate when a report may be marked closed. The repair may still need attention. The City’s tracker is the official source.</p>
+    <p>We estimate when Boston may mark a report closed. An acknowledgment can count even if work remains. Transfers, duplicates and referrals don’t count as a closure here. The City tracker is the official source.</p>
+    <p>“Likely” means we expect more than half of similar reports to close in the time shown. “Unlikely” means fewer than half. When the estimate rounds to half, either outcome is about as likely. Open the estimate details for the numbers.</p>
     <p id="guide-deadline">In the first hour, the model estimates closure within a week of filing for reports still open at five minutes. Later, it compares similar reports that had already waited as long as yours.</p>
     <p>For open reports, we use historical patterns through November 22, 2026. We can’t see today’s queue. We skip the number when a comparison would be unreliable.</p></div>
     <div><h3>What gets sent</h3>

@@ -10,7 +10,7 @@ const html = fs.readFileSync(path.join(dir, "beta.html"), "utf8");
 const css = fs.readFileSync(path.join(dir, "beta.css"), "utf8");
 const script = fs.readFileSync(path.join(dir, "beta.js"), "utf8");
 const policy = JSON.parse(fs.readFileSync(path.join(dir, "../display_checks.json"), "utf8"));
-const {words, validate, decision, parse, originTime, bostonTime, issueChoices} = require(path.join(dir, "beta.js"));
+const {words, expectation, validate, decision, parse, originTime, bostonTime, issueChoices} = require(path.join(dir, "beta.js"));
 
 const STEP = 300000;
 const start = Date.parse("2026-12-25T06:00:00Z");
@@ -55,6 +55,8 @@ test("all approved frequencies have exact wording and horizon", () => {
     for (let i = 0; i <= 10; i++) {
       const share = i === 0 ? "Very few" : i === 5 ? "About half of" : i === 10 ? "Almost all" : "About " + i + " in 10";
       assert.equal(words("f" + days + "-" + i), share + " requests like this are closed within " + period + ".");
+      const direction = i === 5 ? "About an even chance of closure" : i > 5 ? "Likely to close" : "Unlikely to close";
+      assert.equal(expectation("f" + days + "-" + i), direction + " within " + period + " of filing");
     }
   }
 });
@@ -66,6 +68,7 @@ test("no unknown token, numeric value or unsupported service can cause an estima
     p.services["Needle Pickup"][1] = unsafe;
     assert.equal(validate(p), false);
     assert.equal(words(unsafe), words("x"));
+    assert.equal(expectation(unsafe), words("x"));
     assert.equal(decision(p, "Pothole", start), "x");
   }
   for (const name of [undefined, 0, {}, "constructor", "__proto__", "Pothole ", "pothole", "Unreviewed", "Illegal Graffiti"]) {
@@ -353,6 +356,29 @@ test("time-bound answers update across a slot then vanish on expiry", async () =
   assert.equal(p.calls.length, 2);
   await p.reply(fixture(2, start + STEP * 2));
   assert.match(p.answer(), /About 4 in 10/);
+});
+
+test("the filing answer leads with time, keeps the exact frequency in details and never gives a number for a hold", async () => {
+  const p = page();
+  await p.reply();
+  p.choose("Pothole");
+  const result = () => p.get("planning-result").firstElementChild;
+  const [subject, title, context, more] = result().children;
+  assert.equal(subject.textContent, "Pothole");
+  assert.equal(title.textContent, "Unlikely to close within a week of filing");
+  assert.doesNotMatch(context.textContent, /in 10/);
+  assert.equal(more.tag, "details");
+  assert.equal(more.firstElementChild.tag, "summary");
+  assert.equal(more.children[1].textContent, words("f7-4"));
+  p.advance(STEP);
+  assert.equal(result().children[1].textContent, "Likely to close within a day of filing");
+  assert.equal(result().children[3].children[1].textContent, words("f1-9"));
+  p.choose("Illegal Graffiti");
+  assert.equal(result().children.length, 3);
+  assert.doesNotMatch(p.answer(), /in 10|chance of closure|likely to close/i);
+  p.choose("Needle Pickup");
+  assert.equal(result().children[1].textContent, "About a day");
+  assert.match(result().children[2].textContent, /about half/);
 });
 
 test("neither an early server clock nor a late client clock can extend the allowed window", async () => {

@@ -25,7 +25,7 @@
   const DURATION = /^(?:h(?:[0-9]|1[0-9])|d(?:[1-9]|1[0-3])|w2)$/;
   const FREQUENCY = /^f([137])-(10|[0-9])$/;
   const NONE = "We don’t have a reliable estimate for this type of request.";
-  const CLOSED = "Closed means the City has ended the case. It does not always mean the work was done.";
+  const CLOSED = "Boston can mark a request closed before the work is done.";
   const PENDING = "Accuracy for new filings is still being checked.";
 
   function words(token) {
@@ -42,6 +42,16 @@
     const prefix = {0: "Very few", 5: "About half of", 10: "Almost all"}[match[2]] || "About " + match[2] + " in 10";
     const when = {1: "a day", 3: "3 days", 7: "a week"}[match[1]];
     return prefix + " requests like this are closed within " + when + ".";
+  }
+
+  function expectation(token) {
+    if (typeof token !== "string") { return NONE; }
+    const match = FREQUENCY.exec(token);
+    if (!match) { return words(token); }
+    // Interpret the released, rounded share only. A midpoint has no direction.
+    const tenth = Number(match[2]);
+    const chance = tenth === 5 ? "About an even chance of closure" : tenth > 5 ? "Likely to close" : "Unlikely to close";
+    return chance + " within " + {1: "a day", 3: "3 days", 7: "a week"}[match[1]] + " of filing";
   }
 
   function instant(value) {
@@ -182,7 +192,7 @@
   }
 
   if (typeof module === "object" && module.exports && typeof document === "undefined") {
-    module.exports = {words, validate, decision, parse, originTime, bostonTime, issueChoices};
+    module.exports = {words, expectation, validate, decision, parse, originTime, bostonTime, issueChoices};
     return;
   }
 
@@ -280,7 +290,7 @@
     const subject = node("span", selected, "sr-only");
     subject.id = "answer-subject";
     const title = node("h3", token === "x" && selected === HELD ?
-      "We do not show estimates for this type of request, because they missed their last accuracy check." : words(token),
+      "We can’t estimate this wait. Earlier forecasts missed their last accuracy check." : expectation(token),
       DURATION.test(token) ? "headline" : "headline sentence");
     title.id = "answer-title";
     article.setAttribute("aria-labelledby", subject.id + " " + title.id);
@@ -305,6 +315,11 @@
     context.append(source);
     article.append(context);
     article.setAttribute("aria-describedby", context.id);
+    if (FREQUENCY.test(token)) {
+      const more = node("details", "", "estimate-details");
+      more.append(node("summary", "Estimate details"), node("p", words(token)));
+      article.append(more);
+    }
     result.replaceChildren(article);
     planning.classList.add("answered");
     rendered = {name: selected, token, source: board.source_utc};
@@ -625,4 +640,7 @@
   input.value = "";
   setToggle();
   navigate(false);
+  // Keep the static City links until the interactive routes are ready.
+  const fallback = byId("guide-loading");
+  if (fallback) { fallback.hidden = true; }
 })();

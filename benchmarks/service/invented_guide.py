@@ -106,8 +106,6 @@ def fixtures():
     html = replace_once(html, 'Check a public Boston 311 report and see how long it might stay open.',
                         'Choose an invented report. The answers are fixed for this walkthrough.')
     html = replace_once(html, 'Boston 311 Wait Times · Check your report', 'Boston 311 · Offline walkthrough')
-    html = replace_once(html, 'aria-describedby="result-service state checked summary caveat"',
-                        'aria-describedby="result-service state checked summary caveat basis"')
     label = 'If you choose one, the model receives that neighborhood.'
     if html.count(label) != 3:
         raise ValueError("Check the three area controls")
@@ -146,9 +144,10 @@ def fixtures():
                         '    $("basis").textContent="Illustration only. No live forecast.";\n    ')
     js = replace_once(js, 'detail("Historical records through","Nov 22, 2026");',
                       'detail("Source","Invented example");')
-    js = replace_once(js, 'heading="About "+info.tenth+" in 10";',
-                      'heading="Example · About "+info.tenth+" in 10";')
-    js = replace_once(js, '"Entered · ":"Retrieved · "', '"Entered · ":"Simulated · "')
+    js = replace_once(js, 'heading=chance+" "+windowText;',
+                      'heading="Example · "+chance+" "+windowText;')
+    js = replace_once(js, '"This estimate runs through "', '"In this example, the estimate runs through "')
+    js = replace_once(js, '"As of ":"Retrieved "', '"As of ":"Simulated "')
     js = replace_once(js, 'manualReport?"Calculated":"Retrieved"', 'manualReport?"Entered":"Simulated"')
     js = js.replace("Starting the model. This can take about 15 seconds…", "Preparing the local example…")
     js = js.replace("Calculating your estimate…", "Preparing the local example…")

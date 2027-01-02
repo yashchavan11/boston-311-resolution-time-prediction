@@ -12,7 +12,8 @@ const {config,upgrade,replies,walkthrough}=JSON.parse(fs.readFileSync(0,"utf8"))
 const clock=Date.parse("2027-04-12T16:00:00Z");
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function visit({practice=false,options=false,age=1200,description="Deep hole on road",status="open",service="Pothole",delay=false,at=clock}={}){
+function visit({practice=false,options=false,age=1200,description="Deep hole on road",status="open",service="Pothole",delay=false,at=clock,
+                withhold=false,tenth=3,days=null}={}){
   const calls=[],requests=[],handles=new Map(),nodes=new Map();
   let now=at,timer=0,complete;
   const timeout=(callback,wait)=>{handles.set(++timer,{at:now+wait,callback});return timer;};
@@ -27,7 +28,13 @@ function visit({practice=false,options=false,age=1200,description="Deep hole on 
       this.checked=false;this.disabled=false;this.open=false;
       this.firstChild={nodeValue:""};this.classList={toggle(){}};
     }
-    append(...children){this.children.push(...children);}
+    append(...children){
+      for(const el of children){
+        if(el.parentElement)el.parentElement.children=el.parentElement.children.filter(other=>other!==el);
+        el.parentElement=this;
+        this.children.push(el);
+      }
+    }
     replaceChildren(...children){this.children=children;this.textContent="";}
     replaceWith(el){nodes.set(this.id,el);}
     querySelectorAll(){return [];}
@@ -66,13 +73,14 @@ function visit({practice=false,options=false,age=1200,description="Deep hole on 
     }else if(url==="/v1/forecast"){
       assert.ok(Array.isArray(data)&&data.length===(options?7:6));
       const method=data[3]>=3600?(data[5].length?"remaining-language":"remaining"):!data[4]?"structured":data[5].length?"language":"missing";
-      result={method,state:"ready",tenth:3};
+      result={method,state:"ready",tenth};
       if(data.length===7){
         assert.equal(data[0],upgrade.v2.version);
         result.area=!practice&&data[6]>0;
-        result.days=!practice&&data[3]<3600?1:7;
+        result.days=days??(!practice&&data[3]<3600?1:7);
         if(practice)result.tenth=data[3]<3600?5:3;
       }
+      if(withhold)result={state:"limited"};
       if(delay)await new Promise(res=>{complete=res;});
     }else{
       assert.equal(practice,false,"offline client attempted a City lookup");
@@ -87,7 +95,7 @@ function visit({practice=false,options=false,age=1200,description="Deep hole on 
   };
   const DateForTest=class extends Date {static now(){return now;}};
   vm.runInNewContext(practice?walkthrough.app:app,{window,document,residentPolicy,residentConfig:options?upgrade:config,
-    fetch,Date:DateForTest,AbortController,performance:{now:()=>now-clock},Option:Control,
+    fetch,Date:DateForTest,AbortController,performance:{now:()=>now-at},Option:Control,
     MutationObserver:class {observe(){}}});
   const lookup=async checked=>{
     get("reference").value=String(1).padStart(6,"0");
@@ -116,7 +124,8 @@ async function examples(){
     await el("try-example").fire();
     assert.equal(p.calls.at(-1).url,"/v1/forecast");
     assert.deepEqual(p.calls.at(-1).data.slice(3),[seconds,false,[]]);
-    assert.match(el("headline").textContent,/3 in 10/);
+    assert.match(el("headline").textContent,/Unlikely to close/);
+    assert.match(el("frequency").textContent,/3 in 10/);
     assert.match(el("basis").textContent,seconds<3600?/issue type and timing/:/time already open/);
     if(seconds<3600){
       early++;
@@ -139,6 +148,8 @@ async function examples(){
     assert.equal(el("result").hidden,false);
     assert.doesNotMatch(el("headline").textContent,/in 10/);
     assert.equal(el("basis").hidden,true);
+    assert.equal(el("frequency").textContent,"");
+    assert.equal(el("frequency").hidden,true);
   }
   assert.equal(p.calls.length,21);
   assert.ok(p.calls.every(c=>c.url.startsWith("/v1/")));
@@ -156,7 +167,8 @@ async function checkWalkthrough(){
   assert.equal(p.calls.length,1);
   assert.equal(p.calls[0].url,"/v1/forecast");
   assert.equal(p.calls[0].data[6],2);
-  assert.match(el("headline").textContent,/Example.*5 in 10/);
+  assert.match(el("headline").textContent,/Example.*even chance/);
+  assert.match(el("frequency").textContent,/5 in 10/);
   assert.equal(el("basis").hidden,false);
   assert.match(el("announce").textContent,/Illustration only/);
   assert.doesNotMatch(el("announce").textContent,/Used |Included selected|Retrieved/);
@@ -172,11 +184,15 @@ async function checkWalkthrough(){
     await wait.fire("change");
     el("sample-words").checked=true;
     await el("try-example").fire();
-    assert.match(el("headline").textContent,age===120?/Example.*5 in 10/:/Example.*3 in 10/);
-    assert.match(el("summary").textContent,age===120?/of filing/:/after this check/);
+    assert.match(el("headline").textContent,age===120?/Example.*even chance.*of filing/:/Example.*Unlikely.*next week/);
+    assert.match(el("frequency").textContent,age===120?/5 in 10.*of filing/:/3 in 10.*after this check/);
+    assert.match(el("summary").textContent,/In this example/);
     await el("another").fire();
   }
-  assert.match(walkthrough.html,/aria-describedby="result-service state checked summary caveat basis"/);
+  for(const page of [html,walkthrough.html]){
+    assert.match(page,/aria-describedby="result-service state checked summary caveat basis follow-note"/);
+    assert.match(page,/<details id="explanation">[\s\S]*?id="frequency"[\s\S]*?id="basis"[\s\S]*?<\/details>/);
+  }
   assert.ok(p.calls.every(call=>call.url==="/v1/forecast"));
 }
 
@@ -271,7 +287,8 @@ async function optionalDistricts(){
     const body=p.calls[1].data;
     assert.equal(body[6],8);assert.equal(body[4],consent);
     assert.doesNotMatch(JSON.stringify(body),/BCS|Never sent|Dorchester|road|hole/);
-    assert.match(el("summary").textContent,/24 hours of filing/);
+    assert.match(el("headline").textContent,/24 hours of filing/);
+    assert.match(el("frequency").textContent,/24 hours of filing/);
     assert.match(el("basis").textContent,/neighborhood/);
     const stop=el("dates").children[2].children[1].textContent;
     assert.match(stop,/Apr 13.*11:40/);
@@ -290,13 +307,15 @@ async function optionalDistricts(){
   assert.equal(older.calls[1].data[6],0);
   assert.equal(older.calls[1].data[4],true);
   assert.match(older.get("basis").textContent,/selected words and time already open/);
-  assert.match(older.get("summary").textContent,/week after this check/);
+  assert.match(older.get("headline").textContent,/in the next week/);
+  assert.match(older.get("frequency").textContent,/week after this check/);
   const newReport=visit({age:11,options:true});
   await newReport.lookup(true);
   await newReport.get("confirm").fire();
   assert.equal(newReport.calls[1].data[3],11);
   assert.equal(newReport.calls[1].data[4],true);
-  assert.match(newReport.get("summary").textContent,/24 hours of filing/);
+  assert.match(newReport.get("headline").textContent,/24 hours of filing/);
+  assert.match(newReport.get("frequency").textContent,/24 hours of filing/);
   const manual=visit({options:true}),m=manual.get;
   await m("manual-choice").fire();
   m("service").value="Pothole";m("status").value="open";m("opened").value="2027-04-12T11:15";
@@ -325,8 +344,175 @@ async function optionalDistricts(){
   assert.deepEqual(missing.calls[1].data.slice(4),[false,[],0]);
 }
 
+async function residentOutcomes(){
+  // Every number accepted by the released contract has a direction derived
+  // from that rounded number only. The disclosure keeps the original value.
+  for(const tenth of [1,2,3,4,5,6,7,8,9])for(const age of [1200,14400]){
+    const p=visit({age,options:true,tenth}),el=p.get;
+    assert.equal(el("lookup-loading").hidden,true);
+    assert.equal(el("lookup-area").hidden,false);
+    await p.lookup(false);
+    el("confirm").focus();
+    await el("confirm").fire();
+    const direction=tenth===5?"About an even chance of closure":tenth>5?"Likely to close":"Unlikely to close";
+    const period=age<3600?"within 24 hours of filing":"in the next week";
+    assert.equal(el("headline").textContent,direction+" "+period);
+    assert.doesNotMatch(el("headline").textContent,/in 10/);
+    assert.doesNotMatch(el("summary").textContent,/in 10|half|City records|will close/i);
+    assert.equal(el("summary").textContent,"This estimate runs through "+(age<3600?"Tuesday, Apr 13 at 11:40 AM EDT.":"Monday, Apr 19 at 12:00 PM EDT."));
+    assert.match(el("caveat").textContent,/mark a report closed before the work is done/);
+    assert.ok(el("frequency").textContent.startsWith("About "+tenth+" in 10 "));
+    assert.equal(el("frequency").hidden,false);
+    assert.equal(el("explanation").open,false);
+    assert.equal(el("tracker").parentElement,el("follow-up"));
+    assert.equal(p.document.activeElement,el("result"));
+    assert.equal(el("announce").textContent,"");
+    assert.notEqual(el("basis").textContent,"");
+    await el("another").fire();
+    assert.equal(el("frequency").textContent,"");
+    assert.equal(el("tracker").parentElement,el("tracker-home"));
+  }
+  const week=visit({age:300,days:7,options:true});
+  await week.lookup(false);await week.get("confirm").fire();
+  assert.match(week.get("headline").textContent,/within a week of filing/);
+  assert.match(week.get("summary").textContent,/Apr 19.*11:55.*EDT/);
+  for(const withhold of [false,true])for(const [service,action] of [
+    ["Pothole",/whether a repair/],["Pruning Request",/tree has been inspected/],["Litter & Debris",/cleanup/]
+  ]){
+    const p=visit({options:true,age:604800,withhold,service}),el=p.get;
+    await p.lookup(false);await el("confirm").fire();
+    assert.equal(el("state").textContent,"Open for 7 days");
+    assert.equal(el("follow-note").hidden,false);
+    assert.match(el("follow-note").textContent,action);
+    assert.equal(el("tracker").parentElement,el("follow-up"));
+    assert.equal(el("frequency").hidden,withhold);
+    if(withhold){
+      assert.equal(el("frequency").textContent,"");
+      assert.doesNotMatch(el("headline").textContent+el("summary").textContent,/in 10|next week|likely to close|even chance/i);
+    }else{
+      assert.match(el("headline").textContent,/Unlikely to close in the next week/);
+      assert.match(el("frequency").textContent,/3 in 10.*still open this long.*week after this check/);
+    }
+    p.advance(91000);
+    assert.equal(el("result").hidden,true);
+    assert.equal(el("follow-note").textContent,"");
+    assert.equal(el("tracker").parentElement,el("tracker-home"));
+    assert.equal(el("lookup-area").hidden,false);
+  }
+}
+
+async function manualRecovery(){
+  for(const expire of [false,true])for(const phrase of ["","12345","Кратер"]){
+    const page=visit({options:true}),m=page.get;
+    await m("manual-choice").fire();
+    m("service").value="Pothole";m("status").value="open";m("opened").value="2027-04-12T11:30";
+    await m("manual").fire("input",m("opened"));
+    m("manual-district").value="3";
+    m("manual-words").checked=true;
+    await m("manual").fire("input",m("manual-words"));
+    m("details").value=phrase;
+    await m("manual").fire("input",m("details"));
+    await m("manual").fire("submit");
+    assert.equal(page.calls.length,0,"filtering cannot silently change the user's choice");
+    assert.equal(page.document.activeElement,m("without-words"));
+    assert.equal(m("manual-filter").hidden,false);
+    if(expire){
+      await m("without-words").fire();
+      assert.deepEqual(page.calls[0].data.slice(4),[false,[],3]);
+    }else{
+      m("details").value="Deep hole in road";
+      await m("manual").fire("input",m("details"));
+      assert.equal(m("manual-filter").hidden,true);
+      assert.equal(m("manual-submit").hidden,false);
+      await m("without-words").fire();
+      assert.equal(page.calls.length,0);
+      await m("manual").fire("submit");
+      assert.equal(page.calls[0].data[4],true);
+      assert.ok(page.calls[0].data[5].length>0);
+    }
+    assert.equal(page.calls.length,1);
+    assert.equal(page.calls[0].url,"/v1/forecast");
+    assert.equal(m("manual-filter").hidden,true);
+    assert.equal(m("details").value,"");
+    assert.equal(m("manual-words").checked,false);
+    assert.equal(m("another").textContent,"Start again");
+    if(expire)page.advance(91000);
+    else await m("another").fire();
+    assert.equal(m("result").hidden,true);
+    assert.equal(m("manual-area").hidden,false);
+    assert.equal(m("lookup-area").hidden,true);
+    assert.equal(m("manual-words").checked,false);
+    assert.equal(m("manual-district").value,"0");
+    assert.equal(m("manual-submit").hidden,false);
+    assert.equal(page.document.activeElement,m("manual-title"));
+    assert.equal(page.calls.length,1);
+  }
+  const empty=visit({description:"12345",options:true});
+  await empty.lookup(true);
+  assert.equal(empty.get("words").disabled,true);
+  assert.match(empty.get("confirm").textContent,/without the description/);
+  assert.equal(empty.calls.length,1);
+  await empty.get("confirm").fire();
+  assert.deepEqual(empty.calls[1].data.slice(4),[false,[],0]);
+}
+
+async function weekOldRequests(){
+  // This is a display test for every label, independent of which forecasts
+  // the worker can support. The held path must work without a probability.
+  for(const service of upgrade.services){
+    const p=visit({age:604800,service,options:true,withhold:true}),el=p.get;
+    await p.lookup(false);
+    await el("confirm").fire();
+    assert.equal(p.calls.length,2);
+    assert.equal(p.calls[1].data[3],604800);
+    assert.match(el("follow-note").textContent,/^If there’s no update, ask 311 /);
+    assert.doesNotMatch(el("follow-note").textContent,/which team has your report|\d+ in 10|deadline/i);
+    assert.equal(el("frequency").hidden,true);
+    assert.equal(el("tracker").parentElement,el("follow-up"));
+  }
+  for(const status of ["closed","transferred","reopened","unknown"]){
+    const p=visit({age:604800,options:true,status});
+    await p.lookup(false);
+    assert.equal(p.calls.length,1);
+    assert.equal(p.get("frequency").textContent,"");
+    assert.equal(p.get("follow-note").textContent,"");
+    assert.doesNotMatch(p.get("headline").textContent,/likely|even chance/i);
+  }
+  const month=visit({age:31*86400,options:true});
+  await month.lookup(true);
+  assert.equal(month.calls.length,1);
+  assert.equal(month.get("state").textContent,"Open over 30 days");
+  assert.match(month.get("follow-note").textContent,/repair/);
+  const stale=visit({age:604800,options:true,delay:true});
+  await stale.lookup(false);
+  await stale.get("confirm").fire();
+  stale.advance(91000);stale.complete();await tick();
+  assert.equal(stale.get("result").hidden,true);
+  assert.equal(stale.get("follow-note").textContent,"");
+  assert.equal(stale.get("tracker").parentElement,stale.get("tracker-home"));
+}
+
+async function elapsedDeadlines(){
+  // The day starts at filing. The later week starts at the observed check.
+  // Both are elapsed-time questions, even across Boston's offset changes.
+  for(const [at,first,later] of [
+    ["2027-03-13T13:30:00Z",/Mar 14.*9:10 AM EDT/,/Mar 20.*9:30 AM EDT/],
+    ["2027-11-06T13:30:00Z",/Nov 7.*8:10 AM EST/,/Nov 13.*8:30 AM EST/]
+  ]){
+    for(const age of [1200,604800]){
+      const p=visit({at:Date.parse(at),age,options:true});
+      await p.lookup(false);await p.get("confirm").fire();
+      assert.match(p.get("summary").textContent,age===1200?first:later);
+      assert.match(p.get("dates").children[2].children[1].textContent,age===1200?first:later);
+    }
+  }
+}
+
 (async()=>{
   assert.doesNotMatch(html,/winter study|prospective evaluation/i);
+  assert.match(html,/<div id="lookup-area" hidden>/);
+  assert.match(html,/<p id="guide-loading"[\s\S]*?https:\/\/311\.boston\.gov\//);
   await checkWalkthrough();await examples();await matching();await boundaries();await optionalDistricts();
+  await residentOutcomes();await manualRecovery();await weekOldRequests();await elapsedDeadlines();
   process.stdout.write("pass");
 })().catch(e=>{console.error(e);process.exitCode=1;});
