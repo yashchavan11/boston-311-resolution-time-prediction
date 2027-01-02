@@ -1,6 +1,7 @@
 /* The live client with the real catalog and in-memory transports. Never uses a network. */
 "use strict";
 const assert=require("node:assert/strict");
+const {createHash}=require("node:crypto");
 const fs=require("node:fs");
 const vm=require("node:vm");
 const path=require("node:path");
@@ -11,14 +12,19 @@ const residentPolicy=require(path.join(root,"lookup.js"));
 const {config,upgrade,replies,walkthrough}=JSON.parse(fs.readFileSync(0,"utf8"));
 const clock=Date.parse("2027-04-12T16:00:00Z");
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const historySource=/const SAME_SERVICE=Object\.freeze\((\{[^{}]*\})\);/;
+const longerSource=/const LONGER_WAIT=Object\.freeze\((\{[^{}]*\})\);/;
+const synthetic=bits=>Object.fromEntries(upgrade.services.map(name=>[name,name==="Pothole"?bits:"0".repeat(23)]));
+const missingFlags=synthetic("0".repeat(23)),allDays=synthetic("1".repeat(23));
 
 function visit({practice=false,options=false,age=1200,description="Deep hole on road",status="open",service="Pothole",delay=false,at=clock,
-                withhold=false,tenth=3,days=null}={}){
+                withhold=false,tenth=3,days=null,table=null,longer=null,fault=null}={}){
   const calls=[],requests=[],handles=new Map(),nodes=new Map();
   let now=at,timer=0,complete;
   const timeout=(callback,wait)=>{handles.set(++timer,{at:now+wait,callback});return timer;};
-  function advance(delta){
+  function advance(delta,fire=true){
     now+=delta;
+    if(!fire)return;
     for(const [key,item] of [...handles])if(item.at<=now&&handles.delete(key))item.callback();
   }
   class Control {
@@ -60,6 +66,8 @@ function visit({practice=false,options=false,age=1200,description="Deep hole on 
     nodes.set(id,el);
   }
   document.body=document.activeElement=new Control();
+  // The separately loaded filing navigator controls section visibility.
+  get("reported").hidden=fault==="hidden-section";
   document.getElementById=get;
   document.createElement=document.createElementNS=()=>new Control();
   window.setTimeout=timeout;window.clearTimeout=i=>handles.delete(i);
@@ -81,20 +89,31 @@ function visit({practice=false,options=false,age=1200,description="Deep hole on 
         if(practice)result.tenth=data[3]<3600?5:3;
       }
       if(withhold)result={state:"limited"};
+      if(practice&&data[3]>=604800&&data[3]<2592000&&
+         ["Pruning Request","Sidewalk Repair","Street Light Outage"].includes(upgrade.services[data[1]])){
+        result={state:"limited"};
+      }
+      if(fault==="busy")throw new Error("simulated transport failure");
+      if(fault==="extra")result={state:"limited",extra:true};
       if(delay)await new Promise(res=>{complete=res;});
     }else{
       assert.equal(practice,false,"offline client attempted a City lookup");
       assert.ok(url.startsWith("https://311.boston.gov/open311/v2/requests/"));
       const key=url.split("/").pop().slice(0,-5);
       assert.equal(opts.method,"GET");assert.equal(opts.credentials,"omit");
+      if(fault==="missing")throw new Error("unavailable");
       result=[{service_request_id:key,service_name:service,status,description,
         requested_datetime:new Date(now-age*1000).toISOString(),address:"Never sent",status_notes:"Never sent"}];
+      if(fault==="ambiguous")result[0].times_reopened=1;
     }
     const r=new Response(JSON.stringify(result),{headers:{"Content-Type":"application/json"}});
     Object.defineProperty(r,"url",{value:url});return r;
   };
   const DateForTest=class extends Date {static now(){return now;}};
-  vm.runInNewContext(practice?walkthrough.app:app,{window,document,residentPolicy,residentConfig:options?upgrade:config,
+  const script=table||longer?app
+    .replace(historySource,"const SAME_SERVICE=Object.freeze("+JSON.stringify(table||missingFlags)+");")
+    .replace(longerSource,"const LONGER_WAIT=Object.freeze("+JSON.stringify(longer||missingFlags)+");"):app;
+  vm.runInNewContext(practice?walkthrough.app:script,{window,document,residentPolicy,residentConfig:options?upgrade:config,
     fetch,Date:DateForTest,AbortController,performance:{now:()=>now-at},Option:Control,
     MutationObserver:class {observe(){}}});
   const lookup=async checked=>{
@@ -508,11 +527,195 @@ async function elapsedDeadlines(){
   }
 }
 
+const DAY=86400;
+const historyTitles=["How similar waits went","This wait is longer than usual"];
+const historical=el=>historyTitles.includes(el("headline").textContent);
+async function compareCase(changes={},consent=false){
+  const p=visit({options:true,age:7*DAY,withhold:true,table:allDays,...changes});
+  await p.lookup(consent);
+  assert.equal(historical(p.get),false,"no historical comparison before confirmation");
+  if(!p.get("confirm").hidden)await p.get("confirm").fire();
+  return p;
+}
+async function syntheticComparison(){
+  for(const age of [7*DAY,7*DAY+10,8*DAY-1,29*DAY,30*DAY-1]){
+    for(const use of [true,false]){
+      const p=await compareCase({age},use),el=p.get;
+      assert.equal(historical(el),true);
+      assert.equal(el("frequency").textContent,"");
+      assert.equal(el("frequency").hidden,true);
+      assert.match(el("summary").textContent,/City records through Nov 22, 2026.*of this type.*still open a week later/);
+      assert.match(el("caveat").textContent,/can’t predict your wait.*before the work is done/);
+      assert.match(el("method").textContent,/only the issue type and full days.*Description words and neighborhood don’t affect/);
+      assert.match(el("basis").textContent,/Historical context only/);
+      assert.match(el("follow-note").textContent,/ask 311/);
+      assert.equal(el("tracker").parentElement,el("follow-up"));
+      assert.equal(el("dates").children.length,2);
+      assert.equal(p.calls.length,2);
+      assert.equal(p.calls[1].data[4],use);
+      assert.equal(p.calls[1].data[6],0);
+    }
+  }
+  for(const input of [
+    {age:7*DAY-.001},{age:30*DAY},{age:30*DAY+.001},{age:31*DAY},{options:false},{status:"closed"},
+    {status:"transferred"},{status:"reopened"},{status:"unknown"},{service:"Other"},{service:"Illegal Graffiti"},
+    {service:"Litter & Debris"},{fault:"ambiguous"},{fault:"busy"},{fault:"extra"},{fault:"missing"},
+    {fault:"hidden-section"},
+    {table:synthetic("0".repeat(23))},{table:synthetic("1".repeat(22))},{table:synthetic("X".repeat(23))},
+    {table:{Pothole:"1".repeat(23)}},{table:{...synthetic("1".repeat(23)),Unlisted:"1".repeat(23)}}
+  ]){
+    for(const extra of Object.hasOwn(input,"table")?[{}]:[{},{table:missingFlags,longer:allDays}]){
+      const p=await compareCase({...input,...extra}),el=p.get;
+      assert.equal(historical(el),false);
+      for(const key of ["headline","summary","basis","method","announce"]){
+        assert.doesNotMatch(el(key).textContent,/still open a week later|How similar waits went|longer than usual|Historical context only/);
+      }
+    }
+  }
+  const singleDay=synthetic("10"+"0".repeat(21));
+  assert.equal(historical((await compareCase({age:8*DAY,table:singleDay})).get),false);
+  const numbered=await compareCase({withhold:false});
+  assert.match(numbered.get("headline").textContent,/Unlikely to close in the next week/);
+  assert.match(numbered.get("frequency").textContent,/3 in 10/);
+  const demo=visit({options:true,table:singleDay,withhold:true}),choose=demo.get;
+  await choose("example-choice").fire();
+  choose("sample-age").value="604800";await choose("sample-age").fire("change");
+  await choose("try-example").fire();
+  assert.equal(historical(choose),false);
+  const manual=visit({options:true,withhold:true,table:singleDay}),m=manual.get;
+  await m("manual-choice").fire();
+  m("service").value="Pothole";m("status").value="open";m("opened").value="2027-04-05T12:00";
+  await m("manual").fire("input",m("opened"));await m("manual").fire("submit");
+  assert.equal(historical(m),true);
+  assert.match(m("method").textContent,/No status was retrieved/);
+  manual.advance(90000);
+  assert.equal(m("manual-area").hidden,false);
+  assert.equal(historical(m),false);
+  assert.equal(m("summary").textContent,"");
+  assert.equal(manual.calls.length,1);
+}
+
+async function longerWait(){
+  for(const age of [7*DAY,8*DAY-.001,29*DAY,30*DAY-.001]){
+    for(const use of [true,false]){
+      const p=await compareCase({age,table:missingFlags,longer:allDays},use),el=p.get;
+      assert.equal(el("headline").textContent,historyTitles[1]);
+      assert.match(el("summary").textContent,/City records through Nov 22, 2026.*already been marked closed.*transfers or duplicates/);
+      assert.doesNotMatch(el("summary").textContent,/a week later|in 10|will close/);
+      assert.match(el("caveat").textContent,/can’t predict your wait.*before the work is done/);
+      assert.match(el("follow-note").textContent,/ask 311/);
+      assert.equal(el("frequency").hidden,true);
+      assert.equal(el("dates").children.length,2);
+      assert.equal(p.calls.length,2);
+      const both=await compareCase({age,table:allDays,longer:allDays},use);
+      assert.equal(both.get("headline").textContent,historyTitles[0]);
+      const predicted=await compareCase({age,table:allDays,longer:allDays,withhold:false},use);
+      assert.match(predicted.get("headline").textContent,/Unlikely to close in the next week/);
+      assert.match(predicted.get("frequency").textContent,/3 in 10/);
+    }
+  }
+  for(const bad of [{table:allDays,longer:{}},{table:{},longer:allDays},{table:missingFlags,longer:synthetic("1".repeat(24))}]){
+    const p=await compareCase(bad);
+    assert.equal(historical(p.get),false);
+  }
+  const p=await compareCase({age:9*DAY-.7,table:missingFlags,longer:allDays});
+  p.advance(699);assert.ok(historical(p.get));p.advance(1);
+  assert.equal(p.get("result").hidden,true);
+  const delayed=await compareCase({age:9*DAY-.7,table:missingFlags,longer:allDays,delay:true});
+  delayed.advance(700);delayed.complete();await tick();
+  assert.match(delayed.get("notice").textContent,/expired/);
+  assert.equal(delayed.get("result").hidden,true);
+}
+
+async function comparisonBoundaries(){
+  // Use the exact opening millisecond even when the model slot began much earlier.
+  for(const day of [8,17,30]){
+    const p=await compareCase({age:day*DAY-.751,at:clock+189200});
+    assert.equal(p.calls[1].data[3],day*DAY-1);
+    p.advance(750);
+    assert.ok(historical(p.get));
+    p.advance(1);
+    assert.equal(p.get("result").hidden,true);
+    assert.equal(p.get("summary").textContent,"");
+    assert.match(p.get("notice").textContent,/expired/);
+    assert.equal(p.calls.length,2);
+    const delayed=await compareCase({age:day*DAY-.751,delay:true});
+    delayed.advance(751);delayed.complete();await tick();
+    assert.equal(delayed.get("result").hidden,true);
+    assert.match(delayed.get("notice").textContent,/expired/);
+    assert.equal(delayed.get("summary").textContent,"");
+  }
+  const fresh=await compareCase();
+  fresh.advance(89999);assert.ok(historical(fresh.get));fresh.advance(1);
+  assert.equal(fresh.get("result").hidden,true);
+  for(const delta of [-1,1001]){
+    const paused=await compareCase({age:8*DAY-1});
+    paused.advance(delta,false);await paused.window.fire("focus");
+    assert.equal(historical(paused.get),false);
+    assert.match(paused.get("notice").textContent,/expired/);
+  }
+  const hidden=await compareCase();
+  hidden.document.hidden=true;await hidden.document.fire("visibilitychange");
+  assert.equal(hidden.get("summary").textContent,"");
+  assert.equal(hidden.get("follow-note").textContent,"");
+  const abandoned=await compareCase({delay:true});
+  abandoned.document.hidden=true;await abandoned.document.fire("visibilitychange");
+  abandoned.complete();await tick();
+  assert.equal(historical(abandoned.get),false);
+  assert.equal(abandoned.get("result").hidden,true);
+  assert.equal(abandoned.get("summary").textContent,"");
+}
+
+async function approvedComparisons(){
+  // Exercise each publicly approved group flag with an invented, open report.
+  // A matched statement conveys no numerical forecast or individual outcome.
+  function checked(pattern,digest){
+    const raw=app.match(pattern)[1].replaceAll("\r\n","\n")+"\n";
+    assert.equal(createHash("sha256").update(raw).digest("hex"),digest);
+    const table=JSON.parse(raw);
+    assert.equal(Object.keys(table).length,30);
+    for(const service of upgrade.services)assert.match(table[service],/^[01]{23}$/);
+    assert.notEqual(JSON.stringify(JSON.parse(walkthrough.app.match(pattern)[1])),JSON.stringify(table));
+    return table;
+  }
+  const first=checked(historySource,"357268d9e37c7211889df0b54f9c1814722b94d33aad2f5090927f9b93aad9b0");
+  const second=checked(longerSource,"8c2a7f9e6edb810a60e62190555928547cd26880d2f1c0c733474cc749a3f33e");
+  for(const service of upgrade.services)for(let day=7;day<30;day++){
+    const p=await compareCase({service,age:day*DAY,table:null,longer:null});
+    const expected=first[service][day-7]==="1"?historyTitles[0]:second[service][day-7]==="1"?
+      historyTitles[1]:"We can’t estimate this wait";
+    assert.equal(p.get("headline").textContent,expected);
+    assert.equal(p.get("frequency").hidden,true);
+    assert.equal(p.get("follow-note").hidden,false);
+    assert.equal(p.get("tracker").parentElement,p.get("follow-up"));
+    assert.equal(p.calls.length,2);
+  }
+}
+
+async function imaginedComparisons(){
+  assert.doesNotMatch(walkthrough.app,/Nov 22, 2026|In City records through/);
+  for(const [index,expected] of [[8,/Example.*Unlikely/],[9,/can’t estimate/],
+      [10,/Example.*similar waits/],[11,/Example.*longer than usual/]]){
+    const p=visit({practice:true,options:true}),el=p.get;
+    el("reference").value=String(index).padStart(6,"0");
+    await el("reference").fire("input");await el("lookup").fire("submit");
+    assert.equal(p.calls.length,0);
+    await el("confirm").fire();
+    assert.equal(p.calls.length,1);assert.equal(p.calls[0].url,"/v1/forecast");
+    assert.match(el("headline").textContent,expected);
+    assert.equal(el("frequency").hidden,index!==8);
+    if(index>=10)assert.match(el("summary").textContent,/made-up example/);
+    assert.match(el("basis").textContent,/Illustration only/);
+  }
+}
+
 (async()=>{
   assert.doesNotMatch(html,/winter study|prospective evaluation/i);
   assert.match(html,/<div id="lookup-area" hidden>/);
   assert.match(html,/<p id="guide-loading"[\s\S]*?https:\/\/311\.boston\.gov\//);
   await checkWalkthrough();await examples();await matching();await boundaries();await optionalDistricts();
   await residentOutcomes();await manualRecovery();await weekOldRequests();await elapsedDeadlines();
+  await syntheticComparison();await comparisonBoundaries();await longerWait();
+  await approvedComparisons();await imaginedComparisons();
   process.stdout.write("pass");
 })().catch(e=>{console.error(e);process.exitCode=1;});

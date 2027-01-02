@@ -25,7 +25,7 @@
     return policy.options(info,code);
   }
   if(cfg.v2){
-    $("guide-deadline").textContent="In the first hour, the estimate covers the first day or week from filing. After an hour, we look ahead one week from your check, comparing reports that have already waited as long as yours.";
+    $("guide-deadline").textContent="In the first hour, the estimate covers the first day or week from filing. After an hour, we look ahead one week from your check, comparing reports that have already waited as long as yours. If we can’t give a forecast, we may show what happened to older reports of the same type. That comparison uses only the issue type and how long you’ve waited.";
     if(districts.length){
       $("area-privacy").hidden=false;
       for(const section of ["lookup","manual","sample"]){
@@ -37,6 +37,93 @@
     }
   }
   const form=$("lookup"),manual=$("manual"),ref=$("reference"),words=$("words");
+  // Dated comparisons, by service and full days open from day 7 through 29.
+  // A zero never authorizes the opposite claim. Neither flag is a forecast.
+  const SAME_SERVICE=Object.freeze({
+  "Abandoned Vehicles": "00000000000000000000000",
+  "Broken Park Equipment": "11111111111111111111111",
+  "Construction Debris": "00000000000000000000000",
+  "Dead Animal General": "00000000000000000000000",
+  "Domestic Animal Issue": "11111111111111111111111",
+  "Fallen Tree or Branches": "00000000000000000000000",
+  "Illegal Dumping or Disposal": "00000000000000000000000",
+  "Illegal Parking": "00000000000000000000000",
+  "Illegally Blocked Sidewalk": "00000000000000000000000",
+  "Improper Trash Storage": "00000000000000000000000",
+  "Install New Signal": "00000000000000000000000",
+  "Litter & Debris": "11000000000000000000000",
+  "Missed Waste Pick-up": "00000000000000000000000",
+  "Missing / Knocked Down Sign": "11111111111111000000000",
+  "New / Modified Sign Request": "10000000000000000000000",
+  "Overflowing Trash": "00000000000000000000000",
+  "Overgrown Weeds": "00000000000000000000000",
+  "Park Groundskeeping": "11111111111111111111111",
+  "Pothole": "11111111111111100000000",
+  "Pruning Request": "11111111111111111111111",
+  "Sidewalk Repair": "11111111111000000000000",
+  "Sticker Request": "00000000000000000000000",
+  "Street Light Other": "11111111111111111111111",
+  "Street Light Outage": "11111111111111111111111",
+  "Traffic Signal Request": "00000000000000000000000",
+  "Trash Placed Out Early": "00000000000000000000000",
+  "Tree or Stump Removal": "11111111111111111111111",
+  "Unauthorized Signage": "00000000000000000000000",
+  "Utility Contractor Complaints": "11111111111100000000000",
+  "Wild Animal Issue": "00000000000000000000000"
+});
+  const LONGER_WAIT=Object.freeze({
+  "Abandoned Vehicles": "00000000000000000000000",
+  "Broken Park Equipment": "00000000000000000000000",
+  "Construction Debris": "11111111111111111111111",
+  "Dead Animal General": "11111111111111111111111",
+  "Domestic Animal Issue": "11111111111111111111111",
+  "Fallen Tree or Branches": "11111111111111111111111",
+  "Illegal Dumping or Disposal": "11111111111111111111111",
+  "Illegal Parking": "00000000000000000000000",
+  "Illegally Blocked Sidewalk": "11111111111111111111111",
+  "Improper Trash Storage": "11111111111111111111111",
+  "Install New Signal": "00000000000000000000000",
+  "Litter & Debris": "11111111111111111111111",
+  "Missed Waste Pick-up": "11111111111111111111111",
+  "Missing / Knocked Down Sign": "00000000000000000000000",
+  "New / Modified Sign Request": "00000000000000000000000",
+  "Overflowing Trash": "11111111111111111111111",
+  "Overgrown Weeds": "11111111111111111111111",
+  "Park Groundskeeping": "00000011111111111111111",
+  "Pothole": "00000000000000000000000",
+  "Pruning Request": "00000000000000000000000",
+  "Sidewalk Repair": "00000000000000000000000",
+  "Sticker Request": "11111111111111111111111",
+  "Street Light Other": "00000000000000000000000",
+  "Street Light Outage": "00000000000000000000000",
+  "Traffic Signal Request": "00000000000000000000000",
+  "Trash Placed Out Early": "11111111111111111111111",
+  "Tree or Stump Removal": "00000000000000000000000",
+  "Unauthorized Signage": "11111111111111111111111",
+  "Utility Contractor Complaints": "00000000000000000000000",
+  "Wild Animal Issue": "11111111111111111111111"
+});
+  const validTables=cfg.services.length===30&&[SAME_SERVICE,LONGER_WAIT].every(table=>
+    Object.keys(table).length===30&&cfg.services.every(name=>
+      Object.hasOwn(table,name)&&typeof table[name]==="string"&&/^[01]{23}$/.test(table[name])));
+  const DAY=86400000;
+  function comparison(info){
+    // Called only on the response returned by policy.verified. The old client,
+    // the example carousel and unavailable or ambiguous records get no match.
+    if(!validTables||!cfg.v2||!["lookup","manual"].includes(route)||info.reason!=="limited"||info.status!=="open")return null;
+    if(document.hidden||!planning.hidden||$("reported").hidden)return null;
+    const f=info.features;
+    if(!Array.isArray(f)||f.length!==7||f[0]!==cfg.v2.version||f[6]!==0||
+       !Number.isInteger(f[1])||cfg.services[f[1]]!==info.service||!Object.hasOwn(SAME_SERVICE,info.service))return null;
+    if(!Number.isSafeInteger(info.opened)||!Number.isSafeInteger(info.checked)||
+       f[2]!==Math.floor(info.opened/300000)||f[3]!==info.age||info.age!==Math.floor((info.checked-info.opened)/1000))return null;
+    const days=Math.floor(info.age/86400);
+    if(days<7||days>=30)return null;
+    const kind=SAME_SERVICE[info.service][days-7]==="1"?"remaining":
+      LONGER_WAIT[info.service][days-7]==="1"?"longer":null;
+    // Use the exact filing instant. The five-minute request slot can differ.
+    return kind?{kind,end:info.opened+(days+1)*DAY}:null;
+  }
   // The status walkthroughs stay on the separately verified example route.
   const casesWithoutNumbers=cfg.v2?["park","tree","sidewalk","sign","prune"]:
     ["park","tree","sidewalk","sign","overflow","prune","bin"];
@@ -44,6 +131,7 @@
   const intakeHelp=cfg.v2?"Choose an open report and its filing time first.":"Available for open reports filed 5–59 minutes ago.";
   const laterHelp="After the first hour, the estimate uses how long similar reports stayed open.";
   let exampleType="open",sampleAge=1800,manualTimer=0,entered=false;
+  let comparisonWindow=null;
   let route="lookup",sample="road",generation=0,active=null,waiting=null,stamp=0,deadline=0,slow=0,art="skyline";
   function node(tag,text="",cls=""){
     const element=document.createElement(tag);
@@ -163,6 +251,7 @@
   };
   function clear(){
     generation++;
+    comparisonWindow=null;
     if(active)active.abort();
     active=null;waiting=null;
     for(const section of ["lookup","manual","sample"])districtPanel(section,false);
@@ -270,7 +359,7 @@
     const pair=node("div");
     pair.append(node("dt",name),node("dd",value));$("dates").append(pair);
   }
-  function describe(info){
+  function describe(info,historical){
     const manualReport=route==="manual",example=route==="example";
     const numerical=info.reason==="ready",early=info.age<3600;
     const at=info.checked;
@@ -315,6 +404,15 @@
         method="Confirming sends the issue type, timing and any optional details you selected. Check the City tracker if the report changed hands.";
       }
       if(manualReport&&info.reason==="closed")heading="You marked the report closed";
+      if(historical){
+        const remaining=historical.kind==="remaining";
+        heading=remaining?"How similar waits went":"This wait is longer than usual";
+        summary=remaining?
+          "In City records through Nov 22, 2026, most reports of this type open this long were still open a week later.":
+          "In City records through Nov 22, 2026, most reports of this type had already been marked closed by this point. That can include transfers or duplicates.";
+        caution="We can’t predict your wait. Boston can mark a report closed before the work is done.";
+        method="This comparison uses only the issue type and full days already open. Description words and neighborhood don’t affect it. It can’t tell us when Boston will close your report.";
+      }
     }
     if(example)method="Fictional report. "+exampleEntry(sample,exampleType).description+" "+method;
     if(manualReport)method="Based on the details you entered. No status was retrieved from Boston. "+method;
@@ -332,7 +430,11 @@
       missing:"No usable words remained after filtering"})[info.method]:"";
     if(numerical&&info.area)$("basis").textContent=info.method==="language"?
       "Used selected words and neighborhood":"Used issue type, timing and neighborhood";
-    $("explain-title").textContent=numerical?"Estimate details":"About this result";
+    if(historical){
+      $("basis").hidden=false;
+      $("basis").textContent="Historical context only. No personal forecast is available.";
+    }
+    $("explain-title").textContent=numerical?"Estimate details":historical?"About this comparison":"About this result";
     $("dates").replaceChildren();
     detail("Filed",clock(info.opened));
     detail(example?"Example checked":manualReport?"Calculated":"Retrieved",clock(info.received??at));
@@ -360,6 +462,7 @@
       $("word-note").textContent=possible?"Your browser filters the description. No photos, address or City notes are sent.":
         !cfg.v2&&info.age>=3600?laterHelp:"There are no usable description words for this report. We’ll use the issue type and timing.";
     }
+    if(expireComparison())return;
     $("result").hidden=false;
     $("progress").hidden=true;
     if(!example)issueScene(info.service);
@@ -370,14 +473,33 @@
       $("result").focus();
     }
   }
-  function show(info){
+  function expireResult(){
+    chooseRoute(route==="manual"?"manual":"lookup",false);
+    issueError("expired");
+  }
+  function expireComparison(){
+    if(!comparisonWindow)return false;
+    const now=Date.now();
+    if(comparisonWindow.start<=now&&now<comparisonWindow.end)return false;
+    expireResult();
+    return true;
+  }
+  function show(info,historical=null){
     const example=route==="example";
-    const available=example?0:policy.displayMillis(info,Date.now());
+    const now=Date.now();
+    let available=example?0:policy.displayMillis(info,now);
+    if(historical)available=Math.min(available,historical.end-now);
     if(!example&&available<=0){issueError("expired");return;}
     const ticket=generation;
-    describe(info);
+    if(historical)comparisonWindow={start:now,end:now+available};
+    describe(info,historical);
+    if(ticket!==generation||expireComparison())return;
+    if(comparisonWindow){
+      available=Math.min(available,comparisonWindow.end-Date.now());
+      if(available<=0){expireResult();return;}
+    }
     if(!example)stamp=window.setTimeout(()=>{
-      if(ticket===generation){chooseRoute(route==="manual"?"manual":"lookup",false);issueError("expired");}
+      if(ticket===generation)expireResult();
     },available);
   }
   function current(id){
@@ -414,7 +536,8 @@
       const reply=await post("/v1/forecast",info.features,controller.signal);
       if(!current(id))return;
       if(controller.signal.aborted)throw new Error();
-      show(policy.verified(reply,info));
+      const answer=policy.verified(reply,info);
+      show(answer,comparison(answer));
     }catch{
       if(current(id)){
         if(route==="example")issueError("example");
@@ -501,7 +624,7 @@
     if(event?.target===$("service"))issueScene($("service").value);
   }
   manual.addEventListener("input",manualUpdate);
-  window.addEventListener("focus",()=>{manualUpdate();refreshWaits();});
+  window.addEventListener("focus",()=>{if(!expireComparison()){manualUpdate();refreshWaits();}});
   $("sample-age").addEventListener("focus",refreshWaits);
   $("opened").addEventListener("focus",()=>manualUpdate());
   function submitManual(skipWords){

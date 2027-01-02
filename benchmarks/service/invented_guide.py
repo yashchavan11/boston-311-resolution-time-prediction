@@ -20,6 +20,16 @@ from deploy.reader import filing, gateway as web
 from deploy.resident import app, assemble, protocol, worker
 
 
+# Fixed alternatives for the same age, including each kind of context.
+# The categories and bits here are chosen solely to demonstrate the UI.
+WEEK_CASES = (
+    ("Pothole", "Pothole open a week"),
+    ("Pruning Request", "Tree pruning open a week"),
+    ("Sidewalk Repair", "Sidewalk repair open a week"),
+    ("Street Light Outage", "Streetlight open a week"),
+)
+
+
 def invented(label):
     """Construct the contracted synthetic schema without a trained model."""
     service, state, hours, _ = EXAMPLES[label]
@@ -56,6 +66,9 @@ class InventedBoard:
 
 def response(features):
     """Illustrative values kept identical across consent choices."""
+    if (features.area is not None and 7 * 86400 <= features.age < 30 * 86400
+            and protocol.SERVICES[features.service] in {name for name, _ in WEEK_CASES[1:]}):
+        return protocol.compact(dict(state="limited"))
     value = dict(state="ready", method=protocol.route_name(features), tenth=3 if features.age >= 3600 else 5)
     if features.area is not None:
         # Exercise the current response shape. No input is evidence for this
@@ -86,6 +99,7 @@ def fixtures():
     source, = re.findall(r'<input id="reference"[^>]+>', html)
     choices = ("Recent pothole", "Streetlight out for 12 hours", "Closed park report", "Transferred fallen branch",
                "Reopened sidewalk report", "Just reported", "Unrecognized service")
+    choices += tuple(title for _, title in WEEK_CASES)
     options = "".join(f'<option value="{n:06}">{label}</option>' for n, label in enumerate(choices, 1))
     html = replace_once(html, source, '<select id="reference" aria-describedby="lookup-note" required>'
                         '<option value="">Select an invented report</option>' + options + '</select>')
@@ -127,7 +141,24 @@ def fixtures():
                                       "https://311.boston.gov/open311/v2/requests/", "/disabled/").encode()
     js = files["app.js"].decode()
     stub = Path(__file__).with_suffix(".js").read_text(encoding="utf8")
+    final = '["Other fictional service","open",900,""]'
+    extra = [protocol.compact([service, "open", 604800, "Broken area near the road"]).decode()
+             for service, _ in WEEK_CASES]
+    stub = replace_once(stub, final, ",\n    ".join([final, *extra]))
     js = replace_once(js, "const checkCity=policy.makeReader(fetch.bind(window),Date.now,performance.now.bind(performance));", stub)
+    # Strip both published tables and the historical statements together.
+    def bits(index):
+        data = {name: ("1" if name == WEEK_CASES[index][0] else "0") + "0" * 22 for name in protocol.SERVICES}
+        return protocol.compact(data).decode()
+    js = replace_region(js, '  const SAME_SERVICE=Object.freeze(', '  const validTables=',
+                        '  const SAME_SERVICE=Object.freeze(' + bits(2) + ');\n'
+                        '  const LONGER_WAIT=Object.freeze(' + bits(3) + ');\n')
+    js = replace_once(js, 'heading=remaining?"How similar waits went":"This wait is longer than usual";',
+                      'heading=remaining?"Example · How similar waits went":"Example · This wait is longer than usual";')
+    js = replace_region(js, '        summary=remaining?', '        method="This comparison uses only',
+                        '        summary=remaining?"In this made-up example, most similar reports were still open a week later.":\n'
+                        '          "In this made-up example, most reports had already been marked closed by this point.";\n'
+                        '        caution="This is a fictional comparison. A report can close before work is done.";\n')
     js = replace_once(js, "Check a public Boston 311 report and see how long it might stay open.",
                       "Choose a generated report to explore the result screen.")
     js = replace_once(js, "Choose an issue and change the wait to see what the model predicts.",
@@ -154,6 +185,8 @@ def fixtures():
     js = replace_once(js, '$("method").textContent=method;',
                       '$("method").textContent=info.reason==="match"?"Review the invented details before continuing.":'
                       '"Illustration only. No City lookup or trained model was used.";')
+    if "Nov 22, 2026" in js:
+        raise ValueError("Historical evidence must stay out of the walkthrough")
     files["app.js"] = js.encode()
     planning = replace_once(files["beta.js"].decode(), '"City records through "', '"Example clock · "')
     planning = replace_once(planning, 'const subject = node("span", selected, "sr-only");',
