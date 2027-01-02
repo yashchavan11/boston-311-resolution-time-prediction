@@ -43,7 +43,7 @@ The model’s advantage depends on the baseline and who is eligible. The histori
 
 Firebase Hosting serves the site. For a real lookup, the browser asks Boston directly for the entered reference. The prediction service receives issue and timing features plus any selected optional inputs. It receives no case number, street address, raw description, photos or City notes. The application does not save individual inputs, answers or outcomes. [Data flow and limits](docs/data-and-privacy.md)
 
-The open-report model uses historical workload through November 22, 2026. GitHub Actions refreshes the separate filing table. Two private Cloud Run Jobs checks reproduced every decision on their respective daily releases. The [December 31 check](docs/product/filing-batch.md) covered **8,464 table entries**, including withheld answers. These checks measure deployment consistency. [Try the generated clock example](docs/product/filing-batch.md#how-a-clock-shift-can-leak-future-information) to see how the wrong time zone can leak future information.
+The open-report model uses historical workload through November 22, 2026. GitHub Actions refreshes the separate filing table. Private Cloud Run checks reproduced the rounded answers on three published editions. The [January 1 test](docs/product/filing-batch.md) matched **8,326 filing decisions**, including withheld estimates. It also exposed a startup bug and verified the fix with an independent reader. This tests delivery consistency. [Try the clock example](docs/product/filing-batch.md#how-a-clock-shift-can-leak-future-information) to see how the wrong time zone can leak future information.
 
 ## Run locally
 

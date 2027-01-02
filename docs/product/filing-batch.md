@@ -1,17 +1,28 @@
 # Can daily filing forecasts move to Cloud Run Jobs?
 
-**Private comparisons · December 30 and 31, 2026.** The public [filing guide](https://boston311waits.web.app/#planning) uses a scheduled publication with a fixed validity window. This experiment checks whether a private batch can preserve the fitted model, produce exactly the same decisions across environments, and recover without overwriting earlier results. The reproducible examples use generated data. Two separately authorized checks used one live publication each. GitHub Actions remains the only scheduled publisher.
+**Three published editions · December 30, 2026 through January 1, 2027.** The [resident guide](https://boston311waits.web.app/#planning) uses an expiring table of filing estimates. Can a private Cloud Run job reproduce those estimates and deliver the right version to a separate reader? GitHub Actions remains the only scheduled publisher. The examples you can run here use generated data.
 
 ## What matched on the live publications?
 
-The private Cloud Run job loaded the approved forecasting model and processed a fresh City export in memory using the same 22 fields as the scheduled job. Every rounded decision matched across all 23 services and every original five-minute slot, including every withheld answer. A second check covered just the slots still in force when the comparison ran.
+For each successful comparison, the private worker used the approved fitted model and the same 22 fields in an in-memory City export. It updated the counts while keeping the fitted trees fixed. Every rounded choice matched the corresponding published answer, including every withheld estimate.
 
-| Publication | Independent task | Recorded result |
+| Publication in Boston | Calculation time | Observed agreement |
 | --- | ---: | --- |
-| December 30 | 101.28 s | All five-minute decisions matched for 23 categories |
-| December 31, after the clock repair | 67.36 s | 23 categories × 368 positions, all 8,464 decisions matched |
+| December 30 | 101.28 s | All five-minute positions across 23 categories |
+| December 31, after the clock repair | 67.36 s | 23 × 368 positions, all 8,464 matched |
+| January 1, corrected four-job exercise | 65.54 s | 23 × 362 positions, all 8,326 matched |
 
-Both tasks ran without retry. Neither could publish or replace the resident table. Temporary access was revoked after verification. The comparison includes withheld answers. The 8,464 decisions count positions in a lookup table. This checks consistency across environments. It cannot establish source-file byte identity, accuracy on future cases or reliability over repeated daily renewals.
+These counts describe table entries. One decision can apply to many people or to nobody. Matching those choices measures delivery consistency. It provides no estimate of accuracy on future cases, repair time or daily uptime.
+
+## What failed before the January 1 result?
+
+The first calculation process could not import a helper. The test harness had added the parent directory to Python’s search path. The installed program ran with Python isolation and could not see that directory. It stopped before claiming a calculation or reading a City export. The previously published table stayed available.
+
+The correction put the helper inside its package and checked the actual isolated startup commands before loading test fixtures. A separate exercise on the **same publication** then ran one publisher, one verifier, one calculation worker and one independent reader. All four tasks finished on their first invocation in that exercise. The earlier failure remains part of the record.
+
+The first three tasks ran concurrently for part of the exercise. The reader ran only after their successful completion and a check of 30 linked objects, including the approvals and selected version. At the comparison time, 70 of the original 362 five-minute positions had elapsed. All **6,716 remaining decisions** matched the corresponding part of the 8,326-entry table. The expiry stayed fixed. The private result had no public write path. Afterward, the operator restored the four job configurations and verified the original access policies.
+
+The comparison needs an existing publication as a reference. A replacement must also handle a previously unseen day. A separate local exercise checked a generated worker result against its reservation, task status, storage generation and deadline. Only after selection did the test compare all 9,729 positions with the fixed synthetic benchmark. The provider records were simulated. A live installation still needs independent checks of access, storage and delivery.
 
 ## How a clock shift can leak future information
 
@@ -79,7 +90,7 @@ On the invented input, the two days differed in 41 decisions at corresponding po
 
 ## Can a failed update look successful?
 
-A reader can display a valid table even when evidence of how it got there is missing. A second rehearsal separated the writer, verifier and reader. It tested a different failure mode from the model comparisons above.
+A reader can display a valid table even when evidence of how it got there is missing. An earlier test with invented answers separated the writer, verifier and reader. It made it possible to test a failure after the write without waiting for another City publication.
 
 | Test | What was exercised | Result |
 | --- | --- | --- |
@@ -89,7 +100,7 @@ A reader can display a valid table even when evidence of how it got there is mis
 
 The controller records an attempt before calculation. A separate verifier approves the exact proposed change **before** each [conditional storage write](https://docs.cloud.google.com/storage/docs/request-preconditions). If the writer loses its reply, the verifier can compare that proposal with the actual stored version. It cannot refund the attempt or create another forecast. A duplicate clock position in the trial produced no second calculation.
 
-The operator initially expected a full execution path when Cloud Run returned a short name. The corrected check verified the original execution without starting a replacement. Temporary access was removed and the earlier test images were restored. The deployed trial used fixed invented outputs. The end-to-end model rehearsal ran locally with simulated transport and the actual [asynchronous reader](../../deploy/reader/filing.py). Neither test used a resident submission, changed the public answer or demonstrated scheduled uptime.
+The operator initially expected a full execution path when Cloud Run returned a short name. The corrected check verified the original execution without starting a replacement. Temporary access was removed and the earlier test images were restored. That three-role cloud trial used fixed invented outputs. The end-to-end model rehearsal ran locally with simulated transport and the actual [asynchronous reader](../../deploy/reader/filing.py). Neither test used a resident submission, changed the public answer or demonstrated scheduled uptime.
 
 ## What happens if a reader switches servers?
 
